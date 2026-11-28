@@ -147,17 +147,18 @@ class SaudiEmployeeRoleAccessSection
                                     ->helperText(__('employees.role_access.quick_add_role_helper'))
                                     ->required()
                                     ->maxLength(255)
-                                    ->unique(Role::class, 'name'),
+                                    ->unique(Role::class, 'name', ignoreRecord: false),
                             ] : [])
-                            ->createOptionUsing(function (array $data, callable $get): string {
+                            ->createOptionUsing(function (array $data, callable $get, $livewire): string {
                                 $role = Role::create([
                                     'name' => trim((string) $data['name']),
                                     'guard_name' => 'web',
                                 ]);
 
+                                $livewireData = is_array($livewire->data ?? null) ? $livewire->data : [];
                                 $selectedPerms = [];
                                 foreach (array_keys(SaudiEmployeeRoleAccessService::getPermissionGroups()) as $groupKey) {
-                                    $vals = $get("perm_group_{$groupKey}");
+                                    $vals = $livewireData["perm_group_{$groupKey}"] ?? $get("perm_group_{$groupKey}");
                                     if (is_array($vals)) {
                                         foreach ($vals as $perm) {
                                             $selectedPerms[$perm] = true;
