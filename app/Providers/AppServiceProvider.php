@@ -114,12 +114,14 @@ use App\Policies\WeeklyNotePolicy;
 use App\Services\HijriDateService;
 use App\Services\Notifications\OperationsNotificationDiagnostics;
 use App\Services\Notifications\SmsService;
+use App\Services\PerformanceDashboardDiagnostics;
 use App\Services\SidebarBadgeService;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Navigation\NavigationManager;
 use Filament\Tables\Filters\SelectFilter;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -161,6 +163,10 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        Event::listen(QueryExecuted::class, function (QueryExecuted $event): void {
+            PerformanceDashboardDiagnostics::current()?->recordQuery((float) $event->time);
+        });
+
         Event::listen(
             NotificationSent::class,
             function (NotificationSent $event): void {

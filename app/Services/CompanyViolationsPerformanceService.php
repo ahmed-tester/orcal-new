@@ -73,6 +73,7 @@ class CompanyViolationsPerformanceService
             ->groupBy('issuing_authority')
             ->orderByDesc('count')
             ->orderBy('issuing_authority')
+            ->toBase()
             ->get();
 
         return [

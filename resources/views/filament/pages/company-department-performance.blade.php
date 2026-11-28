@@ -2848,6 +2848,12 @@
             />
         </div>
 
+        <div class="flex justify-end mb-3">
+            <x-filament::button color="gray" size="sm" icon="heroicon-o-arrow-path"
+                wire:click="refreshPerformanceData" wire:loading.attr="disabled" wire:target="refreshPerformanceData">
+                {{ __('performance.cache.refresh') }}
+            </x-filament::button>
+        </div>
         <nav class="perf-overview-tabs" aria-label="{{ __('performance.overview.navigation') }}">
             <button type="button" wire:click="showSummaryOverview" aria-pressed="{{ $this->activeOverviewTab === 'summary' ? 'true' : 'false' }}">
                 {{ __('performance.overview.summary') }}
@@ -2901,5 +2907,15 @@
         <!-- Kashf Modal -->
         <!-- ========================================== -->
         @include('filament.pages.company-department-performance.statement-modal')
+        <div class="flex flex-wrap items-center justify-between gap-3 mt-4 text-sm text-gray-500 dark:text-gray-400">
+            <div>
+                @if(config('performance.cache_enabled', true))
+                    <span>{{ __('performance.cache.hint', ['seconds' => $this->performanceCacheTtlSeconds()]) }}</span>
+                @endif
+                @if($this->performanceDataTimestamp())
+                    <span>{{ __('performance.cache.calculated_at', ['time' => $this->performanceDataTimestamp()]) }}</span>
+                @endif
+            </div>
+        </div>
     </div>
 </x-filament-panels::page>

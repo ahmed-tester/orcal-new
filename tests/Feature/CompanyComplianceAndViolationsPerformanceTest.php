@@ -18,8 +18,10 @@ use App\Services\CompanyViolationsPerformanceService;
 use App\Services\ViolationSummaryService;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Permission;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
@@ -50,6 +52,20 @@ class CompanyComplianceAndViolationsPerformanceTest extends TestCase
         ] as $file) {
             (require database_path('migrations/'.$file))->up();
         }
+        if (Schema::hasTable('departments') && ! Schema::hasColumn('departments', 'manager_id')) {
+            Schema::table('departments', function (Blueprint $table) {
+                $table->unsignedBigInteger('manager_id')->nullable();
+            });
+        }
+
+        foreach (['employees', 'departments', 'job_titles'] as $tableName) {
+            if (Schema::hasTable($tableName) && ! Schema::hasColumn($tableName, 'deleted_at')) {
+                Schema::table($tableName, function (Blueprint $table) {
+                    $table->softDeletes();
+                });
+            }
+        }
+
     }
 
     public function test_compliance_service_empty_without_authorized_companies(): void
