@@ -8,6 +8,7 @@ use App\Models\EmployeeDetail;
 use App\Services\EmployeeAgeService;
 use App\Services\Payroll\EmployeeSalaryProfileService;
 use App\Services\PersonCapacityService;
+use App\Services\SaudiEmployeeRoleAccessService;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -77,8 +78,10 @@ class CreateSaudiEmployee extends CreateRecord
                 'address' => $rawState['address'] ?? null,
             ]);
 
-            if (! empty($rawState['roles']) && $record->user) {
-                $record->user->syncRoles($rawState['roles']);
+            if ($record->user && SaudiEmployeeRoleAccessService::canManageRolesAndPermissions(auth()->user())) {
+                $roles = is_array($rawState['roles'] ?? null) ? $rawState['roles'] : [];
+                $selectedPermissions = SaudiEmployeeRoleAccessService::collectSelectedPermissionsFromState($rawState);
+                SaudiEmployeeRoleAccessService::syncUserRolesAndPermissions($record->user, $roles, $selectedPermissions);
             }
 
             if (EmployeeSalaryProfileService::isEligibleSaudiEmployee($record)) {

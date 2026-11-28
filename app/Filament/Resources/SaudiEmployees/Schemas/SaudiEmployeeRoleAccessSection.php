@@ -1,0 +1,365 @@
+<?php
+
+namespace App\Filament\Resources\SaudiEmployees\Schemas;
+
+use App\Models\Department;
+use App\Models\JobTitle;
+use App\Services\CompanyFormService;
+use App\Services\Departments\DepartmentHierarchyService;
+use App\Services\SaudiEmployeeRoleAccessService;
+use Filament\Actions\Action;
+use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
+use Illuminate\Support\HtmlString;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+
+class SaudiEmployeeRoleAccessSection
+{
+    public static function make(): Section
+    {
+        $canManage = fn (): bool => SaudiEmployeeRoleAccessService::canManageRolesAndPermissions(auth()->user());
+        $permissionCards = self::buildPermissionCards($canManage);
+
+        return Section::make(__('employees.role_access.section_title'))
+            ->description(__('employees.role_access.section_desc'))
+            ->icon('heroicon-o-shield-check')
+            ->columns(1)
+            ->headerActions([
+                Action::make('reset_role_defaults')
+                    ->label(__('employees.role_access.reset_to_role_defaults'))
+                    ->icon('heroicon-o-arrow-path')
+                    ->color('gray')
+                    ->size('sm')
+                    ->visible($canManage)
+                    ->action(function (callable $get, callable $set): void {
+                        $roles = $get('roles');
+                        $roles = is_array($roles) ? $roles : [];
+
+                        if ($roles === []) {
+                            Notification::make()
+                                ->title(__('employees.role_access.reset_no_role'))
+                                ->danger()
+                                ->send();
+
+                            return;
+                        }
+
+                        self::applyRolePermissionsToForm($roles, $set);
+
+                        Notification::make()
+                            ->title(__('employees.role_access.reset_done'))
+                            ->success()
+                            ->send();
+                    }),
+            ])
+            ->schema([
+                Placeholder::make('role_access_lock_notice')
+                    ->hiddenLabel()
+                    ->visible(fn (): bool => ! $canManage())
+                    ->content(fn (): HtmlString => new HtmlString(
+                        '<div style="background:#fff4e0;color:#7a5200;border:1px solid #ffd58a;padding:0.65rem 0.9rem;border-radius:0.5rem;font-size:0.875rem;font-weight:600;">'
+                        .e(__('employees.role_access.lock_notice'))
+                        .'</div>'
+                    )),
+
+                Grid::make(['default' => 1, 'md' => 3])
+                    ->schema([
+                        CompanyFormService::makeJobTitleSelect()
+                            ->placeholder(__('employees.role_access.job_title_placeholder'))
+                            ->live()
+                            ->disabled(fn (): bool => ! $canManage())
+                            ->createOptionForm(fn (): array => $canManage() ? [
+                                TextInput::make('name')
+                                    ->label(__('employees.role_access.quick_add_job_title_name'))
+                                    ->required()
+                                    ->maxLength(255),
+                            ] : [])
+                            ->createOptionUsing(function (array $data, callable $get): int {
+                                $companyId = $get('company_id');
+                                $jobTitle = JobTitle::create([
+                                    'name' => trim((string) $data['name']),
+                                    'company_id' => $companyId ?: null,
+                                    'is_global' => empty($companyId),
+                                    'status' => 'active',
+                                ]);
+
+                                return $jobTitle->id;
+                            }),
+
+                        Select::make('main_department_id')
+                            ->label(__('employees.role_access.main_department'))
+                            ->placeholder(__('employees.role_access.main_department_placeholder'))
+                            ->options(fn (): array => SaudiEmployeeRoleAccessService::getMainDepartmentOptions())
+                            ->searchable()
+                            ->preload()
+                            ->live()
+                            ->dehydrated(false)
+                            ->disabled(fn (): bool => ! $canManage())
+                            ->afterStateUpdated(function (callable $set): void {
+                                $set('department_id', null);
+                            }),
+
+                        Select::make('department_id')
+                            ->label(__('employees.role_access.sub_department'))
+                            ->placeholder(fn (callable $get): string => $get('main_department_id')
+                                ? __('employees.role_access.sub_department_choose')
+                                : __('employees.role_access.sub_department_placeholder'))
+                            ->options(function (callable $get): array {
+                                $mainId = $get('main_department_id');
+                                if ($mainId) {
+                                    return SaudiEmployeeRoleAccessService::getSubDepartmentOptions((int) $mainId);
+                                }
+
+                                return DepartmentHierarchyService::pathLabels(
+                                    Department::query()
+                                        ->where('status', 'active')
+                                        ->orderBy('sort_order')
+                                        ->orderBy('id')
+                                        ->get(['id', 'parent_id', 'name'])
+                                );
+                            })
+                            ->searchable()
+                            ->preload()
+                            ->live()
+                            ->disabled(fn (): bool => ! $canManage()),
+
+                        Select::make('roles')
+                            ->label(__('employees.role_access.role_system'))
+                            ->options(fn () => Role::where('name', '!=', 'Super Admin')->pluck('name', 'name'))
+                            ->multiple()
+                            ->searchable()
+                            ->preload()
+                            ->live()
+                            ->placeholder(__('employees.role_access.role_placeholder'))
+                            ->disabled(fn (): bool => ! $canManage())
+                            ->afterStateUpdated(function ($state, callable $set): void {
+                                self::applyRolePermissionsToForm(is_array($state) ? $state : [], $set);
+                            })
+                            ->createOptionForm(fn (): array => $canManage() ? [
+                                TextInput::make('name')
+                                    ->label(__('employees.role_access.quick_add_role_name'))
+                                    ->helperText(__('employees.role_access.quick_add_role_helper'))
+                                    ->required()
+                                    ->maxLength(255)
+                                    ->unique(Role::class, 'name'),
+                            ] : [])
+                            ->createOptionUsing(function (array $data, callable $get): string {
+                                $role = Role::create([
+                                    'name' => trim((string) $data['name']),
+                                    'guard_name' => 'web',
+                                ]);
+
+                                $selectedPerms = [];
+                                foreach (array_keys(SaudiEmployeeRoleAccessService::getPermissionGroups()) as $groupKey) {
+                                    $vals = $get("perm_group_{$groupKey}");
+                                    if (is_array($vals)) {
+                                        foreach ($vals as $perm) {
+                                            $selectedPerms[$perm] = true;
+                                        }
+                                    }
+                                }
+
+                                if ($selectedPerms !== []) {
+                                    $valid = Permission::query()
+                                        ->whereIn('name', array_keys($selectedPerms))
+                                        ->pluck('name')
+                                        ->all();
+                                    $role->syncPermissions($valid);
+                                }
+
+                                return $role->name;
+                            }),
+
+                        TextInput::make('user_password')
+                            ->label(__('employees.fields.password_login'))
+                            ->password()
+                            ->revealable()
+                            ->placeholder(__('employees.fields.password_login_placeholder'))
+                            ->disabled(fn (): bool => ! $canManage()),
+                    ]),
+
+                Placeholder::make('department_companies_preview')
+                    ->label(__('employees.role_access.department_companies_title'))
+                    ->content(fn (callable $get): HtmlString => self::formatDepartmentCompaniesPreview($get('department_id'))),
+
+                Section::make(__('employees.role_access.permissions_title'))
+                    ->compact()
+                    ->schema($permissionCards),
+
+                Placeholder::make('role_access_summary')
+                    ->label(__('employees.role_access.summary_title'))
+                    ->content(fn (callable $get): HtmlString => self::formatRoleAccessSummary($get)),
+            ]);
+    }
+
+    /**
+     * @return array<int, Section>
+     */
+    private static function buildPermissionCards(\Closure $canManage): array
+    {
+        $permissionCards = [];
+        foreach (SaudiEmployeeRoleAccessService::getPermissionGroups() as $groupKey => $group) {
+            $permKeys = array_keys($group['permissions']);
+            $totalInGroup = count($permKeys);
+
+            $permissionCards[] = Section::make($group['label'])
+                ->compact()
+                ->collapsible()
+                ->collapsed()
+                ->description(function (callable $get) use ($groupKey, $totalInGroup): string {
+                    $selected = $get("perm_group_{$groupKey}");
+                    $count = is_array($selected) ? count($selected) : 0;
+
+                    return "{$count} / {$totalInGroup}";
+                })
+                ->headerActions([
+                    Action::make("toggle_all_{$groupKey}")
+                        ->label(function (callable $get) use ($groupKey, $permKeys): string {
+                            $selected = $get("perm_group_{$groupKey}");
+                            $selected = is_array($selected) ? $selected : [];
+                            $allSelected = $permKeys !== [] && count(array_intersect($permKeys, $selected)) === count($permKeys);
+
+                            return $allSelected
+                                ? __('employees.role_access.deselect_all')
+                                : __('employees.role_access.select_all');
+                        })
+                        ->link()
+                        ->size('sm')
+                        ->visible($canManage)
+                        ->action(function (callable $get, callable $set) use ($groupKey, $permKeys): void {
+                            $selected = $get("perm_group_{$groupKey}");
+                            $selected = is_array($selected) ? $selected : [];
+                            $allSelected = $permKeys !== [] && count(array_intersect($permKeys, $selected)) === count($permKeys);
+
+                            $set("perm_group_{$groupKey}", $allSelected ? [] : $permKeys);
+                        }),
+                ])
+                ->schema([
+                    CheckboxList::make("perm_group_{$groupKey}")
+                        ->hiddenLabel()
+                        ->options($group['permissions'])
+                        ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
+                        ->live()
+                        ->dehydrated(false)
+                        ->disabled(fn (): bool => ! $canManage()),
+                ]);
+        }
+
+        return $permissionCards;
+    }
+
+    private static function applyRolePermissionsToForm(array $roles, callable $set): void
+    {
+        $rolePerms = SaudiEmployeeRoleAccessService::getPermissionsForRoles($roles);
+        $rolePermSet = array_flip($rolePerms);
+
+        foreach (SaudiEmployeeRoleAccessService::getPermissionGroups() as $groupKey => $group) {
+            $groupSelected = [];
+            foreach (array_keys($group['permissions']) as $perm) {
+                if (isset($rolePermSet[$perm])) {
+                    $groupSelected[] = $perm;
+                }
+            }
+            $set("perm_group_{$groupKey}", $groupSelected);
+        }
+    }
+
+    private static function formatDepartmentCompaniesPreview(mixed $departmentId): HtmlString
+    {
+        if (! $departmentId) {
+            return new HtmlString(
+                '<span style="font-size:0.85rem;color:#64748b;">'
+                .e(__('employees.role_access.department_companies_empty'))
+                .'</span>'
+            );
+        }
+
+        $info = SaudiEmployeeRoleAccessService::getDepartmentCompaniesInfo((int) $departmentId);
+        if ($info['is_global']) {
+            return new HtmlString(
+                '<span style="display:inline-flex;align-items:center;padding:0.25rem 0.75rem;border-radius:9999px;background:#ecfdf5;color:#047857;font-size:0.8rem;font-weight:600;">'
+                .e(__('employees.role_access.department_companies_global'))
+                .'</span>'
+            );
+        }
+
+        if ($info['names'] === []) {
+            return new HtmlString(
+                '<span style="font-size:0.85rem;color:#64748b;">'
+                .e(__('employees.role_access.department_companies_none'))
+                .'</span>'
+            );
+        }
+
+        $chips = array_map(
+            fn (string $name): string => '<span style="display:inline-flex;align-items:center;padding:0.2rem 0.65rem;border-radius:9999px;background:#eef4ff;color:#1e40af;font-size:0.78rem;font-weight:600;">'.e($name).'</span>',
+            $info['names']
+        );
+
+        return new HtmlString('<div style="display:flex;flex-wrap:wrap;gap:0.4rem;">'.implode('', $chips).'</div>');
+    }
+
+    private static function formatRoleAccessSummary(callable $get): HtmlString
+    {
+        $chips = [];
+
+        $roles = $get('roles');
+        if (is_array($roles)) {
+            foreach ($roles as $roleName) {
+                if (is_string($roleName) && $roleName !== '') {
+                    $chips[] = '<span style="display:inline-flex;align-items:center;padding:0.25rem 0.75rem;border-radius:9999px;background:#0b3a75;color:#ffffff;font-size:0.78rem;font-weight:700;">'.e($roleName).'</span>';
+                }
+            }
+        }
+
+        if ($jobTitleId = $get('job_title_id')) {
+            $jobName = JobTitle::whereKey((int) $jobTitleId)->value('name');
+            if ($jobName) {
+                $chips[] = '<span style="display:inline-flex;align-items:center;padding:0.25rem 0.7rem;border-radius:9999px;background:#eef4ff;color:#1e6fe0;font-size:0.78rem;font-weight:600;">'.e($jobName).'</span>';
+            }
+        }
+
+        if ($mainDeptId = $get('main_department_id')) {
+            $mainName = Department::whereKey((int) $mainDeptId)->value('name');
+            if ($mainName) {
+                $chips[] = '<span style="display:inline-flex;align-items:center;padding:0.25rem 0.7rem;border-radius:9999px;background:#eef4ff;color:#1e6fe0;font-size:0.78rem;font-weight:600;">'.e($mainName).'</span>';
+            }
+        }
+
+        if ($subDeptId = $get('department_id')) {
+            $subName = Department::whereKey((int) $subDeptId)->value('name');
+            if ($subName) {
+                $chips[] = '<span style="display:inline-flex;align-items:center;padding:0.25rem 0.7rem;border-radius:9999px;background:#eef4ff;color:#1e6fe0;font-size:0.78rem;font-weight:600;">'.e(__('employees.role_access.summary_sub_dept_prefix', ['name' => $subName])).'</span>';
+            }
+            $compInfo = SaudiEmployeeRoleAccessService::getDepartmentCompaniesInfo((int) $subDeptId);
+            if (! $compInfo['is_global'] && count($compInfo['names']) > 0) {
+                $chips[] = '<span style="display:inline-flex;align-items:center;padding:0.25rem 0.7rem;border-radius:9999px;background:#eef4ff;color:#1e6fe0;font-size:0.78rem;font-weight:600;">'.e(__('employees.role_access.summary_companies_count', ['count' => count($compInfo['names'])])).'</span>';
+            }
+        }
+
+        $selectedCount = 0;
+        $seen = [];
+        foreach (array_keys(SaudiEmployeeRoleAccessService::getPermissionGroups()) as $groupKey) {
+            $vals = $get("perm_group_{$groupKey}");
+            if (is_array($vals)) {
+                foreach ($vals as $perm) {
+                    if (is_string($perm) && ! isset($seen[$perm])) {
+                        $seen[$perm] = true;
+                        $selectedCount++;
+                    }
+                }
+            }
+        }
+
+        $totalCount = SaudiEmployeeRoleAccessService::getTotalPermissionsCount();
+        $chips[] = '<span style="display:inline-flex;align-items:center;padding:0.25rem 0.7rem;border-radius:9999px;background:#f1f5f9;color:#334155;font-size:0.78rem;font-weight:600;">'.e(__('employees.role_access.summary_enabled_count', ['count' => $selectedCount, 'total' => $totalCount])).'</span>';
+
+        return new HtmlString('<div style="display:flex;flex-wrap:wrap;gap:0.45rem;align-items:center;">'.implode('', $chips).'</div>');
+    }
+}

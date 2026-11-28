@@ -6,12 +6,13 @@ use App\Filament\Actions\EmployeePerformanceAction;
 use App\Filament\Resources\SaudiEmployees\SaudiEmployeeResource;
 use App\Models\User;
 use App\Services\EmployeeAgeService;
-use App\Services\Payroll\EmployeeCompensationEligibilityService;
 use App\Services\EmployeeIdentityService;
+use App\Services\Payroll\EmployeeCompensationEligibilityService;
 use App\Services\Payroll\EmployeeSalaryProfileService;
+use App\Services\Payroll\SaudiCompensationGrantService;
 use App\Services\PersonCapacityService;
 use App\Services\PhoneService;
-use App\Services\Payroll\SaudiCompensationGrantService;
+use App\Services\SaudiEmployeeRoleAccessService;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\DatePicker;
@@ -231,7 +232,21 @@ class EditSaudiEmployee extends EditRecord
             $data['user_email'] = $user->email;
             $data['user_phone'] = $user->phone;
             $data['roles'] = $user->roles->pluck('name')->toArray();
+
+            $allPerms = $user->getAllPermissions()->pluck('name')->all();
+            $allPermSet = array_flip($allPerms);
+            foreach (SaudiEmployeeRoleAccessService::getPermissionGroups() as $groupKey => $group) {
+                $groupSelected = [];
+                foreach (array_keys($group['permissions']) as $perm) {
+                    if (isset($allPermSet[$perm])) {
+                        $groupSelected[] = $perm;
+                    }
+                }
+                $data["perm_group_{$groupKey}"] = $groupSelected;
+            }
         }
+
+        $data['main_department_id'] = SaudiEmployeeRoleAccessService::resolveMainDepartmentId($employee->department_id);
 
         if ($details) {
             $data['national_id'] = $details->national_id;
@@ -344,14 +359,16 @@ class EditSaudiEmployee extends EditRecord
                 'phone' => PhoneService::normalize($data['user_phone'] ?? $employee->user->phone),
             ];
 
-            if (! empty($data['user_password'])) {
+            if (! empty($data['user_password']) && SaudiEmployeeRoleAccessService::canManageRolesAndPermissions(auth()->user())) {
                 $userUpdate['password'] = Hash::make($data['user_password']);
             }
 
             $employee->user->update($userUpdate);
 
-            if (isset($data['roles'])) {
-                $employee->user->syncRoles($data['roles']);
+            if (SaudiEmployeeRoleAccessService::canManageRolesAndPermissions(auth()->user())) {
+                $roles = is_array($data['roles'] ?? null) ? $data['roles'] : [];
+                $selectedPermissions = SaudiEmployeeRoleAccessService::collectSelectedPermissionsFromState($data);
+                SaudiEmployeeRoleAccessService::syncUserRolesAndPermissions($employee->user, $roles, $selectedPermissions);
             }
         }
 

@@ -1,0 +1,118 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\UserType;
+use App\Models\Company;
+use App\Models\Department;
+use App\Models\User;
+use App\Services\SaudiEmployeeRoleAccessService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
+
+class SaudiEmployeeRoleAccessServiceTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_can_manage_roles_and_permissions_respects_authorization(): void
+    {
+        Permission::firstOrCreate(['name' => 'update_admin', 'guard_name' => 'web']);
+        $superAdminRole = Role::firstOrCreate(['name' => 'Super Admin', 'guard_name' => 'web']);
+
+        $superAdmin = User::factory()->create(['user_type' => UserType::ADMIN]);
+        $superAdmin->assignRole($superAdminRole);
+
+        $hrManager = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+        $hrManager->givePermissionTo('update_admin');
+
+        $regularEmployee = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+
+        $this->assertTrue(SaudiEmployeeRoleAccessService::canManageRolesAndPermissions($superAdmin));
+        $this->assertTrue(SaudiEmployeeRoleAccessService::canManageRolesAndPermissions($hrManager));
+        $this->assertFalse(SaudiEmployeeRoleAccessService::canManageRolesAndPermissions($regularEmployee));
+        $this->assertFalse(SaudiEmployeeRoleAccessService::canManageRolesAndPermissions(null));
+    }
+
+    public function test_sync_user_roles_and_permissions_separates_role_and_direct_permissions(): void
+    {
+        $p1 = Permission::firstOrCreate(['name' => 'view_any_saudi_employee', 'guard_name' => 'web']);
+        $p2 = Permission::firstOrCreate(['name' => 'update_saudi_employee', 'guard_name' => 'web']);
+        $p3 = Permission::firstOrCreate(['name' => 'view_any_leave', 'guard_name' => 'web']);
+
+        $role = Role::firstOrCreate(['name' => 'HR Viewer', 'guard_name' => 'web']);
+        $role->syncPermissions([$p1->name]);
+
+        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+
+        // Assign role + extra direct permission p2 (and non-existent perm should be ignored)
+        SaudiEmployeeRoleAccessService::syncUserRolesAndPermissions(
+            $user,
+            ['HR Viewer'],
+            [$p1->name, $p2->name, 'non_existent_perm']
+        );
+
+        $user->refresh();
+        $this->assertTrue($user->hasRole('HR Viewer'));
+        $this->assertTrue($user->hasPermissionTo($p1->name));
+        $this->assertTrue($user->hasPermissionTo($p2->name));
+        $this->assertSame([$p2->name], $user->getDirectPermissions()->pluck('name')->all());
+
+        // Resetting to role defaults clears direct permissions
+        SaudiEmployeeRoleAccessService::syncUserRolesAndPermissions(
+            $user,
+            ['HR Viewer'],
+            [$p1->name]
+        );
+
+        $user->refresh();
+        $this->assertSame([], $user->getDirectPermissions()->pluck('name')->all());
+        $this->assertTrue($user->hasPermissionTo($p1->name));
+        $this->assertFalse($user->hasPermissionTo($p3->name));
+    }
+
+    public function test_department_hierarchy_and_companies_helpers_work_together(): void
+    {
+        $company = Company::create([
+            'trade_name' => 'شركة الاختبار',
+            'status' => 'active',
+        ]);
+
+        $root = Department::create([
+            'name' => 'إدارة المجموعة',
+            'is_global' => true,
+            'status' => 'active',
+        ]);
+
+        $main = Department::create([
+            'name' => 'الموارد البشرية',
+            'parent_id' => $root->id,
+            'is_global' => true,
+            'status' => 'active',
+        ]);
+
+        $sub = Department::create([
+            'name' => 'شؤون الموظفين',
+            'parent_id' => $main->id,
+            'company_id' => $company->id,
+            'is_global' => false,
+            'status' => 'active',
+        ]);
+        $sub->companies()->sync([$company->id]);
+
+        $mainOptions = SaudiEmployeeRoleAccessService::getMainDepartmentOptions();
+        $this->assertArrayHasKey($root->id, $mainOptions);
+        $this->assertArrayHasKey($main->id, $mainOptions);
+        $this->assertArrayNotHasKey($sub->id, $mainOptions);
+
+        $subOptions = SaudiEmployeeRoleAccessService::getSubDepartmentOptions($main->id);
+        $this->assertArrayHasKey($sub->id, $subOptions);
+
+        $this->assertSame($main->id, SaudiEmployeeRoleAccessService::resolveMainDepartmentId($sub->id));
+
+        $compInfo = SaudiEmployeeRoleAccessService::getDepartmentCompaniesInfo($sub->id);
+        $this->assertFalse($compInfo['is_global']);
+        $this->assertSame(['شركة الاختبار'], $compInfo['names']);
+    }
+}
