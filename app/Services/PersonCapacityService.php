@@ -36,16 +36,11 @@ class PersonCapacityService
     }
 
     /**
-     * Resolve the capacity key from stored metadata, falling back to relations.
+     * Resolve the capacity key from the linked user relationships.
      */
     public static function resolveKey(mixed $record, string $for = 'employee'): string
     {
         $isOwner = $for === 'owner' || $record instanceof Owner;
-        $stored = is_array($record?->metadata) ? ($record->metadata['person_capacity'] ?? null) : null;
-
-        if (is_string($stored) && array_key_exists($stored, static::getOptions($isOwner ? 'owner' : 'employee'))) {
-            return $stored;
-        }
 
         return static::resolveLinkedCapacity($record, $isOwner);
     }
@@ -105,15 +100,16 @@ class PersonCapacityService
             ->label($isOwner ? __('owners.fields.person_capacity') : __('employees.fields.person_capacity'))
             ->state(function ($record) use ($isOwner) {
                 $ownerRecord = $isOwner || $record instanceof Owner;
-                $key = static::resolveLinkedCapacity($record, $ownerRecord);
-                $options = static::getOptions($ownerRecord ? 'owner' : 'employee');
+                $for = $ownerRecord ? 'owner' : 'employee';
+                $key = static::resolveKey($record, $for);
+                $options = static::getOptions($for);
 
                 return $options[$key];
             })
             ->badge()
             ->color(function ($record) use ($isOwner) {
                 $ownerRecord = $isOwner || $record instanceof Owner;
-                $key = static::resolveLinkedCapacity($record, $ownerRecord);
+                $key = static::resolveKey($record, $ownerRecord ? 'owner' : 'employee');
 
                 if ($key === 'employee_and_owner') {
                     return 'warning';
@@ -123,7 +119,7 @@ class PersonCapacityService
             })
             ->icon(function ($record) use ($isOwner) {
                 $ownerRecord = $isOwner || $record instanceof Owner;
-                $key = static::resolveLinkedCapacity($record, $ownerRecord);
+                $key = static::resolveKey($record, $ownerRecord ? 'owner' : 'employee');
 
                 if ($key === 'employee_and_owner') {
                     return 'heroicon-m-briefcase';

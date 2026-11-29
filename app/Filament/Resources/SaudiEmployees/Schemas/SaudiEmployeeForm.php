@@ -8,9 +8,8 @@ use App\Models\Owner;
 use App\Models\User;
 use App\Services\CompanyFormService;
 use App\Services\EmployeeAgeService;
-use App\Services\Payroll\EmployeeSalaryProfileService;
-use App\Services\Payroll\SaudiPayrollPolicyService;
 use App\Services\EmployeeServiceDurationService;
+use App\Services\Payroll\SaudiPayrollPolicyService;
 use App\Services\PersonCapacityService;
 use App\Services\PhoneService;
 use Carbon\Carbon;
@@ -22,7 +21,6 @@ use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Support\HtmlString;
-use Spatie\Permission\Models\Role;
 
 class SaudiEmployeeForm
 {
@@ -266,8 +264,6 @@ class SaudiEmployeeForm
                     ->schema([
                         CompanyFormService::makeCompanySelect(),
                         CompanyFormService::makeBranchSelect(),
-                        CompanyFormService::makeDepartmentSelect(),
-                        CompanyFormService::makeJobTitleSelect(),
 
                         Select::make('employment_type')
                             ->label(__('employees.fields.employment_type'))
@@ -295,25 +291,7 @@ class SaudiEmployeeForm
                         ...EmployeeServiceDurationService::makeFormFields(),
                     ]),
 
-                Section::make(__('employees.fields.dashboard_access_section'))
-                    ->description(__('employees.fields.dashboard_access_desc'))
-                    ->icon('heroicon-o-shield-check')
-                    ->columns(2)
-                    ->schema([
-                        Select::make('roles')
-                            ->label(__('employees.fields.role_label'))
-                            ->options(fn () => Role::where('name', '!=', 'Super Admin')->pluck('name', 'name'))
-                            ->multiple()
-                            ->searchable()
-                            ->preload()
-                            ->placeholder(__('employees.fields.role_placeholder')),
-
-                        TextInput::make('user_password')
-                            ->label(__('employees.fields.password_login'))
-                            ->password()
-                            ->revealable()
-                            ->placeholder(__('employees.fields.password_login_placeholder')),
-                    ]),
+                SaudiEmployeeRoleAccessSection::make(),
             ]);
     }
 
