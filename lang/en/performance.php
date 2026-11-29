@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'loading' => 'Loading...',
     'cache' => [
         'hint' => 'Indicators may lag changes by up to :seconds seconds. Statements show current data.',
         'calculated_at' => 'Oldest displayed indicator calculated at: :time',

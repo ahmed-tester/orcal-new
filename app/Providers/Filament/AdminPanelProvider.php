@@ -25,6 +25,7 @@ use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\HtmlString;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class AdminPanelProvider extends PanelProvider
@@ -56,6 +57,12 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
                 fn () => view('filament.custom-sidebar')
+            )
+            ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                fn () => request()->is('*company-department-performance*')
+                    ? new HtmlString('<link rel="stylesheet" href="'.asset('css/company-department-performance.css').'?v='.filemtime(public_path('css/company-department-performance.css')).'">')
+                    : ''
             )
             ->renderHook(
                 PanelsRenderHook::GLOBAL_SEARCH_BEFORE,
