@@ -14,16 +14,25 @@ use App\Models\Task;
 use App\Models\TaskAssignment;
 use App\Models\TaskAssignmentItem;
 use App\Models\User;
+use App\Services\CompanyDepartmentPerformanceService;
 use App\Services\CompanySummaryOverviewService;
 use App\Services\EmployeePerformanceAccessService;
+use App\Services\PerformanceDashboardCacheService;
+use App\Services\PerformanceDashboardDiagnostics;
+use App\Services\PerformanceDashboardReadContext;
 use Filament\Facades\Filament;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class CompanySummaryOverviewTest extends TestCase
@@ -126,6 +135,7 @@ class CompanySummaryOverviewTest extends TestCase
 
         Schema::create('supervision_shifts', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('company_id')->nullable();
             $table->foreignId('supervisor_id');
             $table->string('type')->default('supervision');
             $table->string('status')->default('active');
@@ -225,6 +235,461 @@ class CompanySummaryOverviewTest extends TestCase
         Permission::findOrCreate('view_any_company', 'web');
         Permission::findOrCreate('view_any_task_assignment', 'web');
         Permission::findOrCreate('view_any_service_transaction', 'web');
+        if (Schema::hasTable('departments') && ! Schema::hasColumn('departments', 'manager_id')) {
+            Schema::table('departments', function (Blueprint $table) {
+                $table->unsignedBigInteger('manager_id')->nullable();
+            });
+        }
+
+        foreach (['employees', 'departments', 'job_titles'] as $tableName) {
+            if (Schema::hasTable($tableName) && ! Schema::hasColumn($tableName, 'deleted_at')) {
+                Schema::table($tableName, function (Blueprint $table) {
+                    $table->softDeletes();
+                });
+            }
+        }
+
+    }
+
+    public function test_dashboard_read_profile(): void
+    {
+        $company = Company::create(['trade_name' => 'Performance fixture']);
+        $admin = User::factory()->create(['user_type' => UserType::SUPER_ADMIN->value]);
+        $admin->assignRole(UserType::SUPER_ADMIN->value);
+        $this->actingAs($admin);
+        $filters = ['company_id' => [$company->id]];
+        $samples = [];
+
+        for ($sample = 0; $sample < 5; $sample++) {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $started = hrtime(true);
+            $summary = PerformanceDashboardReadContext::run(fn () => CompanySummaryOverviewService::build($filters, [$company->id]));
+            PerformanceDashboardReadContext::run(fn () => CompanyDepartmentPerformanceService::getDepartmentsOverview($filters));
+            $samples[] = [
+                'ms' => round((hrtime(true) - $started) / 1e6, 2),
+                'queries' => count(DB::getQueryLog()),
+                'sql_ms' => array_sum(array_column(DB::getQueryLog(), 'time')),
+                'owners' => count(array_filter(DB::getQueryLog(), fn ($entry) => str_contains($entry['query'], '"owners"'))),
+                'companies' => count(array_filter(DB::getQueryLog(), fn ($entry) => str_contains($entry['query'], '"companies"'))),
+            ];
+            DB::disableQueryLog();
+            $this->assertArrayHasKey('cards', $summary);
+        }
+
+        if (getenv('PERFORMANCE_BENCHMARK')) {
+            fwrite(STDERR, "\nDashboard SQLite fixture: ".json_encode($samples)."\n");
+        }
+    }
+
+    public function test_dashboard_cache_expires_refreshes_and_preserves_nested_values(): void
+    {
+        $this->travelTo(now()->startOfSecond());
+        $this->dashboardAdmin();
+        $cache = app(PerformanceDashboardCacheService::class);
+        $context = $cache->context([]);
+        $calls = 0;
+        $read = function () use (&$calls) {
+            $calls++;
+
+            return ['rows' => collect([7 => (object) ['score' => $calls, 'deductions' => collect()]]), 'missing' => null];
+        };
+
+        $first = $cache->remember('codec', $context, [], $read);
+        $second = $cache->remember('codec', $context, [], $read);
+        $this->assertSame(1, $calls);
+        $this->assertSame(1, $second['value']['rows'][7]->score);
+        $this->assertInstanceOf(Collection::class, $second['value']['rows'][7]->deductions);
+        $this->assertSame($first['calculated_at'], $second['calculated_at']);
+
+        $this->travel(60)->seconds();
+        $this->assertSame(2, $cache->remember('codec', $cache->context([]), [], $read)['value']['rows'][7]->score);
+        $this->assertTrue($cache->refresh());
+        $this->assertFalse($cache->refresh());
+        $this->assertSame(3, $cache->remember('codec', $cache->context([]), [], $read)['value']['rows'][7]->score);
+    }
+
+    public function test_dashboard_cache_isolates_filters_scope_users_and_permission_changes(): void
+    {
+        $admin = $this->dashboardAdmin();
+        $cache = app(PerformanceDashboardCacheService::class);
+        $context = $cache->context(['company_id' => [2, 1]]);
+        $calls = 0;
+        $read = function () use (&$calls) {
+            return ++$calls;
+        };
+        $cache->remember('isolation', $context, ['department' => null], $read);
+        $cache->remember('isolation', $cache->context(['company_id' => [1, 2]]), ['department' => null], $read);
+        $this->assertSame(1, $calls);
+        $cache->remember('isolation', $context, ['department' => 'unassigned'], $read);
+        $cache->remember('isolation', $cache->context(['search' => 'other']), [], $read);
+        $cache->remember('isolation', $cache->context(['branch_id' => 9]), [], $read);
+        $cache->remember('isolation', $cache->context(['date_from' => now()->subMonth()->toDateString()]), [], $read);
+        $this->assertSame(5, $calls);
+
+        $admin->givePermissionTo('view_any_debt');
+        $changed = $cache->context(['company_id' => [1, 2]]);
+        $this->assertNotSame($context, $changed);
+        $cache->remember('isolation', $changed, ['department' => null], $read);
+        $this->assertSame(6, $calls);
+        $this->dashboardAdmin();
+        $cache->remember('isolation', $cache->context(['company_id' => [1, 2]]), ['department' => null], $read);
+        $this->assertSame(7, $calls);
+    }
+
+    public function test_dashboard_cache_rechecks_owner_coverage_before_a_hit(): void
+    {
+        $company = Company::create(['trade_name' => 'Cache owner scope']);
+        $owner = User::factory()->create(['user_type' => UserType::OWNER->value]);
+        $owner->assignRole(UserType::OWNER->value);
+        DB::table('owners')->insert(['company_id' => $company->id, 'user_id' => $owner->id]);
+        $this->actingAs($owner);
+        $cache = app(PerformanceDashboardCacheService::class);
+        $cache->remember('owner', $cache->context([]), [], fn () => 42);
+        DB::table('owners')->where('user_id', $owner->id)->delete();
+
+        $this->expectException(HttpException::class);
+        $cache->context([]);
+    }
+
+    public function test_dashboard_cache_never_retries_business_errors_and_can_be_disabled(): void
+    {
+        $this->dashboardAdmin();
+        $cache = app(PerformanceDashboardCacheService::class);
+        $context = $cache->context([]);
+        $calls = 0;
+        try {
+            $cache->remember('error', $context, [], function () use (&$calls) {
+                $calls++;
+                throw new \RuntimeException('Business calculation failed');
+            });
+            $this->fail('Business failure must propagate.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('Business calculation failed', $exception->getMessage());
+        }
+        $this->assertSame(1, $calls);
+        $this->assertSame(5, $cache->remember('error', $context, [], fn () => 5)['value']);
+        config(['performance.cache_enabled' => false]);
+        $this->assertSame(6, $cache->remember('error', $context, [], fn () => 6)['value']);
+    }
+
+    public function test_dashboard_cache_falls_back_when_the_store_is_unavailable(): void
+    {
+        $this->dashboardAdmin();
+        $cache = app(PerformanceDashboardCacheService::class);
+        $context = $cache->context([]);
+        config(['performance.cache_store' => 'missing-dashboard-store']);
+        $calls = 0;
+        $value = $cache->remember('unavailable', $context, [], function () use (&$calls) {
+            $calls++;
+
+            return 42;
+        });
+        $this->assertSame(42, $value['value']);
+        $this->assertSame(1, $calls);
+    }
+
+    public function test_dashboard_cache_does_not_extend_slow_calculations_or_cross_midnight(): void
+    {
+        $this->travelTo(now()->startOfDay()->addHours(23)->addMinutes(59)->addSeconds(50));
+        $this->dashboardAdmin();
+        $cache = app(PerformanceDashboardCacheService::class);
+        $context = $cache->context([]);
+        $cache->remember('day', $context, [], fn () => 1);
+        $this->travel(11)->seconds();
+        $this->assertNotSame($context['day'], $cache->context([])['day']);
+        $calls = 0;
+        $read = function () use (&$calls) {
+            $calls++;
+            $this->travel(61)->seconds();
+
+            return $calls;
+        };
+        $cache->remember('slow', $cache->context([]), [], $read);
+        $this->assertSame(2, $cache->remember('slow', $cache->context([]), [], $read)['value']);
+    }
+
+    public function test_dashboard_read_scope_reuses_companies_only_during_read_and_cleans_up_after_errors(): void
+    {
+        $this->dashboardAdmin();
+        $read = fn () => CompanyDepartmentPerformanceService::getAuthorizedCompanyIds();
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        PerformanceDashboardReadContext::run(function () use ($read) {
+            $read();
+            $read();
+        });
+        $companyReads = array_filter(DB::getQueryLog(), fn ($query) => str_contains($query['query'], '"companies"'));
+        DB::disableQueryLog();
+        $this->assertCount(1, $companyReads);
+        try {
+            PerformanceDashboardReadContext::run(function () use ($read) {
+                $read();
+                throw new \RuntimeException('Read failed');
+            });
+        } catch (\RuntimeException) {
+        }
+        Company::create(['trade_name' => 'New company after failed read']);
+        $this->assertNotEmpty($read());
+    }
+
+    public function test_dashboard_page_warm_read_refresh_and_live_statement(): void
+    {
+        $this->dashboardAdmin();
+        $company = Company::create(['trade_name' => 'Cache integration']);
+        Filament::setCurrentPanel(Filament::getDefaultPanel());
+        $page = Livewire::test(CompanyDepartmentPerformance::class)
+            ->assertSee(__('performance.cache.refresh'));
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $page->call('$refresh')->assertOk();
+        $aggregateReads = array_filter(DB::getQueryLog(), fn ($entry) => str_contains($entry['query'], 'task_assignment_items'));
+        DB::disableQueryLog();
+        $this->assertCount(0, $aggregateReads);
+        DB::table('debts')->insert(['company_id' => $company->id, 'debt_date' => now()->toDateString(), 'total_amount' => 500, 'remaining_amount' => 500]);
+        $page->call('openStatement', 'financial', 'debt_total')->assertSet('showStatementModal', true)->assertSee('500');
+        $page->call('closeStatement')->call('refreshPerformanceData')->assertOk()->assertSee('500');
+    }
+
+    public function test_dashboard_cache_context_separates_super_admin_from_owner_and_uses_configured_durations(): void
+    {
+        $this->travelTo(now()->startOfSecond());
+        config([
+            'performance.cache_ttl_seconds' => 90,
+            'performance.cache_refresh_cooldown_seconds' => 12,
+        ]);
+
+        $company = Company::create(['trade_name' => 'Context Role Company']);
+        $admin = $this->dashboardAdmin();
+        $admin->assignRole(UserType::OWNER->value);
+        $cache = app(PerformanceDashboardCacheService::class);
+
+        $adminContext = $cache->context([]);
+        $this->assertTrue($adminContext['super_admin']);
+        $this->assertFalse($adminContext['owner']);
+
+        $owner = User::factory()->create(['user_type' => UserType::OWNER->value]);
+        $owner->assignRole(UserType::OWNER->value);
+        DB::table('owners')->insert(['company_id' => $company->id, 'user_id' => $owner->id]);
+        $this->actingAs($owner);
+
+        $ownerContext = $cache->context([]);
+        $this->assertFalse($ownerContext['super_admin']);
+        $this->assertTrue($ownerContext['owner']);
+
+        $this->assertTrue($cache->refresh());
+        $this->assertFalse($cache->refresh());
+        $this->travel(11)->seconds();
+        $this->assertFalse($cache->refresh());
+        $this->travel(1)->seconds();
+        $this->assertTrue($cache->refresh());
+
+        Filament::setCurrentPanel(Filament::getDefaultPanel());
+        $page = Livewire::test(CompanyDepartmentPerformance::class)
+            ->assertSee(__('performance.cache.hint', ['seconds' => 90]));
+
+        $page->call('refreshPerformanceData')
+            ->assertNotified(
+                \Filament\Notifications\Notification::make()
+                    ->body(__('performance.cache.wait', ['seconds' => 12]))
+                    ->warning()
+            );
+    }
+
+    public function test_dashboard_refresh_clears_explicit_source_and_derived_computed_properties(): void
+    {
+        Schema::create('job_titles', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('company_id')->nullable();
+            $table->string('name');
+            $table->unsignedInteger('sort_order')->default(0);
+            $table->softDeletes();
+            $table->timestamps();
+        });
+        $this->travelTo(now()->startOfSecond());
+        $this->dashboardAdmin();
+        $company = Company::create(['trade_name' => 'Refresh Derived Co']);
+        $department = Department::create(['company_id' => $company->id, 'name' => 'Refresh Derived Dept']);
+        $employeeUser = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE->value, 'name' => 'Refresh Employee']);
+        Employee::create(['user_id' => $employeeUser->id, 'company_id' => $company->id, 'department_id' => $department->id]);
+        Filament::setCurrentPanel(Filament::getDefaultPanel());
+
+        $page = Livewire::test(CompanyDepartmentPerformance::class)
+            ->call('showOperationsOverview')
+            ->call('selectCompany', $company->id)
+            ->assertOk();
+
+        $beforeDisplayed = $page->instance()->displayedDepartments;
+        $this->assertCount(1, $beforeDisplayed);
+        $this->assertSame('Refresh Derived Dept', $beforeDisplayed->first()->department_name);
+
+        Department::create(['company_id' => $company->id, 'name' => 'Added After Cache Dept']);
+        $secondUser = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE->value, 'name' => 'Second Employee']);
+        $secondDept = Department::where('name', 'Added After Cache Dept')->firstOrFail();
+        Employee::create(['user_id' => $secondUser->id, 'company_id' => $company->id, 'department_id' => $secondDept->id]);
+
+        // Same Livewire instance: calling refreshPerformanceData must clear both departmentsSummary and derived displayedDepartments.
+        $page->instance()->refreshPerformanceData();
+        $afterDisplayed = $page->instance()->displayedDepartments;
+        $this->assertCount(2, $afterDisplayed);
+        $this->assertTrue($afterDisplayed->pluck('department_name')->contains('Added After Cache Dept'));
+    }
+
+    public function test_dashboard_cache_tracks_supervisor_team_and_denies_revoked_supervision(): void
+    {
+        $company = Company::create(['trade_name' => 'Supervisor cache scope']);
+        Permission::findOrCreate(EmployeePerformanceAccessService::SUPERVISE_PERMISSION, 'web');
+        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE->value]);
+        $user->givePermissionTo(EmployeePerformanceAccessService::SUPERVISE_PERMISSION);
+        $employee = Employee::create(['user_id' => $user->id, 'company_id' => $company->id]);
+        $shift = SupervisionShift::create([
+            'company_id' => $company->id, 'supervisor_id' => $employee->id,
+            'assigned_employees' => [$employee->id], 'status' => 'active',
+            'start_date' => now()->startOfMonth(), 'end_date' => now()->endOfMonth(),
+        ]);
+        $this->actingAs($user);
+        $cache = app(PerformanceDashboardCacheService::class);
+        $original = $cache->context([]);
+        $cache->remember('team', $original, [], fn () => 1);
+        DB::table('supervision_shifts')->where('id', $shift->id)->update(['assigned_employees' => json_encode([])]);
+        $changed = $cache->context([]);
+        $this->assertNotSame($original, $changed);
+        $this->assertSame(2, $cache->remember('team', $changed, [], fn () => 2)['value']);
+        DB::table('employees')->where('id', $employee->id)->update(['branch_id' => 8]);
+        $this->assertSame(8, $cache->context([])['branch']);
+        $user->revokePermissionTo(EmployeePerformanceAccessService::SUPERVISE_PERMISSION);
+
+        $this->expectException(HttpException::class);
+        $cache->context([]);
+    }
+
+    public function test_dashboard_cache_persists_across_file_store_instances(): void
+    {
+        $this->dashboardAdmin();
+        $path = storage_path('framework/testing/performance-'.Str::uuid());
+        config(['cache.stores.performance_test' => ['driver' => 'file', 'path' => $path], 'performance.cache_store' => 'performance_test']);
+        $cache = app(PerformanceDashboardCacheService::class);
+        $context = $cache->context([]);
+        try {
+            $cache->remember('file', $context, [], fn () => 42);
+            Cache::forgetDriver('performance_test');
+            $this->assertSame(42, $cache->remember('file', $context, [], fn () => 99)['value']);
+        } finally {
+            $this->assertStringStartsWith(storage_path('framework/testing/performance-'), $path);
+            File::deleteDirectory($path);
+        }
+    }
+
+    public function test_dashboard_cache_keeps_empty_values_and_does_not_serialize_models(): void
+    {
+        $this->dashboardAdmin();
+        $cache = app(PerformanceDashboardCacheService::class);
+        $context = $cache->context([]);
+        $cache->remember('empty', $context, [], fn () => null);
+        $this->assertNull($cache->remember('empty', $context, [], fn () => 42)['value']);
+        $this->expectException(\LogicException::class);
+        $cache->remember('model', $context, [], fn () => new Company);
+    }
+
+    public function test_dashboard_page_profile(): void
+    {
+        if (getenv('PERFORMANCE_BENCHMARK') !== 'page') {
+            $this->markTestSkipped('Optional local dashboard benchmark.');
+        }
+        $admin = $this->dashboardAdmin();
+        $company = Company::create(['trade_name' => 'Dashboard profile fixture']);
+        $department = Department::create(['company_id' => $company->id, 'name' => 'Profile department']);
+        for ($i = 0; $i < 10; $i++) {
+            $employeeUser = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE->value]);
+            Employee::create(['user_id' => $employeeUser->id, 'company_id' => $company->id, 'department_id' => $department->id]);
+        }
+        Filament::setCurrentPanel(Filament::getDefaultPanel());
+        config(['performance.cache_enabled' => false]);
+        $page = Livewire::test(CompanyDepartmentPerformance::class)->assertOk();
+        $results = [];
+        foreach (['direct', 'cold', 'warm'] as $mode) {
+            config(['performance.cache_enabled' => $mode !== 'direct']);
+            for ($sample = 0; $sample < 5; $sample++) {
+                if ($mode === 'cold') {
+                    session()->put('performance_dashboard.'.$admin->id.'.revision', (string) Str::uuid());
+                }
+                DB::enableQueryLog();
+                DB::flushQueryLog();
+                $started = hrtime(true);
+                $page->call('$refresh')->assertOk();
+                $results[$mode][] = [
+                    'ms' => round((hrtime(true) - $started) / 1e6, 2),
+                    'queries' => count(DB::getQueryLog()),
+                    'sql_ms' => round(array_sum(array_column(DB::getQueryLog(), 'time')), 2),
+                    'task_queries' => count(array_filter(DB::getQueryLog(), fn ($entry) => str_contains($entry['query'], 'task_assignment_items'))),
+                    'html_bytes' => strlen($page->html()),
+                ];
+                DB::disableQueryLog();
+            }
+        }
+        file_put_contents(storage_path('logs/performance-dashboard-profile.json'), json_encode($results, JSON_PRETTY_PRINT));
+        fwrite(STDERR, "\nDashboard page SQLite fixture: ".json_encode($results)."\n");
+    }
+
+    public function test_dashboard_operations_and_employee_cache_round_trip(): void
+    {
+        Schema::create('job_titles', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('company_id')->nullable();
+            $table->string('name');
+            $table->unsignedInteger('sort_order')->default(0);
+            $table->softDeletes();
+            $table->timestamps();
+        });
+        $this->dashboardAdmin();
+        $company = Company::create(['trade_name' => 'Operations cache company']);
+        $department = Department::create(['company_id' => $company->id, 'name' => 'Operations cache department']);
+        $employeeUser = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE->value, 'name' => 'Cached operations employee']);
+        Employee::create(['user_id' => $employeeUser->id, 'company_id' => $company->id, 'department_id' => $department->id]);
+        Filament::setCurrentPanel(Filament::getDefaultPanel());
+
+        Livewire::test(CompanyDepartmentPerformance::class)
+            ->call('showOperationsOverview')->assertSee('Operations cache company')
+            ->call('selectCompany', $company->id)->assertSee('Operations cache department')
+            ->call('selectDepartment', $department->id)->assertSee('Cached operations employee')
+            ->call('$refresh')->assertSee('Cached operations employee')->assertOk();
+    }
+
+    public function test_dashboard_diagnostics_headers_on_real_livewire_update_and_manual_refresh(): void
+    {
+        config(['performance.diagnostics_enabled' => true]);
+        $this->dashboardAdmin();
+        Company::create(['trade_name' => 'Diagnostics integration']);
+        Filament::setCurrentPanel(Filament::getDefaultPanel());
+        $page = Livewire::test(CompanyDepartmentPerformance::class);
+        $payload = ['components' => [[
+            'snapshot' => json_encode($page->snapshot),
+            'updates' => [],
+            'calls' => [['method' => '$refresh', 'params' => []]],
+        ]]];
+        $uri = app('livewire')->getUpdateUri();
+        $response = $this->withHeader('X-Livewire', 'true')->postJson($uri, $payload)->assertOk();
+        $header = $response->headers->get('Server-Timing');
+        $this->assertNotNull($header);
+        $this->assertStringContainsString('pd-context;dur=', $header);
+        $this->assertMatchesRegularExpression('/pd-hits;desc="[1-9][0-9]*"/', $header);
+        $this->assertStringContainsString('pd-misses;desc="0"', $header);
+        $this->assertNull(PerformanceDashboardDiagnostics::current());
+
+        $payload['components'][0]['snapshot'] = $response->json('components.0.snapshot');
+        $payload['components'][0]['calls'] = [['method' => 'refreshPerformanceData', 'params' => []]];
+        $fresh = $this->postJson($uri, $payload)->assertOk();
+        $this->assertMatchesRegularExpression('/pd-misses;desc="[1-9][0-9]*"/', $fresh->headers->get('Server-Timing'));
+        $this->assertStringContainsString('pd-hits;desc="0"', $fresh->headers->get('Server-Timing'));
+    }
+
+    private function dashboardAdmin(): User
+    {
+        $user = User::factory()->create(['user_type' => UserType::SUPER_ADMIN->value]);
+        $user->assignRole(UserType::SUPER_ADMIN->value);
+        $this->actingAs($user);
+
+        return $user;
     }
 
     public function test_can_access_allows_super_admin_owner_and_supervisor_only(): void
@@ -263,6 +728,7 @@ class CompanySummaryOverviewTest extends TestCase
         $saudiSupervisorUser->givePermissionTo(EmployeePerformanceAccessService::SUPERVISE_PERMISSION);
         SupervisionShift::create([
             'supervisor_id' => $saudiSupervisorEmp->id,
+            'company_id' => $company->id,
             'status' => 'active',
             'assigned_employees' => [],
             'start_date' => now()->startOfMonth(),
@@ -404,6 +870,7 @@ class CompanySummaryOverviewTest extends TestCase
         $supervisorEmp = Employee::create(['user_id' => $supervisorUser->id, 'company_id' => $companyA->id]);
         SupervisionShift::create([
             'supervisor_id' => $supervisorEmp->id,
+            'company_id' => $companyA->id,
             'assigned_employees' => [],
             'start_date' => now()->startOfMonth(),
             'end_date' => now()->endOfMonth(),

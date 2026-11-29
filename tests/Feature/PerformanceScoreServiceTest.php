@@ -171,6 +171,20 @@ class PerformanceScoreServiceTest extends TestCase
             $table->json('metadata')->nullable();
             $table->timestamps();
         });
+        if (Schema::hasTable('departments') && ! Schema::hasColumn('departments', 'manager_id')) {
+            Schema::table('departments', function (Blueprint $table) {
+                $table->unsignedBigInteger('manager_id')->nullable();
+            });
+        }
+
+        foreach (['employees', 'departments', 'job_titles'] as $tableName) {
+            if (Schema::hasTable($tableName) && ! Schema::hasColumn($tableName, 'deleted_at')) {
+                Schema::table($tableName, function (Blueprint $table) {
+                    $table->softDeletes();
+                });
+            }
+        }
+
     }
 
     private function actingSuperAdmin(): User

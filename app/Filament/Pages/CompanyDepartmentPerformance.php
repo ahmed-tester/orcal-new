@@ -4,8 +4,10 @@ namespace App\Filament\Pages;
 
 use App\Filament\Resources\Attendance\AttendanceResource;
 use App\Filament\Resources\Attendance\Pages\AttendanceSummary;
+use App\Filament\Resources\ForeignEmployees\ForeignEmployeeResource;
 use App\Filament\Resources\Leaves\LeaveResource;
 use App\Filament\Resources\Leaves\Pages\LeavesSummary;
+use App\Filament\Resources\SaudiEmployees\SaudiEmployeeResource;
 use App\Filament\Resources\Tickets\TicketResource;
 use App\Filament\Resources\TreasuryTransactions\TreasuryTransactionResource;
 use App\Filament\Resources\Violations\Pages\ViolationsSummary;
@@ -24,7 +26,13 @@ use App\Services\CompanySummaryOverviewService;
 use App\Services\CompanyTicketsPerformanceService;
 use App\Services\CompanyViolationsPerformanceService;
 use App\Services\LeaveSummaryService;
+use App\Services\PerformanceDashboardCacheService;
+use App\Services\PerformanceDashboardDiagnostics;
+use App\Services\PerformanceDashboardReadContext;
 use App\Services\PerformanceScoreService;
+use Carbon\Carbon;
+use Closure;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\Support\Htmlable;
@@ -39,6 +47,121 @@ class CompanyDepartmentPerformance extends Page
 {
     use HasFilterBarState;
     use WithPagination;
+
+    protected array $performanceCalculatedAt = [];
+
+    public function boot(): void
+    {
+        PerformanceDashboardDiagnostics::markDashboard();
+    }
+
+    #[Computed]
+    public function performanceCacheContext(): array
+    {
+        return PerformanceDashboardDiagnostics::measure('context', function () {
+            abort_unless(self::canAccess(), 403);
+
+            return app(PerformanceDashboardCacheService::class)->context($this->filters());
+        });
+    }
+
+    private function cachedPerformance(string $dataset, Closure $read): mixed
+    {
+        if (! config('performance.cache_enabled', true)) {
+            $this->performanceCalculatedAt[$dataset] = now()->timestamp;
+            PerformanceDashboardDiagnostics::cacheResult('disabled');
+
+            return PerformanceDashboardDiagnostics::measure('build', fn () => PerformanceDashboardReadContext::run($read));
+        }
+
+        $context = $this->performanceCacheContext;
+        $scope = [$this->selectedCompanyId, $this->selectedDepartmentId, $this->summaryDepartmentId];
+        $result = PerformanceDashboardReadContext::run(
+            fn () => app(PerformanceDashboardCacheService::class)->remember($dataset, $context, $scope, $read),
+            ['companies:'.auth()->id() => $context['companies']],
+        );
+        $this->performanceCalculatedAt[$dataset] = $result['calculated_at'];
+
+        return $result['value'];
+    }
+
+    private const REFRESHABLE_COMPUTED_PROPERTIES = [
+        // Cache context, access & filter options
+        'performanceCacheContext',
+        'authorizedCompanyIds',
+        'companyFilterOptions',
+        'branchFilterOptions',
+        'canViewWorkforceOverview',
+        'canViewViolationsOverview',
+        'canViewComplianceOverview',
+        'canViewFinancialOverview',
+        'canViewTicketsOverview',
+        // Summary & department overview
+        'summaryData',
+        'departmentsOverview',
+        'selectedSummaryDepartment',
+        'detailsDepartment',
+        // Operations
+        'overallStats',
+        'performanceScore',
+        'companiesSummary',
+        'selectedCompany',
+        'selectedDepartment',
+        'departmentsSummary',
+        'displayedDepartments',
+        'topRankedDepartments',
+        'employeesSummary',
+        'displayedEmployees',
+        'topRankedEmployees',
+        // Workforce, compliance, violations, financial & tickets
+        'workforceOverview',
+        'workforceCardGroups',
+        'workforcePreviews',
+        'complianceOverview',
+        'complianceCardGroups',
+        'compliancePreviews',
+        'violationsOverview',
+        'violationsRegisterUrl',
+        'financialOverview',
+        'financialCardGroups',
+        'financialPreviews',
+        'treasurySummaryUrl',
+        'ticketsOverview',
+        'ticketsRegisterUrl',
+        // Statement modal
+        'statementTitle',
+        'statementRecords',
+    ];
+
+    public function refreshPerformanceData(): void
+    {
+        abort_unless(self::canAccess(), 403);
+        $cache = app(PerformanceDashboardCacheService::class);
+        if (! $cache->refresh()) {
+            Notification::make()
+                ->body(__('performance.cache.wait', ['seconds' => $cache->refreshCooldownSeconds()]))
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        foreach (self::REFRESHABLE_COMPUTED_PROPERTIES as $property) {
+            unset($this->{$property});
+        }
+        $this->performanceCalculatedAt = [];
+    }
+
+    public function performanceCacheTtlSeconds(): int
+    {
+        return app(PerformanceDashboardCacheService::class)->ttlSeconds();
+    }
+
+    public function performanceDataTimestamp(): ?string
+    {
+        return $this->performanceCalculatedAt === [] ? null
+            : Carbon::createFromTimestamp(min($this->performanceCalculatedAt), config('app.timezone'))->format('H:i:s');
+    }
 
     protected static string|null|\BackedEnum $navigationIcon = 'heroicon-o-chart-bar-square';
 
@@ -178,7 +301,7 @@ class CompanyDepartmentPerformance extends Page
 
     public function handleFilterBarUpdate(): void
     {
-        unset($this->branchFilterOptions, $this->departmentsOverview, $this->summaryData);
+        unset($this->performanceCacheContext, $this->branchFilterOptions, $this->departmentsOverview, $this->summaryData);
         $this->clearUnavailableBranchFilter();
 
         $this->resetPage();
@@ -249,11 +372,11 @@ class CompanyDepartmentPerformance extends Page
             return null;
         }
 
-        return CompanySummaryOverviewService::build(
+        return $this->cachedPerformance('summary', fn () => CompanySummaryOverviewService::build(
             $this->filters(),
             $this->authorizedCompanyIds,
             $this->summaryDepartmentId,
-        );
+        ));
     }
 
     #[Computed]
@@ -350,7 +473,7 @@ class CompanyDepartmentPerformance extends Page
     {
         abort_unless($this->canViewFinancialOverview, 403);
 
-        return CompanyFinancialPerformanceService::overview($this->filters(), $this->authorizedCompanyIds);
+        return $this->cachedPerformance('financial', fn () => CompanyFinancialPerformanceService::overview($this->filters(), $this->authorizedCompanyIds));
     }
 
     #[Computed]
@@ -424,7 +547,7 @@ class CompanyDepartmentPerformance extends Page
     {
         abort_unless($this->canViewComplianceOverview, 403);
 
-        return CompanyCompliancePerformanceService::getStats($this->filters());
+        return $this->cachedPerformance('compliance', fn () => CompanyCompliancePerformanceService::getStats($this->filters()));
     }
 
     #[Computed]
@@ -491,7 +614,9 @@ class CompanyDepartmentPerformance extends Page
     #[Computed]
     public function violationsOverview(): array
     {
-        return CompanyViolationsPerformanceService::getStats($this->filters());
+        abort_unless($this->canViewViolationsOverview, 403);
+
+        return $this->cachedPerformance('violations', fn () => CompanyViolationsPerformanceService::getStats($this->filters()));
     }
 
     #[Computed]
@@ -509,7 +634,7 @@ class CompanyDepartmentPerformance extends Page
     {
         abort_unless($this->canViewTicketsOverview, 403);
 
-        return CompanyTicketsPerformanceService::getStats($this->filters());
+        return $this->cachedPerformance('tickets', fn () => CompanyTicketsPerformanceService::getStats($this->filters()));
     }
 
     #[Computed]
@@ -536,8 +661,8 @@ class CompanyDepartmentPerformance extends Page
         return [
             'month' => $month,
             'year' => $year,
-            'attendance' => $canViewAttendance ? AttendanceSummaryService::getStats($filters + ['month' => $month], $employeeIds) : null,
-            'leaves' => $canViewLeaves ? LeaveSummaryService::getOverviewStats($filters + ['year' => $year], $employeeIds) : null,
+            'attendance' => $canViewAttendance ? $this->cachedPerformance('attendance', fn () => AttendanceSummaryService::getStats($filters + ['month' => $month], $employeeIds)) : null,
+            'leaves' => $canViewLeaves ? $this->cachedPerformance('leaves', fn () => LeaveSummaryService::getOverviewStats($filters + ['year' => $year], $employeeIds)) : null,
             'attendance_url' => $canViewAttendance && $employeeIds === null ? AttendanceResource::getUrl(parameters: $linkFilters + ['month' => $month]) : null,
             'leaves_url' => $canViewLeaves && $employeeIds === null ? LeaveResource::getUrl(parameters: $linkFilters + ['year' => $year]) : null,
         ];
@@ -698,23 +823,23 @@ class CompanyDepartmentPerformance extends Page
     #[Computed]
     public function overallStats(): object
     {
-        return CompanyDepartmentPerformanceService::getOverallStats($this->filters());
+        return $this->cachedPerformance('overall', fn () => CompanyDepartmentPerformanceService::getOverallStats($this->filters()));
     }
 
     #[Computed]
     public function performanceScore(): object
     {
-        return PerformanceScoreService::getScore(
+        return $this->cachedPerformance('score', fn () => PerformanceScoreService::getScore(
             $this->filters(),
             $this->selectedCompanyId,
             $this->selectedDepartmentId,
-        );
+        ));
     }
 
     #[Computed]
     public function companiesSummary(): Collection
     {
-        return CompanyDepartmentPerformanceService::getCompaniesSummary($this->filters());
+        return $this->cachedPerformance('companies', fn () => CompanyDepartmentPerformanceService::getCompaniesSummary($this->filters()));
     }
 
     #[Computed]
@@ -744,7 +869,7 @@ class CompanyDepartmentPerformance extends Page
             return collect();
         }
 
-        return CompanyDepartmentPerformanceService::getDepartmentsSummary($this->selectedCompanyId, $this->filters());
+        return $this->cachedPerformance('departments', fn () => CompanyDepartmentPerformanceService::getDepartmentsSummary($this->selectedCompanyId, $this->filters()));
     }
 
     /**
@@ -871,11 +996,32 @@ class CompanyDepartmentPerformance extends Page
             return collect();
         }
 
-        return CompanyDepartmentPerformanceService::getEmployeesSummary(
-            $this->selectedCompanyId,
-            $this->selectedDepartmentId,
-            $this->filters()
-        );
+        $employees = $this->cachedPerformance('employees', function () {
+            return CompanyDepartmentPerformanceService::getEmployeesSummary(
+                $this->selectedCompanyId,
+                $this->selectedDepartmentId,
+                $this->filters()
+            )->map(function (object $row) {
+                $row = clone $row;
+                unset($row->performance_url);
+
+                return $row;
+            });
+        });
+
+        return $employees->map(function (object $row) {
+            $resource = $row->is_saudi
+                ? SaudiEmployeeResource::class
+                : ForeignEmployeeResource::class;
+            $row->performance_url = null;
+            try {
+                $row->performance_url = $resource::getUrl('performance', ['record' => $row->employee_id]);
+            } catch (\Throwable) {
+                // The resource may not be registered in this panel.
+            }
+
+            return $row;
+        });
     }
 
     #[Computed]
@@ -1145,7 +1291,7 @@ class CompanyDepartmentPerformance extends Page
     #[Computed]
     public function departmentsOverview(): Collection
     {
-        return CompanyDepartmentPerformanceService::getDepartmentsOverview($this->filters());
+        return $this->cachedPerformance('departments-overview', fn () => CompanyDepartmentPerformanceService::getDepartmentsOverview($this->filters()));
     }
 
     #[Computed]

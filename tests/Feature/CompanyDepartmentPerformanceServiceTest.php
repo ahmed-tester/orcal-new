@@ -189,6 +189,33 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
             $table->json('metadata')->nullable();
             $table->timestamps();
         });
+
+        Schema::create('payroll_records', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('company_id');
+            $table->foreignId('employee_id');
+            $table->string('operation_type')->default('payroll');
+            $table->date('payroll_month');
+            $table->decimal('net_amount', 12, 2)->default(0);
+            $table->decimal('paid_amount', 12, 2)->default(0);
+            $table->decimal('remaining_amount', 12, 2)->default(0);
+            $table->string('payment_status')->default('unpaid');
+            $table->timestamps();
+        });
+        if (Schema::hasTable('departments') && ! Schema::hasColumn('departments', 'manager_id')) {
+            Schema::table('departments', function (Blueprint $table) {
+                $table->unsignedBigInteger('manager_id')->nullable();
+            });
+        }
+
+        foreach (['employees', 'departments', 'job_titles'] as $tableName) {
+            if (Schema::hasTable($tableName) && ! Schema::hasColumn($tableName, 'deleted_at')) {
+                Schema::table($tableName, function (Blueprint $table) {
+                    $table->softDeletes();
+                });
+            }
+        }
+
     }
 
     private function createCompany(string $name): Company
@@ -1097,7 +1124,7 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
             ->set('companyId', (string) $company->id)
             ->set('branchId', (string) $branch)
             ->call('showWorkforceOverview')
-            ->assertSeeHtml('wire:click="openStatement(&#039;leaves&#039;, &#039;on_leave_today_count&#039;)"');
+            ->assertSeeHtml("wire:click=\"openStatement('leaves', 'on_leave_today_count')\"");
 
         $stats = $page->instance()->workforceOverview()['leaves'];
         foreach (['on_leave_today_count' => 'is_on_leave_today', 'pending_requests_count' => 'pending_leaves_count', 'total_approved_days' => 'total_approved_days'] as $metric => $column) {

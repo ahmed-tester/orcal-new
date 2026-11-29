@@ -17,8 +17,10 @@ use App\Services\FinancialSummaryService;
 use App\Services\TreasurySummaryService;
 use Carbon\Carbon;
 use Filament\Facades\Filament;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -41,6 +43,20 @@ class CompanyFinancialPerformanceTest extends TestCase
         DB::reconnect('sqlite');
 
         $this->artisan('migrate')->assertExitCode(0);
+        if (Schema::hasTable('departments') && ! Schema::hasColumn('departments', 'manager_id')) {
+            Schema::table('departments', function (Blueprint $table) {
+                $table->unsignedBigInteger('manager_id')->nullable();
+            });
+        }
+
+        foreach (['employees', 'departments', 'job_titles'] as $tableName) {
+            if (Schema::hasTable($tableName) && ! Schema::hasColumn($tableName, 'deleted_at')) {
+                Schema::table($tableName, function (Blueprint $table) {
+                    $table->softDeletes();
+                });
+            }
+        }
+
     }
 
     public function test_financial_overview_empty_without_authorized_companies(): void

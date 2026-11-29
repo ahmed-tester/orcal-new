@@ -43,11 +43,13 @@ class CompanyDepartmentPerformanceService
             return [];
         }
 
-        if ($user->isSuperAdmin()) {
-            return Company::query()->pluck('id')->map(fn ($id) => (int) $id)->all();
-        }
+        return PerformanceDashboardReadContext::remember('companies:'.$user->getKey(), function () use ($user) {
+            if ($user->isSuperAdmin()) {
+                return Company::query()->pluck('id')->map(fn ($id) => (int) $id)->all();
+            }
 
-        return array_map('intval', CompanyFormService::getAuthorizedCompanyIds($user));
+            return array_map('intval', CompanyFormService::getAuthorizedCompanyIds($user));
+        });
     }
 
     /**
