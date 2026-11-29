@@ -6,7 +6,7 @@ use App\Models\Department;
 use App\Models\JobTitle;
 use App\Services\CompanyFormService;
 use App\Services\Departments\DepartmentHierarchyService;
-use App\Services\SaudiEmployeeRoleAccessService;
+use App\Services\Employees\SaudiEmployeeRoleAccessService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Placeholder;

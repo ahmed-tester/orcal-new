@@ -4,7 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Models\AssetFund;
 use App\Models\AssetFundVoucher;
-use App\Services\AssetFundStatementService;
+use App\Services\Financial\Funds\AssetFundStatementService;
 use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Support\Enums\Width;

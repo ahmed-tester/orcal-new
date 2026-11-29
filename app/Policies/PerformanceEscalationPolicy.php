@@ -4,8 +4,8 @@ namespace App\Policies;
 
 use App\Models\PerformanceEscalation;
 use App\Models\User;
-use App\Services\CompanyDepartmentPerformanceService;
-use App\Services\PerformanceEscalationService;
+use App\Services\Performance\CompanyDepartmentPerformanceService;
+use App\Services\Performance\PerformanceEscalationService;
 
 class PerformanceEscalationPolicy
 {

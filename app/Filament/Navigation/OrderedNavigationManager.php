@@ -2,8 +2,8 @@
 
 namespace App\Filament\Navigation;
 
-use App\Services\NavigationOrderService;
-use App\Services\SidebarBadgeService;
+use App\Services\Panel\NavigationOrderService;
+use App\Services\Panel\SidebarBadgeService;
 use Filament\Navigation\NavigationGroup;
 use Filament\Navigation\NavigationItem;
 use Filament\Navigation\NavigationManager;

@@ -341,7 +341,7 @@
                         <span class="print-filter-tag"><strong>{{ __('reports.period') }}:</strong> {{ $dateFrom ?? '...' }} {{ __('reports.to') }} {{ $dateTo ?? '...' }}</span>
                     @endif
                     @php
-                        $selectedBranchIds = \App\Services\FilterBarService::values($branchId);
+                        $selectedBranchIds = \App\Services\Panel\FilterBarService::values($branchId);
                     @endphp
                     @if(!empty($selectedBranchIds))
                         @php
@@ -358,7 +358,7 @@
                         @endif
                     @endif
                     @php
-                        $selectedStatuses = \App\Services\FilterBarService::values($status, ['all']);
+                        $selectedStatuses = \App\Services\Panel\FilterBarService::values($status, ['all']);
                     @endphp
                     @if(!empty($selectedStatuses))
                         @php

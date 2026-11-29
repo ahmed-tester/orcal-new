@@ -8,7 +8,7 @@ use App\Models\Employee;
 use App\Models\Leave;
 use App\Models\LeaveType;
 use App\Services\CompanyFormService;
-use App\Services\LeaveBalanceService;
+use App\Services\Leaves\LeaveBalanceService;
 use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;

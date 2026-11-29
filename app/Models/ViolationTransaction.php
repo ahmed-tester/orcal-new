@@ -3,9 +3,8 @@
 namespace App\Models;
 
 use App\Enums\ViolationTransactionType;
-use App\Services\ViolationTransactionService;
+use App\Services\Violations\ViolationTransactionService;
 use App\Traits\HasHijriDates;
-use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;

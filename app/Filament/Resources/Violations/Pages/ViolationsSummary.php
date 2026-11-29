@@ -7,7 +7,7 @@ use App\Filament\Traits\HasFilterBarState;
 use App\Models\Violation;
 use App\Models\ViolationCategory;
 use App\Models\ViolationType;
-use App\Services\ViolationSummaryService;
+use App\Services\Violations\ViolationSummaryService;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\Page;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;

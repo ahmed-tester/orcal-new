@@ -4,7 +4,7 @@ namespace App\Filament\Resources\ServiceTransactions\Pages;
 
 use App\Filament\Resources\ServiceTransactions\ServiceTransactionResource;
 use App\Models\Service;
-use App\Services\ServiceReceiptCreationService;
+use App\Services\ServiceTransactions\ServiceReceiptCreationService;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;

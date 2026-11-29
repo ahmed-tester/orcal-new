@@ -6,7 +6,7 @@ use App\Enums\InstallmentStatus;
 use App\Filament\Resources\Installments\InstallmentResource;
 use App\Filament\Traits\HasFilterBarState;
 use App\Models\Installment;
-use App\Services\InstallmentSummaryService;
+use App\Services\Financial\Receivables\InstallmentSummaryService;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\Page;
 use Illuminate\Contracts\Support\Htmlable;

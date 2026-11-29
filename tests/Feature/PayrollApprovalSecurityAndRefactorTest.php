@@ -17,7 +17,7 @@ use App\Models\Payroll\PayrollRecord;
 use App\Models\User;
 use App\Notifications\BaseSystemNotification;
 use App\Notifications\Channels\DeduplicatedDatabaseChannel;
-use App\Services\FinancialTreasuryService;
+use App\Services\Financial\FinancialTreasuryService;
 use App\Services\Payroll\FinancialApprovalNotificationService;
 use App\Services\Payroll\FinancialApprovalService;
 use App\Services\Payroll\PayrollApprovalScopeService;

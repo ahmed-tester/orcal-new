@@ -4,7 +4,7 @@ namespace App\Filament\Resources\DebtCollections\Pages;
 
 use App\Filament\Resources\DebtCollections\DebtCollectionResource;
 use App\Models\DebtCollection;
-use App\Services\DebtSummaryService;
+use App\Services\Financial\Receivables\DebtSummaryService;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Support\Facades\Gate;

@@ -4,8 +4,8 @@ namespace App\Filament\Resources\TemporaryEmployees\Pages;
 
 use App\Filament\Resources\TemporaryEmployees\TemporaryEmployeeResource;
 use App\Models\User;
-use App\Services\EmployeeAgeService;
-use App\Services\EmployeeIdentityService;
+use App\Services\Employees\EmployeeAgeService;
+use App\Services\Employees\EmployeeIdentityService;
 use App\Services\PhoneService;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;

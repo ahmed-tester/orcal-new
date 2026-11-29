@@ -1,7 +1,7 @@
 <table class="debt-summary-table">
     <thead>
         <tr>
-            @foreach(['debtor', 'debtor_type', 'company', 'debt_count', ...\App\Services\DebtSummaryService::TOTALS] as $column)
+            @foreach(['debtor', 'debtor_type', 'company', 'debt_count', ...\App\Services\Financial\Receivables\DebtSummaryService::TOTALS] as $column)
                 <th scope="col">{{ __('debts.summary.'.$column) }}</th>
             @endforeach
         </tr>
@@ -19,7 +19,7 @@
                 <td>{{ __('debts.badges.'.$row->debtor_type) }}</td>
                 <td>{{ $row->company?->trade_name ?? __('debts.summary.no_company') }}</td>
                 <td>{{ $row->debt_count }}</td>
-                @foreach(\App\Services\DebtSummaryService::TOTALS as $column)
+                @foreach(\App\Services\Financial\Receivables\DebtSummaryService::TOTALS as $column)
                     <td><bdi>{{ number_format((float) $row->{$column}, 2) }}</bdi></td>
                 @endforeach
             </tr>

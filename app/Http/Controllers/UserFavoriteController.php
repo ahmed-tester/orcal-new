@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\UserFavorite;
-use App\Services\SidebarBadgeService;
+use App\Services\Panel\SidebarBadgeService;
 use Filament\Facades\Filament;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;

@@ -9,9 +9,9 @@
     $available = $score !== null && $score->available;
     $value = $available ? (int) $score->score : null;
     $ringColor = $value !== null
-        ? ($value >= 80 ? '#22c55e' : ($value >= \App\Services\PerformanceScoreService::REVIEW_THRESHOLD ? '#f59e0b' : '#ef4444'))
+        ? ($value >= 80 ? '#22c55e' : ($value >= \App\Services\Performance\PerformanceScoreService::REVIEW_THRESHOLD ? '#f59e0b' : '#ef4444'))
         : 'var(--bd, #e4e8f3)';
-    $needsReview = $value !== null && $value < \App\Services\PerformanceScoreService::REVIEW_THRESHOLD;
+    $needsReview = $value !== null && $value < \App\Services\Performance\PerformanceScoreService::REVIEW_THRESHOLD;
 
     $arg = fn ($v) => $v === null ? 'null' : (is_int($v) ? (string) $v : "'".addslashes((string) $v)."'");
     $cid = $arg($companyId);

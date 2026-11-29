@@ -6,9 +6,9 @@
     $hasActivity = (bool) ($summary['has_operational_activity'] ?? false);
     $scoreValue = ($score && $score->available && $hasActivity) ? (int) $score->score : null;
     $scoreColor = $scoreValue !== null
-        ? ($scoreValue >= 80 ? '#22c55e' : ($scoreValue >= \App\Services\PerformanceScoreService::REVIEW_THRESHOLD ? '#f59e0b' : '#ef4444'))
+        ? ($scoreValue >= 80 ? '#22c55e' : ($scoreValue >= \App\Services\Performance\PerformanceScoreService::REVIEW_THRESHOLD ? '#f59e0b' : '#ef4444'))
         : 'var(--bd, #e4e8f3)';
-    $needsReview = $scoreValue !== null && $scoreValue < \App\Services\PerformanceScoreService::REVIEW_THRESHOLD;
+    $needsReview = $scoreValue !== null && $scoreValue < \App\Services\Performance\PerformanceScoreService::REVIEW_THRESHOLD;
     $cards = $summary['cards'] ?? [];
     $departments = ! ($summary['is_department_view'] ?? false) ? $this->departmentsOverview : collect();
     $companyLevel = $summary['company_level'] ?? null;

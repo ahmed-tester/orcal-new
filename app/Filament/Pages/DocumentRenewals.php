@@ -6,7 +6,7 @@ use App\Models\Employee;
 use App\Models\Invoice;
 use App\Models\UnifiedDeficiencyTask;
 use App\Services\CompanyFormService;
-use App\Services\EmployeePerformanceAccessService;
+use App\Services\Tasks\EmployeePerformanceAccessService;
 use App\Services\Tasks\Renewals\DocumentRenewalAccessService;
 use App\Services\Tasks\Renewals\DocumentRenewalApprovalService;
 use App\Services\Tasks\Renewals\DocumentRenewalClaimService;

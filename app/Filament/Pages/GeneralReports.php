@@ -2,14 +2,14 @@
 
 namespace App\Filament\Pages;
 
-use Filament\Pages\Page;
-use App\Services\Reports\GeneralReportService;
-use App\Services\FilterBarService;
 use App\Models\Branch;
 use App\Models\Guarantor;
-use Illuminate\Support\Collection;
-use Illuminate\Contracts\Support\Htmlable;
+use App\Services\Panel\FilterBarService;
+use App\Services\Reports\GeneralReportService;
+use Filament\Pages\Page;
 use Filament\Support\Enums\Width;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\Collection;
 use Livewire\WithPagination;
 
 class GeneralReports extends Page

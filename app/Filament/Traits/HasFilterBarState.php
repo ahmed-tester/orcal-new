@@ -5,7 +5,7 @@ namespace App\Filament\Traits;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Services\CompanyFormService;
-use App\Services\FilterBarService;
+use App\Services\Panel\FilterBarService;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\RenderHook;
 use Filament\Schemas\Components\View;

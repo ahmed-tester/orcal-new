@@ -7,7 +7,7 @@ use App\Enums\EmploymentType;
 use App\Models\Employee;
 use App\Models\Payroll\PayrollRecord;
 use App\Models\User;
-use App\Services\OperationsAuditService;
+use App\Services\Operations\OperationsAuditService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 

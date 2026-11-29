@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Filament\Pages\SupervisorPerformance;
 use App\Models\TaskAssignmentItem;
 use App\Models\User;
-use App\Services\SupervisorPerformanceService;
+use App\Services\Performance\SupervisorPerformanceService;
 use Filament\Facades\Filament;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;

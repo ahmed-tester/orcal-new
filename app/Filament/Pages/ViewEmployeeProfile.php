@@ -4,7 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Filament\Actions\EmployeePerformanceAction;
 use App\Models\Employee;
-use App\Services\EmployeePerformanceAccessService;
+use App\Services\Tasks\EmployeePerformanceAccessService;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Schema;

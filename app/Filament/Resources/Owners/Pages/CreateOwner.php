@@ -3,7 +3,7 @@
 namespace App\Filament\Resources\Owners\Pages;
 
 use App\Filament\Resources\Owners\OwnerResource;
-use App\Services\OwnerFormService;
+use App\Services\Owners\OwnerFormService;
 use App\Services\PersonCapacityService;
 use Filament\Resources\Pages\CreateRecord;
 

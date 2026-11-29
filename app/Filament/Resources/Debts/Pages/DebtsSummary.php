@@ -5,7 +5,7 @@ namespace App\Filament\Resources\Debts\Pages;
 use App\Filament\Resources\Debts\DebtResource;
 use App\Filament\Traits\HasFilterBarState;
 use App\Models\Debt;
-use App\Services\DebtSummaryService;
+use App\Services\Financial\Receivables\DebtSummaryService;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\Page;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;

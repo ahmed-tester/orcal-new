@@ -6,7 +6,7 @@
 @if ($record)
     @php
         $summary = $record->financialSummary();
-        $snapshot = \App\Services\ServiceFinancialWorkflowService::displaySnapshot($record);
+        $snapshot = \App\Services\ServiceTransactions\ServiceFinancialWorkflowService::displaySnapshot($record);
         $currency = __('services_tracking.currency_sar');
         if ($currency === 'services_tracking.currency_sar' || empty($currency)) {
             $currency = 'ر.س';

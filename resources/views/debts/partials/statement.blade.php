@@ -4,7 +4,7 @@
     <article class="debt-details-item">
         <header>
             <strong><bdi>{{ $debt->debt_number }}</bdi></strong>
-            · {{ __('debts.badges.'.(\App\Services\DebtSummaryService::isOverdue($debt) ? 'overdue' : $debt->status)) }}
+            · {{ __('debts.badges.'.(\App\Services\Financial\Receivables\DebtSummaryService::isOverdue($debt) ? 'overdue' : $debt->status)) }}
             @if(filled($debt->debt_reason)) · {{ $debt->debt_reason }} @endif
         </header>
         <dl class="debt-details-meta">

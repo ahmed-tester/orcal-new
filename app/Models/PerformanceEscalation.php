@@ -4,8 +4,8 @@ namespace App\Models;
 
 use App\Enums\PerformanceEscalationClosureReason;
 use App\Enums\PerformanceEscalationStatus;
-use App\Services\CompanyDepartmentPerformanceService;
-use App\Services\EmployeePerformanceAccessService;
+use App\Services\Performance\CompanyDepartmentPerformanceService;
+use App\Services\Tasks\EmployeePerformanceAccessService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;

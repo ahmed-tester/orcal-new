@@ -7,7 +7,7 @@ use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Services\AI\Contracts\GeminiToolInterface;
-use App\Services\InvoiceFinancialService;
+use App\Services\Financial\InvoiceFinancialService;
 
 class CreateInvoiceTool implements GeminiToolInterface
 {

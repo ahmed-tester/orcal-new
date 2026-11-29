@@ -41,7 +41,7 @@
     $allTasks = $record->deficiencyTasks()->latest()->get();
     $auditLogs = $record->auditLogs()->latest()->take(10)->get();
 
-    $eval = \App\Services\OperationsReconciliationService::evaluate($record);
+    $eval = \App\Services\Operations\OperationsReconciliationService::evaluate($record);
     $isLiveMatched = ($eval['status'] === 'matched') && $openTasks->isEmpty();
     if ($isLiveMatched) {
         $workflowStatus = \App\Enums\OperationWorkflowStatus::COMPLETED;
@@ -404,13 +404,13 @@
                     }
 
                     $signatureCode = $isManaged
-                        ? ($submittedHandover ? \App\Services\CashHandoverService::signatureCodeForDelivery($submittedHandover) : null)
+                        ? ($submittedHandover ? \App\Services\Financial\CashHandoverService::signatureCodeForDelivery($submittedHandover) : null)
                         : $digitalSignatureCode;
 
                     if ($isManaged) {
                         if ($submittedHandover) {
                             $qrPayload = 'HANDOVER:' . $submittedHandover->handover_number;
-                            $qrCodeSvg = \App\Services\BarcodeService::generateQrSvg($qrPayload, 5);
+                            $qrCodeSvg = \App\Services\Printing\BarcodeService::generateQrSvg($qrPayload, 5);
                             $displayNumber = $submittedHandover->handover_number;
                             $scanHint = __('financial.handover_qr.scan_hint');
                         } else {
@@ -424,7 +424,7 @@
                             'code' => $record->transaction_number,
                             'pin' => $digitalSignatureCode,
                         ]);
-                        $qrCodeSvg = \App\Services\BarcodeService::generateQrSvg($qrPayload, 5);
+                        $qrCodeSvg = \App\Services\Printing\BarcodeService::generateQrSvg($qrPayload, 5);
                         $displayNumber = $record->transaction_number;
                         $scanHint = __('services_tracking.dashboard.qr_scan_hint');
                     }

@@ -6,7 +6,7 @@ use App\Models\Company;
 use App\Models\Employee;
 use App\Models\SupervisionShift;
 use App\Services\AI\Contracts\GeminiToolInterface;
-use App\Services\EmployeePerformanceAccessService;
+use App\Services\Tasks\EmployeePerformanceAccessService;
 
 class CreateSupervisionShiftTool implements GeminiToolInterface
 {

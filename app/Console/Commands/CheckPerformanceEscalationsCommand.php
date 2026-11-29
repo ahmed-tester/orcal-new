@@ -2,10 +2,8 @@
 
 namespace App\Console\Commands;
 
-use App\Services\PerformanceEscalationService;
+use App\Services\Performance\PerformanceEscalationService;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Log;
-use Throwable;
 
 class CheckPerformanceEscalationsCommand extends Command
 {

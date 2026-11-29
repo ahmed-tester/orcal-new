@@ -6,7 +6,7 @@ use App\Filament\Resources\EmployeeRewards\EmployeeRewardResource;
 use App\Filament\Traits\HasFilterBarState;
 use App\Models\Employee;
 use App\Models\EmployeeReward;
-use App\Services\RewardSummaryService;
+use App\Services\Employees\RewardSummaryService;
 use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\Page;

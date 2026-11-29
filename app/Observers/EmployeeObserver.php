@@ -3,7 +3,7 @@
 namespace App\Observers;
 
 use App\Models\Employee;
-use App\Services\EmployeeServiceDurationService;
+use App\Services\Employees\EmployeeServiceDurationService;
 use App\Services\PersonCapacityService;
 
 class EmployeeObserver

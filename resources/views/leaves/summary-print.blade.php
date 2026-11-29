@@ -67,7 +67,7 @@
                 <tbody>
                     @forelse($rows as $row)
                         @php
-                            $balance = \App\Services\LeaveSummaryService::computeEmployeeBalance($row, (float) ($row->historical_annual_used_days ?? 0));
+                            $balance = \App\Services\Leaves\LeaveSummaryService::computeEmployeeBalance($row, (float) ($row->historical_annual_used_days ?? 0));
                             $isOnLeave = (int) ($row->is_on_leave_today ?? 0) === 1;
                         @endphp
                         <tr>

@@ -3,7 +3,7 @@
 namespace App\Filament\Resources\TreasuryTransactions\Pages;
 
 use App\Filament\Resources\TreasuryTransactions\TreasuryTransactionResource;
-use App\Services\TreasuryBeneficiaryService;
+use App\Services\Financial\Treasury\TreasuryBeneficiaryService;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\CreateRecord;
 

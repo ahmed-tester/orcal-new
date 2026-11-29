@@ -4,9 +4,9 @@ namespace App\Filament\Components;
 
 use App\Enums\OperationWorkflowStatus;
 use App\Models\UnifiedDeficiencyTask;
-use App\Services\BarcodeService;
-use App\Services\OperationsReconciliationService;
-use App\Services\OperationsSettlementService;
+use App\Services\Operations\OperationsReconciliationService;
+use App\Services\Operations\OperationsSettlementService;
+use App\Services\Printing\BarcodeService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;

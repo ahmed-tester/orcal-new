@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Payroll\PayrollRecord;
-use App\Services\ExportPdfService;
+use App\Services\Printing\ExportPdfService;
 use Illuminate\Http\Request;
 
 class PayrollRecordPrintController extends Controller

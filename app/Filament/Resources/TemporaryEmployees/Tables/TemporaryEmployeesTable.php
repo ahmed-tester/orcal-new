@@ -4,8 +4,8 @@ namespace App\Filament\Resources\TemporaryEmployees\Tables;
 
 use App\Filament\Components\OrgSelect;
 use App\Models\Employee;
-use App\Services\EmployeeAgeService;
-use App\Services\EmployeeServiceDurationService;
+use App\Services\Employees\EmployeeAgeService;
+use App\Services\Employees\EmployeeServiceDurationService;
 use App\Services\PhoneService;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;

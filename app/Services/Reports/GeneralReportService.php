@@ -128,7 +128,7 @@ class GeneralReportService
     public static function getStats(string $reportType, ?string $dateFrom = null, ?string $dateTo = null, mixed $branchId = null, ?int $guarantorId = null): array
     {
         $report = static::getReport($reportType);
-        $branchIds = \App\Services\FilterBarService::values($branchId);
+        $branchIds = \App\Services\Panel\FilterBarService::values($branchId);
         $singleBranchId = count($branchIds) === 1 ? (int) $branchIds[0] : null;
 
         if ($report instanceof GuarantorsReport) {
@@ -144,8 +144,8 @@ class GeneralReportService
     {
         $report = static::getReport($reportType);
 
-        $branchIds = \App\Services\FilterBarService::values($branchId);
-        $statuses  = \App\Services\FilterBarService::values($status, ['all']);
+        $branchIds = \App\Services\Panel\FilterBarService::values($branchId);
+        $statuses  = \App\Services\Panel\FilterBarService::values($status, ['all']);
 
         $singleBranchId = count($branchIds) === 1 ? (int) $branchIds[0] : null;
         $singleStatus   = count($statuses) === 1 ? (string) $statuses[0] : 'all';

@@ -8,7 +8,7 @@ use App\Filament\Widgets\FinancialStatsOverviewWidget;
 use App\Filament\Widgets\NotificationsBannerWidget;
 use App\Filament\Widgets\StatsOverviewWidget;
 use App\Models\Setting;
-use App\Services\NavigationOrderService;
+use App\Services\Panel\NavigationOrderService;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -36,6 +36,7 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('')
+            ->spa()
             ->resourceCreatePageRedirect('index')
             ->resourceEditPageRedirect('index')
             ->brandName(fn () => rescue(fn () => Setting::getActive('site_name') ?: Setting::getActive('system_name'), 'مجموعة فواز القابضة', false) ?: 'مجموعة فواز القابضة')

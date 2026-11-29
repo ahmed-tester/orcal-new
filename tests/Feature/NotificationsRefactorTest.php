@@ -13,7 +13,7 @@ use App\Notifications\BaseSystemNotification;
 use App\Services\Notifications\NotificationDispatcher;
 use App\Services\Notifications\NotificationRecipientService;
 use App\Services\Notifications\SmsService;
-use App\Services\TicketNotificationService;
+use App\Services\Notifications\TicketNotificationService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Notifications\ChannelManager;
 use Illuminate\Notifications\SendQueuedNotifications;

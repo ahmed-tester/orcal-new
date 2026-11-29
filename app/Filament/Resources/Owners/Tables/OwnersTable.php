@@ -4,8 +4,8 @@ namespace App\Filament\Resources\Owners\Tables;
 
 use App\Enums\GeneralStatus;
 use App\Models\Owner;
-use App\Services\OwnerFormService;
-use App\Services\OwnerSalaryService;
+use App\Services\Owners\OwnerFormService;
+use App\Services\Owners\OwnerSalaryService;
 use App\Services\PersonCapacityService;
 use App\Services\PhoneService;
 use Filament\Actions\Action;

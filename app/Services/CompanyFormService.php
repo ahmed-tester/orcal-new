@@ -3,15 +3,17 @@
 namespace App\Services;
 
 use App\Enums\GeneralStatus;
+
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Department;
-use App\Services\Departments\DepartmentHierarchyService;
 use App\Models\Employee;
 use App\Models\InvoiceType;
 use App\Models\JobTitle;
 use App\Models\Service;
 use App\Models\User;
+use App\Services\Departments\DepartmentHierarchyService;
+use App\Services\Employees\JobTitleService;
 use Filament\Forms\Components\Select;
 use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Database\Eloquent\Builder;

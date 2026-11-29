@@ -6,7 +6,7 @@ use App\Filament\Resources\Owners\Pages\CreateOwner;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\CompanyFormService;
-use App\Services\OwnerFormService;
+use App\Services\Owners\OwnerFormService;
 use App\Services\PersonCapacityService;
 use App\Services\PhoneService;
 use Filament\Forms\Components\DatePicker;

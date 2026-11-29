@@ -1054,8 +1054,8 @@
                                 <tbody>
                                     @forelse($serviceData['transactions'] as $transaction)
                                         @php
-                                            $linked = \App\Services\ServicePerformanceSummaryService::linkedDeficiencies($transaction);
-                                            $pending = \App\Services\ServicePerformanceSummaryService::pendingAction($transaction);
+                                            $linked = \App\Services\Performance\ServicePerformanceSummaryService::linkedDeficiencies($transaction);
+                                            $pending = \App\Services\Performance\ServicePerformanceSummaryService::pendingAction($transaction);
                                         @endphp
                                         <tr wire:key="service-transaction-{{ $transaction->id }}">
                                             <td class="tp-record-cell">
@@ -1070,8 +1070,8 @@
                                             </td>
                                             <td class="tp-task-name">{{ $transaction->display_service_name }}</td>
                                             <td>
-                                                <x-filament::badge :color="\App\Services\ServicePerformanceSummaryService::statusColor($transaction->service_status)">
-                                                    {{ \App\Services\ServicePerformanceSummaryService::statusLabel($transaction->service_status) }}
+                                                <x-filament::badge :color="\App\Services\Performance\ServicePerformanceSummaryService::statusColor($transaction->service_status)">
+                                                    {{ \App\Services\Performance\ServicePerformanceSummaryService::statusLabel($transaction->service_status) }}
                                                 </x-filament::badge>
                                             </td>
                                             <td class="tp-num"><bdi>{{ $transaction->transaction_date?->format('Y-m-d') ?? '—' }}</bdi></td>
@@ -1084,8 +1084,8 @@
                                                     <div class="tp-linked-list">
                                                         @foreach($linked as $deficiency)
                                                             <span>
-                                                                <x-filament::badge :color="\App\Services\ServicePerformanceSummaryService::deficiencyStatusColor($deficiency->status)">
-                                                                    {{ \App\Services\ServicePerformanceSummaryService::deficiencyTypeLabel($deficiency->deficiency_type) }}
+                                                                <x-filament::badge :color="\App\Services\Performance\ServicePerformanceSummaryService::deficiencyStatusColor($deficiency->status)">
+                                                                    {{ \App\Services\Performance\ServicePerformanceSummaryService::deficiencyTypeLabel($deficiency->deficiency_type) }}
                                                                 </x-filament::badge>
                                                                 {{ $deficiency->responsibleEmployee?->user?->name ?? __('tasks.performance.services.no_responsible') }}
                                                             </span>
@@ -1128,18 +1128,18 @@
                             <tbody>
                                 @forelse($serviceData['deficiencies'] as $deficiency)
                                     @php
-                                        $deficiencyTransaction = \App\Services\ServicePerformanceSummaryService::deficiencyTransaction($deficiency);
+                                        $deficiencyTransaction = \App\Services\Performance\ServicePerformanceSummaryService::deficiencyTransaction($deficiency);
                                         $pending = $deficiencyTransaction
-                                            ? \App\Services\ServicePerformanceSummaryService::pendingAction($deficiencyTransaction)
+                                            ? \App\Services\Performance\ServicePerformanceSummaryService::pendingAction($deficiencyTransaction)
                                             : ['label' => __('tasks.performance.services.pending_actions.none'), 'color' => 'gray'];
                                     @endphp
                                     <tr wire:key="service-deficiency-{{ $deficiency->id }}">
                                         <td class="tp-num"><bdi>{{ $deficiencyTransaction?->transaction_number ?? '—' }}</bdi></td>
-                                        <td>{{ \App\Services\ServicePerformanceSummaryService::deficiencyTypeLabel($deficiency->deficiency_type) }}</td>
+                                        <td>{{ \App\Services\Performance\ServicePerformanceSummaryService::deficiencyTypeLabel($deficiency->deficiency_type) }}</td>
                                         <td class="tp-task-name">{{ $deficiency->title }}</td>
                                         <td>
-                                            <x-filament::badge :color="\App\Services\ServicePerformanceSummaryService::deficiencyStatusColor($deficiency->status)">
-                                                {{ \App\Services\ServicePerformanceSummaryService::deficiencyStatusLabel($deficiency->status) }}
+                                            <x-filament::badge :color="\App\Services\Performance\ServicePerformanceSummaryService::deficiencyStatusColor($deficiency->status)">
+                                                {{ \App\Services\Performance\ServicePerformanceSummaryService::deficiencyStatusLabel($deficiency->status) }}
                                             </x-filament::badge>
                                         </td>
                                         <td class="tp-num"><bdi>{{ $deficiency->due_date?->format('Y-m-d') ?? '—' }}</bdi></td>

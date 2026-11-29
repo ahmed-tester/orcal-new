@@ -16,7 +16,7 @@ use App\Models\ServiceTransaction;
 use App\Models\TaskAssignmentItem;
 use App\Models\Violation;
 use App\Services\CompanyFormService;
-use App\Services\FilterBarService;
+use App\Services\Panel\FilterBarService;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;

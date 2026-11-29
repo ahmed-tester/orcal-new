@@ -5,7 +5,7 @@ namespace App\Filament\Pages;
 use App\Filament\Concerns\HasTaskPerformanceDashboard;
 use App\Models\Employee;
 use App\Models\ServiceTransaction;
-use App\Services\EmployeePerformanceAccessService;
+use App\Services\Tasks\EmployeePerformanceAccessService;
 use Filament\Pages\Page;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Gate;

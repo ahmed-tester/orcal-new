@@ -2,11 +2,11 @@
 
 namespace App\Services\Payroll;
 
-use App\Services\CompanyFormService;
-use App\Services\OperationsAuditService;
 use App\Models\Employee;
 use App\Models\UnifiedAuditLog;
 use App\Models\User;
+use App\Services\CompanyFormService;
+use App\Services\Operations\OperationsAuditService;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;

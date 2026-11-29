@@ -13,7 +13,7 @@ use App\Filament\Resources\TaskAssignments\TaskAssignmentResource;
 use App\Models\Employee;
 use App\Models\ServiceTransaction;
 use App\Models\User;
-use App\Services\ServicePerformanceSummaryService;
+use App\Services\Performance\ServicePerformanceSummaryService;
 use App\Services\Tasks\TaskAssignmentSummaryService;
 use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\ModelNotFoundException;

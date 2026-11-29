@@ -5,7 +5,7 @@ namespace App\Filament\Resources\SupervisionShifts\Pages;
 use App\Filament\Resources\SupervisionShifts\SupervisionShiftResource;
 use App\Models\Employee;
 use App\Models\SupervisionShift;
-use App\Services\EmployeePerformanceAccessService;
+use App\Services\Tasks\EmployeePerformanceAccessService;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;

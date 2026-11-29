@@ -4,7 +4,7 @@ namespace App\Filament\Resources\ServiceTransactions\Pages;
 
 use App\Filament\Resources\ServiceTransactions\Pages\Concerns\HasServiceTransactionActions;
 use App\Filament\Resources\ServiceTransactions\ServiceTransactionResource;
-use App\Services\OperationsReconciliationService;
+use App\Services\Operations\OperationsReconciliationService;
 use Filament\Resources\Pages\EditRecord;
 
 class EditServiceTransaction extends EditRecord

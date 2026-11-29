@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Debt;
-use App\Services\DebtSummaryService;
+use App\Services\Financial\Receivables\DebtSummaryService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;

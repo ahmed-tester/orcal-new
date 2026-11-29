@@ -10,7 +10,7 @@ use App\Models\FinancialReceipt;
 use App\Models\Guarantor;
 use App\Models\Payroll\PayrollRecord;
 use App\Services\CompanyFormService;
-use App\Services\FinancialReceiptService;
+use App\Services\Financial\FinancialReceiptService;
 use App\Services\Payroll\PayrollDisbursementService;
 use App\Services\Payroll\PayrollRecordFinancialService;
 use Carbon\Carbon;

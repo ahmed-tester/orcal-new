@@ -5,7 +5,7 @@ namespace App\Filament\Resources\ViolationTransactions\Schemas;
 use App\Enums\ViolationTransactionType;
 use App\Models\ViolationTransaction;
 use App\Services\CompanyFormService;
-use App\Services\ViolationTransactionFormService;
+use App\Services\Violations\ViolationTransactionFormService;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;

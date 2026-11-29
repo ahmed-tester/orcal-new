@@ -6,8 +6,8 @@ use App\Models\Company;
 use App\Models\Employee;
 use App\Models\Leave;
 use App\Models\LeaveType;
-use App\Services\LeaveBalanceService;
-use App\Services\LeaveSummaryService;
+use App\Services\Leaves\LeaveBalanceService;
+use App\Services\Leaves\LeaveSummaryService;
 use Illuminate\Http\Request;
 
 class LeavePrintController extends Controller

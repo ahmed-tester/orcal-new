@@ -6,7 +6,7 @@ use App\Enums\ApprovalStatus;
 use App\Models\Debt;
 use App\Models\DebtCollection;
 use App\Services\CompanyFormService;
-use App\Services\DebtSummaryService;
+use App\Services\Financial\Receivables\DebtSummaryService;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;

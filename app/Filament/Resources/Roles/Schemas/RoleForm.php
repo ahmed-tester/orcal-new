@@ -2,7 +2,7 @@
 
 namespace App\Filament\Resources\Roles\Schemas;
 
-use App\Services\OperationsPermissionService;
+use App\Services\Operations\OperationsPermissionService;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Section;
