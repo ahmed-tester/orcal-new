@@ -3,7 +3,7 @@
 namespace App\Filament\Resources\ViolationTransactions\Pages;
 
 use App\Filament\Resources\ViolationTransactions\ViolationTransactionResource;
-use App\Services\ViolationTransactionFormService;
+use App\Services\Violations\ViolationTransactionFormService;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;

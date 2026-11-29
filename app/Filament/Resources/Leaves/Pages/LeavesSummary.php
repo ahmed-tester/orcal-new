@@ -7,7 +7,7 @@ use App\Filament\Resources\Leaves\LeaveResource;
 use App\Filament\Traits\HasFilterBarState;
 use App\Models\Employee;
 use App\Models\Leave;
-use App\Services\LeaveSummaryService;
+use App\Services\Leaves\LeaveSummaryService;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Page;

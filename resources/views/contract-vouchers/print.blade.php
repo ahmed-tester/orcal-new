@@ -282,7 +282,7 @@
             <tr>
                 <td class="label">المبلغ كتابةً:</td>
                 <td class="tafqeet-text">
-                    {{ \App\Services\TafqeetService::inArabic((float)$voucher->amount) }}
+                    {{ \App\Services\Printing\TafqeetService::inArabic((float)$voucher->amount) }}
                 </td>
             </tr>
 

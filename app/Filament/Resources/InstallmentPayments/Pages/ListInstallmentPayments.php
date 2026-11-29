@@ -4,7 +4,7 @@ namespace App\Filament\Resources\InstallmentPayments\Pages;
 
 use App\Filament\Resources\InstallmentPayments\InstallmentPaymentResource;
 use App\Filament\Traits\HasFilterBarState;
-use App\Services\FilterBarService;
+use App\Services\Panel\FilterBarService;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
 use Illuminate\Database\Eloquent\Builder;

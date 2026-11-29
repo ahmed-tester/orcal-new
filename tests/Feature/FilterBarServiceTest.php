@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Enums\TreasuryTransactionType;
 use App\Models\Installment;
 use App\Models\TreasuryTransaction;
-use App\Services\FilterBarService;
+use App\Services\Panel\FilterBarService;
 use Illuminate\Database\Eloquent\Builder;
 use Tests\TestCase;
 

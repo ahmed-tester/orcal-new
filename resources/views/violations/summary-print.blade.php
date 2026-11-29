@@ -252,7 +252,7 @@
                 $totalPrincipal = $violations->sum('violation_amount');
                 $totalPaid = $violations->sum('paid_amount');
                 $totalRemaining = $violations->sum('remaining_amount');
-                $totalOverdue = $violations->filter(fn($v) => \App\Services\ViolationSummaryService::isOverdue($v))->sum('remaining_amount');
+                $totalOverdue = $violations->filter(fn($v) => \App\Services\Violations\ViolationSummaryService::isOverdue($v))->sum('remaining_amount');
             @endphp
 
             <div class="company-card">
@@ -313,7 +313,7 @@
                     </thead>
                     <tbody>
                         @forelse($violations as $vRecord)
-                            @php $isOverdue = \App\Services\ViolationSummaryService::isOverdue($vRecord); @endphp
+                            @php $isOverdue = \App\Services\Violations\ViolationSummaryService::isOverdue($vRecord); @endphp
                             <tr>
                                 <td class="numeric">{{ $loop->iteration }}</td>
                                 <td><strong><bdi>{{ $vRecord->violation_number ?? "#{$vRecord->id}" }}</bdi></strong></td>
@@ -373,7 +373,7 @@
                                     <td><strong><bdi>{{ $trans->voucher_number }}</bdi></strong></td>
                                     <td>
                                         @if($trans->link_type === 'unlinked' || (empty($trans->violation_id) && empty($trans->metadata['selected_violation_ids'])))
-                                            {{ \App\Services\ViolationTransactionFormService::getUnlinkedLabel($trans->transaction_type) }}
+                                            {{ \App\Services\Violations\ViolationTransactionFormService::getUnlinkedLabel($trans->transaction_type) }}
                                         @elseif($trans->link_type === 'multiple' || ! empty($trans->metadata['selected_violation_ids']))
                                             {{ __('violations.transactions.fields.multiple_badge', ['count' => count($trans->metadata['selected_violation_ids'] ?? [])]) }}
                                         @else

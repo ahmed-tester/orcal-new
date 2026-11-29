@@ -67,12 +67,12 @@
                                     __('performance.financial.metrics.'.$row->operation_type.'_remaining') => $formatMoney($row->remaining_amount),
                                 ] : []),
                             ],
-                            $row->{\App\Services\CompanyFinancialPerformanceService::PAYROLL_METRICS[$type]},
+                            $row->{\App\Services\Performance\CompanyFinancialPerformanceService::PAYROLL_METRICS[$type]},
                         ],
                         default => [
                             $row->debt_number, $row->debt_date, $row->beneficiary_name,
                             [__('performance.financial.due_date') => $row->due_date?->format('Y-m-d')],
-                            $row->{\App\Services\CompanyFinancialPerformanceService::DEBT_METRICS[$type]},
+                            $row->{\App\Services\Performance\CompanyFinancialPerformanceService::DEBT_METRICS[$type]},
                         ],
                     };
                 @endphp

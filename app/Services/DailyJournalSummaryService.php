@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\DailyJournal;
+
+use App\Services\Panel\FilterBarService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 

@@ -262,7 +262,7 @@
                 $totalPrincipal = $debtorDebts->sum('total_amount');
                 $totalPaid = $debtorDebts->sum('paid_amount');
                 $totalRemaining = $debtorDebts->sum('remaining_amount');
-                $totalOverdue = $debtorDebts->filter(fn($d) => \App\Services\DebtSummaryService::isOverdue($d))->sum('remaining_amount');
+                $totalOverdue = $debtorDebts->filter(fn($d) => \App\Services\Financial\Receivables\DebtSummaryService::isOverdue($d))->sum('remaining_amount');
             @endphp
 
             <div class="debtor-card">
@@ -336,7 +336,7 @@
                     </thead>
                     <tbody>
                         @forelse($debtorDebts as $debtRecord)
-                            @php $isOverdue = \App\Services\DebtSummaryService::isOverdue($debtRecord); @endphp
+                            @php $isOverdue = \App\Services\Financial\Receivables\DebtSummaryService::isOverdue($debtRecord); @endphp
                             <tr>
                                 <td class="numeric">{{ $loop->iteration }}</td>
                                 <td><strong><bdi>{{ $debtRecord->debt_number }}</bdi></strong></td>

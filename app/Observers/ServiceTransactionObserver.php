@@ -8,10 +8,10 @@ use App\Models\Debt;
 use App\Models\Invoice;
 use App\Models\ServiceTransaction;
 use App\Services\CompanyFormService;
-use App\Services\OperationsAuditService;
-use App\Services\OperationsNotificationService;
-use App\Services\OperationsReconciliationService;
-use App\Services\ServiceFinancialWorkflowService;
+use App\Services\Operations\OperationsAuditService;
+use App\Services\Operations\OperationsNotificationService;
+use App\Services\Operations\OperationsReconciliationService;
+use App\Services\ServiceTransactions\ServiceFinancialWorkflowService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 

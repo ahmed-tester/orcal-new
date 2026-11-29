@@ -2,7 +2,7 @@
 
 namespace App\Filament\Pages;
 
-use App\Services\TranslationScreensService;
+use App\Services\Panel\TranslationScreensService;
 use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;

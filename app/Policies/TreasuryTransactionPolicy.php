@@ -4,7 +4,7 @@ namespace App\Policies;
 
 use App\Models\TreasuryTransaction;
 use App\Models\User;
-use App\Services\FinancialSurplusRefundService;
+use App\Services\Financial\FinancialSurplusRefundService;
 
 class TreasuryTransactionPolicy
 {

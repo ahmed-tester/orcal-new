@@ -4,8 +4,8 @@ namespace App\Filament\Resources\ViolationTransactions\Pages;
 
 use App\Enums\ViolationTransactionType;
 use App\Filament\Resources\ViolationTransactions\ViolationTransactionResource;
-use App\Services\ViolationSummaryService;
-use App\Services\ViolationTransactionFormService;
+use App\Services\Violations\ViolationSummaryService;
+use App\Services\Violations\ViolationTransactionFormService;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;

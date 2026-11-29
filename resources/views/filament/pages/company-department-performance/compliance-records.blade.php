@@ -2,8 +2,8 @@
     $licensePrefixes = ['municipality_', 'civil_defense_', 'commercial_reg_'];
     $isEmployeeRecords = ! collect($licensePrefixes)->contains(fn ($prefix) => str_starts_with($type, $prefix));
     $warningDays = $isEmployeeRecords
-        ? \App\Services\CompanyCompliancePerformanceService::DOCUMENT_WARNING_DAYS
-        : \App\Services\CompanyCompliancePerformanceService::LICENSE_WARNING_DAYS;
+        ? \App\Services\Performance\CompanyCompliancePerformanceService::DOCUMENT_WARNING_DAYS
+        : \App\Services\Performance\CompanyCompliancePerformanceService::LICENSE_WARNING_DAYS;
 @endphp
 
 <div class="perf-table-wrapper">

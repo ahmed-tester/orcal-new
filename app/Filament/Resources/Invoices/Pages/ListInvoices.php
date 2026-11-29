@@ -4,7 +4,7 @@ namespace App\Filament\Resources\Invoices\Pages;
 
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Traits\HasFilterBarState;
-use App\Services\FilterBarService;
+use App\Services\Panel\FilterBarService;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;

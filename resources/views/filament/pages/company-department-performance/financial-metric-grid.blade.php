@@ -1,7 +1,7 @@
 @php
     ['type' => $selectedType, 'records' => $records] = $this->financialPreviews[$group];
     $title = __($labels[$selectedType] ?? 'performance.financial.metrics.'.$selectedType);
-    $rates = \App\Services\CompanyFinancialPerformanceService::indicatorRates($group, $cards);
+    $rates = \App\Services\Performance\CompanyFinancialPerformanceService::indicatorRates($group, $cards);
     $rateLabel = match ($group) {
         'treasury' => 'treasury_share',
         'receipts_and_custody' => 'receipts_share',

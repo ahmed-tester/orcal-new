@@ -3,7 +3,7 @@
 namespace App\Filament\Resources\JobTitles\Pages;
 
 use App\Filament\Resources\JobTitles\JobTitleResource;
-use App\Services\JobTitleService;
+use App\Services\Employees\JobTitleService;
 use Filament\Resources\Pages\CreateRecord;
 
 class CreateJobTitle extends CreateRecord

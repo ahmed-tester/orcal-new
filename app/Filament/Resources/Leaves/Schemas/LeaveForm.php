@@ -3,9 +3,8 @@
 namespace App\Filament\Resources\Leaves\Schemas;
 
 use App\Enums\LeaveStatus;
-use App\Models\LeaveType;
-use App\Services\EmployeeSelectionService;
-use App\Services\LeaveBalanceService;
+use App\Services\Employees\EmployeeSelectionService;
+use App\Services\Leaves\LeaveBalanceService;
 use Carbon\Carbon;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;

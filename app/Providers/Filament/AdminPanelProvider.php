@@ -8,7 +8,7 @@ use App\Filament\Widgets\FinancialStatsOverviewWidget;
 use App\Filament\Widgets\NotificationsBannerWidget;
 use App\Filament\Widgets\StatsOverviewWidget;
 use App\Models\Setting;
-use App\Services\NavigationOrderService;
+use App\Services\Panel\NavigationOrderService;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;

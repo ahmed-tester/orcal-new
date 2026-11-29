@@ -6,7 +6,7 @@ use App\Filament\Resources\Violations\ViolationResource;
 use App\Filament\Traits\HasFilterBarState;
 use App\Models\ViolationCategory;
 use App\Models\ViolationType;
-use App\Services\FilterBarService;
+use App\Services\Panel\FilterBarService;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;

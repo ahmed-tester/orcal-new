@@ -9,7 +9,7 @@ use App\Filament\Resources\Owners\Pages\ListOwners;
 use App\Models\Employee;
 use App\Models\Owner;
 use App\Models\User;
-use App\Services\OwnerSalaryService;
+use App\Services\Owners\OwnerSalaryService;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Repeater;

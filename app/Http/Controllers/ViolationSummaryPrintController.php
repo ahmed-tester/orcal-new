@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Violation;
-use App\Services\ViolationSummaryService;
+use App\Services\Violations\ViolationSummaryService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;

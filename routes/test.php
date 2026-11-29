@@ -8,7 +8,7 @@ use App\Filament\Pages\CompanyDepartmentPerformance;
 use App\Filament\Pages\SupervisorPerformance;
 use App\Filament\Resources\PerformanceEscalations\PerformanceEscalationResource;
 use App\Models\User;
-use App\Services\OperationsPermissionService;
+use App\Services\Operations\OperationsPermissionService;
 use Database\Seeders\DepartmentPerformanceDemoSeeder;
 use Database\Seeders\OperationsDemoSeeder;
 use Database\Seeders\PerformanceDashboardDemoSeeder;
@@ -221,7 +221,7 @@ Route::get('/system/sync-operations-permissions', function () {
 //     abort_unless(auth()->user()?->isSuperAdmin(), 403);
 
 //     $permission = \Spatie\Permission\Models\Permission::firstOrCreate([
-//         'name' => \App\Services\EmployeePerformanceAccessService::SUPERVISE_PERMISSION,
+//         'name' => \App\Services\Tasks\EmployeePerformanceAccessService::SUPERVISE_PERMISSION,
 //         'guard_name' => 'web',
 //     ]);
 

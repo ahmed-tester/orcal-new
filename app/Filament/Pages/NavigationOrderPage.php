@@ -2,7 +2,7 @@
 
 namespace App\Filament\Pages;
 
-use App\Services\NavigationOrderService;
+use App\Services\Panel\NavigationOrderService;
 use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;

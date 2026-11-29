@@ -32,7 +32,7 @@
                     <tbody>
                         @forelse($records as $srv)
                             @php
-                                $pending = \App\Services\ServicePerformanceSummaryService::pendingAction($srv);
+                                $pending = \App\Services\Performance\ServicePerformanceSummaryService::pendingAction($srv);
                             @endphp
                             <tr>
                                 <td>
@@ -49,8 +49,8 @@
                                 <td><bdi>{{ $srv->due_date?->format('Y-m-d') ?? '—' }}</bdi></td>
                                 <td><bdi>{{ $srv->completion_date?->format('Y-m-d') ?? '—' }}</bdi></td>
                                 <td style="text-align: center;">
-                                    <x-filament::badge :color="\App\Services\ServicePerformanceSummaryService::statusColor($srv->service_status)" size="xs">
-                                        {{ \App\Services\ServicePerformanceSummaryService::statusLabel($srv->service_status) }}
+                                    <x-filament::badge :color="\App\Services\Performance\ServicePerformanceSummaryService::statusColor($srv->service_status)" size="xs">
+                                        {{ \App\Services\Performance\ServicePerformanceSummaryService::statusLabel($srv->service_status) }}
                                     </x-filament::badge>
                                 </td>
                                 <td style="text-align: center;">
@@ -90,7 +90,7 @@
                     <tbody>
                         @forelse($records as $def)
                             @php
-                                $tx = \App\Services\ServicePerformanceSummaryService::deficiencyTransaction($def);
+                                $tx = \App\Services\Performance\ServicePerformanceSummaryService::deficiencyTransaction($def);
                             @endphp
                             <tr>
                                 <td>
@@ -100,15 +100,15 @@
                                     <div style="display: flex; flex-direction: column; gap: 0.15rem;">
                                         <strong style="color: var(--tx, #141a2e);">{{ $def->title }}</strong>
                                         <span style="font-size: 0.725rem; color: var(--mu, #6b7490);">
-                                            {{ \App\Services\ServicePerformanceSummaryService::deficiencyTypeLabel($def->deficiency_type) }}
+                                            {{ \App\Services\Performance\ServicePerformanceSummaryService::deficiencyTypeLabel($def->deficiency_type) }}
                                         </span>
                                     </div>
                                 </td>
                                 <td>{{ $def->responsibleEmployee?->user?->name ?? '—' }}</td>
                                 <td><bdi>{{ $def->due_date?->format('Y-m-d') ?? '—' }}</bdi></td>
                                 <td style="text-align: center;">
-                                    <x-filament::badge :color="\App\Services\ServicePerformanceSummaryService::deficiencyStatusColor($def->status)" size="xs">
-                                        {{ \App\Services\ServicePerformanceSummaryService::deficiencyStatusLabel($def->status) }}
+                                    <x-filament::badge :color="\App\Services\Performance\ServicePerformanceSummaryService::deficiencyStatusColor($def->status)" size="xs">
+                                        {{ \App\Services\Performance\ServicePerformanceSummaryService::deficiencyStatusLabel($def->status) }}
                                     </x-filament::badge>
                                 </td>
                             </tr>

@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AssetFund;
 use App\Models\AssetFundVoucher;
-use App\Services\AssetFundStatementService;
+use App\Services\Financial\Funds\AssetFundStatementService;
 use Illuminate\Http\Request;
 use Mpdf\Config\ConfigVariables;
 use Mpdf\Config\FontVariables;

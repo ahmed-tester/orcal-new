@@ -6,7 +6,7 @@ use App\Enums\PaymentItemCategory;
 use App\Enums\TreasuryTransactionType;
 use App\Filament\Components\OrgSelect;
 use App\Services\CompanyFormService;
-use App\Services\TreasuryBeneficiaryService;
+use App\Services\Financial\Treasury\TreasuryBeneficiaryService;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;

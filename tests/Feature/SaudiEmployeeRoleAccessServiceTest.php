@@ -6,7 +6,7 @@ use App\Enums\UserType;
 use App\Models\Company;
 use App\Models\Department;
 use App\Models\User;
-use App\Services\SaudiEmployeeRoleAccessService;
+use App\Services\Employees\SaudiEmployeeRoleAccessService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;

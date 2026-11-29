@@ -5,7 +5,7 @@ namespace App\Console\Commands;
 use App\Enums\OperationWorkflowStatus;
 use App\Models\ServiceTransaction;
 use App\Services\Notifications\OperationsNotificationDiagnostics;
-use App\Services\OperationsNotificationService;
+use App\Services\Operations\OperationsNotificationService;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;

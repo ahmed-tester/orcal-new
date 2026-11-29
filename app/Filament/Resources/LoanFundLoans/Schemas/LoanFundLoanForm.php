@@ -2,9 +2,8 @@
 
 namespace App\Filament\Resources\LoanFundLoans\Schemas;
 
-use App\Models\LoanFund;
 use App\Models\LoanFundMember;
-use App\Services\LoanFundLimitService;
+use App\Services\Financial\Funds\LoanFundLimitService;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;

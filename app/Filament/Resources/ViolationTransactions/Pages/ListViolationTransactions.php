@@ -6,7 +6,7 @@ use App\Filament\Resources\ViolationTransactions\ViolationTransactionResource;
 use App\Filament\Resources\ViolationTransactions\Widgets\ViolationTreasuryStatsWidget;
 use App\Filament\Traits\HasFilterBarState;
 use App\Models\Company;
-use App\Services\FilterBarService;
+use App\Services\Panel\FilterBarService;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Forms\Components\DatePicker;

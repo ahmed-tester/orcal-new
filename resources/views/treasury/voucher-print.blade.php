@@ -293,7 +293,7 @@
         <div class="hero-amount-card">
             <div class="hero-amount-label">المبلغ المالي الصافي</div>
             <div class="hero-amount-number">{{ number_format($transaction->amount, 2) }} ر.س</div>
-            <div class="hero-tafqeet">{{ \App\Services\TafqeetService::inArabic((float)$transaction->amount) }}</div>
+            <div class="hero-tafqeet">{{ \App\Services\Printing\TafqeetService::inArabic((float)$transaction->amount) }}</div>
         </div>
 
         {{-- Parties Flow (من استلم من من بوضوح تام) --}}

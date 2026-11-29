@@ -16,8 +16,8 @@
         ->all();
 
     $currentNormalizedUrl = \App\Models\UserFavorite::normalizeUrl(url()->current());
-    $sidebarCounts = class_exists(\App\Services\SidebarBadgeService::class)
-        ? \App\Services\SidebarBadgeService::getCountsByUrl()
+    $sidebarCounts = class_exists(\App\Services\Panel\SidebarBadgeService::class)
+        ? \App\Services\Panel\SidebarBadgeService::getCountsByUrl()
         : [];
 @endphp
 

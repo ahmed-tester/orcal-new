@@ -5,7 +5,7 @@ namespace App\Observers;
 use App\Enums\TaskStatus;
 use App\Models\Employee;
 use App\Models\TaskAssignmentItem;
-use App\Services\EmployeePerformanceAccessService;
+use App\Services\Tasks\EmployeePerformanceAccessService;
 use App\Services\Tasks\TaskAssignmentTransferService;
 use Carbon\Carbon;
 use Illuminate\Validation\ValidationException;

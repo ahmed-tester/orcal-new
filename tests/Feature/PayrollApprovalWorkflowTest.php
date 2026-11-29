@@ -15,7 +15,7 @@ use App\Models\Payroll\FinancialApprovalRequest;
 use App\Models\Payroll\PayrollPayment;
 use App\Models\Payroll\PayrollRecord;
 use App\Models\User;
-use App\Services\FinancialTreasuryService;
+use App\Services\Financial\FinancialTreasuryService;
 use App\Services\Payroll\FinancialApprovalService;
 use App\Services\Payroll\PayrollApprovalScopeService;
 use App\Services\Payroll\PayrollDisbursementService;

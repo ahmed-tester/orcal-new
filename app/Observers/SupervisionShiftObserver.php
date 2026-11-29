@@ -4,7 +4,7 @@ namespace App\Observers;
 
 use App\Models\Employee;
 use App\Models\SupervisionShift;
-use App\Services\EmployeePerformanceAccessService;
+use App\Services\Tasks\EmployeePerformanceAccessService;
 use Illuminate\Validation\ValidationException;
 
 class SupervisionShiftObserver

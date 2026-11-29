@@ -7,8 +7,8 @@ use App\Models\FinancialReceipt;
 use App\Models\Payroll\PayrollPayment;
 use App\Models\Payroll\PayrollRecord;
 use App\Models\User;
-use App\Services\FinancialSummaryService;
-use App\Services\OperationsAuditService;
+use App\Services\Operations\OperationsAuditService;
+use App\Services\ServiceTransactions\FinancialSummaryService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 

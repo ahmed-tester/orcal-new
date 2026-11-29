@@ -483,9 +483,9 @@
     @if ($this->fund_id)
         @php
             $summary    = $this->summary;
-            $depCols    = \App\Services\AssetFundStatementService::depositColumns();
-            $wthCols    = \App\Services\AssetFundStatementService::withdrawalColumns();
-            $cardDefs   = \App\Services\AssetFundStatementService::summaryCards();
+            $depCols    = \App\Services\Financial\Funds\AssetFundStatementService::depositColumns();
+            $wthCols    = \App\Services\Financial\Funds\AssetFundStatementService::withdrawalColumns();
+            $cardDefs   = \App\Services\Financial\Funds\AssetFundStatementService::summaryCards();
             $depKeys    = $this->selected_deposit_columns;
             $wthKeys    = $this->selected_withdrawal_columns;
             $cardKeys   = $this->selected_cards;

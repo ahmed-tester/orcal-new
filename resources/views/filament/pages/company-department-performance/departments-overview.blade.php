@@ -1,7 +1,7 @@
 @php
     $overviewDepartments = $this->departmentsOverview;
     $details = $this->detailsDepartment;
-    $reviewThreshold = \App\Services\PerformanceScoreService::REVIEW_THRESHOLD;
+    $reviewThreshold = \App\Services\Performance\PerformanceScoreService::REVIEW_THRESHOLD;
     $scoreColor = fn (int $value): string => $value >= 80 ? '#22c55e' : ($value >= $reviewThreshold ? '#f59e0b' : '#ef4444');
 @endphp
 
@@ -130,7 +130,7 @@
                             <td style="text-align: center;">
                                 @if($company->overdue_tasks > 0)
                                     <button type="button" wire:click="openDepartmentScoreStatement('tasks', {{ $company->company_id }}, {{ $details->department_id }})" title="{{ __('performance.columns.view_statement') }}">
-                                        {{ number_format($company->overdue_tasks) }} × {{ \App\Services\PerformanceScoreService::OVERDUE_TASK_WEIGHT }}
+                                        {{ number_format($company->overdue_tasks) }} × {{ \App\Services\Performance\PerformanceScoreService::OVERDUE_TASK_WEIGHT }}
                                     </button>
                                 @else
                                     0
@@ -139,7 +139,7 @@
                             <td style="text-align: center;">
                                 @if($company->overdue_deficiencies > 0)
                                     <button type="button" wire:click="openDepartmentScoreStatement('deficiencies', {{ $company->company_id }}, {{ $details->department_id }})" title="{{ __('performance.columns.view_statement') }}">
-                                        {{ number_format($company->overdue_deficiencies) }} × {{ \App\Services\PerformanceScoreService::OVERDUE_DEFICIENCY_WEIGHT }}
+                                        {{ number_format($company->overdue_deficiencies) }} × {{ \App\Services\Performance\PerformanceScoreService::OVERDUE_DEFICIENCY_WEIGHT }}
                                     </button>
                                 @else
                                     0

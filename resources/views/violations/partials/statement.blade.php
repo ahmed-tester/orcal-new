@@ -13,7 +13,7 @@
             · <span style="font-weight: 600;">{{ $violation->issuing_authority }}</span>
             · <span class="badge">{{ $violation->payment_status?->getLabel() }}</span>
             · <span class="badge" style="color: #2563eb;">{{ $violation->stage?->getLabel() }}</span>
-            @if(\App\Services\ViolationSummaryService::isOverdue($violation))
+            @if(\App\Services\Violations\ViolationSummaryService::isOverdue($violation))
                 · <span style="color: #dc2626; font-weight: 700;">{{ __('violations.summary.overdue_sum') }}</span>
             @endif
         </header>

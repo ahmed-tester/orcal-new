@@ -11,7 +11,7 @@ use App\Models\Company;
 use App\Models\Employee;
 use App\Models\Ticket;
 use App\Models\User;
-use App\Services\CompanyTicketsPerformanceService;
+use App\Services\Performance\CompanyTicketsPerformanceService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;

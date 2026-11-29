@@ -2,19 +2,13 @@
 
 namespace App\Filament\Resources\Tickets\Pages;
 
-use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Filament\Resources\Tickets\TicketResource;
-use App\Models\Ticket;
 use App\Models\TicketMessage;
 use App\Models\User;
-use App\Services\TicketNotificationService;
+use App\Services\Notifications\TicketNotificationService;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
-use Filament\Forms\Components\FileUpload;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
-use Filament\Forms\Components\Toggle;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;

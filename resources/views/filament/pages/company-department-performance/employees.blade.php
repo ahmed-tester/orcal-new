@@ -131,7 +131,7 @@
                         @if($row->is_rankable && ($row->score?->available ?? false) && $row->score?->score !== null)
                             @php
                                 $empScoreVal = (int) $row->score->score;
-                                $empNeedsReview = $empScoreVal < \App\Services\PerformanceScoreService::REVIEW_THRESHOLD;
+                                $empNeedsReview = $empScoreVal < \App\Services\Performance\PerformanceScoreService::REVIEW_THRESHOLD;
                                 $empScoreCol = $empScoreVal >= 80 ? '#22c55e' : ($empNeedsReview ? '#ef4444' : '#f59e0b');
                             @endphp
                             <div class="dept-card-score-badge {{ $empNeedsReview ? 'needs-review' : '' }}" style="margin-top: 0;">

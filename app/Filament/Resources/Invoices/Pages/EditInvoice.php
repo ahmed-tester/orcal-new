@@ -4,7 +4,7 @@ namespace App\Filament\Resources\Invoices\Pages;
 
 use App\Filament\Components\InvoiceFinancialActions;
 use App\Filament\Resources\Invoices\InvoiceResource;
-use App\Services\InvoiceFinancialService;
+use App\Services\Financial\InvoiceFinancialService;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;

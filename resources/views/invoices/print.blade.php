@@ -409,7 +409,7 @@
             <div class="tafqeet-box">
                 <p><strong>المبلغ كتابةً:</strong></p>
                 <p style="margin-top: 6px; font-weight: bold; color: #082c50;">
-                    {{ \App\Services\TafqeetService::inArabic((float)$invoice->total_amount) }}
+                    {{ \App\Services\Printing\TafqeetService::inArabic((float)$invoice->total_amount) }}
                 </p>
                 @if($invoice->notes)
                     <p style="margin-top: 10px; font-size: 11px; color: #64748b;">

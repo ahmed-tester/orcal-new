@@ -70,9 +70,9 @@
 </div>
 
 @php
-    $allDepCols  = \App\Services\AssetFundStatementService::depositColumns();
-    $allWthCols  = \App\Services\AssetFundStatementService::withdrawalColumns();
-    $allCardDefs = \App\Services\AssetFundStatementService::summaryCards();
+    $allDepCols  = \App\Services\Financial\Funds\AssetFundStatementService::depositColumns();
+    $allWthCols  = \App\Services\Financial\Funds\AssetFundStatementService::withdrawalColumns();
+    $allCardDefs = \App\Services\Financial\Funds\AssetFundStatementService::summaryCards();
     $showDeposits    = ($filters['filter_type'] === 'all' || $filters['filter_type'] === 'deposit') && count($depositColumns) > 0;
     $showWithdrawals = ($filters['filter_type'] === 'all' || $filters['filter_type'] === 'withdrawal') && count($withdrawalColumns) > 0;
 @endphp

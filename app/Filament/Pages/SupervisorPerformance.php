@@ -5,7 +5,7 @@ namespace App\Filament\Pages;
 use App\Filament\Traits\HasFilterBarState;
 use App\Models\Company;
 use App\Models\TaskAssignmentItem;
-use App\Services\SupervisorPerformanceService;
+use App\Services\Performance\SupervisorPerformanceService;
 use Filament\Pages\Page;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\Support\Htmlable;

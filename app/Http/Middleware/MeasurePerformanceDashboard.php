@@ -3,7 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Filament\Pages\CompanyDepartmentPerformance;
-use App\Services\PerformanceDashboardDiagnostics;
+use App\Services\Performance\PerformanceDashboardDiagnostics;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;

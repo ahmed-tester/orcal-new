@@ -8,7 +8,7 @@ use App\Models\Employee;
 use App\Models\Invoice;
 use App\Models\Service;
 use App\Services\CompanyFormService;
-use App\Services\FinancialReceiptService;
+use App\Services\Financial\FinancialReceiptService;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;

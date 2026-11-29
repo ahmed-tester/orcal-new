@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Filament\Resources\DebtCollections\Pages\CreateDebtCollection;
 use App\Filament\Resources\Debts\Pages\DebtsSummary;
 use App\Models\User;
-use App\Services\DebtSummaryService;
+use App\Services\Financial\Receivables\DebtSummaryService;
 use Filament\Facades\Filament;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;

@@ -1,7 +1,7 @@
 <table class="violation-summary-table">
     <thead>
         <tr>
-            @foreach(['company', 'commercial_registration', 'violation_count', ...\App\Services\ViolationSummaryService::TOTALS] as $column)
+            @foreach(['company', 'commercial_registration', 'violation_count', ...\App\Services\Violations\ViolationSummaryService::TOTALS] as $column)
                 <th scope="col">{{ __('violations.summary.'.$column) }}</th>
             @endforeach
         </tr>
@@ -20,7 +20,7 @@
                 </td>
                 <td><bdi>{{ $row->company?->commercial_registration_number ?? '—' }}</bdi></td>
                 <td>{{ $row->violation_count }}</td>
-                @foreach(\App\Services\ViolationSummaryService::TOTALS as $column)
+                @foreach(\App\Services\Violations\ViolationSummaryService::TOTALS as $column)
                     <td><bdi>{{ number_format((float) $row->{$column}, 2) }}</bdi></td>
                 @endforeach
             </tr>

@@ -487,7 +487,7 @@
                                                 </td>
                                                 <td style="text-align: center;">
                                                     <div style="display: inline-flex; align-items: center; gap: 0.35rem;">
-                                                        @if($leave->status === \App\Enums\LeaveStatus::PENDING && \App\Services\LeaveSummaryService::canChangeStatus($leave))
+                                                        @if($leave->status === \App\Enums\LeaveStatus::PENDING && \App\Services\Leaves\LeaveSummaryService::canChangeStatus($leave))
                                                             <button type="button" wire:click="approveLeave({{ $leave->id }})" class="lvs-action-btn" style="color: #15803d; background: #dcfce7; border: 1px solid #bbf7d0; padding: 0.2rem 0.4rem; border-radius: 0.375rem; font-size: 0.75rem; font-weight: 700; cursor: pointer;">
                                                                 ✓ {{ __('leaves.actions.approve') }}
                                                             </button>

@@ -4,7 +4,7 @@ namespace App\Traits;
 
 use App\Models\UnifiedAuditLog;
 use App\Models\UnifiedDeficiencyTask;
-use App\Services\OperationsAuditService;
+use App\Services\Operations\OperationsAuditService;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 trait HasFinancialWorkflow

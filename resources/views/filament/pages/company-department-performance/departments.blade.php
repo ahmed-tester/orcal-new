@@ -19,14 +19,14 @@
 
     // Resolve Department Supervisor/Lead names
     $deptIds = $departments->pluck('department_id')->all();
-    $leadsMap = \App\Services\CompanyDepartmentPerformanceService::getDepartmentLeads((int) $this->selectedCompanyId, $deptIds);
+    $leadsMap = \App\Services\Performance\CompanyDepartmentPerformanceService::getDepartmentLeads((int) $this->selectedCompanyId, $deptIds);
 
     // Score calculations for the Company Hero Card
     $available = $companyScore !== null && $companyScore->available;
     $scoreValue = $available ? (int) $companyScore->score : null;
-    $needsReview = $scoreValue !== null && $scoreValue < \App\Services\PerformanceScoreService::REVIEW_THRESHOLD;
+    $needsReview = $scoreValue !== null && $scoreValue < \App\Services\Performance\PerformanceScoreService::REVIEW_THRESHOLD;
     $scoreColor = $scoreValue !== null
-        ? ($scoreValue >= 80 ? '#22c55e' : ($scoreValue >= \App\Services\PerformanceScoreService::REVIEW_THRESHOLD ? '#f59e0b' : '#ef4444'))
+        ? ($scoreValue >= 80 ? '#22c55e' : ($scoreValue >= \App\Services\Performance\PerformanceScoreService::REVIEW_THRESHOLD ? '#f59e0b' : '#ef4444'))
         : '#ffffff66';
     $cid = (int) $this->selectedCompanyId;
 
@@ -304,7 +304,7 @@
                     @if($row->score !== null && $row->score->available)
                         @php
                             $deptScoreVal = (int) $row->score->score;
-                            $deptNeedsReview = $deptScoreVal < \App\Services\PerformanceScoreService::REVIEW_THRESHOLD;
+                            $deptNeedsReview = $deptScoreVal < \App\Services\Performance\PerformanceScoreService::REVIEW_THRESHOLD;
                             $deptScoreCol = $deptScoreVal >= 80 ? '#22c55e' : ($deptNeedsReview ? '#ef4444' : '#f59e0b');
                         @endphp
                         <div class="dept-card-score-badge {{ $deptNeedsReview ? 'needs-review' : '' }}">

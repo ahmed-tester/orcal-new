@@ -4,7 +4,7 @@ namespace App\Filament\Resources\Invoices\Tables;
 
 use App\Filament\Components\InvoiceFinancialActions;
 use App\Models\Invoice;
-use App\Services\InvoiceFinancialService;
+use App\Services\Financial\InvoiceFinancialService;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;

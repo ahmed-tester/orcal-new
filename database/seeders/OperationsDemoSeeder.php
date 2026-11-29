@@ -10,7 +10,7 @@ use App\Models\Employee;
 use App\Models\EmployeeDetail;
 use App\Models\JobTitle;
 use App\Models\User;
-use App\Services\OperationsPermissionService;
+use App\Services\Operations\OperationsPermissionService;
 use Filament\Notifications\Notification as FilamentNotification;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -227,10 +227,10 @@ class OperationsDemoSeeder extends Seeder
             if ($supervisorEmp && $operatorEmp) {
                 if ($supervisorEmp->user) {
                     \Spatie\Permission\Models\Permission::firstOrCreate([
-                        'name' => \App\Services\EmployeePerformanceAccessService::SUPERVISE_PERMISSION,
+                        'name' => \App\Services\Tasks\EmployeePerformanceAccessService::SUPERVISE_PERMISSION,
                         'guard_name' => 'web',
                     ]);
-                    $supervisorEmp->user->givePermissionTo(\App\Services\EmployeePerformanceAccessService::SUPERVISE_PERMISSION);
+                    $supervisorEmp->user->givePermissionTo(\App\Services\Tasks\EmployeePerformanceAccessService::SUPERVISE_PERMISSION);
                 }
 
                 \App\Models\SupervisionShift::updateOrCreate(

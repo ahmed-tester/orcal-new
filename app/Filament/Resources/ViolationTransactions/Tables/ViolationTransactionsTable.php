@@ -5,9 +5,7 @@ namespace App\Filament\Resources\ViolationTransactions\Tables;
 use App\Enums\ViolationTransactionType;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\EditAction;
-use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
 class ViolationTransactionsTable
@@ -39,7 +37,7 @@ class ViolationTransactionsTable
                     ->label(__('violations.transactions.fields.violation'))
                     ->state(function ($record) {
                         if ($record->link_type === 'unlinked' || (empty($record->violation_id) && empty($record->metadata['selected_violation_ids']))) {
-                            return \App\Services\ViolationTransactionFormService::getUnlinkedLabel($record->transaction_type);
+                            return \App\Services\Violations\ViolationTransactionFormService::getUnlinkedLabel($record->transaction_type);
                         }
                         if ($record->link_type === 'multiple' || (! empty($record->metadata['selected_violation_ids']))) {
                             $count = count($record->metadata['selected_violation_ids'] ?? []);

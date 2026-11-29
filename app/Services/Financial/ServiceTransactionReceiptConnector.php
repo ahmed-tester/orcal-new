@@ -8,10 +8,10 @@ use App\Models\ServiceTransaction;
 use App\Models\User;
 use App\Services\Financial\Contracts\FinancialReceiptSourceConnector;
 use App\Services\Notifications\OperationsNotificationDiagnostics;
-use App\Services\OperationsAuditService;
-use App\Services\OperationsNotificationService;
-use App\Services\OperationsReconciliationService;
-use App\Services\ServiceFinancialWorkflowService;
+use App\Services\Operations\OperationsAuditService;
+use App\Services\Operations\OperationsNotificationService;
+use App\Services\Operations\OperationsReconciliationService;
+use App\Services\ServiceTransactions\ServiceFinancialWorkflowService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 

@@ -8,7 +8,7 @@ use App\Filament\Resources\Leaves\Pages\LeavesSummary;
 use App\Models\Employee;
 use App\Models\Leave;
 use App\Models\User;
-use App\Services\LeaveSummaryService;
+use App\Services\Leaves\LeaveSummaryService;
 use Carbon\Carbon;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;

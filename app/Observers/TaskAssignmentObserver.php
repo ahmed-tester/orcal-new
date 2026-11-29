@@ -6,8 +6,8 @@ use App\Models\Company;
 use App\Models\Employee;
 use App\Models\TaskAssignment;
 use App\Models\User;
-use App\Services\EmployeePerformanceAccessService;
 use App\Services\Notifications\NotificationDispatcher;
+use App\Services\Tasks\EmployeePerformanceAccessService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 

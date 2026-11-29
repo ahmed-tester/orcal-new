@@ -5,7 +5,7 @@ namespace App\Filament\Resources\JobTitles\Schemas;
 use App\Enums\JobTitleScope;
 use App\Models\JobTitle;
 use App\Services\CompanyFormService;
-use App\Services\JobTitleService;
+use App\Services\Employees\JobTitleService;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;

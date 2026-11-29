@@ -6,7 +6,7 @@ use App\Enums\UserType;
 use App\Filament\Resources\SaudiEmployees\Pages\EditSaudiEmployee;
 use App\Models\Employee;
 use App\Models\User;
-use App\Services\EmployeeIdentityService;
+use App\Services\Employees\EmployeeIdentityService;
 use App\Services\PersonCapacityService;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;

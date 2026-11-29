@@ -6,7 +6,7 @@ use App\Enums\PerformanceEscalationStatus;
 use App\Filament\Actions\PerformanceEscalationActions;
 use App\Models\Company;
 use App\Models\PerformanceEscalation;
-use App\Services\CompanyDepartmentPerformanceService;
+use App\Services\Performance\CompanyDepartmentPerformanceService;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
