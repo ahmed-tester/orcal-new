@@ -128,6 +128,15 @@ class SaudiEmployeeRoleAccessServiceTest extends TestCase
             ]);
         });
 
+        $adminOptions = SaudiEmployeeRoleAccessService::getAdministrationOptions();
+        $this->assertSame([$root->id => 'إدارة المجموعة'], $adminOptions);
+
+        $layer2Options = SaudiEmployeeRoleAccessService::getLayer2MainDepartmentOptions($root->id);
+        $this->assertSame([$main->id => 'الموارد البشرية'], $layer2Options);
+
+        $allLayer2Options = SaudiEmployeeRoleAccessService::getLayer2MainDepartmentOptions();
+        $this->assertSame([$main->id => 'إدارة المجموعة / الموارد البشرية'], $allLayer2Options);
+
         $mainOptions = SaudiEmployeeRoleAccessService::getMainDepartmentOptions();
         $this->assertArrayHasKey($root->id, $mainOptions);
         $this->assertArrayHasKey($main->id, $mainOptions);
@@ -136,10 +145,39 @@ class SaudiEmployeeRoleAccessServiceTest extends TestCase
         $this->assertArrayNotHasKey($legacySharedRoot->id, $mainOptions);
         $this->assertArrayNotHasKey($legacyChild->id, $mainOptions);
 
-        $subOptions = SaudiEmployeeRoleAccessService::getSubDepartmentOptions($main->id);
-        $this->assertArrayHasKey($sub->id, $subOptions);
+        $emptyMain = Department::create([
+            'name' => 'قسم رئيسي بلا فروع',
+            'parent_id' => $root->id,
+            'is_global' => true,
+            'status' => 'active',
+        ]);
+
+        $subOptions = SaudiEmployeeRoleAccessService::getSubDepartmentOptions($main->id, $root->id);
+        $this->assertSame([$sub->id => 'شؤون الموظفين'], $subOptions);
+
+        $this->assertSame([], SaudiEmployeeRoleAccessService::getSubDepartmentOptions($emptyMain->id, $root->id));
+        $this->assertSame(
+            [$sub->id => 'الموارد البشرية / شؤون الموظفين'],
+            SaudiEmployeeRoleAccessService::getSubDepartmentOptions(null, $root->id)
+        );
+        $this->assertSame(
+            [$sub->id => 'إدارة المجموعة / الموارد البشرية / شؤون الموظفين'],
+            SaudiEmployeeRoleAccessService::getSubDepartmentOptions()
+        );
 
         $this->assertSame($main->id, SaudiEmployeeRoleAccessService::resolveMainDepartmentId($sub->id));
+        $this->assertSame(
+            ['administration_id' => $root->id, 'main_department_id' => $main->id],
+            SaudiEmployeeRoleAccessService::resolveHierarchySelection($sub->id)
+        );
+        $this->assertSame(
+            ['administration_id' => $root->id, 'main_department_id' => $main->id],
+            SaudiEmployeeRoleAccessService::resolveHierarchySelection($main->id)
+        );
+        $this->assertSame(
+            ['administration_id' => $root->id, 'main_department_id' => null],
+            SaudiEmployeeRoleAccessService::resolveHierarchySelection($root->id)
+        );
 
         $compInfo = SaudiEmployeeRoleAccessService::getDepartmentCompaniesInfo($sub->id);
         $this->assertFalse($compInfo['is_global']);

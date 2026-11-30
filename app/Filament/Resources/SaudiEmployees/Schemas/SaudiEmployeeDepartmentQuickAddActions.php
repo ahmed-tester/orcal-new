@@ -22,17 +22,34 @@ use Illuminate\Validation\ValidationException;
 
 class SaudiEmployeeDepartmentQuickAddActions
 {
+    public static function attachAdministrationQuickAdd(Select $select): Select
+    {
+        return $select
+            ->createOptionAction(fn (Action $action): Action => $action
+                ->visible(fn (): bool => SaudiEmployeeDepartmentQuickAddService::canQuickCreateAdministration())
+                ->authorize(fn (): bool => SaudiEmployeeDepartmentQuickAddService::canQuickCreateAdministration())
+                ->modalHeading(__('employees.role_access.quick_add_administration'))
+                ->modalWidth('2xl'))
+            ->createOptionForm(fn (): array => self::administrationQuickAddSchema())
+            ->createOptionUsing(fn (array $data): int => self::executeQuickDepartmentCreate(
+                fn (): Department => SaudiEmployeeDepartmentQuickAddService::quickCreateAdministration($data)
+            ));
+    }
+
     public static function attachMainDepartmentQuickAdd(Select $select): Select
     {
         return $select
             ->createOptionAction(fn (Action $action): Action => $action
                 ->visible(fn (): bool => SaudiEmployeeDepartmentQuickAddService::canQuickCreateMainDepartment())
                 ->authorize(fn (): bool => SaudiEmployeeDepartmentQuickAddService::canQuickCreateMainDepartment())
-                ->modalHeading(__('employees.role_access.quick_add_main_department'))
+                ->modalHeading(__('employees.role_access.quick_add_main_department_only'))
                 ->modalWidth('2xl'))
-            ->createOptionForm(fn (): array => self::mainDepartmentQuickAddSchema())
-            ->createOptionUsing(fn (array $data): int => self::executeQuickDepartmentCreate(
-                fn (): Department => SaudiEmployeeDepartmentQuickAddService::quickCreateMainDepartment($data)
+            ->createOptionForm(fn (callable $get): array => self::mainDepartmentQuickAddSchema($get))
+            ->createOptionUsing(fn (array $data, callable $get): int => self::executeQuickDepartmentCreate(
+                fn (): Department => SaudiEmployeeDepartmentQuickAddService::quickCreateLayer2MainDepartment(
+                    $data,
+                    $get('administration_id'),
+                )
             ));
     }
 
@@ -42,16 +59,14 @@ class SaudiEmployeeDepartmentQuickAddActions
             ->createOptionAction(fn (Action $action): Action => $action
                 ->visible(fn (): bool => SaudiEmployeeDepartmentQuickAddService::canQuickCreateSubDepartment())
                 ->authorize(fn (): bool => SaudiEmployeeDepartmentQuickAddService::canQuickCreateSubDepartment())
-                ->disabled(fn (callable $get): bool => blank($get('main_department_id')))
-                ->tooltip(fn (callable $get): ?string => blank($get('main_department_id'))
+                ->disabled(fn (callable $get): bool => self::resolveSubDepartmentContextId($get) === null)
+                ->tooltip(fn (callable $get): ?string => self::resolveSubDepartmentContextId($get) === null
                     ? __('employees.role_access.quick_add_sub_disabled_tooltip')
                     : null)
                 ->modalHeading(__('employees.role_access.quick_add_sub_department'))
                 ->modalWidth('2xl')
                 ->modalSubmitAction(function (Action $action, callable $get): Action|false {
-                    $mainId = filled($get('main_department_id')) ? (int) $get('main_department_id') : null;
-
-                    return SaudiEmployeeDepartmentQuickAddService::canSubmitQuickSubDepartment($mainId)
+                    return SaudiEmployeeDepartmentQuickAddService::canSubmitQuickSubDepartment(self::resolveSubDepartmentContextId($get))
                         ? $action
                         : false;
                 }))
@@ -59,52 +74,80 @@ class SaudiEmployeeDepartmentQuickAddActions
             ->createOptionUsing(fn (array $data, callable $get): int => self::executeQuickDepartmentCreate(
                 fn (): Department => SaudiEmployeeDepartmentQuickAddService::quickCreateSubDepartment(
                     $data,
-                    $get('main_department_id'),
+                    self::resolveSubDepartmentContextId($get),
                 )
             ));
+    }
+
+    private static function resolveSubDepartmentContextId(callable $get): ?int
+    {
+        if (filled($get('main_department_id'))) {
+            return (int) $get('main_department_id');
+        }
+
+        if (filled($get('administration_id'))) {
+            return (int) $get('administration_id');
+        }
+
+        return null;
     }
 
     /**
      * @return array<int, Component>
      */
-    private static function mainDepartmentQuickAddSchema(): array
+    private static function administrationQuickAddSchema(): array
     {
         return [
             Grid::make(['default' => 1, 'sm' => 2])
                 ->schema([
-                    Radio::make('creation_type')
-                        ->label(__('employees.role_access.quick_add_main_type'))
-                        ->options([
-                            'administration' => __('employees.role_access.quick_add_main_type_admin'),
-                            'main' => __('employees.role_access.quick_add_main_type_main'),
-                        ])
-                        ->default('administration')
-                        ->inline()
-                        ->live()
+                    TextInput::make('name')
+                        ->label(__('employees.role_access.quick_add_main_name_level1'))
                         ->required()
-                        ->columnSpanFull()
-                        ->afterStateUpdated(fn ($state, callable $set) => $state === 'administration' ? $set('parent_id', null) : null),
+                        ->maxLength(255),
 
-                    Select::make('parent_id')
-                        ->label(__('employees.role_access.quick_add_main_parent'))
-                        ->placeholder(__('employees.role_access.quick_add_main_parent_placeholder'))
-                        ->options(fn (): array => SaudiEmployeeDepartmentQuickAddService::getAdministrationOptions())
-                        ->searchable()
-                        ->preload()
-                        ->visible(fn (callable $get): bool => $get('creation_type') === 'main')
-                        ->required(fn (callable $get): bool => $get('creation_type') === 'main'),
+                    Textarea::make('description')
+                        ->label(__('employees.role_access.quick_add_department_description'))
+                        ->rows(1),
+
+                    self::immediateEffectNotice(),
+                ]),
+        ];
+    }
+
+    /**
+     * @return array<int, Component>
+     */
+    private static function mainDepartmentQuickAddSchema(callable $get): array
+    {
+        $adminId = filled($get('administration_id')) ? (int) $get('administration_id') : null;
+        $admin = SaudiEmployeeDepartmentQuickAddService::findActiveAdministration($adminId);
+
+        return [
+            Grid::make(['default' => 1, 'sm' => 2])
+                ->schema([
+                    $admin
+                        ? self::fixedParentBadgePlaceholder(
+                            'selected_administration_display',
+                            __('employees.role_access.quick_add_sub_selected_admin'),
+                            $admin->name,
+                        )
+                        : Select::make('parent_id')
+                            ->label(__('employees.role_access.quick_add_main_parent'))
+                            ->placeholder(__('employees.role_access.quick_add_main_parent_placeholder'))
+                            ->options(fn (): array => SaudiEmployeeDepartmentQuickAddService::getAdministrationOptions())
+                            ->searchable()
+                            ->preload()
+                            ->required(),
 
                     TextInput::make('name')
-                        ->label(fn (callable $get): string => $get('creation_type') === 'main'
-                            ? __('employees.role_access.quick_add_main_name_level2')
-                            : __('employees.role_access.quick_add_main_name_level1'))
+                        ->label(__('employees.role_access.quick_add_main_name_level2'))
                         ->required()
                         ->maxLength(255),
 
                     Textarea::make('description')
                         ->label(__('employees.role_access.quick_add_department_description'))
                         ->rows(1)
-                        ->columnSpan(fn (callable $get): int => $get('creation_type') === 'main' ? 2 : 1),
+                        ->columnSpanFull(),
 
                     self::immediateEffectNotice(),
                 ]),
@@ -116,7 +159,7 @@ class SaudiEmployeeDepartmentQuickAddActions
      */
     private static function subDepartmentQuickAddSchema(callable $get): array
     {
-        $mainId = filled($get('main_department_id')) ? (int) $get('main_department_id') : null;
+        $mainId = self::resolveSubDepartmentContextId($get);
         $context = SaudiEmployeeDepartmentQuickAddService::resolveQuickSubDepartmentContext($mainId);
 
         if (! $context['valid']) {

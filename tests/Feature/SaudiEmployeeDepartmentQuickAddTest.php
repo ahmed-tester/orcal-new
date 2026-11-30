@@ -83,15 +83,15 @@ class SaudiEmployeeDepartmentQuickAddTest extends TestCase
                 'basic_salary' => 6000,
                 'department_id' => $legacySub->id,
             ])
+            ->assertActionVisible(TestAction::make('createOption')->schemaComponent('administration_id'))
             ->assertActionVisible(TestAction::make('createOption')->schemaComponent('main_department_id'))
             ->assertActionVisible(TestAction::make('createOption')->schemaComponent('department_id'))
             ->assertActionDisabled(TestAction::make('createOption')->schemaComponent('department_id'));
 
         // 1. Add Administration (Layer 1)
         $component->callAction(
-            TestAction::make('createOption')->schemaComponent('main_department_id'),
+            TestAction::make('createOption')->schemaComponent('administration_id'),
             [
-                'creation_type' => 'administration',
                 'name' => 'إدارة العمليات',
                 'description' => 'إدارة عامة',
             ]
@@ -104,7 +104,8 @@ class SaudiEmployeeDepartmentQuickAddTest extends TestCase
         $this->assertStringStartsWith('DEP1-', $admin->department_code);
 
         $component
-            ->assertSchemaComponentStateSet('main_department_id', $admin->id)
+            ->assertSchemaComponentStateSet('administration_id', $admin->id)
+            ->assertSchemaComponentStateSet('main_department_id', null)
             ->assertSchemaComponentStateSet('department_id', null)
             ->assertSchemaComponentStateSet('user_name', 'سالم الدوسري')
             ->assertSchemaComponentStateSet('national_id', '1098765432')
@@ -114,12 +115,10 @@ class SaudiEmployeeDepartmentQuickAddTest extends TestCase
         // Select an existing department before creating a Main Department to verify it gets cleared
         $component->fillForm(['department_id' => $legacySub->id]);
 
-        // 2. Add Main Department (Layer 2) under the Administration
+        // 2. Add Main Department (Layer 2) under the selected Administration
         $component->callAction(
             TestAction::make('createOption')->schemaComponent('main_department_id'),
             [
-                'creation_type' => 'main',
-                'parent_id' => $admin->id,
                 'name' => 'قسم الموارد البشرية',
             ]
         );
@@ -131,6 +130,7 @@ class SaudiEmployeeDepartmentQuickAddTest extends TestCase
         $this->assertStringStartsWith('DEP2-', $main->department_code);
 
         $component
+            ->assertSchemaComponentStateSet('administration_id', $admin->id)
             ->assertSchemaComponentStateSet('main_department_id', $main->id)
             ->assertSchemaComponentStateSet('department_id', null)
             ->assertActionEnabled(TestAction::make('createOption')->schemaComponent('department_id'));
@@ -153,6 +153,7 @@ class SaudiEmployeeDepartmentQuickAddTest extends TestCase
         $this->assertStringStartsWith('DEP3-', $sub->department_code);
 
         $component
+            ->assertSchemaComponentStateSet('administration_id', $admin->id)
             ->assertSchemaComponentStateSet('main_department_id', $main->id)
             ->assertSchemaComponentStateSet('department_id', $sub->id)
             ->assertSchemaComponentStateSet('user_name', 'سالم الدوسري')
@@ -187,7 +188,7 @@ class SaudiEmployeeDepartmentQuickAddTest extends TestCase
         $this->assertFalse(SaudiEmployeeDepartmentQuickAddService::canSubmitQuickSubDepartment($emptyAdmin->id));
 
         $component = Livewire::test(CreateSaudiEmployee::class)
-            ->fillForm(['main_department_id' => $emptyAdmin->id])
+            ->fillForm(['administration_id' => $emptyAdmin->id])
             ->mountAction(TestAction::make('createOption')->schemaComponent('department_id'))
             ->assertActionMounted(TestAction::make('createOption')->schemaComponent('department_id'))
             ->assertSchemaComponentVisible('sub_department_no_main_children', 'mountedActionSchema0');
@@ -214,7 +215,7 @@ class SaudiEmployeeDepartmentQuickAddTest extends TestCase
         }
 
         // Administration with active Layer 2 allows picking that Layer 2 child and creating shared Layer 3
-        $component->fillForm(['main_department_id' => $admin->id])
+        $component->fillForm(['administration_id' => $admin->id])
             ->callAction(
                 TestAction::make('createOption')->schemaComponent('department_id'),
                 [
@@ -234,7 +235,7 @@ class SaudiEmployeeDepartmentQuickAddTest extends TestCase
         );
 
         $component
-            ->assertSchemaComponentStateSet('main_department_id', $admin->id)
+            ->assertSchemaComponentStateSet('administration_id', $admin->id)
             ->assertSchemaComponentStateSet('department_id', $sharedSub->id);
 
         $options = SaudiEmployeeRoleAccessService::getSubDepartmentOptions($admin->id);
@@ -278,6 +279,9 @@ class SaudiEmployeeDepartmentQuickAddTest extends TestCase
         $this->actingAs($superAdmin);
 
         Livewire::test(EditSaudiEmployee::class, ['record' => $employee->id])
+            ->assertSchemaComponentStateSet('administration_id', $admin->id)
+            ->assertSchemaComponentStateSet('main_department_id', $main->id)
+            ->assertSchemaComponentStateSet('department_id', $oldSub->id)
             ->fillForm(['user_name' => 'خالد الحربي المعدل'])
             ->callAction(
                 TestAction::make('createOption')->schemaComponent('department_id'),
@@ -331,6 +335,7 @@ class SaudiEmployeeDepartmentQuickAddTest extends TestCase
         $this->assertTrue(SaudiEmployeeDepartmentQuickAddService::canQuickCreateSubDepartment());
 
         Livewire::test(CreateSaudiEmployee::class)
+            ->assertActionHidden(TestAction::make('createOption')->schemaComponent('administration_id'))
             ->assertActionHidden(TestAction::make('createOption')->schemaComponent('main_department_id'))
             ->assertActionVisible(TestAction::make('createOption')->schemaComponent('department_id'))
             ->fillForm(['main_department_id' => $main->id])
@@ -390,6 +395,7 @@ class SaudiEmployeeDepartmentQuickAddTest extends TestCase
         $this->assertFalse(SaudiEmployeeDepartmentQuickAddService::canQuickCreateSubDepartment());
 
         Livewire::test(CreateSaudiEmployee::class)
+            ->assertActionDoesNotExist(TestAction::make('createOption')->schemaComponent('administration_id'))
             ->assertActionDoesNotExist(TestAction::make('createOption')->schemaComponent('main_department_id'))
             ->assertActionDoesNotExist(TestAction::make('createOption')->schemaComponent('department_id'));
 
@@ -405,6 +411,7 @@ class SaudiEmployeeDepartmentQuickAddTest extends TestCase
         $this->assertFalse(SaudiEmployeeDepartmentQuickAddService::canQuickCreateSubDepartment());
 
         Livewire::test(CreateSaudiEmployee::class)
+            ->assertActionHidden(TestAction::make('createOption')->schemaComponent('administration_id'))
             ->assertActionHidden(TestAction::make('createOption')->schemaComponent('main_department_id'))
             ->assertActionHidden(TestAction::make('createOption')->schemaComponent('department_id'));
 
@@ -543,12 +550,14 @@ class SaudiEmployeeDepartmentQuickAddTest extends TestCase
         Livewire::test(CreateSaudiEmployee::class)
             ->fillForm([
                 'user_name' => 'أحمد القحطاني',
+                'administration_id' => $adminA->id,
                 'main_department_id' => $mainA->id,
                 'department_id' => $subA->id,
             ])
             ->mountAction(TestAction::make('createOption')->schemaComponent('department_id'))
             ->unmountAction()
             ->assertSchemaComponentStateSet('user_name', 'أحمد القحطاني')
+            ->assertSchemaComponentStateSet('administration_id', $adminA->id)
             ->assertSchemaComponentStateSet('main_department_id', $mainA->id)
             ->assertSchemaComponentStateSet('department_id', $subA->id);
 
@@ -628,6 +637,64 @@ class SaudiEmployeeDepartmentQuickAddTest extends TestCase
             'parent_id',
             __('organization.departments.hierarchy.errors.companies_outside_parent'),
         );
+    }
+
+    public function test_sub_department_field_only_lists_layer_3_options_matching_selected_hierarchy(): void
+    {
+        $superAdmin = $this->createSuperAdmin();
+        $company = Company::create(['trade_name' => 'شركة الاختبار', 'status' => 'active']);
+
+        $adminA = Department::create(['name' => 'إدارة أ', 'is_global' => true, 'status' => 'active']);
+        $adminB = Department::create(['name' => 'إدارة ب', 'is_global' => true, 'status' => 'active']);
+
+        $mainWithSub = Department::create(['name' => 'رئيسي بفروع', 'parent_id' => $adminA->id, 'is_global' => true, 'status' => 'active']);
+        $emptyMain = Department::create(['name' => 'رئيسي بلا فروع', 'parent_id' => $adminA->id, 'is_global' => true, 'status' => 'active']);
+        $mainUnderB = Department::create(['name' => 'رئيسي ب', 'parent_id' => $adminB->id, 'is_global' => true, 'status' => 'active']);
+
+        $subA = Department::create([
+            'name' => 'فرعي أ',
+            'parent_id' => $mainWithSub->id,
+            'company_id' => $company->id,
+            'is_global' => false,
+            'status' => 'active',
+        ]);
+        $subA->companies()->sync([$company->id]);
+
+        $subB = Department::create([
+            'name' => 'فرعي ب',
+            'parent_id' => $mainUnderB->id,
+            'company_id' => $company->id,
+            'is_global' => false,
+            'status' => 'active',
+        ]);
+        $subB->companies()->sync([$company->id]);
+
+        $this->actingAs($superAdmin);
+
+        $component = Livewire::test(CreateSaudiEmployee::class);
+        $getSubOptions = fn (): array => $component->instance()->getSchema('form')->getComponent('department_id')->getOptions();
+
+        // 1. No administration or main department selected -> only Layer 3 options across hierarchy
+        $this->assertSame([
+            $subA->id => 'إدارة أ / رئيسي بفروع / فرعي أ',
+            $subB->id => 'إدارة ب / رئيسي ب / فرعي ب',
+        ], $getSubOptions());
+
+        // 2. Administration selected without main department -> only Layer 3 options under that administration
+        $component->fillForm(['administration_id' => $adminA->id]);
+        $this->assertSame([
+            $subA->id => 'رئيسي بفروع / فرعي أ',
+        ], $getSubOptions());
+
+        // 3. Main department without sub-departments -> empty options (never returns itself)
+        $component->fillForm(['main_department_id' => $emptyMain->id]);
+        $this->assertSame([], $getSubOptions());
+
+        // 4. Main department with sub-department -> only its Layer 3 children
+        $component->fillForm(['main_department_id' => $mainWithSub->id]);
+        $this->assertSame([
+            $subA->id => 'فرعي أ',
+        ], $getSubOptions());
     }
 
     private function assertThrowsValidation(callable $callback, ?string $expectedKey = null, ?string $expectedMessage = null): void

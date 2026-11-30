@@ -131,6 +131,9 @@ class SaudiEmployeeForm
                             ->placeholder('SA03 8000 0000 6080 1016 7519')
                             ->columnSpan(2),
 
+                        SaudiEmployeeRoleAccessSection::make()
+                            ->columnSpanFull(),
+
                         Textarea::make('notes')
                             ->label(__('employees.fields.notes'))
                             ->rows(2)
@@ -290,8 +293,6 @@ class SaudiEmployeeForm
 
                         ...EmployeeServiceDurationService::makeFormFields(),
                     ]),
-
-                SaudiEmployeeRoleAccessSection::make(),
             ]);
     }
 

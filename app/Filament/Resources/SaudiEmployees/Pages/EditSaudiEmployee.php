@@ -246,7 +246,9 @@ class EditSaudiEmployee extends EditRecord
             }
         }
 
-        $data['main_department_id'] = SaudiEmployeeRoleAccessService::resolveMainDepartmentId($employee->department_id);
+        $hierarchy = SaudiEmployeeRoleAccessService::resolveHierarchySelection($employee->department_id);
+        $data['administration_id'] = $hierarchy['administration_id'];
+        $data['main_department_id'] = $hierarchy['main_department_id'];
 
         if ($details) {
             $data['national_id'] = $details->national_id;

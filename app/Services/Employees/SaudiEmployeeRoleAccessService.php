@@ -135,6 +135,57 @@ class SaudiEmployeeRoleAccessService
     }
 
     /**
+     * Active Layer 1 administrations (general group umbrella roots without companies).
+     *
+     * @return array<int, string>
+     */
+    public static function getAdministrationOptions(): array
+    {
+        $layer1 = static::activeGeneralDepartmentsQuery()
+            ->whereNull('parent_id')
+            ->get(['id', 'parent_id', 'name']);
+
+        return DepartmentHierarchyService::pathLabels($layer1);
+    }
+
+    /**
+     * Active Layer 2 general main departments, optionally filtered by Layer 1 administration.
+     *
+     * @return array<int, string>
+     */
+    public static function getLayer2MainDepartmentOptions(?int $administrationId = null): array
+    {
+        $layer1Query = static::activeGeneralDepartmentsQuery()->whereNull('parent_id');
+        if ($administrationId) {
+            $layer1Query->whereKey($administrationId);
+        }
+
+        $layer1 = $layer1Query->get(['id', 'parent_id', 'name']);
+        if ($layer1->isEmpty()) {
+            return [];
+        }
+
+        $layer2 = static::activeGeneralDepartmentsQuery()
+            ->whereIn('parent_id', $layer1->pluck('id'))
+            ->get(['id', 'parent_id', 'name']);
+
+        if ($administrationId) {
+            return DepartmentHierarchyService::pathLabels($layer2);
+        }
+
+        $layer1ById = $layer1->keyBy('id');
+
+        return $layer2
+            ->mapWithKeys(function (Department $dept) use ($layer1ById): array {
+                $parentName = $layer1ById->get($dept->parent_id)?->name;
+                $label = $parentName ? "{$parentName} / {$dept->name}" : $dept->name;
+
+                return [$dept->id => $label];
+            })
+            ->all();
+    }
+
+    /**
      * Active Layer 1 administrations & Layer 2 general main departments.
      *
      * @return array<int, string>
@@ -157,27 +208,110 @@ class SaudiEmployeeRoleAccessService
     }
 
     /**
-     * Active sub-departments under the selected main department.
+     * Active Layer 3 sub-departments filtered by selected Layer 2 main department or Layer 1 administration.
      *
      * @return array<int, string>
      */
-    public static function getSubDepartmentOptions(?int $mainDepartmentId): array
+    public static function getSubDepartmentOptions(?int $mainDepartmentId = null, ?int $administrationId = null): array
     {
-        if (! $mainDepartmentId) {
-            return [];
+        $query = Department::query()
+            ->where('status', GeneralStatus::ACTIVE->value)
+            ->whereHas('parent', fn (Builder $parent) => $parent
+                ->where('status', GeneralStatus::ACTIVE->value)
+                ->whereNotNull('parent_id')
+                ->whereHas('parent', fn (Builder $grandParent) => $grandParent
+                    ->where('status', GeneralStatus::ACTIVE->value)
+                    ->whereNull('parent_id')))
+            ->with('parent.parent:id,name')
+            ->orderBy('sort_order')
+            ->orderBy('id');
+
+        if ($mainDepartmentId) {
+            $selected = Department::query()->find($mainDepartmentId, ['id', 'parent_id']);
+            if (! $selected) {
+                return [];
+            }
+
+            if ($selected->parent_id === null) {
+                if ($administrationId && (int) $selected->id !== $administrationId) {
+                    return [];
+                }
+
+                return static::formatLayer3OptionsByMain($query, (int) $selected->id);
+            }
+
+            if ($administrationId && (int) $selected->parent_id !== $administrationId) {
+                return [];
+            }
+
+            return $query
+                ->where('parent_id', $selected->id)
+                ->get(['id', 'parent_id', 'name'])
+                ->mapWithKeys(fn (Department $dept): array => [$dept->id => $dept->name])
+                ->all();
         }
 
-        $descendantIds = DepartmentHierarchyService::descendantIds($mainDepartmentId);
-        $targetIds = $descendantIds !== [] ? $descendantIds : [$mainDepartmentId];
+        if ($administrationId) {
+            return static::formatLayer3OptionsByMain($query, $administrationId);
+        }
 
-        $departments = Department::query()
-            ->where('status', 'active')
-            ->whereIn('id', $targetIds)
-            ->orderBy('sort_order')
-            ->orderBy('id')
-            ->get(['id', 'parent_id', 'name']);
+        return $query
+            ->get(['id', 'parent_id', 'name'])
+            ->mapWithKeys(function (Department $dept): array {
+                $parts = array_filter([
+                    $dept->parent?->parent?->name,
+                    $dept->parent?->name,
+                    $dept->name,
+                ]);
 
-        return DepartmentHierarchyService::pathLabels($departments);
+                return [$dept->id => implode(' / ', $parts)];
+            })
+            ->all();
+    }
+
+    /**
+     * @param  Builder<Department>  $query
+     * @return array<int, string>
+     */
+    private static function formatLayer3OptionsByMain(Builder $query, int $administrationId): array
+    {
+        return $query
+            ->whereHas('parent', fn (Builder $parent) => $parent->where('parent_id', $administrationId))
+            ->get(['id', 'parent_id', 'name'])
+            ->mapWithKeys(fn (Department $dept): array => [
+                $dept->id => $dept->parent?->name ? "{$dept->parent->name} / {$dept->name}" : $dept->name,
+            ])
+            ->all();
+    }
+
+    /**
+     * Resolve Layer 1 administration_id and Layer 2 main_department_id for a given employee department_id.
+     *
+     * @return array{administration_id: ?int, main_department_id: ?int}
+     */
+    public static function resolveHierarchySelection(?int $departmentId): array
+    {
+        if (! $departmentId) {
+            return ['administration_id' => null, 'main_department_id' => null];
+        }
+
+        $dept = Department::with('parent.parent')->find($departmentId);
+        if (! $dept) {
+            return ['administration_id' => null, 'main_department_id' => null];
+        }
+
+        if ($dept->parent_id === null) {
+            return ['administration_id' => $dept->id, 'main_department_id' => null];
+        }
+
+        if ($dept->parent?->parent_id === null) {
+            return ['administration_id' => $dept->parent_id, 'main_department_id' => $dept->id];
+        }
+
+        return [
+            'administration_id' => $dept->parent->parent_id,
+            'main_department_id' => $dept->parent_id,
+        ];
     }
 
     /**

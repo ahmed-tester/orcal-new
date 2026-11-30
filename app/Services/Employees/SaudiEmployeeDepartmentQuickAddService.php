@@ -17,6 +17,11 @@ use Illuminate\Validation\ValidationException;
  */
 class SaudiEmployeeDepartmentQuickAddService
 {
+    public static function canQuickCreateAdministration(): bool
+    {
+        return static::canQuickCreateMainDepartment();
+    }
+
     public static function canQuickCreateMainDepartment(): bool
     {
         $user = auth()->user();
@@ -46,11 +51,18 @@ class SaudiEmployeeDepartmentQuickAddService
      */
     public static function getAdministrationOptions(): array
     {
-        $departments = SaudiEmployeeRoleAccessService::activeGeneralDepartmentsQuery()
-            ->whereNull('parent_id')
-            ->get(['id', 'parent_id', 'name']);
+        return SaudiEmployeeRoleAccessService::getAdministrationOptions();
+    }
 
-        return DepartmentHierarchyService::pathLabels($departments);
+    public static function findActiveAdministration(?int $administrationId): ?Department
+    {
+        if (! $administrationId) {
+            return null;
+        }
+
+        return SaudiEmployeeRoleAccessService::activeGeneralDepartmentsQuery()
+            ->whereNull('parent_id')
+            ->find($administrationId);
     }
 
     /**
@@ -164,6 +176,41 @@ class SaudiEmployeeDepartmentQuickAddService
         return count($options) === 1 ? (int) array_key_first($options) : null;
     }
 
+    public static function quickCreateAdministration(array $data): Department
+    {
+        if (! static::canQuickCreateAdministration()) {
+            throw new AuthorizationException;
+        }
+
+        return DepartmentHierarchyService::createFromContext([
+            'name' => trim((string) ($data['name'] ?? '')),
+            'description' => $data['description'] ?? null,
+            'status' => GeneralStatus::ACTIVE->value,
+        ], null);
+    }
+
+    public static function quickCreateLayer2MainDepartment(array $data, mixed $selectedAdministrationId = null): Department
+    {
+        if (! static::canQuickCreateMainDepartment()) {
+            throw new AuthorizationException;
+        }
+
+        $fixedAdminId = filled($selectedAdministrationId) ? (int) $selectedAdministrationId : null;
+        $submittedParentId = filled($data['parent_id'] ?? null) ? (int) $data['parent_id'] : null;
+
+        if ($fixedAdminId !== null && $submittedParentId !== null && $submittedParentId !== $fixedAdminId) {
+            self::fail('parent_id', 'employees.role_access.quick_add_main_parent_unavailable');
+        }
+
+        $parentId = static::validateAdministrationParentId($fixedAdminId ?? $submittedParentId);
+
+        return DepartmentHierarchyService::createFromContext([
+            'name' => trim((string) ($data['name'] ?? '')),
+            'description' => $data['description'] ?? null,
+            'status' => GeneralStatus::ACTIVE->value,
+        ], $parentId);
+    }
+
     public static function quickCreateMainDepartment(array $data): Department
     {
         if (! static::canQuickCreateMainDepartment()) {
@@ -225,6 +272,12 @@ class SaudiEmployeeDepartmentQuickAddService
         }
 
         $parentId = filled($data['parent_id'] ?? null) ? (int) $data['parent_id'] : null;
+
+        return static::validateAdministrationParentId($parentId);
+    }
+
+    private static function validateAdministrationParentId(?int $parentId): int
+    {
         if (! $parentId) {
             self::fail('parent_id', 'validation.required', ['attribute' => __('employees.role_access.quick_add_main_parent')]);
         }

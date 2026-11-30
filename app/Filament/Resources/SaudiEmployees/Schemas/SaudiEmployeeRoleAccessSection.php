@@ -5,7 +5,6 @@ namespace App\Filament\Resources\SaudiEmployees\Schemas;
 use App\Models\Department;
 use App\Models\JobTitle;
 use App\Services\CompanyFormService;
-use App\Services\Departments\DepartmentHierarchyService;
 use App\Services\Employees\SaudiEmployeeRoleAccessService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
@@ -92,17 +91,44 @@ class SaudiEmployeeRoleAccessSection
                                 return $jobTitle->id;
                             }),
 
-                        SaudiEmployeeDepartmentQuickAddActions::attachMainDepartmentQuickAdd(
-                            Select::make('main_department_id')
-                                ->label(__('employees.role_access.main_department'))
-                                ->placeholder(__('employees.role_access.main_department_placeholder'))
-                                ->options(fn (): array => SaudiEmployeeRoleAccessService::getMainDepartmentOptions())
+                        SaudiEmployeeDepartmentQuickAddActions::attachAdministrationQuickAdd(
+                            Select::make('administration_id')
+                                ->label(__('employees.role_access.administration'))
+                                ->placeholder(__('employees.role_access.administration_placeholder'))
+                                ->options(fn (): array => SaudiEmployeeRoleAccessService::getAdministrationOptions())
                                 ->searchable()
                                 ->preload()
                                 ->live()
                                 ->dehydrated(false)
                                 ->disabled(fn (): bool => ! $canManage())
                                 ->afterStateUpdated(function (callable $set): void {
+                                    $set('main_department_id', null);
+                                    $set('department_id', null);
+                                }),
+                        ),
+
+                        SaudiEmployeeDepartmentQuickAddActions::attachMainDepartmentQuickAdd(
+                            Select::make('main_department_id')
+                                ->label(__('employees.role_access.main_department'))
+                                ->placeholder(fn (callable $get): string => $get('administration_id')
+                                    ? __('employees.role_access.main_department_choose')
+                                    : __('employees.role_access.main_department_placeholder'))
+                                ->options(fn (callable $get): array => SaudiEmployeeRoleAccessService::getLayer2MainDepartmentOptions(
+                                    filled($get('administration_id')) ? (int) $get('administration_id') : null
+                                ))
+                                ->searchable()
+                                ->preload()
+                                ->live()
+                                ->dehydrated(false)
+                                ->disabled(fn (): bool => ! $canManage())
+                                ->afterStateUpdated(function ($state, callable $get, callable $set): void {
+                                    if (filled($state) && blank($get('administration_id'))) {
+                                        $parentId = Department::whereKey((int) $state)->value('parent_id');
+                                        if ($parentId) {
+                                            $set('administration_id', (int) $parentId);
+                                        }
+                                    }
+
                                     $set('department_id', null);
                                 }),
                         ),
@@ -110,27 +136,35 @@ class SaudiEmployeeRoleAccessSection
                         SaudiEmployeeDepartmentQuickAddActions::attachSubDepartmentQuickAdd(
                             Select::make('department_id')
                                 ->label(__('employees.role_access.sub_department'))
-                                ->placeholder(fn (callable $get): string => $get('main_department_id')
+                                ->placeholder(fn (callable $get): string => ($get('main_department_id') || $get('administration_id'))
                                     ? __('employees.role_access.sub_department_choose')
                                     : __('employees.role_access.sub_department_placeholder'))
-                                ->options(function (callable $get): array {
-                                    $mainId = $get('main_department_id');
-                                    if ($mainId) {
-                                        return SaudiEmployeeRoleAccessService::getSubDepartmentOptions((int) $mainId);
-                                    }
-
-                                    return DepartmentHierarchyService::pathLabels(
-                                        Department::query()
-                                            ->where('status', 'active')
-                                            ->orderBy('sort_order')
-                                            ->orderBy('id')
-                                            ->get(['id', 'parent_id', 'name'])
-                                    );
-                                })
+                                ->options(fn (callable $get): array => SaudiEmployeeRoleAccessService::getSubDepartmentOptions(
+                                    filled($get('main_department_id')) ? (int) $get('main_department_id') : null,
+                                    filled($get('administration_id')) ? (int) $get('administration_id') : null,
+                                ))
+                                ->getOptionLabelUsing(fn ($value): ?string => $value ? Department::whereKey($value)->value('name') : null)
                                 ->searchable()
                                 ->preload()
                                 ->live()
-                                ->disabled(fn (): bool => ! $canManage()),
+                                ->disabled(fn (): bool => ! $canManage())
+                                ->afterStateUpdated(function ($state, callable $get, callable $set): void {
+                                    if (! filled($state)) {
+                                        return;
+                                    }
+
+                                    $hierarchy = SaudiEmployeeRoleAccessService::resolveHierarchySelection((int) $state);
+                                    if (! $hierarchy['main_department_id']) {
+                                        return;
+                                    }
+
+                                    if ($hierarchy['administration_id'] && blank($get('administration_id'))) {
+                                        $set('administration_id', $hierarchy['administration_id']);
+                                    }
+                                    if (blank($get('main_department_id'))) {
+                                        $set('main_department_id', $hierarchy['main_department_id']);
+                                    }
+                                }),
                         ),
 
                         Select::make('roles')
@@ -327,6 +361,13 @@ class SaudiEmployeeRoleAccessSection
             $jobName = JobTitle::whereKey((int) $jobTitleId)->value('name');
             if ($jobName) {
                 $chips[] = '<span style="display:inline-flex;align-items:center;padding:0.25rem 0.7rem;border-radius:9999px;background:#eef4ff;color:#1e6fe0;font-size:0.78rem;font-weight:600;">'.e($jobName).'</span>';
+            }
+        }
+
+        if ($adminId = $get('administration_id')) {
+            $adminName = Department::whereKey((int) $adminId)->value('name');
+            if ($adminName) {
+                $chips[] = '<span style="display:inline-flex;align-items:center;padding:0.25rem 0.7rem;border-radius:9999px;background:#eef4ff;color:#1e6fe0;font-size:0.78rem;font-weight:600;">'.e($adminName).'</span>';
             }
         }
 
