@@ -23,6 +23,7 @@ return [
         'nationality' => 'Nationality',
         'birth_date' => 'Birth Date',
         'ownership_percentage' => 'Ownership Percentage (%)',
+        'ownership_percentage_helper' => 'Remaining available ownership percentage for this company: :remaining%',
         'employment_date' => 'Ownership Start Date',
         'termination_date' => 'Ownership End Date',
         'status' => 'Status',
@@ -48,6 +49,8 @@ return [
         'errors' => [
             'employee_data_unavailable' => 'Selected employee data is unavailable.',
             'employee_already_owner' => 'This employee is already registered as an owner in this company.',
+            'ownership_percentage_exceeded' => 'Total ownership percentage of active owners in this company cannot exceed 100%. Remaining available: :remaining%.',
+            'ownership_percentage_range' => 'Ownership percentage must be between 0% and 100%.',
         ],
     ],
     'salary_bulk' => [

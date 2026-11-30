@@ -89,6 +89,10 @@ return [
             'download_pdf' => 'Download PDF',
             'close' => 'Close',
         ],
+        'errors' => [
+            'cannot_delete_title' => 'Cannot Delete Company',
+            'cannot_delete_linked' => 'This company is linked to existing financial or operational records (such as cash handovers, invoices, or employees) and cannot be deleted. You can set its status to Inactive instead.',
+        ],
         'print' => [
             'title' => 'Company Profile & Details',
             'statement_title' => 'Companies Statement & Directory',

@@ -8,6 +8,7 @@ use App\Models\Company;
 use App\Models\Owner;
 use App\Models\User;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
@@ -28,27 +29,27 @@ class CreateOwnerTool implements GeminiToolInterface
                 'properties' => [
                     'name' => [
                         'type' => 'STRING',
-                        'description' => 'اسم المالك أو الشريك'
+                        'description' => 'اسم المالك أو الشريك',
                     ],
                     'national_id' => [
                         'type' => 'STRING',
-                        'description' => 'رقم الهوية الوطنية أو السجل'
+                        'description' => 'رقم الهوية الوطنية أو السجل',
                     ],
                     'phone' => [
                         'type' => 'STRING',
-                        'description' => 'رقم الجوال'
+                        'description' => 'رقم الجوال',
                     ],
                     'ownership_percentage' => [
                         'type' => 'NUMBER',
-                        'description' => 'نسبة الملكية أو الشراكة كنسبة مئوية (مثال: 50 أو 25.5)'
+                        'description' => 'نسبة الملكية أو الشراكة كنسبة مئوية (مثال: 50 أو 25.5)',
                     ],
                     'nationality' => [
                         'type' => 'STRING',
-                        'description' => 'الجنسية (الافتراضي: سعودي)'
-                    ]
+                        'description' => 'الجنسية (الافتراضي: سعودي)',
+                    ],
                 ],
-                'required' => ['name', 'national_id']
-            ]
+                'required' => ['name', 'national_id'],
+            ],
         ];
     }
 
@@ -58,7 +59,7 @@ class CreateOwnerTool implements GeminiToolInterface
             $name = trim($arguments['name'] ?? '');
             $nationalId = trim($arguments['national_id'] ?? '');
             $phone = trim($arguments['phone'] ?? '');
-            $percentage = (float)($arguments['ownership_percentage'] ?? 0);
+            $percentage = (float) ($arguments['ownership_percentage'] ?? 0);
             $nationality = trim($arguments['nationality'] ?? 'سعودي');
 
             if (empty($name) || empty($nationalId)) {
@@ -79,43 +80,46 @@ class CreateOwnerTool implements GeminiToolInterface
                 ];
             }
 
-            // إنشاء حساب مستخدم للمالك
-            $email = 'owner_' . $nationalId . '@' . (Company::find($companyId)?->name ? Str::slug(Company::find($companyId)->name) : 'company') . '.local';
-            $user = User::firstOrCreate(
-                ['email' => $email],
-                [
-                    'name' => $name,
-                    'phone' => $phone ?: null,
-                    'password' => Hash::make(Str::random(16)),
-                    'user_type' => UserType::OWNER,
-                    'company_id' => $companyId,
-                ]
-            );
+            // قفل صف المنشأة أولًا داخل المعاملة قبل أي قراءة لضمان قراءة أحدث حصص الملكية على MySQL REPEATABLE READ
+            DB::transaction(function () use ($companyId, $name, $nationalId, $phone, $nationality, $percentage): void {
+                $company = Company::query()->whereKey($companyId)->lockForUpdate()->first();
+                $email = 'owner_'.$nationalId.'@'.($company?->name ? Str::slug($company->name) : 'company').'.local';
+                $user = User::firstOrCreate(
+                    ['email' => $email],
+                    [
+                        'name' => $name,
+                        'phone' => $phone ?: null,
+                        'password' => Hash::make(Str::random(16)),
+                        'user_type' => UserType::OWNER,
+                        'company_id' => $companyId,
+                    ]
+                );
 
-            Owner::create([
-                'user_id' => $user->id,
-                'company_id' => $companyId,
-                'nationality' => $nationality,
-                'national_id' => $nationalId,
-                'ownership_percentage' => $percentage,
-                'employment_date' => date('Y-m-d'),
-                'status' => GeneralStatus::ACTIVE,
-            ]);
+                Owner::create([
+                    'user_id' => $user->id,
+                    'company_id' => $companyId,
+                    'nationality' => $nationality,
+                    'national_id' => $nationalId,
+                    'ownership_percentage' => $percentage,
+                    'employment_date' => date('Y-m-d'),
+                    'status' => GeneralStatus::ACTIVE,
+                ]);
+            });
 
             return [
                 'success' => true,
-                'message' => "تم تسجيل المالك/الشريك ({$name}) بنجاح بنسبة ملكية " . $percentage . "%",
+                'message' => "تم تسجيل المالك/الشريك ({$name}) بنجاح بنسبة ملكية ".$percentage.'%',
                 'record_name' => $name,
                 'details' => [
                     'name' => $name,
                     'national_id' => $nationalId,
-                    'percentage' => $percentage . '%',
-                ]
+                    'percentage' => $percentage.'%',
+                ],
             ];
         } catch (\Throwable $e) {
             return [
                 'success' => false,
-                'message' => 'حدث خطأ أثناء حفظ المالك: ' . $e->getMessage(),
+                'message' => 'حدث خطأ أثناء حفظ المالك: '.$e->getMessage(),
             ];
         }
     }

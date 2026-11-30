@@ -21,7 +21,11 @@ class TreasuryTransactionPolicy
             return false;
         }
 
-        if ($user->isSuperAdminOrOwner()) {
+        if ($user->isSuperAdmin()) {
+            return true;
+        }
+
+        if ($user->isOwner() && (! $record instanceof TreasuryTransaction || $user->ownsCompany($record->company_id))) {
             return true;
         }
 

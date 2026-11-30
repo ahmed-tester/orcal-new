@@ -114,8 +114,10 @@ use App\Policies\WeeklyNotePolicy;
 use App\Services\HijriDateService;
 use App\Services\Notifications\OperationsNotificationDiagnostics;
 use App\Services\Notifications\SmsService;
+use App\Services\OwnerAuthorizationService;
 use App\Services\Panel\SidebarBadgeService;
 use App\Services\Performance\PerformanceDashboardDiagnostics;
+use Filament\Actions\DeleteBulkAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Navigation\NavigationManager;
@@ -208,7 +210,7 @@ class AppServiceProvider extends ServiceProvider
         //     ]);
         // }
 
-        // Super Admin and Owners have full unrestricted access to everything
+        // Super Admin has full bypass; Owners have bypass only for records in their owned companies
         Gate::before(function ($user, $ability, $arguments = []) {
             if (in_array($ability, [
                 'view_mail_inbox', 'reply_mail', 'manage_mail_rules', 'manage_mail_accounts',
@@ -222,18 +224,19 @@ class AppServiceProvider extends ServiceProvider
             if ($subjectClass === Department::class) {
                 return null;
             }
-            if ($subjectClass === Department::class) {
-                return null;
-            }
             if (is_string($subjectClass) && str_starts_with($subjectClass, 'App\\Models\\Mail\\')) {
                 return null;
             }
 
-            if (method_exists($user, 'isSuperAdminOrOwner') && $user->isSuperAdminOrOwner()) {
-                return true;
-            }
+            return OwnerAuthorizationService::beforeGate($user, $ability, $arguments);
+        });
 
-            return null;
+        Gate::after(function ($user, $ability, $result, $arguments = []) {
+            OwnerAuthorizationService::afterGate($user, $ability, $result, $arguments);
+        });
+
+        DeleteBulkAction::configureUsing(function (DeleteBulkAction $action): void {
+            $action->authorizeIndividualRecords('delete');
         });
 
         // Register Policies

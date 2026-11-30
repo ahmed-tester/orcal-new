@@ -127,6 +127,15 @@ class User extends Authenticatable implements FilamentUser
         return $this->owners()->pluck('company_id')->filter()->unique()->toArray();
     }
 
+    public function ownsCompany(?int $companyId): bool
+    {
+        if ($companyId === null) {
+            return false;
+        }
+
+        return in_array($companyId, array_map('intval', $this->getOwnedCompanyIds()), true);
+    }
+
     public function isSuperAdminOrOwner(): bool
     {
         return $this->isSuperAdmin() || $this->isOwner();
@@ -138,18 +147,14 @@ class User extends Authenticatable implements FilamentUser
             return Company::pluck('id')->toArray();
         }
 
-        if ($this->isOwner()) {
-            return $this->getOwnedCompanyIds();
-        }
-
         $accessibleIds = [];
 
-        // المنشأة الأساسية المسجل عليها الموظف
-        if ($this->company_id) {
+        if ($this->isOwner()) {
+            $accessibleIds = array_map('intval', $this->getOwnedCompanyIds());
+        } elseif ($this->company_id) {
             $accessibleIds[] = (int) $this->company_id;
         }
 
-        // دمج منشآت القسم العام/المشترك التابع له الموظف
         if ($this->employee?->department && ! $this->employee->department->trashed()) {
             $departmentCompanyIds = $this->employee->department->getAssignedCompanyIds();
             if (! empty($departmentCompanyIds)) {
@@ -164,10 +169,6 @@ class User extends Authenticatable implements FilamentUser
     {
         if ($this->isSuperAdmin()) {
             return true;
-        }
-
-        if ($this->isOwner()) {
-            return count($this->getOwnedCompanyIds()) > 1;
         }
 
         return count($this->getAccessibleCompanyIds()) > 1;

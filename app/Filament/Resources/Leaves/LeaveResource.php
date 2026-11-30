@@ -52,7 +52,8 @@ class LeaveResource extends Resource
 
         if ($user && ! $user->isSuperAdmin()) {
             if ($user->isOwner()) {
-                $query->whereHas('employee', fn ($q) => $q->whereIn('company_id', $user->getOwnedCompanyIds()));
+                $companyIds = $user->getAccessibleCompanyIds();
+                $query->whereHas('employee', fn ($q) => $q->whereIn('company_id', ! empty($companyIds) ? $companyIds : [0]));
             } elseif ($user->branch_id) {
                 $query->whereHas('employee', fn ($q) => $q->where('branch_id', $user->branch_id));
             }

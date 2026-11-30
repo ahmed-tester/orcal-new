@@ -43,13 +43,9 @@ class DirectiveService
                     }
                 }
 
-                // Remove unacknowledged rows for users no longer active
+                // Remove unacknowledged rows for users no longer active (only within editor's scope)
                 $allUserIds = $employeeUserPairs->pluck('user_id')->all();
-                DirectiveRecipient::query()
-                    ->where('directive_id', $directive->id)
-                    ->whereNull('acknowledged_at')
-                    ->whereNotIn('user_id', $allUserIds)
-                    ->delete();
+                static::deleteUnacknowledgedRecipientsOutside($directive, $allUserIds);
             } else {
                 // TARGET_SELECTED
                 $pairs = static::scopedEmployeesQuery()
@@ -72,15 +68,37 @@ class DirectiveService
                     }
                 }
 
-                // Remove unacknowledged rows for users not in selected list
+                // Remove unacknowledged rows for users not in selected list (only within editor's scope)
                 $selectedUserIds = $pairs->pluck('user_id')->all();
-                DirectiveRecipient::query()
-                    ->where('directive_id', $directive->id)
-                    ->whereNull('acknowledged_at')
-                    ->whereNotIn('user_id', $selectedUserIds)
-                    ->delete();
+                static::deleteUnacknowledgedRecipientsOutside($directive, $selectedUserIds);
             }
         });
+    }
+
+    /**
+     * Delete unacknowledged recipients not in $keepUserIds, preserving any recipients
+     * whose employees fall outside the authenticated editor's company/branch scope.
+     *
+     * @param  array<int>  $keepUserIds
+     */
+    protected static function deleteUnacknowledgedRecipientsOutside(Directive $directive, array $keepUserIds): void
+    {
+        $deleteQuery = DirectiveRecipient::query()
+            ->where('directive_id', $directive->id)
+            ->whereNull('acknowledged_at')
+            ->when($keepUserIds !== [], fn (Builder $q) => $q->whereNotIn('user_id', $keepUserIds));
+
+        $user = auth()->user();
+        if ($user && ! $user->isSuperAdmin()) {
+            $scopedEmployeeIds = static::scopedEmployeesQuery()->pluck('id')->all();
+            if ($scopedEmployeeIds === []) {
+                return;
+            }
+
+            $deleteQuery->whereIn('employee_id', $scopedEmployeeIds);
+        }
+
+        $deleteQuery->delete();
     }
 
     /**

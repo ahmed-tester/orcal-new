@@ -10,6 +10,8 @@ use App\Filament\Resources\Directives\RelationManagers\RecipientsRelationManager
 use App\Filament\Resources\Directives\Schemas\DirectiveForm;
 use App\Filament\Resources\Directives\Tables\DirectivesTable;
 use App\Models\Directives\Directive;
+use App\Models\User;
+use App\Services\CompanyFormService;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -47,8 +49,7 @@ class DirectiveResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery()
-            ->with(['category', 'creator:id,name'])
-            ->withCount(['recipients', 'acknowledgedRecipients']);
+            ->with(['category', 'creator:id,name']);
 
         $user = auth()->user();
 
@@ -57,22 +58,66 @@ class DirectiveResource extends Resource
         }
 
         if ($user->isSuperAdmin()) {
-            return $query;
+            return $query->withCount(['recipients', 'acknowledgedRecipients']);
         }
 
-        if ($user->isOwner()) {
-            $ownedCompanyIds = $user->getOwnedCompanyIds();
+        $accessibleCompanyIds = CompanyFormService::getAuthorizedCompanyIds($user);
 
-            return $query->where(function (Builder $q) use ($user, $ownedCompanyIds): void {
+        $scopeRecipients = fn (Builder $recipientQuery) => static::scopeRecipientsQuery($recipientQuery, $user);
+
+        $query->withCount([
+            'recipients' => $scopeRecipients,
+            'acknowledgedRecipients' => $scopeRecipients,
+        ]);
+
+        if ($user->isOwner()) {
+            return $query->where(function (Builder $q) use ($user, $accessibleCompanyIds): void {
                 $q->where('created_by', $user->id);
 
-                if ($ownedCompanyIds !== []) {
-                    $q->orWhereHas('recipients.employee', fn (Builder $emp) => $emp->whereIn('company_id', $ownedCompanyIds));
+                if ($accessibleCompanyIds !== []) {
+                    $q->orWhereHas('recipients.employee', fn (Builder $emp) => $emp->whereIn('company_id', $accessibleCompanyIds));
                 }
             });
         }
 
         return $query->where('created_by', $user->id);
+    }
+
+    /**
+     * Restrict directive recipients to the user's authorized companies unless the user
+     * is a Super Admin or the creator of the directive.
+     */
+    public static function scopeRecipientsQuery(Builder $query, ?User $user, ?Directive $directive = null): Builder
+    {
+        if (! $user) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        if ($user->isSuperAdmin()) {
+            return $query;
+        }
+
+        if ($directive !== null && (int) $directive->created_by === (int) $user->id) {
+            return $query;
+        }
+
+        $accessibleCompanyIds = CompanyFormService::getAuthorizedCompanyIds($user);
+
+        if ($directive !== null) {
+            if ($accessibleCompanyIds === []) {
+                return $query->whereRaw('1 = 0');
+            }
+
+            return $query->whereHas('employee', fn (Builder $emp) => $emp->whereIn('company_id', $accessibleCompanyIds));
+        }
+
+        return $query->where(function (Builder $q) use ($user, $accessibleCompanyIds): void {
+            $q->whereHas('directive', fn (Builder $d) => $d->where('created_by', $user->id));
+
+            if ($accessibleCompanyIds !== []) {
+                $q->orWhereHas('employee', fn (Builder $emp) => $emp->whereIn('company_id', $accessibleCompanyIds));
+            }
+        });
     }
 
     public static function form(Schema $schema): Schema

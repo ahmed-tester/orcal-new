@@ -3,10 +3,15 @@
 namespace App\Filament\Resources\Companies\Pages;
 
 use App\Filament\Resources\Companies\CompanyResource;
+use App\Models\Company;
+use App\Services\CompanyDeletionService;
+use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\QueryException;
 
 class EditCompany extends EditRecord
 {
@@ -23,7 +28,36 @@ class EditCompany extends EditRecord
                 ->color('gray')
                 ->url(fn () => route('companies.print', $this->record))
                 ->openUrlInNewTab(),
-            DeleteAction::make(),
+            DeleteAction::make()
+                ->using(function (Company $record, DeleteAction $action): bool {
+                    try {
+                        if (! CompanyDeletionService::deleteIfEmpty($record)) {
+                            Notification::make()
+                                ->danger()
+                                ->title(__('organization.companies.errors.cannot_delete_title'))
+                                ->body(__('organization.companies.errors.cannot_delete_linked'))
+                                ->persistent()
+                                ->send();
+
+                            $action->halt();
+                        }
+
+                        return true;
+                    } catch (QueryException $e) {
+                        if ((string) $e->getCode() === '23000' || str_contains($e->getMessage(), '1451')) {
+                            Notification::make()
+                                ->danger()
+                                ->title(__('organization.companies.errors.cannot_delete_title'))
+                                ->body(__('organization.companies.errors.cannot_delete_linked'))
+                                ->persistent()
+                                ->send();
+
+                            $action->halt();
+                        }
+
+                        throw $e;
+                    }
+                }),
         ];
     }
 
@@ -37,13 +71,13 @@ class EditCompany extends EditRecord
      */
     public static function calculateDuration(?string $employmentDate, ?string $terminationDate = null): string
     {
-        if (!$employmentDate) {
+        if (! $employmentDate) {
             return '—';
         }
 
         try {
-            $start = \Carbon\Carbon::parse($employmentDate);
-            $end = $terminationDate ? \Carbon\Carbon::parse($terminationDate) : now();
+            $start = Carbon::parse($employmentDate);
+            $end = $terminationDate ? Carbon::parse($terminationDate) : now();
 
             if ($start->gt($end)) {
                 return '0 يوم';
@@ -97,4 +131,3 @@ class EditCompany extends EditRecord
         return $this->record->owners()->with('user')->orderBy('id', 'desc')->get();
     }
 }
-

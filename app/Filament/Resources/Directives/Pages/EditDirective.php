@@ -29,7 +29,11 @@ class EditDirective extends EditRecord
         $record = $this->getRecord();
 
         if ($record->target_type === Directive::TARGET_SELECTED) {
-            $data['selected_employee_ids'] = $record->recipients()
+            $data['selected_employee_ids'] = DirectiveResource::scopeRecipientsQuery(
+                $record->recipients()->getQuery(),
+                auth()->user(),
+                $record,
+            )
                 ->whereNotNull('employee_id')
                 ->pluck('employee_id')
                 ->all();

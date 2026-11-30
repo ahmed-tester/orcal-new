@@ -21,6 +21,7 @@ return [
         'nationality' => 'الجنسية',
         'birth_date' => 'تاريخ الميلاد',
         'ownership_percentage' => 'نسبة الملكية (%)',
+        'ownership_percentage_helper' => 'النسبة المتبقية المتاحة في هذه المنشأة: :remaining%',
         'employment_date' => 'تاريخ بداية الملكية / التعيين',
         'termination_date' => 'تاريخ الانقطاع / النهاية',
         'status' => 'الحالة',
@@ -46,6 +47,8 @@ return [
         'errors' => [
             'employee_data_unavailable' => 'بيانات الموظف المختار غير متوفرة.',
             'employee_already_owner' => 'هذا الموظف مسجل بالفعل كمالك في هذه المنشأة.',
+            'ownership_percentage_exceeded' => 'لا يمكن أن يتجاوز مجموع نسب ملكية الملاك النشطين في المنشأة 100%. النسبة المتبقية المتاحة: :remaining%.',
+            'ownership_percentage_range' => 'يجب أن تكون نسبة الملكية بين 0% و 100%.',
         ],
     ],
     'salary_bulk' => [

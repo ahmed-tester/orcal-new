@@ -38,7 +38,7 @@ class CompanyAccessScopeService
             return static::scopeCompanyModel($query, $user, $tableName);
         }
 
-        // 3. Company Owner: scope strictly by owned company IDs
+        // 3. Company Owner: scope by owned companies plus any active employee department companies
         if ($user->isOwner()) {
             return static::scopeForOwner($query, $user, $instance, $tableName);
         }
@@ -62,10 +62,6 @@ class CompanyAccessScopeService
      */
     protected static function scopeCompanyModel(Builder $query, User $user, string $tableName): Builder
     {
-        if ($user->isOwner()) {
-            return $query->whereIn("{$tableName}.id", $user->getOwnedCompanyIds());
-        }
-
         $accessibleIds = CompanyFormService::getAuthorizedCompanyIds($user);
         if (! empty($accessibleIds)) {
             return $query->whereIn("{$tableName}.id", $accessibleIds);
@@ -75,26 +71,26 @@ class CompanyAccessScopeService
     }
 
     /**
-     * Scope records for Company Owners.
+     * Scope records for Company Owners (owned companies merged with active employee department companies).
      */
     protected static function scopeForOwner(Builder $query, User $user, Model $instance, string $tableName): Builder
     {
-        $ownedCompanyIds = $user->getOwnedCompanyIds();
+        $authorizedCompanyIds = CompanyFormService::getAuthorizedCompanyIds($user);
 
-        if ($ownedCompanyIds === []) {
+        if ($authorizedCompanyIds === []) {
             return $query->whereRaw('1 = 0');
         }
 
         if (static::modelHasColumn($tableName, 'company_id')) {
             if ($tableName === 'departments') {
-                return static::scopeDepartmentsForCompanies($query, $tableName, $ownedCompanyIds);
+                return static::scopeDepartmentsForCompanies($query, $tableName, $authorizedCompanyIds);
             }
 
-            return $query->whereIn("{$tableName}.company_id", $ownedCompanyIds);
+            return $query->whereIn("{$tableName}.company_id", $authorizedCompanyIds);
         }
 
         if (method_exists($instance, 'employee')) {
-            return $query->whereHas('employee', fn ($q) => $q->whereIn('company_id', $ownedCompanyIds));
+            return $query->whereHas('employee', fn ($q) => $q->whereIn('company_id', $authorizedCompanyIds));
         }
 
         return $query;
@@ -160,7 +156,7 @@ class CompanyAccessScopeService
                 ->orWhereHas('companies', fn ($sub) => $sub->whereIn('companies.id', $companyIds))
                 ->orWhere(fn ($org) => $org->where("{$tableName}.is_global", true)
                     ->whereNull("{$tableName}.company_id")
-                    ->whereDoesntHave('companies')); 
+                    ->whereDoesntHave('companies'));
         });
     }
 

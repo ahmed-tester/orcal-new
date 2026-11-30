@@ -45,6 +45,7 @@ class DepartmentScopeServiceTest extends TestCase
             $table->id();
             $table->foreignId('company_id')->nullable();
             $table->foreignId('parent_id')->nullable();
+            $table->foreignId('manager_id')->nullable();
             $table->boolean('is_global')->default(false);
             $table->string('name');
             $table->string('department_code')->nullable();
@@ -52,6 +53,7 @@ class DepartmentScopeServiceTest extends TestCase
             $table->unsignedInteger('sort_order')->default(0);
             $table->string('status')->default('active');
             $table->timestamps();
+            $table->softDeletes();
         });
 
         Schema::create('company_department', function (Blueprint $table) {
@@ -67,6 +69,7 @@ class DepartmentScopeServiceTest extends TestCase
             $table->foreignId('company_id')->nullable();
             $table->foreignId('branch_id')->nullable();
             $table->string('employment_type')->nullable();
+            $table->softDeletes();
         });
 
         Schema::create('owners', function (Blueprint $table) {
@@ -220,6 +223,47 @@ class DepartmentScopeServiceTest extends TestCase
 
         $this->assertSame([$c1->id], $owner->getAccessibleCompanyIds());
         $this->assertSame([$c1->id, $c2->id], $admin->getAccessibleCompanyIds());
+    }
+
+    public function test_owner_employee_merges_owned_and_active_department_companies(): void
+    {
+        $ownedCompany = Company::create(['trade_name' => 'Owned Company']);
+        $supervisedA = Company::create(['trade_name' => 'Supervised A']);
+        $supervisedB = Company::create(['trade_name' => 'Supervised B']);
+        $unrelated = Company::create(['trade_name' => 'Unrelated Company']);
+
+        $group = Department::create(['name' => 'Group Ops', 'is_global' => true]);
+        $main = Department::create(['name' => 'Main Followup', 'is_global' => true, 'parent_id' => $group->id]);
+        $sub = Department::create(['name' => 'Supervised Group', 'is_global' => false, 'parent_id' => $main->id]);
+        $sub->companies()->sync([$supervisedA->id, $supervisedB->id]);
+
+        $owner = $this->employeeUser($sub, $ownedCompany->id);
+        $owner->forceFill(['id' => 10, 'user_type' => UserType::OWNER]);
+        DB::table('owners')->insert(['user_id' => $owner->id, 'company_id' => $ownedCompany->id]);
+
+        DB::table('employees')->insert([
+            ['id' => 1, 'company_id' => $ownedCompany->id],
+            ['id' => 2, 'company_id' => $supervisedA->id],
+            ['id' => 3, 'company_id' => $supervisedB->id],
+            ['id' => 4, 'company_id' => $unrelated->id],
+        ]);
+
+        $this->actingAs($owner);
+
+        $expectedCompanyIds = [$ownedCompany->id, $supervisedA->id, $supervisedB->id];
+        $this->assertSame($expectedCompanyIds, $owner->getAccessibleCompanyIds());
+        $this->assertTrue($owner->hasMultipleCompanies());
+        $this->assertSame($expectedCompanyIds, CompanyResource::getEloquentQuery()->orderBy('id')->pluck('id')->all());
+        $this->assertSame([1, 2, 3], CompanyAccessScopeService::apply(Employee::query())->orderBy('id')->pluck('id')->all());
+
+        // Soft-deleted subdepartment must not grant access to its companies
+        DB::table('departments')->where('id', $sub->id)->update(['deleted_at' => now()]);
+        $owner->employee->setRelation('department', Department::withTrashed()->find($sub->id));
+
+        $this->assertSame([$ownedCompany->id], $owner->getAccessibleCompanyIds());
+        $this->assertFalse($owner->hasMultipleCompanies());
+        $this->assertSame([$ownedCompany->id], CompanyResource::getEloquentQuery()->orderBy('id')->pluck('id')->all());
+        $this->assertSame([1], CompanyAccessScopeService::apply(Employee::query())->orderBy('id')->pluck('id')->all());
     }
 
     public function test_branch_restriction_still_applies_to_staff_in_a_group_department(): void

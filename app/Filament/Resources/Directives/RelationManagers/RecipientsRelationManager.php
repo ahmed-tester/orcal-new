@@ -2,11 +2,14 @@
 
 namespace App\Filament\Resources\Directives\RelationManagers;
 
+use App\Filament\Resources\Directives\DirectiveResource;
+use App\Models\Directives\Directive;
 use App\Models\Directives\DirectiveRecipient;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class RecipientsRelationManager extends RelationManager
@@ -23,11 +26,20 @@ class RecipientsRelationManager extends RelationManager
         return $table
             ->defaultPaginationPageOption(10)
             ->paginated([10, 25, 50, 100])
-            ->modifyQueryUsing(fn ($query) => $query->with([
-                'user:id,name',
-                'employee.company:id,trade_name,trade_name_en',
-                'employee.branch:id,name',
-            ]))
+            ->modifyQueryUsing(function (Builder $query): void {
+                $query->with([
+                    'user:id,name',
+                    'employee.company:id,trade_name,trade_name_en',
+                    'employee.branch:id,name',
+                ]);
+
+                $ownerRecord = $this->getOwnerRecord();
+                DirectiveResource::scopeRecipientsQuery(
+                    $query,
+                    auth()->user(),
+                    $ownerRecord instanceof Directive ? $ownerRecord : null,
+                );
+            })
             ->defaultSort('acknowledged_at', 'desc')
             ->columns([
                 TextColumn::make('employee_name')

@@ -8,6 +8,8 @@ use App\Traits\HasHijriDates;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class Owner extends Model
 {
@@ -22,11 +24,87 @@ class Owner extends Model
         ];
     }
 
+    public function save(array $options = []): bool
+    {
+        $needsOwnershipLock = $this->company_id !== null
+            && (! $this->exists || $this->isDirty(['ownership_percentage', 'company_id', 'status']));
+
+        if (! $needsOwnershipLock) {
+            return parent::save($options);
+        }
+
+        return DB::transaction(function () use ($options): bool {
+            // Lock the company row so concurrent owner saves serialize their 100% cap check
+            Company::query()->whereKey($this->company_id)->lockForUpdate()->first();
+
+            return parent::save($options);
+        });
+    }
+
     protected static function booted(): void
     {
+        static::saving(function (Owner $owner) {
+            if (! $owner->exists || $owner->isDirty('ownership_percentage')) {
+                $rawPercentage = $owner->ownership_percentage;
+                if ($rawPercentage !== null && $rawPercentage !== '') {
+                    $percentage = round((float) $rawPercentage, 2);
+                    if ($percentage < 0 || $percentage > 100) {
+                        throw ValidationException::withMessages([
+                            'ownership_percentage' => __('owners.fields.errors.ownership_percentage_range'),
+                        ]);
+                    }
+                }
+            }
+
+            $status = $owner->status instanceof GeneralStatus
+                ? $owner->status->value
+                : ($owner->status ?? GeneralStatus::ACTIVE->value);
+
+            if ($status !== GeneralStatus::ACTIVE->value || ! $owner->company_id) {
+                return;
+            }
+
+            if ($owner->exists && ! $owner->isDirty(['ownership_percentage', 'company_id', 'status'])) {
+                return;
+            }
+
+            $percentage = round((float) ($owner->ownership_percentage ?? 0), 2);
+            if ($percentage <= 0) {
+                return;
+            }
+
+            $remaining = static::getRemainingOwnershipPercentage((int) $owner->company_id, $owner->id, lockForUpdate: true);
+            if ($percentage > $remaining) {
+                throw ValidationException::withMessages([
+                    'ownership_percentage' => __('owners.fields.errors.ownership_percentage_exceeded', [
+                        'remaining' => number_format($remaining, 2),
+                    ]),
+                ]);
+            }
+        });
+
         static::deleted(function (Owner $owner) {
             PersonCapacityService::cleanupOrphanedUser($owner->user_id, 'owner', $owner->id);
         });
+    }
+
+    public static function getAllocatedOwnershipPercentage(?int $companyId, ?int $ignoreOwnerId = null, bool $lockForUpdate = false): float
+    {
+        if (! $companyId) {
+            return 0.0;
+        }
+
+        return round((float) static::query()
+            ->where('company_id', $companyId)
+            ->where('status', GeneralStatus::ACTIVE->value)
+            ->when($ignoreOwnerId, fn ($q) => $q->where('id', '!=', $ignoreOwnerId))
+            ->when($lockForUpdate, fn ($q) => $q->lockForUpdate())
+            ->sum('ownership_percentage'), 2);
+    }
+
+    public static function getRemainingOwnershipPercentage(?int $companyId, ?int $ignoreOwnerId = null, bool $lockForUpdate = false): float
+    {
+        return max(0.0, round(100.0 - static::getAllocatedOwnershipPercentage($companyId, $ignoreOwnerId, $lockForUpdate), 2));
     }
 
     protected $fillable = [

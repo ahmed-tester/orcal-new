@@ -3,7 +3,6 @@
 namespace App\Services\Financial\Receivables;
 
 use App\Models\Installment;
-
 use App\Models\InstallmentPayment;
 use App\Services\Panel\FilterBarService;
 use Carbon\CarbonInterface;
@@ -264,7 +263,11 @@ class InstallmentSummaryService
         }
 
         if ($user->isOwner()) {
-            return $query->whereIn('company_id', $user->getOwnedCompanyIds());
+            $accessibleIds = $user->getAccessibleCompanyIds();
+
+            return ! empty($accessibleIds)
+                ? $query->whereIn('company_id', $accessibleIds)
+                : $query->whereRaw('1 = 0');
         }
 
         if ($user->branch_id && ! $user->canAccessAllBranches()) {
