@@ -101,10 +101,40 @@ class SaudiEmployeeRoleAccessServiceTest extends TestCase
         ]);
         $sub->companies()->sync([$company->id]);
 
+        // Legacy unclassified local & shared roots (and their children) must be excluded from main options
+        $legacyLocalRoot = Department::create([
+            'name' => 'قسم محلي قديم',
+            'company_id' => $company->id,
+            'is_global' => false,
+            'status' => 'active',
+        ]);
+        $legacyLocalRoot->companies()->sync([$company->id]);
+
+        $legacySharedRoot = Department::create([
+            'name' => 'قسم مشترك قديم',
+            'is_global' => true,
+            'status' => 'active',
+        ]);
+        $legacySharedRoot->companies()->sync([$company->id]);
+
+        $legacyChild = Department::withoutEvents(function () use ($legacyLocalRoot, $company): Department {
+            return Department::create([
+                'name' => 'تابع لقسم قديم',
+                'parent_id' => $legacyLocalRoot->id,
+                'company_id' => $company->id,
+                'is_global' => false,
+                'status' => 'active',
+                'department_code' => 'DEP-LEG-2',
+            ]);
+        });
+
         $mainOptions = SaudiEmployeeRoleAccessService::getMainDepartmentOptions();
         $this->assertArrayHasKey($root->id, $mainOptions);
         $this->assertArrayHasKey($main->id, $mainOptions);
         $this->assertArrayNotHasKey($sub->id, $mainOptions);
+        $this->assertArrayNotHasKey($legacyLocalRoot->id, $mainOptions);
+        $this->assertArrayNotHasKey($legacySharedRoot->id, $mainOptions);
+        $this->assertArrayNotHasKey($legacyChild->id, $mainOptions);
 
         $subOptions = SaudiEmployeeRoleAccessService::getSubDepartmentOptions($main->id);
         $this->assertArrayHasKey($sub->id, $subOptions);

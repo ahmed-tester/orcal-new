@@ -2,10 +2,12 @@
 
 namespace App\Services\Employees;
 
+use App\Enums\GeneralStatus;
 use App\Filament\Resources\Roles\Schemas\RoleForm;
 use App\Models\Department;
 use App\Models\User;
 use App\Services\Departments\DepartmentHierarchyService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -117,24 +119,41 @@ class SaudiEmployeeRoleAccessService
     }
 
     /**
-     * Active Layer 1 & Layer 2 departments (main administrations).
+     * Base query for active general group departments without assigned companies (Layer 1 & Layer 2).
+     *
+     * @return Builder<Department>
+     */
+    public static function activeGeneralDepartmentsQuery(): Builder
+    {
+        return Department::query()
+            ->where('status', GeneralStatus::ACTIVE->value)
+            ->where('is_global', true)
+            ->whereNull('company_id')
+            ->whereDoesntHave('companies')
+            ->orderBy('sort_order')
+            ->orderBy('id');
+    }
+
+    /**
+     * Active Layer 1 administrations & Layer 2 general main departments.
      *
      * @return array<int, string>
      */
     public static function getMainDepartmentOptions(): array
     {
-        $departments = Department::query()
-            ->where('status', 'active')
-            ->with('parent:id,parent_id')
-            ->orderBy('sort_order')
-            ->orderBy('id')
-            ->get(['id', 'parent_id', 'name'])
-            ->filter(function (Department $dept): bool {
-                // Layer 1 (no parent) or Layer 2 (parent has no parent)
-                return $dept->parent_id === null || $dept->parent?->parent_id === null;
-            });
+        $layer1 = static::activeGeneralDepartmentsQuery()
+            ->whereNull('parent_id')
+            ->get(['id', 'parent_id', 'name']);
 
-        return DepartmentHierarchyService::pathLabels($departments);
+        if ($layer1->isEmpty()) {
+            return [];
+        }
+
+        $layer2 = static::activeGeneralDepartmentsQuery()
+            ->whereIn('parent_id', $layer1->pluck('id'))
+            ->get(['id', 'parent_id', 'name']);
+
+        return DepartmentHierarchyService::pathLabels($layer1->concat($layer2));
     }
 
     /**
