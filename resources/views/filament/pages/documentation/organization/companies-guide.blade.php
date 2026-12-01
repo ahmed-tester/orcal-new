@@ -1151,7 +1151,7 @@
                 </div>
             </div>
 
-            <!-- 4. الشركاء والملاك (Owners) -->
+            <!-- 4. الشركاء والملاك -->
             <div class="carnet-grand-card">
                 <div class="carnet-card-top">
                     <div class="carnet-card-icon-wrap bg-icon-amber">
@@ -1160,7 +1160,7 @@
                         </svg>
                     </div>
                     <div class="carnet-card-badges">
-                        <span class="carnet-card-badge-pill pill-video">🎬 فيديو متاح (Owners)</span>
+                        <span class="carnet-card-badge-pill pill-video">🎬 فيديو متاح</span>
                         <span class="carnet-card-badge-pill pill-info">المستثمرون والحصص</span>
                     </div>
                 </div>
@@ -1342,6 +1342,8 @@
                 <!-- المحتوى الرئيسي (يسار) -->
                 <main class="carnet-main-flow">
 
+                    @include('filament.pages.documentation.charts.companies-chart')
+
                     <!-- القسم 1: فيديو الشرح التوضيحي -->
                     <section id="sec-video" class="carnet-searchable-section">
                         <div class="carnet-video-head">
@@ -1388,7 +1390,7 @@
                         <div class="carnet-architecture-box">
                             <div class="carnet-arch-node">
                                 <span class="carnet-arch-icon">🏢</span>
-                                <span class="carnet-arch-title">المنشأة الأم (Company)</span>
+                                <span class="carnet-arch-title">المنشأة الأم</span>
                                 <span class="carnet-arch-sub">السجل، الضريبة، الشعار</span>
                             </div>
                             <span class="carnet-arch-arrow">➔</span>
@@ -1438,17 +1440,17 @@
                                 </p>
                             </div>
 
-                            <!-- 2. الاسم التجاري والاسم بالإنجليزي -->
+                            <!-- 2. الاسم التجاري والحالة -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>🏢</span>
-                                        <span>الاسم التجاري (عربي / إنجليزي)</span>
+                                        <span>الاسم التجاري والحالة</span>
                                     </h3>
                                     <span class="carnet-field-badge">إلزامي</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    الاسم القانوني المعتمد في السجل التجاري؛ يظهر في ترويسة النظام وفي الفواتير الإلكترونية (ZATCA) باللغتين العربية والإنجليزية لضمان مطابقة اشتراطات هيئة الزكاة والضريبة والجمارك.
+                                    <strong>الاسم التجاري بالعربية والحالة</strong> هما الحقلان الإلزاميان في نموذج المنشأة، بينما الاسم بالإنجليزية اختياري.
                                 </p>
                             </div>
 
@@ -1457,12 +1459,12 @@
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>🔢</span>
-                                        <span>رقم المنشأة (Company Number)</span>
+                                        <span>رقم المنشأة</span>
                                     </h3>
-                                    <span class="carnet-field-badge">فريد (Unique)</span>
+                                    <span class="carnet-field-badge">تلقائي / فريد</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    معرف رقمي كودي يُمنح لكل منشأة؛ يُستخدم كبادئة لترقيم الفواتير، ومسيرات الرواتب، وتوليد أرقام القيود اليومية في شجرة الحسابات دون تداخل مع بقية المنشآت.
+                                    حقل اختياري وفريد؛ إذا تُرك فارغًا يُولّد النظام تلقائيًا رقمًا بصيغة <code>COM-XXXX</code> تلقائيًا، بينما تعتمد أكواد الخطابات والفروع والمستندات على معرّف المنشأة الرقمي <code>C{company_id}</code>.
                                 </p>
                             </div>
 
@@ -1471,86 +1473,72 @@
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>📜</span>
-                                        <span>السجل التجاري وتاريخ الانتهاء</span>
+                                        <span>السجل التجاري والتراخيص (هجري / ميلادي)</span>
                                     </h3>
-                                    <span class="carnet-field-badge">تنبيه تلقائي 90 يوماً</span>
+                                    <span class="carnet-field-badge">شارات 90 / 30 يومًا</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    رقم السجل التجاري الصادر من وزارة التجارة وتاريخ سريانه. يقوم النظام بإرسال إشعارات وتنبيهات ملونة للمدير قبل انتهاء السجل بـ 90 يوماً لتجنب إيقاف الخدمات البنكية والحكومية.
+                                    أرقام وتواريخ الإصدار والانتهاء (هجري/ميلادي) للسجل التجاري ورخصة البلدية والدفاع المدني. يعرض جدول المنشآت شارات ملونة لانتهاء السجل التجاري (تحذير قبل 90 يومًا وخطر قبل 30 يومًا أو عند الانتهاء).
                                 </p>
                             </div>
 
-                            <!-- 5. الرقم الضريبي (ZATCA 15 Digits) -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <h3 class="carnet-field-title">
-                                        <span>🧾</span>
-                                        <span>الرقم الضريبي (15 رقماً)</span>
-                                    </h3>
-                                    <span class="carnet-field-badge">الزكاة والضريبة</span>
-                                </div>
-                                <p class="carnet-field-desc">
-                                    الرقم الضريبي المعياري المعتمد الذي يبدأ وينتهي بالرقم 3. يُضمن تلقائياً في رمز الاستجابة السريعة (QR Code) المشفر للمرحلة الثانية من الفاتورة الإلكترونية.
-                                </p>
-                            </div>
-
-                            <!-- 6. رخصة البلدية والدفاع المدني -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <h3 class="carnet-field-title">
-                                        <span>🚒</span>
-                                        <span>رخصة البلدية والدفاع المدني</span>
-                                    </h3>
-                                    <span class="carnet-field-badge">تراخيص السلامة</span>
-                                </div>
-                                <p class="carnet-field-desc">
-                                    أرقام وتواريخ تجديد رخصة بلدي وتصريح السلامة من الدفاع المدني؛ يتابع النظام صلاحيتها دورياً ويربطها بالفروع التشغيلية التابعة للمنشأة.
-                                </p>
-                            </div>
-
-                            <!-- 7. الأرقام الحكومية (قوى، التأمينات، الغرفة) -->
+                            <!-- 5. الأرقام الحكومية والزكاة -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>🏛️</span>
-                                        <span>الملفات الحكومية (GOSI / QIWA)</span>
+                                        <span>الأرقام الحكومية والزكاة</span>
                                     </h3>
-                                    <span class="carnet-field-badge">الموارد البشرية</span>
+                                    <span class="carnet-field-badge">اختياري</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    رقم ملف المنشأة في منصة قوى (وزارة الموارد البشرية)، ورقم المشترك في التأمينات الاجتماعية (GOSI)، ورقم عضوية الغرفة التجارية لمطابقة نسب التوطين والاشتراكات.
+                                    تشمل: <strong>رقم الزكاة</strong>، <strong>رقم وزارة الداخلية</strong>، رقم التأمينات (GOSI)، رقم قوى، والغرفة التجارية (لا يوجد حقل رقم ضريبي ZATCA QR منفصل أو نسب ضريبة في نموذج المنشأة).
                                 </p>
                             </div>
 
-                            <!-- 8. العنوان الوطني ومعلومات التواصل -->
+                            <!-- 6. العنوان ومعلومات التواصل -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>📍</span>
-                                        <span>العنوان الوطني ومعلومات التواصل</span>
+                                        <span>العنوان ومعلومات التواصل</span>
                                     </h3>
-                                    <span class="carnet-field-badge">العنوان المعياري</span>
+                                    <span class="carnet-field-badge">اختياري</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    المدينة، الحي، الشارع، الرمز البريدي، الرقم الإضافي، البريد الرسمي والهاتف الموحد. تظهر هذه البيانات في أسفل الخطابات والمراسلات والفواتير الضريبية.
+                                    يشمل الهاتف، البريد الإلكتروني، العنوان النصي، الرمز البريدي، ومعلومات إضافية.
                                 </p>
                             </div>
 
-                            <!-- 9. الفروع المدمجة وإعدادات الحضور والخصومات -->
+                            <!-- 7. الفروع المدمجة وإعدادات الحضور والغياب -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>⏱️</span>
-                                        <span>الفروع وإعدادات دوام الحضور</span>
+                                        <span>الفروع المدمجة وإعدادات الدوام والغياب</span>
                                     </h3>
-                                    <span class="carnet-field-badge">ساعات العمل والخصم</span>
+                                    <span class="carnet-field-badge">مدمج داخل المنشأة</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    إمكانية إضافة الفروع التابعة مباشرة وضبط توقيت الحضور والانصراف، وفترة السماح بالدقائق، وتفعيل الخصم التلقائي لشرائح التأخير (ربع يوم / نصف يوم / يوم كامل) في مسير الرواتب.
+                                    إضافة الفروع مباشرة من داخل نموذج المنشأة وضبط وقت الحضور/الانصراف، فترة السماح، شرائح التأخير الاختيارية (<strong>ربع يوم</strong> و<strong>نصف يوم</strong> فقط)، وتفعيل <strong>عقوبة الغياب</strong> بمضاعف خصم (<code>1.0–10.0</code>).
+                                </p>
+                            </div>
+
+                            <!-- 8. المرفقات وحماية الحذف والطباعة -->
+                            <div class="carnet-field-card">
+                                <div class="carnet-field-header">
+                                    <h3 class="carnet-field-title">
+                                        <span>📎</span>
+                                        <span>المرفقات والطباعة وحماية الحذف</span>
+                                    </h3>
+                                    <span class="carnet-field-badge">حوكمة آمنة</span>
+                                </div>
+                                <p class="carnet-field-desc">
+                                    يتضمن النموذج قسم مرفقات وتتوفر طباعة المنشأة وكشف المنشآت. كما يمنع <code>CompanyDeletionService::deleteIfEmpty()</code> حذف أي منشأة لها منشآت تابعة أو سجلات مرتبطة في جداول النظام.
                                 </p>
                             </div>
                         </div>
-                    </section>
+</section>
 
                     <!-- القسم 3: الشاشات المشمولة -->
                     <section id="sec-screens" class="carnet-card carnet-searchable-section">
@@ -1865,6 +1853,8 @@
                 <!-- المحتوى الرئيسي (يسار) -->
                 <main class="carnet-main-flow">
 
+                    @include('filament.pages.documentation.charts.departments-chart')
+
                     <!-- القسم 1: فيديو شرح الأقسام Departments.mp4 -->
                     <section id="sec-video" class="carnet-searchable-section">
                         <div class="carnet-video-head">
@@ -1937,136 +1927,105 @@
                         </div>
                     </section>
 
-                    <!-- القسم 3: الهيكل التنظيمي والربط الإداري -->
+                    <!-- القسم 3: الهيكل التنظيمي ثلاثي الطبقات -->
                     <section id="sec-structure-dep" class="carnet-card carnet-searchable-section">
                         <div class="carnet-card-title-group">
                             <span class="carnet-card-badge">🏛️</span>
-                            <h2 class="carnet-card-title">الهيكل التنظيمي وعلاقة التبعية الإدارية</h2>
+                            <h2 class="carnet-card-title">الهيكل التنظيمي الصارم ثلاثي الطبقات</h2>
                         </div>
                         <p class="carnet-text-p">
-                            صُمم نظام الأقسام ليوفر تسلسلاً إدارياً دقيقاً ومرناً؛ بحيث ترتبط كل إدارة بالمنشأة الأم وبالفرع الميداني، ويتفرع منها المسميات الوظيفية والموظفون، مما يتيح للإدارة العليا متابعة مؤشرات الأداء (KPIs) ونسب التوطين والمصروفات لكل وحدة تنظيمية بدقة:
+                            يعتمد النظام هيكلًا تنظيميًا صارمًا من <strong>3 طبقات فقط</strong> (تُمنع الطبقة الرابعة في الواجهة والخدمات)، ولا ترتبط الأقسام بالفروع أو بمراكز تكلفة محاسبية:
                         </p>
 
-                        <div class="carnet-architecture-box">
-                            <div class="carnet-arch-node">
-                                <span class="carnet-arch-icon">🏢</span>
-                                <span class="carnet-arch-title">الشركة (Company)</span>
-                                <span class="carnet-arch-sub">الكيان القانوني الأم</span>
-                            </div>
-                            <span class="carnet-arch-arrow">➔</span>
-                            <div class="carnet-arch-node">
-                                <span class="carnet-arch-icon">🗂️</span>
-                                <span class="carnet-arch-title">الإدارة / القسم (Department)</span>
-                                <span class="carnet-arch-sub">الوحدة التنظيمية ومراكز التكلفة</span>
-                            </div>
-                            <span class="carnet-arch-arrow">➔</span>
-                            <div class="carnet-arch-node">
-                                <span class="carnet-arch-icon">👔</span>
-                                <span class="carnet-arch-title">رئيس القسم (Manager)</span>
-                                <span class="carnet-arch-sub">المسؤول عن الاعتمادات والطلبات</span>
-                            </div>
-                            <span class="carnet-arch-arrow">➔</span>
-                            <div class="carnet-arch-node">
-                                <span class="carnet-arch-icon">👥</span>
-                                <span class="carnet-arch-title">الموظفون (Employees)</span>
-                                <span class="carnet-arch-sub">الكوادر وفرق العمل التنفيذية</span>
-                            </div>
-                        </div>
+                        
                     </section>
 
                     <!-- القسم: كيف تعمل شاشة الأقسام تفصيلياً (دليل الحقول والإعدادات) -->
                     <section id="sec-fields-dep" class="carnet-card carnet-searchable-section">
                         <div class="carnet-card-title-group">
                             <span class="carnet-card-badge">⚙️</span>
-                            <h2 class="carnet-card-title">كيف تعمل شاشة الأقسام تفصيلياً؟ (دليل الحقول وشجرة التبعية)</h2>
+                            <h2 class="carnet-card-title">كيف تعمل شاشة الأقسام تفصيلياً؟ (دليل الحقول والقواعد الفعلية)</h2>
                         </div>
                         <p class="carnet-text-p">
-                            توفر شاشة إدارة الأقسام (Department Form) إمكانيات هيكلية متقدمة لضبط صلاحيات ومسارات العمل ومراكز التكلفة المحاسبية. إليك شرح دقيق لوظيفة كل حقل وكيف يؤثر على المنظومة:
+                            تضبط شاشة <code>/departments</code> هيكل الطبقات الثلاث وصلاحياتها بدقة:
                         </p>
 
                         <div class="carnet-fields-grid">
-                            <!-- 1. خيار قسم عام للمجموعة -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <h3 class="carnet-field-title">
-                                        <span>🌐</span>
-                                        <span>قسم عام للمجموعة (Is Global)</span>
-                                    </h3>
-                                    <span class="carnet-field-badge">مرونة إدارية</span>
-                                </div>
-                                <p class="carnet-field-desc">
-                                    <strong>مفعل:</strong> يُتاح القسم لجميع شركات المجموعة (مثل الإدارة القانونية المركزية، التدقيق الداخلي، أو تقنية المعلومات المشتركة).<br>
-                                    <strong>غير مفعل:</strong> يُربط القسم حصرياً بمنشأة واحدة فقط ولا يظهر في باقي الشركات.
-                                </p>
-                            </div>
-
-                            <!-- 2. الشركة التابعة -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <h3 class="carnet-field-title">
-                                        <span>🏢</span>
-                                        <span>الشركة التابعة (Company Association)</span>
-                                    </h3>
-                                    <span class="carnet-field-badge">الكيان الحاضن</span>
-                                </div>
-                                <p class="carnet-field-desc">
-                                    تحديد الكيان القانوني الذي يتبع له القسم، مما يضمن تحميل نفقات موظفي هذا القسم وميزانياته التشغيلية على المركز المالي الخاص بهذه الشركة تحديداً.
-                                </p>
-                            </div>
-
-                            <!-- 3. مسمى القسم وكود التمييز -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>🏷️</span>
-                                        <span>اسم القسم وكوده (Name & Code)</span>
+                                        <span>الاسم والكود التلقائي والترتيب</span>
                                     </h3>
-                                    <span class="carnet-field-badge">مركز التكلفة</span>
+                                    <span class="carnet-field-badge">كود ثابت تلقائي</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    المسمى الرسمي (عربي/إنجليزي) وكود القسم (مثال: HR-01, FIN-02)؛ يُستخدم هذا الكود تلقائياً كمعرف مركز تكلفة (Cost Center) في دليل الحسابات وسندات الصرف.
+                                    يُدخل الاسم بالعربية مع الترتيب بين الأشقاء. أما الكود (<code>DEP1/DEP2/DEP3-0001</code>) فلا يُدخل يدويًا بل يتولد تلقائيًا بتسلسل مستقل لكل أب ويبقى ثابتًا عند النقل.
                                 </p>
                             </div>
 
-                            <!-- 4. الإدارة العليا / القسم الأب -->
+                            <div class="carnet-field-card">
+                                <div class="carnet-field-header">
+                                    <h3 class="carnet-field-title">
+                                        <span>🌐</span>
+                                        <span>نطاق المنشآت</span>
+                                    </h3>
+                                    <span class="carnet-field-badge">للطبقة 3 فقط</span>
+                                </div>
+                                <p class="carnet-field-desc">
+                                    تخفي الشاشة حقول النطاق والشركات في الطبقتين 1 و2 (على مستوى المجموعة). وفي الطبقة 3 فقط يُشترط اختيار <strong>منشأة واحدة</strong> أو <strong>مشترك</strong> مع تحديد المنشآت.
+                                </p>
+                            </div>
+
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>🌳</span>
-                                        <span>القسم الأب (Parent Department)</span>
+                                        <span>القسم الأب</span>
                                     </h3>
-                                    <span class="carnet-field-badge">الهيكل الشجري</span>
+                                    <span class="carnet-field-badge">مقفل عند الإنشاء</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    يتيح لك بناء هيكل إداري هرمي غير محدود المستويات (مثال: قطاع العمليات ➔ إدارة التشغيل ➔ قسم الصيانة)؛ مما يسهل استخراج تقارير تجميعية للإدارات العليا.
+                                    مخفي عند الإنشاء ويُقفل تلقائيًا من مسار التصفح الهرمي. يظهر فقط في شاشة <strong>التعديل</strong> لنقل القسم إلى أب متوافق مع فحص الدورات والعمق وتعارض الأكواد.
                                 </p>
                             </div>
 
-                            <!-- 5. مدير / رئيس القسم -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>👔</span>
-                                        <span>مدير القسم (Manager / Head)</span>
+                                        <span>مدير الإدارة وصلاحيات التجديد</span>
                                     </h3>
-                                    <span class="carnet-field-badge">سلاسل الاعتماد</span>
+                                    <span class="carnet-field-badge">طبقة 1 • سوبر أدمن</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    تحديد الموظف أو المستخدم المسؤول عن الإدارة؛ يُحوّل النظام طلبات الإجازات والسلف وتفويض الصلاحيات الخاصة بموظفي هذا القسم إلى حسابه مباشرة للموافقة أو الرفض.
+                                    حقل المدير محصور في <strong>الطبقة الأولى فقط</strong> ولموظف <strong>سعودي فقط</strong> وتعديله محصور في <strong>السوبر أدمن فقط</strong>، ومعه خيار صلاحيات تجديد المستندات.
                                 </p>
                             </div>
 
-                            <!-- 6. الحالة التشغيلية للقسم -->
+                            <div class="carnet-field-card">
+                                <div class="carnet-field-header">
+                                    <h3 class="carnet-field-title">
+                                        <span>🗑️</span>
+                                        <span>الحذف الآمن ونقل البيانات</span>
+                                    </h3>
+                                    <span class="carnet-field-badge">أرشفة منطقية</span>
+                                </div>
+                                <p class="carnet-field-desc">
+                                    نافذة حذف وسطية تعرض الموظفين والبيانات المرتبطة وتخيّر بين <strong>نقل البيانات لقسم متوافق</strong> أو <strong>الأرشفة المنطقية مع التوابع بتأكيد نصي ثانٍ</strong>؛ الحذف الفيزيائي النهائي ممنوع.
+                                </p>
+                            </div>
+
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>⚡</span>
-                                        <span>الحالة التشغيلية (Status)</span>
+                                        <span>الحالة التشغيلية وفلاتر الجدول</span>
                                     </h3>
                                     <span class="carnet-field-badge">نشط / معطل</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    تفعيل أو تجميد القسم؛ عند تعطيل القسم، يمنع النظام تسكين أي موظفين جدد عليه أو إنشاء معاملات مستحدثة، مع الحفاظ الكامل على أرشيفه المالي وسجلاته السابقة.
+                                    يدعم الجدول التصفح الهرمي بمسار تنقل (Breadcrumb) وفلاتر «جميع المستويات» و«غير المصنف» بالإضافة للحالة التشغيلية.
                                 </p>
                             </div>
                         </div>
@@ -2324,6 +2283,8 @@
                 <!-- المحتوى الرئيسي (يسار) -->
                 <main class="carnet-main-flow">
 
+                    @include('filament.pages.documentation.charts.branches-chart')
+
                     <!-- القسم 1: فيديو الشرح الشامل Com-Dep-EMP.mp4 -->
                     <section id="sec-video" class="carnet-searchable-section">
                         <div class="carnet-video-head">
@@ -2418,55 +2379,55 @@
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
-                                        <span>👑</span>
-                                        <span>1. مستوى الملاك (Owners Level)</span>
-                                    </h3>
-                                    <span class="carnet-field-badge">رأس المال والقرار</span>
-                                </div>
-                                <p class="carnet-field-desc">
-                                    توثيق هويات الشركاء ونسب حصصهم الاستثمارية؛ يمنح النظام كل شريك حساب دخول معزول للاطلاع اللحظي على مؤشرات أداء الشركات التي يملك فيها حصة فقط، دون الإخلال بخصوصية بقية شركات المجموعة.
-                                </p>
-                            </div>
-
-                            <!-- 2. مستوى المنشآت والكيانات -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <h3 class="carnet-field-title">
                                         <span>🏢</span>
-                                        <span>2. مستوى الشركات (Companies Level)</span>
+                                        <span>1. مستوى المنشآت</span>
                                     </h3>
-                                    <span class="carnet-field-badge">الهوية القانونية والضريبية</span>
+                                    <span class="carnet-field-badge">نقطة البداية</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    الكيان التجاري المستقل؛ يشمل السجل التجاري، الرقم الضريبي (ZATCA)، تراخيص البلدية، الشعار والختم المؤسسي. تتوارث كافة فواتير وسندات الشركة هذه الهوية تلقائياً.
+                                    تبدأ التهيئة بإنشاء المنشأة (الاسم التجاري والحالة، السجل التجاري، التراخيص، الشعار والختم) لأن الملاك والفروع والأقسام الفرعية ترتبط بـ المنشأة قائم.
                                 </p>
                             </div>
 
-                            <!-- 3. مستوى الأقسام ومراكز التكلفة -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <h3 class="carnet-field-title">
-                                        <span>🗂️</span>
-                                        <span>3. مستوى الأقسام (Departments Level)</span>
-                                    </h3>
-                                    <span class="carnet-field-badge">التنظيم ومراكز التكلفة</span>
-                                </div>
-                                <p class="carnet-field-desc">
-                                    تقسيم النشاط التشغيلي إلى إدارات وأقسام؛ يُربط كل قسم بمركز تكلفة في شجرة الحسابات، ويُعين مدير لكل إدارة لاعتماد طلبات موظفيه وإجازاتهم وسلفهم إلكترونياً.
-                                </p>
-                            </div>
-
-                            <!-- 4. مستوى الفروع والمواقع -->
+                            <!-- 2. مستوى الفروع ومواقع العمل -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>🏬</span>
-                                        <span>4. مستوى الفروع (Branches Level)</span>
+                                        <span>2. مستوى الفروع</span>
                                     </h3>
-                                    <span class="carnet-field-badge">التشغيل الميداني والدوام</span>
+                                    <span class="carnet-field-badge">مدمج داخل المنشأة</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    توزيع جغرافي للمعارض والمستودعات ومراكز الخدمة؛ يضبط الفرع أوقات الحضور والانصراف، فترات السماح، وحساب خصومات التأخير التلقائية على رواتب موظفي الفرع.
+                                    تُدار الفروع أساسًا داخل نموذج المنشأة (Repeater) مع إمكانية فتح <code>/branches</code> مباشرة (مخفية من القائمة الجانبية). يتولد كودها تلقائيًا <code>BR-C{company_id}-XX</code> وتضبط أوقات الدوام وفترة السماح وشرائح التأخير (ربع/نصف يوم) وعقوبة الغياب (بلا حقل مدير فرع).
+                                </p>
+                            </div>
+
+                            <!-- 3. مستوى الملاك -->
+                            <div class="carnet-field-card">
+                                <div class="carnet-field-header">
+                                    <h3 class="carnet-field-title">
+                                        <span>👑</span>
+                                        <span>3. مستوى الملاك</span>
+                                    </h3>
+                                    <span class="carnet-field-badge">سقف 100% إلزامي</span>
+                                </div>
+                                <p class="carnet-field-desc">
+                                    ربط الشركاء بالمنشآت مع فرض سقف 100% للملاك النشطين. يرى المالك منشآته المملوكة (بتخطي صلاحيات كامل عليها) مدمجة مع منشآت قسمه الفرعي النشط كموظف (تخضع لأدواره).
+                                </p>
+                            </div>
+
+                            <!-- 4. مستوى الأقسام ثلاثية الطبقات -->
+                            <div class="carnet-field-card">
+                                <div class="carnet-field-header">
+                                    <h3 class="carnet-field-title">
+                                        <span>🗂️</span>
+                                        <span>4. مستوى الأقسام (3 طبقات صارمة)</span>
+                                    </h3>
+                                    <span class="carnet-field-badge">DEP1 ➔ DEP2 ➔ DEP3</span>
+                                </div>
+                                <p class="carnet-field-desc">
+                                    الطبقتان 1 و2 على مستوى المجموعة للسوبر أدمن فقط (والمدير السعودي في الطبقة 1 فقط)، بينما تُربط الطبقة 3 بمنشأة واحدة أو عدة منشآت مشتركة (بلا فرع أو مركز تكلفة).
                                 </p>
                             </div>
 
@@ -2475,39 +2436,25 @@
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>👤</span>
-                                        <span>5. مستوى الكوادر (Employees Level)</span>
+                                        <span>5. مستوى الكوادر والعزل</span>
                                     </h3>
-                                    <span class="carnet-field-badge">التنفيذ والعزل (Scoping)</span>
+                                    <span class="carnet-field-badge">HasCompanyScope</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    تسكين الموظف بدقة على منشأة وفرع وقسم؛ يتحكم هذا التسكين تلقائياً في تحديد مسير الراتب، شروط الإجازات، والبيانات المالية التي يحق للموظف الوصول إليها في النظام.
-                                </p>
-                            </div>
-
-                            <!-- 6. أثر الترابط التلقائي في المستندات -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <h3 class="carnet-field-title">
-                                        <span>⚡</span>
-                                        <span>توارث البيانات وسرعة المعالجة</span>
-                                    </h3>
-                                    <span class="carnet-field-badge">أتمتة ذكية</span>
-                                </div>
-                                <p class="carnet-field-desc">
-                                    عند إنشاء فاتورة، أو صرف سلفة، أو إصدار خطاب؛ يقوم النظام بملء بيانات المنشأة، والفرع، ومركز التكلفة، والختم والشعار آلياً بناءً على مستخدم النظام والفرع التابع له دون حاجة لإعادة إدخالها.
+                                    الموظف غير المرتبط بفرع محدد يصل لجميع فروع منشآته المصرح بها حسب صلاحياته، بينما غياب الشركات المصرح بها يعني عدم عرض أي سجلات (لا يوجد وصول مفتوح لقائمة فارغة).
                                 </p>
                             </div>
                         </div>
-                    </section>
+</section>
 
                     <!-- القسم 3: دورة العمل المترابطة -->
                     <section id="sec-lifecycle-comp" class="carnet-card carnet-searchable-section">
                         <div class="carnet-card-title-group">
                             <span class="carnet-card-badge">🔄</span>
-                            <h2 class="carnet-card-title">تكامل البيانات والعزل التلقائي (Company Scoping)</h2>
+                            <h2 class="carnet-card-title">تكامل البيانات والعزل التلقائي</h2>
                         </div>
                         <p class="carnet-text-p">
-                            يعتمد النظام تقنية العزل المؤسسي الشامل؛ حيث يتم عزل كل منشأة محاسبياً وإدارياً بشكل تام. عند دخول مالك المنشأة أو مدير الفرع أو رئيس القسم، تُطبّق عليه فوراً سياسة الصلاحيات المحددة، مما يضمن سرية البيانات المالية وسجلات الموظفين والفواتير بين الشركات المختلفة بكل أمان واحترافية.
+                            يعتمد النظام نظام عزل المنشآت لعزل البيانات بين المنشآت؛ فالسوبر أدمن يصل لجميع المنشآت، والمالك يصل لمنشآته المملوكة مدمجة مع منشآت قسمه الفرعي النشط، والموظف يصل لمنشآته المصرح بها (ولجميع فروعها إن لم يكن مقيدًا بفرع محدد عبر <code>User::canAccessAllBranches()</code>).
                         </p>
 
                         <div class="carnet-screens-grid" style="margin-top: 10px;">
@@ -2516,7 +2463,7 @@
                                     <h3 class="carnet-screen-title">المنشآت والشركات</h3>
                                     <span class="carnet-screen-badge">الكيان</span>
                                 </div>
-                                <p class="carnet-screen-desc">إدارة الكيانات والسجلات التجارية والأرقام الضريبية والشعار.</p>
+                                <p class="carnet-screen-desc">إدارة الكيانات والسجلات التجارية والتراخيص والشعار والختم والفروع المدمجة.</p>
                                 <a href="/companies" class="carnet-screen-link-btn">فتح شاشة المنشآت ⇦</a>
                             </div>
 
@@ -2525,25 +2472,25 @@
                                     <h3 class="carnet-screen-title">الشركاء والملاك</h3>
                                     <span class="carnet-screen-badge">الملكية</span>
                                 </div>
-                                <p class="carnet-screen-desc">سجلات المستثمرين ونسب الملكية وحسابات الدخول ومتابعة الأرباح.</p>
+                                <p class="carnet-screen-desc">سجلات الشركاء ونسب الملكية (سقف 100%) والقسم المالي والرواتب الجماعية.</p>
                                 <a href="/owners" class="carnet-screen-link-btn">فتح شاشة الملاك ⇦</a>
                             </div>
 
                             <div class="carnet-screen-item-card">
                                 <div class="carnet-screen-header">
                                     <h3 class="carnet-screen-title">الأقسام والإدارات</h3>
-                                    <span class="carnet-screen-badge">التنظيم</span>
+                                    <span class="carnet-screen-badge">3 طبقات</span>
                                 </div>
-                                <p class="carnet-screen-desc">الهيكل الداخلي، مراكز التكلفة، وتعيين رؤساء الإدارات.</p>
+                                <p class="carnet-screen-desc">الهيكل ثلاثي الطبقات (DEP1 / DEP2 / DEP3) والنقل والأرشفة المنطقية.</p>
                                 <a href="/departments" class="carnet-screen-link-btn">فتح شاشة الأقسام ⇦</a>
                             </div>
 
                             <div class="carnet-screen-item-card">
                                 <div class="carnet-screen-header">
                                     <h3 class="carnet-screen-title">الفروع التشغيلية</h3>
-                                    <span class="carnet-screen-badge">الميدان</span>
+                                    <span class="carnet-screen-badge">رابط مباشر</span>
                                 </div>
-                                <p class="carnet-screen-desc">المواقع الجغرافية والمستودعات والمعارض ونقاط البيع.</p>
+                                <p class="carnet-screen-desc">مخفية من القائمة الجانبية وتُدار داخل المنشأة أو عبر الرابط المباشر بصلاحية BranchPolicy.</p>
                                 <a href="/branches" class="carnet-screen-link-btn">فتح شاشة الفروع ⇦</a>
                             </div>
                         </div>
@@ -2672,7 +2619,7 @@
 
         @elseif($activeSub === 'owners')
             <!-- ----------------------------------------------------------------------
-                 دليل الشركاء والملاك (Owners) بتصميم كارنت الكامل
+                 دليل الشركاء والملاك بتصميم كارنت الكامل
                  ---------------------------------------------------------------------- -->
 
             <!-- 1. شريط الأدوات العلوي على نمط كارنت -->
@@ -2715,7 +2662,7 @@
             <nav class="carnet-secondary-tabs">
                 <a href="#sec-video" class="carnet-tab-link">
                     <span>🎬</span>
-                    <span>فيديو الشرح (Owners)</span>
+                    <span>فيديو الشرح</span>
                 </a>
                 <a href="#sec-concept-owners" class="carnet-tab-link">
                     <span>💡</span>
@@ -2752,7 +2699,7 @@
                         <li class="carnet-index-item">
                             <a href="#sec-video">
                                 <span class="icon">🎬</span>
-                                <span>فيديو الشرح (Owners)</span>
+                                <span>فيديو الشرح</span>
                             </a>
                         </li>
                         <li class="carnet-index-item">
@@ -2791,11 +2738,13 @@
                 <!-- المحتوى الرئيسي (يسار) -->
                 <main class="carnet-main-flow">
 
+                    @include('filament.pages.documentation.charts.owners-chart')
+
                     <!-- القسم 1: مشغل فيديو الملاك Owners.mp4 -->
                     <section id="sec-video" class="carnet-searchable-section">
                         <div class="carnet-video-head">
                             <span class="carnet-play-badge">▶</span>
-                            <h2>فيديو شرح شاشة الشركاء والملاك (Owners)</h2>
+                            <h2>فيديو شرح شاشة الشركاء والملاك</h2>
                         </div>
                         <p class="carnet-video-subtitle">
                             فيديو توضيحي مسجل يوضح خطوات توثيق بيانات الشركاء، نسب الملكية في رأس المال، إنشاء حسابات الدخول، ومتابعة الأرباح:
@@ -2826,159 +2775,99 @@
                     <section id="sec-concept-owners" class="carnet-card carnet-searchable-section">
                         <div class="carnet-card-title-group">
                             <span class="carnet-card-badge">💡</span>
-                            <h2 class="carnet-card-title">فكرة وأهمية إدارة سجل الشركاء والمستثمرين</h2>
+                            <h2 class="carnet-card-title">{{ __('documentation.owners_guide.concept_label') }}</h2>
                         </div>
                         <p class="carnet-text-p">
-                            صُممت شاشة الشركاء والملاك لتكون المظلة الاستثمارية العليا لكافة الكيانات التجارية للمجموعة؛ حيث تتيح توثيق حصص الملاك بدقة قانونية ومحاسبية، وربط كل شريك بالشركات التي يستثمر فيها، مع إنشاء حساب دخول تلقائي يمكنه من متابعة التقارير المالية للشركات التابعة له دون التدخل في العمليات اليومية أو الاطلاع على بيانات الكيانات الأخرى:
+                            {{ __('documentation.owners_guide.concept_text') }}
                         </p>
-
-                        <div class="carnet-architecture-box">
-                            <div class="carnet-arch-node">
-                                <span class="carnet-arch-icon">👤</span>
-                                <span class="carnet-arch-title">بيانات الشريك (Owner Profile)</span>
-                                <span class="carnet-arch-sub">الهوية، البريد، الجوال، التوقيع</span>
-                            </div>
-                            <span class="carnet-arch-arrow">➔</span>
-                            <div class="carnet-arch-node">
-                                <span class="carnet-arch-icon">🏢</span>
-                                <span class="carnet-arch-title">الشركة المستثمر بها</span>
-                                <span class="carnet-arch-sub">ربط بالكيان التجاري المعتمد</span>
-                            </div>
-                            <span class="carnet-arch-arrow">➔</span>
-                            <div class="carnet-arch-node">
-                                <span class="carnet-arch-icon">📊</span>
-                                <span class="carnet-arch-title">نسبة الملكية (% Equity)</span>
-                                <span class="carnet-arch-sub">توزيع الأرباح وحصص التصويت</span>
-                            </div>
-                            <span class="carnet-arch-arrow">➔</span>
-                            <div class="carnet-arch-node">
-                                <span class="carnet-arch-icon">🔒</span>
-                                <span class="carnet-arch-title">حساب دخول معزول</span>
-                                <span class="carnet-arch-sub">لوحة متابعة استثمارية خاصة</span>
-                            </div>
-                        </div>
-                    </section>
+</section>
 
                     <!-- القسم 3: كيف تعمل شاشة الملاك تفصيلياً (دليل الحقول والإعدادات) -->
                     <section id="sec-fields-owners" class="carnet-card carnet-searchable-section">
                         <div class="carnet-card-title-group">
                             <span class="carnet-card-badge">⚙️</span>
-                            <h2 class="carnet-card-title">كيف تعمل شاشة الشركاء والملاك تفصيلياً؟ (دليل الحقول والحسابات)</h2>
+                            <h2 class="carnet-card-title">كيف تعمل شاشة الشركاء والملاك تفصيلياً؟ (دليل الحقول والقواعد الفعلية)</h2>
                         </div>
                         <p class="carnet-text-p">
-                            تتضمن شاشة إضافة وتعديل الشريك (Owner Form) حقولاً هامة تدير الحساب الإلكتروني والحصة القانونية والمالية للشريك في رأس المال. إليك تفصيل كل حقل ودوره:
+                            تتضمن شاشة إضافة وتعديل الشريك الحقول التالية وفق التنفيذ الفعلي:
                         </p>
 
                         <div class="carnet-fields-grid">
-                            <!-- 1. حساب المستخدم التلقائي -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>🔑</span>
-                                        <span>إنشاء حساب دخول تلقائي (User Account)</span>
-                                    </h3>
-                                    <span class="carnet-field-badge">أتمتة النظام</span>
-                                </div>
-                                <p class="carnet-field-desc">
-                                    عند إدخال اسم الشريك، بريده الإلكتروني، رقم جواله، وكلمة المرور؛ يقوم النظام تلقائياً بإنشاء مستخدم (User Record) في جدول المستخدمين، مما يتيح للشريك تسجيل الدخول مباشرة للنظام والوصول إلى لوحة متابعة خاصة بشركاته.
-                                </p>
-                            </div>
-
-                            <!-- 2. الشركة التابعة -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <h3 class="carnet-field-title">
-                                        <span>🏢</span>
-                                        <span>الشركة التابعة (Company Association)</span>
+                                        <span>مصدر التسجيل وحساب المستخدم</span>
                                     </h3>
                                     <span class="carnet-field-badge">إلزامي</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    تحديد الكيان التجاري الذي يمتلك فيه الشريك حصة؛ يُستخدم هذا الربط في تطبيق صلاحيات العزل (Scoping)، بحيث لا تظهر للشريك إلا بيانات ومبيعات ومصروفات شركته فقط.
+                                    الاسم، البريد الفريد، الجوال المطبّع الفريد، وكلمة المرور (إلزامية عند الإنشاء اليدوي، واختيارية عند التسجيل من موظف سعودي قائم <code>from_saudi_employee</code>). لا يرسل النظام بريدًا تلقائيًا بكلمة المرور.
                                 </p>
                             </div>
 
-                            <!-- 3. نسبة الملكية في رأس المال -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
-                                        <span>📊</span>
-                                        <span>نسبة الملكية (Ownership Percentage %)</span>
+                                        <span>🏢</span>
+                                        <span>الشركة ونسبة الملكية (سقف 100%)</span>
                                     </h3>
-                                    <span class="carnet-field-badge">نسبة مئوية</span>
+                                    <span class="carnet-field-badge">مُلزم برمجيًا</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    حصة الشريك المسجلة في عقد التأسيس (مثال: 50% أو 25%)؛ يعتمد النظام هذه النسبة تلقائياً عند احتساب توزيعات الأرباح السنوية والمسؤوليات القانونية.
+                                    المنشأة إلزامي، ونسبة الملكية اختيارية لكن يقفل النظام صف المنشأة عند الحفظ ويمنع تجاوز مجموع نسب الملاك النشطين <strong>100%</strong> (الملاك غير النشطين يُستثنون من المجموع).
                                 </p>
                             </div>
 
-                            <!-- 4. الهوية الوطنية والجنسية وتاريخ الميلاد -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <h3 class="carnet-field-title">
-                                        <span>🪪</span>
-                                        <span>بيانات الهوية والجنسية</span>
-                                    </h3>
-                                    <span class="carnet-field-badge">توثيق رسمي</span>
-                                </div>
-                                <p class="carnet-field-desc">
-                                    رقم الهوية الوطنية أو الإقامة، وتاريخ الميلاد، والجنسية؛ لضمان التوافق مع سجلات وزارة التجارة، وقرارات الجمعية العمومية، وتوثيق أسماء الشركاء في السجلات الرسمية.
-                                </p>
-                            </div>
-
-                            <!-- 5. تاريخ بدء الشراكة والاستثمار -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>📅</span>
-                                        <span>تاريخ بدء الشراكة (Start Date)</span>
+                                        <span>تاريخ البدء والتخارج (هجري / ميلادي)</span>
                                     </h3>
-                                    <span class="carnet-field-badge">بدء الاستحقاق</span>
+                                    <span class="carnet-field-badge">تاريخ البدء إلزامي</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    تاريخ انضمام الشريك للكيان التجاري أو تاريخ قيد الحصة؛ يُعتمد لحساب استحقاق الأرباح الدورية عن الفترات المالية بدقة.
+                                    تاريخ بدء الشراكة إلزامي، و<code>termination_date</code> اختياري (مع تاريخ الميلاد هجري/ميلادي). إدخال تاريخ التخارج يحوّل حالة سجل المالك إلى غير نشط فقط دون تعطيل حالة حساب المستخدم.
                                 </p>
                             </div>
 
-                            <!-- 6. تاريخ إنهاء الشراكة والتعطيل التلقائي -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
-                                        <span>🛑</span>
-                                        <span>تاريخ التخارج (Termination Date)</span>
+                                        <span>🪪</span>
+                                        <span>البيانات التعريفية والصورة</span>
                                     </h3>
-                                    <span class="carnet-field-badge">تعطيل فوري</span>
+                                    <span class="carnet-field-badge">اختياري</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    عند تخارج الشريك أو بيع حصته؛ بمجرد تحديد تاريخ إنهاء الشراكة، يقوم النظام تلقائياً بتحويل حالة الشريك إلى «معطل» وإلغاء صلاحية تسجيل دخوله للبيانات النشطة، مع الحفاظ الكامل على الأرشيف التاريخي لمعاملاته.
+                                    الاسم بالإنجليزية، الهوية الوطنية/الإقامة، الجنسية، الصفة، العنوان، والصورة الشخصية — ولا يوجد حقل توقيع منفصل.
                                 </p>
                             </div>
 
-                            <!-- 7. الصورة الشخصية والختم الخاص -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
-                                        <span>🖼️</span>
-                                        <span>الصورة والتوقيع (Photo / Signature)</span>
+                                        <span>💰</span>
+                                        <span>القسم المالي والرواتب الجماعية</span>
                                     </h3>
-                                    <span class="carnet-field-badge">ملف تعريفي</span>
+                                    <span class="carnet-field-badge">الرواتب الجماعية</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    صورة الملف الشخصي للشريك وتوثيق توقيعه المعتمد لطباعته في محاضر اجتماعات مجلس الإدارة ومستندات الجمعية العمومية الرسمية.
+                                    يضم الراتب الأساسي، نسبة الاستقطاع الشهري (0–100%)، سلف المالك، الديون، مبالغ أخرى، و<code>other_financials</code>، مع إجراء <strong>تعديل الرواتب الأساسية جماعيًا</strong> في الجدول.
                                 </p>
                             </div>
 
-                            <!-- 8. العزل والسرية الاستثمارية المتقدمة -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>🛡️</span>
-                                        <span>العزل المالي للمستثمر (Investor Scoping)</span>
+                                        <span>الصلاحيات ونطاق الوصول</span>
                                     </h3>
-                                    <span class="carnet-field-badge">أمان مطلق</span>
+                                    <span class="carnet-field-badge">صلاحيات الملاك</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    يضمن النظام أماناً تاماً؛ بحيث لا يستطيع أي شريك الاطلاع على إيرادات أو كشوفات حساب أي شركة أخرى في المجموعة القابضة لا يملك فيها حصة معتمدة.
+                                    يتطلب إدارة الشاشة صلاحيات <code>view_any/create/update/delete_owner</code>. وعند حذف مالك يُنظف الحساب اليتيم تلقائيًا.
                                 </p>
                             </div>
                         </div>
@@ -2988,51 +2877,36 @@
                     <section id="sec-workflow-owners" class="carnet-card carnet-searchable-section">
                         <div class="carnet-card-title-group">
                             <span class="carnet-card-badge">📋</span>
-                            <h2 class="carnet-card-title">خطوات تسجيل شريك/مستثمر جديد خطوة بخطوة</h2>
+                            <h2 class="carnet-card-title">{{ __('documentation.owners_guide.workflow_label') }}</h2>
                         </div>
 
                         <div class="carnet-steps-list">
-                            <!-- الخطوة 1 -->
                             <div class="carnet-step-row">
-                                <div class="carnet-step-number">1</div>
+                                <div class="carnet-step-number">{{ __('documentation.owners_guide.step_1_num') }}</div>
                                 <div class="carnet-step-content">
-                                    <h3 class="carnet-step-title">فتح نموذج إضافة شريك جديد</h3>
-                                    <p class="carnet-step-text">
-                                        انتقل إلى شاشة <strong>الشركاء والملاك (Owners)</strong> من القائمة الجانبية أو من زر الوصول السريع أعلى الصفحة، ثم اضغط على زر <strong>«إضافة شريك جديد (New Owner)»</strong>.
-                                    </p>
+                                    <h3 class="carnet-step-title">{{ __('documentation.owners_guide.step_1_title') }}</h3>
+                                    <p class="carnet-step-text">{{ __('documentation.owners_guide.step_1_desc') }}</p>
                                 </div>
                             </div>
-
-                            <!-- الخطوة 2 -->
                             <div class="carnet-step-row">
-                                <div class="carnet-step-number">2</div>
+                                <div class="carnet-step-number">{{ __('documentation.owners_guide.step_2_num') }}</div>
                                 <div class="carnet-step-content">
-                                    <h3 class="carnet-step-title">تحديد الشركة المستثمر بها وإدخال نسبة الملكية</h3>
-                                    <p class="carnet-step-text">
-                                        اختر <strong>الشركة (Company)</strong> من القائمة المنسدلة، وأدخل <strong>نسبة الملكية (% Equity)</strong> في رأس المال كما هي مسجلة في عقد التأسيس والسجل التجاري.
-                                    </p>
+                                    <h3 class="carnet-step-title">{{ __('documentation.owners_guide.step_2_title') }}</h3>
+                                    <p class="carnet-step-text">{{ __('documentation.owners_guide.step_2_desc') }}</p>
                                 </div>
                             </div>
-
-                            <!-- الخطوة 3 -->
                             <div class="carnet-step-row">
-                                <div class="carnet-step-number">3</div>
+                                <div class="carnet-step-number">{{ __('documentation.owners_guide.step_3_num') }}</div>
                                 <div class="carnet-step-content">
-                                    <h3 class="carnet-step-title">إدخال بيانات الهوية والحساب الإلكتروني</h3>
-                                    <p class="carnet-step-text">
-                                        سجّل رقم الهوية الوطنية/الإقامة، تاريخ الميلاد، وأدخل البريد الإلكتروني ورقم الجوال وكلمة المرور لإنشاء حساب الدخول التلقائي للشريك.
-                                    </p>
+                                    <h3 class="carnet-step-title">{{ __('documentation.owners_guide.step_3_title') }}</h3>
+                                    <p class="carnet-step-text">{{ __('documentation.owners_guide.step_3_desc') }}</p>
                                 </div>
                             </div>
-
-                            <!-- الخطوة 4 -->
                             <div class="carnet-step-row">
-                                <div class="carnet-step-number">4</div>
+                                <div class="carnet-step-number">{{ __('documentation.owners_guide.step_4_num') }}</div>
                                 <div class="carnet-step-content">
-                                    <h3 class="carnet-step-title">حفظ السجل وتفعيل الحساب</h3>
-                                    <p class="carnet-step-text">
-                                        اضغط على <strong>«حفظ (Save)»</strong>؛ يقوم النظام فوراً بإنشاء سجل الشريك، وتفعيل حساب دخوله، وإرسال بيانات الدخول لتمكينه من متابعة شركاته بأمان تام.
-                                    </p>
+                                    <h3 class="carnet-step-title">{{ __('documentation.owners_guide.step_4_title') }}</h3>
+                                    <p class="carnet-step-text">{{ __('documentation.owners_guide.step_4_desc') }}</p>
                                 </div>
                             </div>
                         </div>
@@ -3042,29 +2916,29 @@
                     <section id="sec-tips-owners" class="carnet-card carnet-searchable-section">
                         <div class="carnet-card-title-group">
                             <span class="carnet-card-badge">⭐</span>
-                            <h2 class="carnet-card-title">إرشادات حوكمة الحصص والسرية الاستثمارية</h2>
+                            <h2 class="carnet-card-title">{{ __('documentation.owners_guide.tips_label') }}</h2>
                         </div>
 
                         <div class="carnet-tips-box">
                             <div class="carnet-tip-item">
-                                <span>🔒</span>
-                                <div>
-                                    <strong>عزل حسابات الملاك التام:</strong>
-                                    لا تسمح للشريك باستخدام حساب موظف تشغيلي؛ حساب المالك مخصص للمتابعة والتقارير الاستثمارية لحماية دورة العمل.
-                                </div>
-                            </div>
-                            <div class="carnet-tip-item">
-                                <span>📊</span>
-                                <div>
-                                    <strong>مجموع نسب الملكية 100%:</strong>
-                                    تأكد دائماً أن إجمالي نسب حصص الملاك المسجلين لكل شركة لا يتجاوز 100% لضمان صحة معادلات توزيع الأرباح.
-                                </div>
-                            </div>
-                            <div class="carnet-tip-item">
                                 <span>🛑</span>
                                 <div>
-                                    <strong>إجراءات التخارج الفوري:</strong>
-                                    في حال خروج أي شريك أو نقل ملكيته، قم بتعبئة «تاريخ إنهاء الشراكة» فوراً ليقوم النظام بوقف صلاحيات دخوله آلياً.
+                                    <strong>{{ __('documentation.owners_guide.tip_1_title') }}</strong>
+                                    {{ __('documentation.owners_guide.tip_1_desc') }}
+                                </div>
+                            </div>
+                            <div class="carnet-tip-item">
+                                <span>🔒</span>
+                                <div>
+                                    <strong>{{ __('documentation.owners_guide.tip_2_title') }}</strong>
+                                    {{ __('documentation.owners_guide.tip_2_desc') }}
+                                </div>
+                            </div>
+                            <div class="carnet-tip-item">
+                                <span>🧹</span>
+                                <div>
+                                    <strong>{{ __('documentation.owners_guide.tip_3_title') }}</strong>
+                                    {{ __('documentation.owners_guide.tip_3_desc') }}
                                 </div>
                             </div>
                         </div>
@@ -3074,38 +2948,32 @@
                     <section id="sec-faq-owners" class="carnet-card carnet-searchable-section">
                         <div class="carnet-card-title-group">
                             <span class="carnet-card-badge">❓</span>
-                            <h2 class="carnet-card-title">الأسئلة الشائعة حول شاشة الشركاء والملاك</h2>
+                            <h2 class="carnet-card-title">{{ __('documentation.owners_guide.faq_label') }}</h2>
                         </div>
 
                         <div class="carnet-faq-group">
                             <details class="carnet-faq-item" open>
                                 <summary class="carnet-faq-summary">
-                                    <span>هل يستطيع الشريك الدخول على النظام بنفسه؟</span>
+                                    <span>{{ __('documentation.owners_guide.faq_1_q') }}</span>
                                     <span>▼</span>
                                 </summary>
-                                <div class="carnet-faq-body">
-                                    نعم، عند تسجيل الشريك يقوم النظام تلقائياً بإنشاء مستخدم (User Record) ببريده وكلمة المرور المحددة، ويمكنه تسجيل الدخول واستعراض لوحة المتابعة الخاصة بشركاته فقط.
-                                </div>
+                                <div class="carnet-faq-body">{{ __('documentation.owners_guide.faq_1_a') }}</div>
                             </details>
 
                             <details class="carnet-faq-item">
                                 <summary class="carnet-faq-summary">
-                                    <span>هل يمكن للمالك أن يمتلك حصصاً في أكثر من شركة تابعة للمجموعة؟</span>
+                                    <span>{{ __('documentation.owners_guide.faq_2_q') }}</span>
                                     <span>▼</span>
                                 </summary>
-                                <div class="carnet-faq-body">
-                                    نعم، يمكن ربط المالك بعدة شركات، وفي هذه الحالة يتيح له النظام التبديل السلس بين شركاته أو عرض تقرير تجميعي لحصصه وأرباحه في كافة تلك المنشآت.
-                                </div>
+                                <div class="carnet-faq-body">{{ __('documentation.owners_guide.faq_2_a') }}</div>
                             </details>
 
                             <details class="carnet-faq-item">
                                 <summary class="carnet-faq-summary">
-                                    <span>ماذا يحدث عند حذف شريك أو تحديد تاريخ انتهاء شراكته؟</span>
+                                    <span>{{ __('documentation.owners_guide.faq_3_q') }}</span>
                                     <span>▼</span>
                                 </summary>
-                                <div class="carnet-faq-body">
-                                    عند إدخال تاريخ انتهاء الشراكة، يتم تعطيل حساب الدخول تلقائياً مع بقاء كافة المعاملات المالية السابقة والتقارير التاريخية محفوظة بأمان تام في قاعدة البيانات.
-                                </div>
+                                <div class="carnet-faq-body">{{ __('documentation.owners_guide.faq_3_a') }}</div>
                             </details>
                         </div>
                     </section>
