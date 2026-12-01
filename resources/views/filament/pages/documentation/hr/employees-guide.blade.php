@@ -1357,6 +1357,8 @@
                 <!-- المحتوى الرئيسي (يسار) -->
                 <main class="carnet-main-flow">
 
+                    @include('filament.pages.documentation.charts.saudi-employees-chart')
+
                     <!-- القسم 1: فيديو شرح الموظف السعودي Saudi Employee.mp4 -->
                     <section id="sec-video" class="carnet-searchable-section">
                         <div class="carnet-video-head">
@@ -1388,42 +1390,16 @@
                         </div>
                     </section>
 
-                    <!-- القسم 2: فكرة وهدف توثيق الموظفين السعوديين ونطاقات -->
+                    <!-- القسم 2: فكرة وهدف توثيق الموظفين السعوديين -->
                     <section id="sec-concept-saudi" class="carnet-card carnet-searchable-section">
                         <div class="carnet-card-title-group">
                             <span class="carnet-card-badge">💡</span>
-                            <h2 class="carnet-card-title">إدارة الكفاءات الوطنية ونسب التوطين (Nitaqat & GOSI)</h2>
+                            <h2 class="carnet-card-title">إدارة الموظفين السعوديين والشاشة الموحدة للموظفين</h2>
                         </div>
                         <p class="carnet-text-p">
-                            صُممت شاشة الموظفين السعوديين لتكون القاعدة الأساسية للامتثال لأنظمة وزارة الموارد البشرية والتنمية الاجتماعية والمؤسسة العامة للتأمينات الاجتماعية؛ حيث تتيح تسجيل بيانات المواطنين بدقة، مطابقة الهوية الوطنية، احتساب الراتب الخاضع للتأمينات، والتسكين الهيكلي على المنشآت والفروع لرفع نسب التوطين واحتسابها آلياً في مؤشرات نطاقات:
+                            يُدار الموظفون السعوديون من شاشة <strong>الموظفون</strong> الموحدة (بـ 3 تبويبات: <code>الكل</code>، <code>سعوديين</code>، <code>غير سعوديين</code> مع أزرار «إضافة موظف سعودي» و«إضافة موظف غير سعودي» و«طباعة كشف»). تغطي الشاشة بيانات الهوية والعمر التلقائي، الدور الوظيفي والصلاحيات وهيكل الأقسام ثلاثي الطبقات، وملف الراتب السعودي وأجور الإضافي والتعويض ومنح دقائق التعويض.
                         </p>
-
-                        <div class="carnet-architecture-box">
-                            <div class="carnet-arch-node">
-                                <span class="carnet-arch-icon">🇸🇦</span>
-                                <span class="carnet-arch-title">الهوية الوطنية والسن</span>
-                                <span class="carnet-arch-sub">10 أرقام وحساب العمر آلياً</span>
-                            </div>
-                            <span class="carnet-arch-arrow">➔</span>
-                            <div class="carnet-arch-node">
-                                <span class="carnet-arch-icon">🏢</span>
-                                <span class="carnet-arch-title">التسكين المؤسسي</span>
-                                <span class="carnet-arch-sub">المنشأة، الفرع، القسم، والمسمى</span>
-                            </div>
-                            <span class="carnet-arch-arrow">➔</span>
-                            <div class="carnet-arch-node">
-                                <span class="carnet-arch-icon">💳</span>
-                                <span class="carnet-arch-title">الراتب والآيبان (WPS)</span>
-                                <span class="carnet-arch-sub">مطابقة نظام حماية الأجور</span>
-                            </div>
-                            <span class="carnet-arch-arrow">➔</span>
-                            <div class="carnet-arch-node">
-                                <span class="carnet-arch-icon">🛡️</span>
-                                <span class="carnet-arch-title">صلاحيات النظام</span>
-                                <span class="carnet-arch-sub">أدوار Spatie وحساب الدخول</span>
-                            </div>
-                        </div>
-                    </section>
+</section>
 
                     <!-- القسم 3: كيف تعمل شاشة الموظفين السعوديين تفصيلياً (دليل الحقول والإعدادات) -->
                     <section id="sec-fields-saudi" class="carnet-card carnet-searchable-section">
@@ -1432,148 +1408,85 @@
                             <h2 class="carnet-card-title">كيف تعمل شاشة الموظفين السعوديين تفصيلياً؟ (دليل الحقول والرواتب)</h2>
                         </div>
                         <p class="carnet-text-p">
-                            تحتوي شاشة إضافة وتعديل الموظف السعودي (Saudi Employee Form) على حقول متكاملة تغطي الجوانب القانونية والمالية والإدارية. إليك تفصيل كل حقل ودوره:
+                            تحتوي شاشة إضافة وتعديل الموظف السعودي على الأقسام والحقول الفعلية التالية:
                         </p>
 
                         <div class="carnet-fields-grid">
-                            <!-- 1. مصدر التسجيل والاستيراد من الملاك -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>⚡</span>
-                                        <span>مصدر التسجيل (Registration Source)</span>
+                                        <span>مصدر التسجيل (يدوي / من الملاك)</span>
                                     </h3>
-                                    <span class="carnet-field-badge">ميزة حصرية</span>
+                                    <span class="carnet-field-badge">عند الإنشاء فقط</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    <strong>تسجيل يدوي:</strong> إدخال بيانات الموظف من البداية.<br>
-                                    <strong>من الملاك (From Owner):</strong> ميزة استثنائية تمكنك من اختيار شريك/مالك، ليقوم النظام تلقائياً بتعبئة اسمه، بريده، جواله، هويته، تاريخ ميلاده، وحسابه كـ موظف سعودي دون تكرار الإدخال.
+                                    <strong>يدوي</strong> أو <strong>من الملاك (from_owner)</strong> لجلب الاسم، البريد، الجوال، الهوية، تاريخ الميلاد، العمر، العنوان، المنشأة، وتعيين الصفة المزدوجة تلقائيًا.
                                 </p>
                             </div>
 
-                            <!-- 2. الاسم والبريد والجوال -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <h3 class="carnet-field-title">
-                                        <span>👤</span>
-                                        <span>الاسم والبريد ورقم الجوال</span>
-                                    </h3>
-                                    <span class="carnet-field-badge">إلزامي وفريد</span>
-                                </div>
-                                <p class="carnet-field-desc">
-                                    الاسم الرباعي الرسمي، البريد الإلكتروني المعتمد، ورقم الجوال؛ تُستخدم لإنشاء حساب دخول للموظف وإرسال إشعارات مسيرات الرواتب والموافقات على الطلبات.
-                                </p>
-                            </div>
-
-                            <!-- 3. رقم الهوية الوطنية -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>🪪</span>
-                                        <span>رقم الهوية الوطنية (National ID)</span>
+                                        <span>البيانات الشخصية والهوية والعمر</span>
                                     </h3>
-                                    <span class="carnet-field-badge">10 أرقام</span>
+                                    <span class="carnet-field-badge">الاسم والجوال والهوية إلزامية</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    المعرف الوطني الرسمي المكون من 10 خانات ويبدأ بالرقم 1؛ يُعتمد للربط مع المؤسسة العامة للتأمينات الاجتماعية والتأكد من عدم تكرار قيد الموظف.
+                                   الاسم ورقم الجوال ورقم الهوية الوطنية (10 أرقام، فريدة) إلزامية. أماالبريد الإلكتروني والاسم الإنجليزي والمهنة والعنوان والآيبان البنكي فهي اختيارية. يحسب النظام العمر تلقائيًا بالسنوات الصحيحة.
                                 </p>
                             </div>
 
-                            <!-- 4. تاريخ الميلاد وحساب العمر التلقائي -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <h3 class="carnet-field-title">
-                                        <span>📅</span>
-                                        <span>تاريخ الميلاد والعمر (Auto Age)</span>
-                                    </h3>
-                                    <span class="carnet-field-badge">حساب لحظي</span>
-                                </div>
-                                <p class="carnet-field-desc">
-                                    بمجرد اختيار تاريخ الميلاد، يقوم محرك <code>EmployeeAgeService</code> باحتساب عمر الموظف بالسنة والشهر واليوم، مما يحدد استحقاقه لبرامج دعم صندوق هدف والتأمينات.
-                                </p>
-                            </div>
-
-                            <!-- 5. الراتب الأساسي والبدلات -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <h3 class="carnet-field-title">
-                                        <span>💰</span>
-                                        <span>الراتب الأساسي (Basic Salary)</span>
-                                    </h3>
-                                    <span class="carnet-field-badge">ريال سعودي</span>
-                                </div>
-                                <p class="carnet-field-desc">
-                                    الراتب التعاقدي المسجل في التأمينات الاجتماعية (GOSI)، والذي يُبنى عليه احتساب استقطاعات ساند، وحساب مكافأة نهاية الخدمة، وساعات العمل الإضافية.
-                                </p>
-                            </div>
-
-                            <!-- 6. الآيبان البنكي وحماية الأجور -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <h3 class="carnet-field-title">
-                                        <span>🏦</span>
-                                        <span>الآيبان البنكي (Bank IBAN)</span>
-                                    </h3>
-                                    <span class="carnet-field-badge">حماية الأجور WPS</span>
-                                </div>
-                                <p class="carnet-field-desc">
-                                    رقم الحساب البنكي الدولي المعتمد المكون من 24 خانة ويبدأ بـ SA؛ يُستخدم لتصدير ملف صرف الرواتب البنكي المتوافق بنسبة 100% مع منصة مدد ونظام حماية الأجور.
-                                </p>
-                            </div>
-
-                            <!-- 7. التسكين المؤسسي (الشركة، الفرع، القسم، المسمى) -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <h3 class="carnet-field-title">
-                                        <span>🏢</span>
-                                        <span>التسكين الإداري والوظيفي</span>
-                                    </h3>
-                                    <span class="carnet-field-badge">الهيكل الوظيفي</span>
-                                </div>
-                                <p class="carnet-field-desc">
-                                    تحديد المنشأة التابع لها الموظف، ثم الفرع الجغرافي، فالقسم الإداري (مركز التكلفة)، وأخيراً المسمى الوظيفي المسجل بدليل المسميات بالمنشأة.
-                                </p>
-                            </div>
-
-                            <!-- 8. تاريخ المباشرة ونوع التوظيف -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <h3 class="carnet-field-title">
-                                        <span>⏱️</span>
-                                        <span>تاريخ المباشرة ونوع العقد</span>
-                                    </h3>
-                                    <span class="carnet-field-badge">نظام العمل</span>
-                                </div>
-                                <p class="carnet-field-desc">
-                                    تاريخ بدء العمل الفعلي (Hire Date)، نوع التوظيف (دوام كامل / جزئي)، وتاريخ انتهاء العقد؛ يُستخدم لمتابعة فترة التجربة وتجديد العقود السنوية تلقائياً.
-                                </p>
-                            </div>
-
-                            <!-- 9. رصيد الإجازة السنوية -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <h3 class="carnet-field-title">
-                                        <span>🏖️</span>
-                                        <span>رصيد الإجازة السنوية (Leave Days)</span>
-                                    </h3>
-                                    <span class="carnet-field-badge">الافتراضي 21 يوماً</span>
-                                </div>
-                                <p class="carnet-field-desc">
-                                    تحديد أيام الإجازة السنوية المستحقة (21 يوماً كحد أدنى أو 30 يوماً لمن أمضى 5 سنوات خدمة) وفق المادة 109 من نظام العمل السعودي، ويتم خصم أيام الإجازات المعتمدة منها آلياً.
-                                </p>
-                            </div>
-
-                            <!-- 10. الصلاحيات وحساب الدخول للوحة التحكم -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>🛡️</span>
-                                        <span>صلاحيات الدخول (Dashboard Access)</span>
+                                        <span>قسم الدور الوظيفي والصلاحيات والأقسام</span>
                                     </h3>
-                                    <span class="carnet-field-badge">أدوار Spatie</span>
+                                    <span class="carnet-field-badge">أعلى النموذج</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    إمكانية إعطاء الموظف حساب دخول إلى لوحة تحكم النظام، وتحديد الأدوار والصلاحيات المسموحة له (مثل: محاسب، مدير فرع، موظف استقبال، مسؤول موارد بشرية).
+                                    يضم المسمى الوظيفي (+ إضافة سريعة)، <strong>الإدارة (طبقة 1)</strong>، <strong>القسم الرئيسي (طبقة 2)</strong>، و<strong>القسم الفرعي (طبقة 3)</strong> مع زر <code>(+)</code> سريع لكل مستوى، ومعاينة شركات القسم، واختيار الأدوار (باستثناء Super Admin)، وبطاقات الصلاحيات مع «تحديد/إلغاء الكل» و«إعادة للافتراضي»، وكلمة المرور.
+                                </p>
+                            </div>
+
+                            <div class="carnet-field-card">
+                                <div class="carnet-field-header">
+                                    <h3 class="carnet-field-title">
+                                        <span>💰</span>
+                                        <span>تفاصيل الراتب السعودي</span>
+                                    </h3>
+                                    <span class="carnet-field-badge">جمع تلقائي</span>
+                                </div>
+                                <p class="carnet-field-desc">
+                                    يشمل الراتب الأساسي، البدلات (البدلات)، المكافآت الثابتة (المكافآت الثابتة)، بدلات أخرى (بدلات أخرى)، وحقل إجمالي الراتب المحسوب تلقائيًا. (لا يوجد حساب GOSI/ساند أو نطاقات أو تصدير WPS/مدد أو نهاية خدمة).
+                                </p>
+                            </div>
+
+                            <div class="carnet-field-card">
+                                <div class="carnet-field-header">
+                                    <h3 class="carnet-field-title">
+                                        <span>⏱️</span>
+                                        <span>أجور الإضافي والتعويض وأساس الخصم</span>
+                                    </h3>
+                                    <span class="carnet-field-badge">حساب الساعة المشتق</span>
+                                </div>
+                                <p class="carnet-field-desc">
+                                    يضم أجر ساعة الإضافي و<code>compensation_hourly_rate</code>، وقسم حساب الوقت: أساس الخصم، ساعات العمل اليومية، ساعات العمل الأسبوعية، ومعاينة فورية لسعر الساعة المشتق.
+                                </p>
+                            </div>
+
+                            <div class="carnet-field-card">
+                                <div class="carnet-field-header">
+                                    <h3 class="carnet-field-title">
+                                        <span>🏢</span>
+                                        <span>التسكين والخدمة والإجازة ومنح التعويض</span>
+                                    </h3>
+                                    <span class="carnet-field-badge">افتراضي 21 يومًا</span>
+                                </div>
+                                <p class="carnet-field-desc">
+                                    المنشأة والفرع، رصيد الإجازة السنوية (افتراضي 21 يومًا، إلزامي)، مدة العقد، الحالة، وحقول مدة الخدمة والإنهاء. وتوفر صفحة التعديل إجراءات <strong>أهلية التعويض</strong> و<strong>منح/إلغاء دقائق التعويض</strong> و<strong>تقييم الأداء</strong>.
                                 </p>
                             </div>
                         </div>
@@ -1587,79 +1500,75 @@
                         </div>
 
                         <div class="carnet-steps-list">
-                            <!-- الخطوة 1 -->
                             <div class="carnet-step-row">
                                 <div class="carnet-step-number">1</div>
                                 <div class="carnet-step-content">
-                                    <h3 class="carnet-step-title">فتح شاشة الموظفين السعوديين</h3>
+                                    <h3 class="carnet-step-title">فتح شاشة الموظفين الموحدة</h3>
                                     <p class="carnet-step-text">
-                                        انتقل إلى <strong>الموظفون السعوديون (Saudi Employees)</strong> واضغط على زر <strong>«إضافة موظف سعودي جديد»</strong>، واختر مصدر التسجيل (يدوي أو من الملاك).
+                                        افتح شاشة <strong>الموظفون</strong> من القائمة الجانبية واضغط زر <strong>«إضافة موظف سعودي»</strong>، ثم اختر مصدر التسجيل (يدوي أو من الملاك).
                                     </p>
                                 </div>
                             </div>
 
-                            <!-- الخطوة 2 -->
                             <div class="carnet-step-row">
                                 <div class="carnet-step-number">2</div>
                                 <div class="carnet-step-content">
-                                    <h3 class="carnet-step-title">إدخال البيانات الشخصية ورقم الهوية</h3>
+                                    <h3 class="carnet-step-title">إدخال البيانات الشخصية والهوية والدور والأقسام</h3>
                                     <p class="carnet-step-text">
-                                        أدخل الاسم الرباعي، البريد، الجوال، رقم الهوية الوطنية (10 أرقام)، وتاريخ الميلاد ليقوم النظام باحتساب العمر تلقائياً.
+                                        أدخل الاسم والجوال والهوية (10 أرقام) وتاريخ الميلاد (يُحسب العمر بالسنوات تلقائيًا). ولمن يملك صلاحية إدارة الأدوار: ضبط المسمى الوظيفي والإدارة/القسم الرئيسي/القسم الفرعي والأدوار والصلاحيات وكلمة المرور في نفس القسم العلوي.
                                     </p>
                                 </div>
                             </div>
 
-                            <!-- الخطوة 3 -->
                             <div class="carnet-step-row">
                                 <div class="carnet-step-number">3</div>
                                 <div class="carnet-step-content">
-                                    <h3 class="carnet-step-title">تحديد الراتب والآيبان البنكي والتسكين</h3>
+                                    <h3 class="carnet-step-title">ضبط تفاصيل الراتب وساعات العمل وأساس الخصم</h3>
                                     <p class="carnet-step-text">
-                                        سجّل الراتب الأساسي، رقم الآيبان البنكي الدولي، واختر الشركة الأم والفرع والقسم الإداري والمسمى الوظيفي المعتمد.
+                                        أدخل الراتب الأساسي والبدلات والمكافآت (يُجمع الإجمالي تلقائيًا)، وأجور الإضافي والتعويض، وأساس الخصم وساعات العمل اليومية/الأسبوعية.
                                     </p>
                                 </div>
                             </div>
 
-                            <!-- الخطوة 4 -->
                             <div class="carnet-step-row">
                                 <div class="carnet-step-number">4</div>
                                 <div class="carnet-step-content">
-                                    <h3 class="carnet-step-title">ضبط رصيد الإجازات والصلاحيات وحفظ السجل</h3>
+                                    <h3 class="carnet-step-title">التسكين الوظيفي ورصيد الإجازة والحفظ</h3>
                                     <p class="carnet-step-text">
-                                        حدد رصيد الإجازة السنوية، امنحه الأدوار والصلاحيات المناسبة إن كان مستخدماً للنظام، ثم اضغط <strong>«حفظ (Save)»</strong> ليتم تفعيل سجله الوظيفي فوراً.
+                                        حدد المنشأة والفرع ورصيد الإجازة السنوية (افتراضي 21 يومًا) وتاريخ التعيين والحالة ثم اضغط <strong>«حفظ»</strong>.
                                     </p>
                                 </div>
                             </div>
                         </div>
                     </section>
 
-                    <!-- القسم 5: إرشادات حماية الأجور والتأمينات -->
+                    <!-- القسم 5: إرشادات مهمة -->
                     <section id="sec-tips-saudi" class="carnet-card carnet-searchable-section">
                         <div class="carnet-card-title-group">
                             <span class="carnet-card-badge">⭐</span>
-                            <h2 class="carnet-card-title">إرشادات حماية الأجور والتأمينات الاجتماعية (GOSI & WPS)</h2>
+                            <h2 class="carnet-card-title">إرشادات عملية لإدارة ملفات الموظفين السعوديين</h2>
                         </div>
 
                         <div class="carnet-tips-box">
                             <div class="carnet-tip-item">
-                                <span>💳</span>
+                                <span>🔒</span>
                                 <div>
-                                    <strong>مطابقة الآيبان مع الاسم:</strong>
-                                    تأكد دائماً أن الآيبان المدخل يخص الموظف نفسه ومطابق لاسمه الرسمي في البنك لضمان قبول مسير الرواتب في منصة مدد.
-                                </div>
-                            </div>
-                            <div class="carnet-tip-item">
-                                <span>🛡️</span>
-                                <div>
-                                    <strong>التسجيل في التأمينات خلال أول أسبوعين:</strong>
-                                    يلزم نظام العمل بتسجيل الموظف السعودي في التأمينات الاجتماعية خلال شهر الالتحاق لضمان احتسابه الفوري في نسبة التوطين بنطاقات.
+                                    <strong>حماية قسم الدور والصلاحيات:</strong>
+                                    إذا ظهر قسم الأدوار والأقسام للقراءة فقط، فهذا يعني أن حسابك لا يملك إحدى صلاحيات إدارة الأدوار (<code>update_admin</code> أو <code>view_any_role</code> أو <code>update_role</code>).
                                 </div>
                             </div>
                             <div class="carnet-tip-item">
                                 <span>⏱️</span>
                                 <div>
-                                    <strong>فترة التجربة القانونية:</strong>
-                                    لا يجوز أن تزيد فترة التجربة عن 90 يوماً إلا باتفاق كتابي لا يتجاوز 180 يوماً كحد أقصى وفق المادة 53 من نظام العمل.
+                                    <strong>أهلية ومنح دقائق التعويض:</strong>
+                                    من شاشة تعديل الموظف السعودي يمكن تفعيل أهلية التعويض ومنح دقائق لتعويض خصم التأخير ضمن حدود لا تتجاوز الخصم الفعلي غير المعوّض، ولا يترحّل الرصيد غير المستخدم تلقائيًا.
+                                </div>
+                            </div>
+                            <div class="carnet-tip-item">
+                                <span>⚡</span>
+                                <div>
+                                    <strong>الإضافة السريعة للأقسام:</strong>
+                                    استخدم زر <code>(+)</code> بجانب حقول الإدارة والقسم الرئيسي والقسم الفرعي لإضافة عنصر جديد دون مغادرة نموذج الموظف (وفق صلاحيات كل طبقة).
                                 </div>
                             </div>
                         </div>
@@ -1679,27 +1588,27 @@
                                     <span>▼</span>
                                 </summary>
                                 <div class="carnet-faq-body">
-                                    عندما يكون أحد الشركاء أو الملاك يعمل أيضاً كمدير تنفيذي أو موظف بالمنشأة، تتيح لك هذه الميزة جلب كافة بياناته من سجل الملاك بضغطة زر واحدة، مما يمنع التكرار ويوحد بيانات الحساب بالبريد ورقم الجوال نفسه.
+                                    عندما يكون أحد الشركاء أو الملاك يعمل أيضًا كموظف بالمنشأة، تجلب هذه الميزة بياناته من سجل الملاك بضغطة زر وتضبط صفته كـ «موظف ومالك» دون تكرار حساب المستخدم.
                                 </div>
                             </details>
 
                             <details class="carnet-faq-item">
                                 <summary class="carnet-faq-summary">
-                                    <span>هل يتأثر مسير الرواتب برقم الآيبان والراتب الأساسي للموظف؟</span>
+                                    <span>هل البريد الإلكتروني أو رقم الآيبان إلزامي لحفظ الموظف السعودي؟</span>
                                     <span>▼</span>
                                 </summary>
                                 <div class="carnet-faq-body">
-                                    نعم، يعتمد مسير الرواتب الإلكتروني تلقائياً على الراتب الأساسي والبدلات المسجلة في ملف الموظف، ويولد ملف تحويل الرواتب البنكي بصيغة WPS المعيارية المعتمدة لدى البنك المركزي السعودي (SAMA).
+                                    لا، كلاهما اختياري في <code>SaudiEmployeeForm</code> (مع اشتراط فرادة البريد عند إدخاله). الحقول الشخصية الإلزامية هي الاسم ورقم الجوال ورقم الهوية الوطنية (10 أرقام فريدة).
                                 </div>
                             </details>
 
                             <details class="carnet-faq-item">
                                 <summary class="carnet-faq-summary">
-                                    <span>ماذا يحدث لرصيد الإجازات عند تقديم طلب إجازة؟</span>
+                                    <span>أين أجد خيار منح دقائق تعويض التأخير للموظف السعودي؟</span>
                                     <span>▼</span>
                                 </summary>
                                 <div class="carnet-faq-body">
-                                    بمجرد اعتماد طلب الإجازة من مدير القسم أو الإدارة العليا، يقوم النظام آلياً بخصم أيام الإجازة من رصيد الموظف السنوي وتحديث بطاقته الوظيفية فوراً.
+                                    من أزرار الترويسة في صفحة <strong>تعديل الموظف السعودي</strong>: تتوفر إجراءات إدارة أهلية التعويض ومنح أو إلغاء دقائق التعويض بالإضافة لتقييم الأداء.
                                 </div>
                             </details>
                         </div>
@@ -1829,6 +1738,8 @@
                 <!-- المحتوى الرئيسي (يسار) -->
                 <main class="carnet-main-flow">
 
+                    @include('filament.pages.documentation.charts.foreign-employees-chart')
+
                     <!-- القسم 1: فيديو شرح الموظف غير السعودي Non-Saudi Employee.mp4 -->
                     <section id="sec-video" class="carnet-searchable-section">
                         <div class="carnet-video-head">
@@ -1864,187 +1775,86 @@
                     <section id="sec-concept-foreign" class="carnet-card carnet-searchable-section">
                         <div class="carnet-card-title-group">
                             <span class="carnet-card-badge">💡</span>
-                            <h2 class="carnet-card-title">إدارة شؤون المقيمين والامتثال لمنصات قوى وأبشر أعمال</h2>
+                            <h2 class="carnet-card-title">إدارة الموظفين غير السعوديين (المقيمين) والوثائق والكفالة</h2>
                         </div>
                         <p class="carnet-text-p">
-                            صُممت شاشة الموظفين غير السعوديين لتمنح إدارة الموارد البشرية سيطرة كاملة واستباقية على وثائق الكوادر الوافدة؛ حيث ترتبط مباشرة بمواعيد انتهاء الإقامات، صلاحيات جوازات السفر، رخص العمل الصادرة عبر منصة قوى، وبوالص التأمين الطبي المعتمدة من مجلس الضمان الصحي (CCHI)، مع إطلاق تنبيهات ذكية تمنع توقيع أي غرامات تأخير أو إيقاف لخدمات المنشأة:
+                            تُدار ملفات الموظفين غير السعوديين عبر تبويب <strong>غير السعوديين</strong> في شاشة <strong>الموظفون</strong> الموحدة (شاشة <code>/foreign-employees</code> مخفية من القائمة الجانبية ومتاحة بالرابط المباشر). توثق الشاشة رقم وتاريخ الإقامة (مع شارات وتنبيهات انتهاء الإقامة على 90/60/30 يومًا)، الجواز، رخصة العمل، التأمين الطبي، الكفيل، المرفقات، والراتب الأساسي.
                         </p>
-
-                        <div class="carnet-architecture-box">
-                            <div class="carnet-arch-node">
-                                <span class="carnet-arch-icon">🌐</span>
-                                <span class="carnet-arch-title">رقم الإقامة والجنسية</span>
-                                <span class="carnet-arch-sub">10 أرقام تبدأ بـ 2 وتنبيهات</span>
-                            </div>
-                            <span class="carnet-arch-arrow">➔</span>
-                            <div class="carnet-arch-node">
-                                <span class="carnet-arch-icon">🛂</span>
-                                <span class="carnet-arch-title">الجواز ورخصة العمل</span>
-                                <span class="carnet-arch-sub">صلاحية الجواز وسداد قوى</span>
-                            </div>
-                            <span class="carnet-arch-arrow">➔</span>
-                            <div class="carnet-arch-node">
-                                <span class="carnet-arch-icon">🏥</span>
-                                <span class="carnet-arch-title">التأمين الصحي (CCHI)</span>
-                                <span class="carnet-arch-sub">بوليصة التأمين الطبي السارية</span>
-                            </div>
-                            <span class="carnet-arch-arrow">➔</span>
-                            <div class="carnet-arch-node">
-                                <span class="carnet-arch-icon">✈️</span>
-                                <span class="carnet-arch-title">تذاكر السفر والعودة</span>
-                                <span class="carnet-arch-sub">الخروج والعودة ونهاية الخدمة</span>
-                            </div>
-                        </div>
-                    </section>
+</section>
 
                     <!-- القسم 3: كيف تعمل شاشة الموظفين غير السعوديين تفصيلياً (دليل الحقول والإعدادات) -->
                     <section id="sec-fields-foreign" class="carnet-card carnet-searchable-section">
                         <div class="carnet-card-title-group">
                             <span class="carnet-card-badge">⚙️</span>
-                            <h2 class="carnet-card-title">كيف تعمل شاشة الموظفين غير السعوديين تفصيلياً؟ (دليل الحقول وتراخيص العمل)</h2>
+                            <h2 class="carnet-card-title">كيف تعمل شاشة الموظفين غير السعوديين تفصيلياً؟ (دليل الحقول والوثائق)</h2>
                         </div>
                         <p class="carnet-text-p">
-                            تحتوي شاشة الموظف غير السعودي (Foreign Employee Form) على حقول شاملة تدير البيانات الشخصية والوثائق الحكومية والكفالة المالية والإدارية. إليك البيان التفصيلي لكل حقل:
+                            تحتوي شاشة الموظف غير السعودي على الأقسام والحقول الفعلية التالية:
                         </p>
 
                         <div class="carnet-fields-grid">
-                            <!-- 1. البيانات الشخصية والجنسية والجنس -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>👤</span>
-                                        <span>الاسم والجنسية (Name & Nationality)</span>
+                                        <span>البيانات الشخصية والجنسية</span>
                                     </h3>
                                     <span class="carnet-field-badge">إلزامي</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    الاسم الرباعي الرسمي المسجل في بطاقة الإقامة وجواز السفر، اختيار الجنسية من قائمة الجنسيات الدولية، تحديد الجنس (ذكر / أنثى)، والحالة الاجتماعية.
+                                    الاسم، البريد الإلكتروني الفريد (<code>user_email</code>، إلزامي)، الجنسية (إلزامي)، بالإضافة لحقول اختيارية: <code>name_en</code>، الجوال الفريد، الجنس، الحالة الاجتماعية، تاريخ الميلاد (يحسب العمر تلقائيًا)، المدينة، والعنوان.
                                 </p>
                             </div>
 
-                            <!-- 2. رقم الإقامة وتاريخ الانتهاء -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>🪪</span>
-                                        <span>رقم الإقامة وتاريخ الانتهاء</span>
+                                        <span>الإقامة والوثائق القانونية</span>
                                     </h3>
-                                    <span class="carnet-field-badge">تنبيه تلقائي 90 يوماً</span>
+                                    <span class="carnet-field-badge">الإقامة إلزامية</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    رقم الإقامة المكون من 10 أرقام ويبدأ بالرقم 2 وتاريخ انتهائها؛ يرسل النظام تنبيهات مبكرة بلون تحذيري قبل موعد الانتهاء لتجديد الإقامة عبر أبشر أعمال وتفادي غرامات الجوازات.
+                                    رقم الإقامة (10 خانات، إلزامي وفريد) و<code>iqama_expiry</code> (إلزامي). وحقول اختيارية: رقم وتاريخ الجواز، رقم وتاريخ انتهاء رخصة العمل، تاريخ انتهاء التأمين الطبي، و<code>last_leave_return_date</code> (لا توجد حقول تذاكر سفر أو تأشيرات أو رسوم قوى).
                                 </p>
                             </div>
 
-                            <!-- 3. بيانات جواز السفر وتاريخ الصلاحية -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <h3 class="carnet-field-title">
-                                        <span>🛂</span>
-                                        <span>رقم الجواز وتاريخ الصلاحية</span>
-                                    </h3>
-                                    <span class="carnet-field-badge">تأشيرات السفر</span>
-                                </div>
-                                <p class="carnet-field-desc">
-                                    رقم جواز السفر وتاريخ انتهائه؛ يلزم أن يكون سارياً لمدة لا تقل عن 6 أشهر لإصدار تأشيرات الخروج والعودة السنوية للموظف عبر منصة مقيم.
-                                </p>
-                            </div>
-
-                            <!-- 4. رخصة العمل وتاريخ انتهائها (منصة قوى) -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <h3 class="carnet-field-title">
-                                        <span>📜</span>
-                                        <span>رخصة العمل (Work Permit)</span>
-                                    </h3>
-                                    <span class="carnet-field-badge">منصة قوى</span>
-                                </div>
-                                <p class="carnet-field-desc">
-                                    رقم رخصة العمل الصادرة وتاريخ انتهائها؛ يُسجل النظام رقم السداد ورسوم المقابل المالي ويتابع صلاحيتها المرتبطة بصلاحية الإقامة النظامية.
-                                </p>
-                            </div>
-
-                            <!-- 5. التأمين الطبي ومجلس الضمان الصحي -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <h3 class="carnet-field-title">
-                                        <span>🏥</span>
-                                        <span>التأمين الطبي (Insurance Expiry)</span>
-                                    </h3>
-                                    <span class="carnet-field-badge">CCHI معتمد</span>
-                                </div>
-                                <p class="carnet-field-desc">
-                                    تاريخ سريان وثيقة التأمين الطبي المعتمدة لدى مجلس الضمان الصحي؛ لا يمكن تجديد إقامة الموظف نظاماً إلا بسريان هذه الوثيقة، ويتابع النظام صلاحيتها دورياً.
-                                </p>
-                            </div>
-
-                            <!-- 6. الكفيل والضامن (Guarantor) -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>🤝</span>
-                                        <span>الضامن والكفيل (Guarantor Option)</span>
+                                        <span>الكفيل والضامن</span>
                                     </h3>
-                                    <span class="carnet-field-badge">حوكمة المسؤولية</span>
+                                    <span class="carnet-field-badge">3 خيارات</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    تحديد ما إذا كان للموظف كفيل ضامن: <strong>بدون</strong>، أو <strong>داخلي</strong> (اختيار شركة تابعة أو موظف ضامن)، أو <strong>خارجي</strong> لتوثيق الكفالات الإدارية والمالية.
+                                    يدعم 3 خيارات: <strong>بدون</strong>، <strong>داخلي</strong> (باختيار شركة وموظف نشط)، أو <strong>خارجي</strong>.
                                 </p>
                             </div>
 
-                            <!-- 7. التسكين المؤسسي والوظيفي -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>🏢</span>
-                                        <span>التسكين الإداري والفرع والقسم</span>
+                                        <span>التسكين والراتب وساعات العمل</span>
                                     </h3>
-                                    <span class="carnet-field-badge">عزل وتخصيص</span>
+                                    <span class="carnet-field-badge">نص حر للمسمى</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    ربط الموظف بالشركة الحاضنة (وفق الرقم الموحد 700)، وتسكينه على الفرع الميداني والقسم الإداري المناسب، مع تحديد المسمى الوظيفي المعتمد.
+                                    الشركة، الفرع، القسم، المسمى الوظيفي (كنص حر)، الرصيد السنوي (افتراضي 21 يومًا)، مدة الخدمة، و<code>basic_salary</code> و<code>bank_iban</code> وساعات العمل اليومية (8) والأسبوعية (48). (لا توجد بدلات منفصلة أو تصدير WPS أو حساب نهاية خدمة EOSB).
                                 </p>
                             </div>
 
-                            <!-- 8. الراتب والبدلات والآيبان البنكي -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
-                                        <span>💰</span>
-                                        <span>الراتب والآيبان (Bank IBAN)</span>
+                                        <span>📎</span>
+                                        <span>المرفقات وصلاحيات الدخول</span>
                                     </h3>
-                                    <span class="carnet-field-badge">حماية الأجور WPS</span>
+                                    <span class="carnet-field-badge">ملفات PDF / صور</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    الراتب الأساسي والبدلات (سكن، نقل، طعام)، وتوثيق الآيبان البنكي الصادر من أحد البنوك السعودية لضمان رفع الرواتب الشهرية بانتظام عبر ملف حماية الأجور.
-                                </p>
-                            </div>
-
-                            <!-- 9. تذاكر السفر وتاريخ العودة من الإجازة -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <h3 class="carnet-field-title">
-                                        <span>✈️</span>
-                                        <span>تذاكر السفر والعودة من الإجازة</span>
-                                    </h3>
-                                    <span class="carnet-field-badge">العقد السنوي</span>
-                                </div>
-                                <p class="carnet-field-desc">
-                                    استحقاق تذاكر السفر السنوية ذهاباً وإياباً لموطن الموظف، وتسجيل تاريخ العودة الفعلي من آخر إجازة لمتابعة سريان تأشيرة الخروج والعودة بدقة.
-                                </p>
-                            </div>
-
-                            <!-- 10. مكافأة نهاية الخدمة (EOSB) وحساب الدخول -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <h3 class="carnet-field-title">
-                                        <span>🛡️</span>
-                                        <span>نهاية الخدمة وصلاحيات الدخول</span>
-                                    </h3>
-                                    <span class="carnet-field-badge">المادة 84 عمل</span>
-                                </div>
-                                <p class="carnet-field-desc">
-                                    احتساب استحقاق مكافأة نهاية الخدمة آلياً (نصف شهر عن أول 5 سنوات وشهر كامل عن كل سنة تالية)، وتحديد حساب دخوله للنظام وصلاحياته (Active / Inactive).
+                                    قسم مرفقات مخصص لرفع ملف الإقامة وملف الجواز وملف العقد، وقسم دخول اللوحة لاختيار الأدوار (باستثناء Super Admin) وكلمة المرور.
                                 </p>
                             </div>
                         </div>
@@ -2058,79 +1868,68 @@
                         </div>
 
                         <div class="carnet-steps-list">
-                            <!-- الخطوة 1 -->
                             <div class="carnet-step-row">
                                 <div class="carnet-step-number">1</div>
                                 <div class="carnet-step-content">
-                                    <h3 class="carnet-step-title">فتح شاشة الموظفين غير السعوديين</h3>
+                                    <h3 class="carnet-step-title">فتح شاشة الموظفين الموحدة</h3>
                                     <p class="carnet-step-text">
-                                        انتقل إلى <strong>الموظفون غير السعوديين (Non-Saudi Employees)</strong> واضغط على زر <strong>«إضافة موظف غير سعودي جديد»</strong>.
+                                        انتقل إلى شاشة <strong>الموظفون</strong> من القائمة الجانبية واضغط زر <strong>«إضافة موظف غير سعودي»</strong> (أو افتح الرابط المباشر <code>/foreign-employees</code>).
                                     </p>
                                 </div>
                             </div>
 
-                            <!-- الخطوة 2 -->
                             <div class="carnet-step-row">
                                 <div class="carnet-step-number">2</div>
                                 <div class="carnet-step-content">
                                     <h3 class="carnet-step-title">تسجيل البيانات الشخصية والجنسية</h3>
                                     <p class="carnet-step-text">
-                                        أدخل الاسم بالإنجليزية والعربية، البريد، الجوال، الجنسية، تاريخ الميلاد ليقوم النظام باحتساب العمر تلقائياً.
+                                        أدخل الاسم، البريد الإلكتروني الفريد، الجنسية، وتاريخ الميلاد (يُحسب العمر تلقائيًا).
                                     </p>
                                 </div>
                             </div>
 
-                            <!-- الخطوة 3 -->
                             <div class="carnet-step-row">
                                 <div class="carnet-step-number">3</div>
                                 <div class="carnet-step-content">
-                                    <h3 class="carnet-step-title">توثيق الإقامة والجواز ورخصة العمل والتأمين</h3>
+                                    <h3 class="carnet-step-title">توثيق الإقامة والوثائق والكفيل والمرفقات</h3>
                                     <p class="carnet-step-text">
-                                        سجّل رقم الإقامة وتاريخ انتهائها، رقم الجواز وتاريخ صلاحيته، رخصة العمل عبر قوى، وتاريخ انتهاء بوليصة التأمين الطبي.
+                                        سجّل رقم الإقامة (10 خانات) وتاريخ انتهائها، ثم أضف بيانات الجواز ورخصة العمل والتأمين والكفيل وارفع مرفقات الإقامة والجواز والعقد.
                                     </p>
                                 </div>
                             </div>
 
-                            <!-- الخطوة 4 -->
                             <div class="carnet-step-row">
                                 <div class="carnet-step-number">4</div>
                                 <div class="carnet-step-content">
-                                    <h3 class="carnet-step-title">تحديد الراتب والتسكين المؤسسي والحفظ</h3>
+                                    <h3 class="carnet-step-title">الراتب والتسكين والحفظ</h3>
                                     <p class="carnet-step-text">
-                                        أدخل الراتب الأساسي والبدلات، الآيبان البنكي، اختر الشركة والفرع والقسم، ثم اضغط <strong>«حفظ (Save)»</strong> لتفعيل تنبيهات الوثائق والتسكين الفوري.
+                                        أدخل الراتب الأساسي وساعات العمل والتسكين على المنشأة والفرع والقسم ثم اضغط <strong>«حفظ»</strong>.
                                     </p>
                                 </div>
                             </div>
                         </div>
                     </section>
 
-                    <!-- القسم 5: إرشادات الصلاحيات والتجديد المبكر -->
+                    <!-- القسم 5: إرشادات التجديد المبكر -->
                     <section id="sec-tips-foreign" class="carnet-card carnet-searchable-section">
                         <div class="carnet-card-title-group">
                             <span class="carnet-card-badge">⭐</span>
-                            <h2 class="carnet-card-title">إرشادات التجديد المبكر وتفادي غرامات الجوازات</h2>
+                            <h2 class="carnet-card-title">إرشادات متابعة انتهاء الإقامة وتوثيق المرفقات</h2>
                         </div>
 
                         <div class="carnet-tips-box">
                             <div class="carnet-tip-item">
                                 <span>⚠️</span>
                                 <div>
-                                    <strong>التجديد قبل انتهاء الإقامة بـ 30 يوماً على الأقل:</strong>
-                                    تجنب مضاعفة رسوم التجديد أو غرامة التأخير التي تفرضها الجوازات عند انتهاء الإقامة دون تجديد.
+                                    <strong>متابعة شارات انتهاء الإقامة في الجدول:</strong>
+                                    يُلوّن جدول غير السعوديين تاريخ انتهاء الإقامة فقط (أحمر عند ≤ 30 يومًا أو منتهية، أصفر عند ≤ 90 يومًا، أخضر عند > 90 يومًا) ويشغّل الأمر التنبيه المجدول تنبيهات على 90/60/30 يومًا للإقامة.
                                 </div>
                             </div>
                             <div class="carnet-tip-item">
-                                <span>🏥</span>
+                                <span>📎</span>
                                 <div>
-                                    <strong>ربط التأمين الطبي الإلزامي:</strong>
-                                    لا يقبل نظام سداد إصدار الإقامة إلا بعد رفع وثيقة التأمين الطبي لمجلس الضمان الصحي وربطها بنظام الجوازات آلياً.
-                                </div>
-                            </div>
-                            <div class="carnet-tip-item">
-                                <span>✈️</span>
-                                <div>
-                                    <strong>صلاحية تأشيرة الخروج والعودة:</strong>
-                                    احرص على ألا تتجاوز مدة تأشيرة الخروج والعودة تاريخ انتهاء الإقامة أو صلاحية جواز السفر.
+                                    <strong>رفع المرفقات الرسمية:</strong>
+                                    ارفع نسخ الإقامة والجواز والعقد في قسم المرفقات لسهولة الرجوع إليها عند التجديد أو التدقيق.
                                 </div>
                             </div>
                         </div>
@@ -2146,11 +1945,11 @@
                         <div class="carnet-faq-group">
                             <details class="carnet-faq-item" open>
                                 <summary class="carnet-faq-summary">
-                                    <span>كيف ينبهني النظام عند اقتراب انتهاء إقامة أو جواز سفر الموظف؟</span>
+                                    <span>ما الوثائق التي يرسل النظام تنبيهًا آليًا قبل انتهائها؟</span>
                                     <span>▼</span>
                                 </summary>
                                 <div class="carnet-faq-body">
-                                    يوفر النظام جدولاً استباقياً ملوناً في لوحة التحكم وتنبيهات بريدية وقوائم فلترة فورية تفرز الموظفين الذين تنتهي وثائقهم خلال 30 أو 60 أو 90 يوماً لاتخاذ إجراء التجديد قبل الموعد.
+                                    يرسل الأمر المجدول التنبيه المجدول تنبيهات انتهاء <strong>تاريخ الإقامة فقط</strong> على مراحل 90 و60 و30 يومًا، كما يعرض الجدول شارات ملونة للإقامة فقط (ولا يوجد فلتر 30/60/90 يومًا مدمج بالجدول حاليًا).
                                 </div>
                             </details>
 
@@ -2160,17 +1959,17 @@
                                     <span>▼</span>
                                 </summary>
                                 <div class="carnet-faq-body">
-                                    نعم، يدعم قسم الضامن والكفيل (Guarantor) اختيار «كفيل داخلي»، وتحديد إحدى شركات المجموعة أو موظف آخر مسجل كضامن رسمي، مما يحمي المعاملات والعهد الميدانية.
+                                    نعم، يدعم قسم الكفيل اختيار «داخلي» وتحديد شركة وموظف نشط كضامن، أو «خارجي»، أو «بدون».
                                 </div>
                             </details>
 
                             <details class="carnet-faq-item">
                                 <summary class="carnet-faq-summary">
-                                    <span>كيف تحسب مكافأة نهاية الخدمة (EOSB) للموظف الوافد؟</span>
+                                    <span>لماذا لا تظهر شاشة «الموظفون غير السعوديين» منفصلة في القائمة الجانبية؟</span>
                                     <span>▼</span>
                                 </summary>
                                 <div class="carnet-faq-body">
-                                    تحسب المكافأة آلياً وفق المادة 84 من نظام العمل السعودي على أساس آخر أجر تقاضاه الموظف: أجر نصف شهر عن كل سنة من السنوات الخمس الأولى، وأجر شهر عن كل سنة من السنوات التالية.
+                                    تم دمج الوصول في شاشة <strong>الموظفون</strong> الموحدة (تبويب «غير السعوديين» + زر «إضافة موظف غير سعودي»)، مع بقاء الرابط المباشر <code>/foreign-employees</code> متاحًا للمصرح لهم.
                                 </div>
                             </details>
                         </div>
@@ -2298,6 +2097,8 @@
 
                 <!-- المحتوى الرئيسي (يسار) -->
                 <main class="carnet-main-flow">
+
+                    @include('filament.pages.documentation.charts.attendance-chart')
 
                     <!-- القسم 1: مشغل الفيديوهين الذكي (الجزء 1 و الجزء 2) -->
                     <script>
@@ -2487,120 +2288,82 @@
                         <p class="carnet-text-p">
                             تحتوي شاشة تسجيل وتعديل الحضور (Attendance Form) على حقول ذكية تحسب المؤشرات والجزاءات بصورة تفاعلية لحظية. إليك تفصيل كل حقل ودوره:
                         </p>
-
-                        <div class="carnet-fields-grid">
-                            <!-- 1. الموظف والتاريخ -->
+<div class="carnet-fields-grid">
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>👤</span>
-                                        <span>الموظف والتاريخ (Employee & Date)</span>
+                                        <span>الموظف والتاريخ (سعوديون فقط)</span>
                                     </h3>
-                                    <span class="carnet-field-badge">إلزامي ومُعزل</span>
+                                    <span class="carnet-field-badge">سعوديون فقط</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    اختيار الموظف من القائمة؛ يقوم النظام تلقائياً بعزل الموظفين بحسب فرع وصلاحية المستخدم الحالي، وتحديد تاريخ يوم العمل لاحتساب الحركة ضمن شهره المالي.
+                                    تقتصر شاشة وتقارير الحضور على <strong>الموظفين السعوديين فقط</strong> ضمن منشآت وفروع المستخدم المصرح بها.
                                 </p>
                             </div>
 
-                            <!-- 2. حالة الحضور والغياب -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>📌</span>
-                                        <span>حالة الحضور (Attendance Status)</span>
+                                        <span>حالات الحضور الخمس</span>
                                     </h3>
-                                    <span class="carnet-field-badge">حالات معتمدة</span>
+                                    <span class="carnet-field-badge">5 حالات</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    <strong>حاضر (Present):</strong> سجل دخوله والتزم بالعمل.<br>
-                                    <strong>غائب (Absent):</strong> لم يسجل حضوراً ويُطبق عليه استقطاع الغياب.<br>
-                                    <strong>متأخر (Late):</strong> حضر بعد فترة السماح.<br>
-                                    <strong>في إجازة (On Leave):</strong> مستبعد من الغياب لاعتماده مسبقاً.
+                                    <strong>حاضر (Present)</strong> • <strong>غائب (Absent)</strong> • <strong>متأخر (Late)</strong> • <strong>في إجازة (Leave)</strong> • <strong>بعذر (Excused)</strong>.
                                 </p>
                             </div>
 
-                            <!-- 3. وقت الحضور ووقت الانصراف -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <h3 class="carnet-field-title">
-                                        <span>⏰</span>
-                                        <span>وقت الدخول والخروج (Check-in/Out)</span>
-                                    </h3>
-                                    <span class="carnet-field-badge">توقيت دقيق</span>
-                                </div>
-                                <p class="carnet-field-desc">
-                                    تسجيل وقت البصمة الفعلي بنظام 24 ساعة؛ بمجرد إدخال أو تعديل الوقت، يعيد النظام تلقائياً احتساب ساعات التأخير وساعات العمل الفعلية والإضافية.
-                                </p>
-                            </div>
-
-                            <!-- 4. احتساب دقائق التأخير التلقائي -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>⏳</span>
-                                        <span>دقائق التأخير (Late Minutes)</span>
+                                        <span>حساب دقائق التأخير (بدون طرح السماح)</span>
                                     </h3>
-                                    <span class="carnet-field-badge">حساب آلي ذكي</span>
+                                    <span class="carnet-field-badge">معادلة دقيقة</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    يقوم النظام بمقارنة وقت الحضور بوقت بدء دوام فرع الموظف، ويطرح منه فترة السماح بالدقائق (Grace Period)، ثم يُسجل الدقائق المتأخرة بالدقة تمهيداً لتطبيق الخصم.
+                                    إذا حضر الموظف ضمن فترة السماح لا يُسجل تأخير؛ أما <strong>بمجرد تجاوز فترة السماح</strong> فيحسب النظام دقائق التأخير من <strong>وقت بدء الدوام الرسمي كاملًا</strong> (لا تُطرح دقائق السماح). وتُخزّن في عمود دقائق التأخير بالدقائق.
                                 </p>
                             </div>
 
-                            <!-- 5. ساعات العمل الإضافي -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>➕</span>
-                                        <span>ساعات العمل الإضافي (Overtime)</span>
+                                        <span>العمل الإضافي</span>
                                     </h3>
-                                    <span class="carnet-field-badge">مكافأة الدوام</span>
+                                    <span class="carnet-field-badge">بدون 1.5x تلقائي</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    حساب الدقائق الإضافية التي قضاها الموظف في العمل بعد موعد الانصراف الرسمي المعتمد، لتُصرف له ضمن مسير الرواتب بنسبة أجر الساعة مضافاً إليه 50% وفق المادة 107.
+                                    في النموذج اليدوي يُحسب بعد وقت الانصراف الرسمي للفرع، وفي البصمة بعد <code>480</code> دقيقة (8 ساعات). ويُصرف في الرواتب بـ أجر ساعة الإضافي المخصص للموظف أو سعر الساعة العادي <code>1.0x</code> (لا يوجد مضاعف 1.5x تلقائي).
                                 </p>
                             </div>
 
-                            <!-- 6. إجمالي ساعات العمل الفعلية -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <h3 class="carnet-field-title">
-                                        <span>⏱️</span>
-                                        <span>إجمالي الساعات (Total Hours)</span>
-                                    </h3>
-                                    <span class="carnet-field-badge">صافي الدوام</span>
-                                </div>
-                                <p class="carnet-field-desc">
-                                    صافي الوقت المنقضي بين وقت الدخول ووقت الخروج؛ للتأكد من استيفاء الموظف لساعات العمل اليومية المقررة نظاماً (8 ساعات أو 9 ساعات في بعض الأنشطة).
-                                </p>
-                            </div>
-
-                            <!-- 7. مصدر الحضور وجهاز البصمة -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>📟</span>
-                                        <span>المصدر وجهاز البصمة (Device)</span>
+                                        <span>أجهزة البصمة</span>
                                     </h3>
-                                    <span class="carnet-field-badge">توثيق حي</span>
+                                    <span class="carnet-field-badge">ربط مباشر</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    يوثق النظام ما إذا كانت الحركة قادمة من جهاز البصمة البيومتري (ZKTeco) مع حفظ اسم الجهاز وموقعه، أو تسجيل يدوي بواسطة مشرف الفرع مع كتابة السبب في الملاحظات.
+                                    يستقبل محرك البصمة سجلات سجلات البصمة عبر <code>/iclock/cdata</code> ويطابق الموظف برقم الموظف أو المعرّف ويحفظ رقم الجهاز. (لا يوجد إشعار آلي لنسيان بصمة الانصراف).
                                 </p>
                             </div>
 
-                            <!-- 8. تطبيق الجزاءات والخصم من الراتب -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
                                     <h3 class="carnet-field-title">
                                         <span>🛑</span>
-                                        <span>خدمة الجزاءات (Penalty Service)</span>
+                                        <span>الربط بالرواتب ومنح التعويض</span>
                                     </h3>
-                                    <span class="carnet-field-badge">استقطاع آلي</span>
+                                    <span class="carnet-field-badge">قراءة مباشرة</span>
                                 </div>
                                 <p class="carnet-field-desc">
-                                    تتولى خدمة <code>AttendancePenaltyService</code> تطبيق شرائح الخصم المقررة (خصم ربع يوم، نصف يوم، يوم كامل عند تكرار التأخير، أو خصم يوم غياب كامل) وترحيلها لمسير الراتب.
+                                    تقرأ خدمات الرواتب سجلات الحضور مباشرة (بلا زر اعتماد شهري منفصل). في السياسة السعودية الجديدة يُخصم التأخير بالدقائق ويمكن تعويضه بدقائق المنح، بينما تبقى شرائح شرائح التأخير للمسار القديم عند تفعيلها بالفرع.
                                 </p>
                             </div>
                         </div>
@@ -2610,83 +2373,62 @@
                     <section id="sec-workflow-att" class="carnet-card carnet-searchable-section">
                         <div class="carnet-card-title-group">
                             <span class="carnet-card-badge">📋</span>
-                            <h2 class="carnet-card-title">خطوات تسجيل ومتابعة الحضور والغياب خطوة بخطوة</h2>
+                            <h2 class="carnet-card-title">خطوات متابعة الحضور والغياب خطوة بخطوة</h2>
                         </div>
 
                         <div class="carnet-steps-list">
-                            <!-- الخطوة 1 -->
                             <div class="carnet-step-row">
                                 <div class="carnet-step-number">1</div>
                                 <div class="carnet-step-content">
-                                    <h3 class="carnet-step-title">المزامنة التلقائية لأجهزة البصمة</h3>
+                                    <h3 class="carnet-step-title">تدفق حركات البصمة أو التسجيل اليدوي</h3>
                                     <p class="carnet-step-text">
-                                        تقوم أجهزة البصمة المتصلة بالشبكة بإرسال حركات حضور وانصراف الموظفين تلقائياً إلى النظام دون تدخل بشري، ويقوم النظام بمطابقتها مع ملف الموظف.
+                                        ترسل أجهزة ZKTeco حركات الحضور والانصراف تلقائيًا عبر ADMS، أو تُسجل الاستثناءات يدويًا من <code>/attendances/detailed</code> للموظفين السعوديين.
                                     </p>
                                 </div>
                             </div>
 
-                            <!-- الخطوة 2 -->
                             <div class="carnet-step-row">
                                 <div class="carnet-step-number">2</div>
                                 <div class="carnet-step-content">
-                                    <h3 class="carnet-step-title">مراجعة كشف الحضور وتسجيل الاستثناءات اليدوية</h3>
+                                    <h3 class="carnet-step-title">رصد الغياب وحماية المجازين</h3>
                                     <p class="carnet-step-text">
-                                        يفتح مشرف الفرع أو مسؤول الموارد البشرية شاشة <strong>سجل الحضور والانصراف</strong>؛ لمراجعة الحالات، وتعديل الحركات الاستثنائية بتحديد الموظف وتوقيت الحضور.
+                                        يقوم الأمر رصد الغياب الآلي برصد الموظفين الذين في إجازة معتمدة كـ «في إجازة» والغائبين كـ «غائب»، مع إمكانية تعديل الحالة إلى «بعذر» عند وجود عذر مقبول.
                                     </p>
                                 </div>
                             </div>
 
-                            <!-- الخطوة 3 -->
                             <div class="carnet-step-row">
                                 <div class="carnet-step-number">3</div>
                                 <div class="carnet-step-content">
-                                    <h3 class="carnet-step-title">توثيق الغياب وتحديد الأسباب</h3>
+                                    <h3 class="carnet-step-title">المراجعة في الملخص وتقرير الفترة</h3>
                                     <p class="carnet-step-text">
-                                        في حال عدم حضور الموظف، يتم تحويل حالته إلى <strong>غائب (Absent)</strong>، مع تدوين ما إذا كان الغياب بعذر مقبول أو بدون عذر لتحديد سريان الخصم.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <!-- الخطوة 4 -->
-                            <div class="carnet-step-row">
-                                <div class="carnet-step-number">4</div>
-                                <div class="carnet-step-content">
-                                    <h3 class="carnet-step-title">الاعتماد النهائي والترحيل لمسير الرواتب</h3>
-                                    <p class="carnet-step-text">
-                                        في نهاية الشهر، يعتمد مدير الموارد البشرية كشف الحضور؛ فيقوم النظام تلقائياً بترحيل إجمالي ساعات التأخير وأيام الغياب كـ استقطاعات بقسائم الرواتب الشهرية.
+                                        راجع الإجماليات الشهرية في <code>/attendances</code> أو تقرير الفترة السعودية في <code>/attendances/saudi-period</code>، وتُقرأ البيانات تلقائيًا عند إعداد مسيرات الرواتب.
                                     </p>
                                 </div>
                             </div>
                         </div>
                     </section>
 
-                    <!-- القسم 5: إرشادات الجزاءات ومسير الرواتب -->
+                    <!-- القسم 5: إرشادات ضبط الدوام -->
                     <section id="sec-tips-att" class="carnet-card carnet-searchable-section">
                         <div class="carnet-card-title-group">
                             <span class="carnet-card-badge">⭐</span>
-                            <h2 class="carnet-card-title">إرشادات ضبط الدوام ولائحة تنظيم العمل</h2>
+                            <h2 class="carnet-card-title">إرشادات ضبط الدوام والبصمة</h2>
                         </div>
 
                         <div class="carnet-tips-box">
                             <div class="carnet-tip-item">
                                 <span>⏱️</span>
                                 <div>
-                                    <strong>فترة السماح (Grace Period):</strong>
-                                    احرص على ضبط فترة السماح في إعدادات فرع المنشأة (مثال: 15 دقيقة) حتى لا يتم احتساب تأخير غير مقصود على الموظفين.
-                                </div>
-                            </div>
-                            <div class="carnet-tip-item">
-                                <span>⚖️</span>
-                                <div>
-                                    <strong>لائحة الجزاءات لنظام العمل:</strong>
-                                    لا يجوز توقيع جزاء خصم على الموظف عن المخالفة الواحدة بما يزيد عن أجر خمسة أيام في الشهر الواحد وفق المادة 70 من نظام العمل.
+                                    <strong>فهم قاعدة فترة السماح:</strong>
+                                    ضبط السماح على 15 دقيقة يعني عدم احتساب تأخير حتى 08:15، لكن الحضور في 08:20 يُسجل 20 دقيقة تأخير كاملة من 08:00.
                                 </div>
                             </div>
                             <div class="carnet-tip-item">
                                 <span>🔄</span>
                                 <div>
-                                    <strong>مزامنة أجهزة البصمة دورياً:</strong>
-                                    تأكد من اتصال أجهزة البصمة بالإنترنت واستقرار عنوان الـ IP الخاص بها لضمان تدفق الحركات في الوقت الفعلي.
+                                    <strong>تحديث الحركات الناقصة يدويًا:</strong>
+                                    عند نسيان موظف لبصمة الانصراف، راجع السجل اليومي وأضف وقت الانصراف يدويًا مع الملاحظات (لا يوجد تنبيه تلقائي لنسيان الانصراف).
                                 </div>
                             </div>
                         </div>
@@ -2702,11 +2444,11 @@
                         <div class="carnet-faq-group">
                             <details class="carnet-faq-item" open>
                                 <summary class="carnet-faq-summary">
-                                    <span>كيف يعرض النظام الفيديوهين المسجلين للحضور والغياب؟</span>
+                                    <span>هل تشمل شاشة الحضور والانصراف الموظفين غير السعوديين؟</span>
                                     <span>▼</span>
                                 </summary>
                                 <div class="carnet-faq-body">
-                                    يوفر النظام مشغلاً ذكياً في أعلى الصفحة يتيح لك التبديل السلس بين «الجزء الأول: تسجيل الحضور وأجهزة البصمة» و«الجزء الثاني: تسجيل الغياب وحساب خصومات التأخير» بضغطة زر واحدة.
+                                    لا، شاشة الحضور وملخصه وتقرير الفترة محصورة حاليًا في <strong>الموظفين السعوديين فقط</strong>.
                                 </div>
                             </details>
 
@@ -2716,17 +2458,17 @@
                                     <span>▼</span>
                                 </summary>
                                 <div class="carnet-faq-body">
-                                    نعم، عند تسجيل إجازة معتمدة للموظف، يتعرف النظام تلقائياً على أن تاريخ اليوم يقع ضمن فترة الإجازة، ويُسجل حالة الموظف كـ «في إجازة» دون احتساب أي غياب أو خصم.
+                                    نعم، يتعرف أمر رصد الغياب الآلي على الإجازات المعتمدة ويسجل حالة الموظف «في إجازة» دون احتساب غياب.
                                 </div>
                             </details>
 
                             <details class="carnet-faq-item">
                                 <summary class="carnet-faq-summary">
-                                    <span>ماذا يحدث إذا نسي الموظف تسجيل بصمة الانصراف؟</span>
+                                    <span>كيف يُحسب أجر العمل الإضافي في مسير الرواتب؟</span>
                                     <span>▼</span>
                                 </summary>
                                 <div class="carnet-faq-body">
-                                    يُظهر النظام إشعاراً بنقص حركة الانصراف، ويمكن لمشرف الفرع أو مسؤول الموارد البشرية تعديل السجل يدوياً وإضافة وقت الانصراف الفعلي مع توثيق السبب في الملاحظات.
+                                    يُصرف حسب أجر ساعة الإضافي المسجل في ملف الموظف السعودي أو بسعر الساعة العادي (<code>1.0x</code>)؛ لا يطبّق النظام مضاعف 1.5x تلقائيًا.
                                 </div>
                             </details>
                         </div>
@@ -2854,6 +2596,8 @@
 
                 <!-- المحتوى الرئيسي (يسار) -->
                 <main class="carnet-main-flow">
+
+                    @include('filament.pages.documentation.charts.leaves-chart')
 
                     <!-- القسم 1: مشغل الفيديوهين الذكي للإجازات (الجزء 1: الطلبات والأرصدة / الجزء 2: مباشرة العمل وفروقات العودة) -->
                     <script>
@@ -2998,168 +2742,95 @@
                             <div class="carnet-tip-item">
                                 <span>⚖️</span>
                                 <div>
-                                    <strong>الضبط الآلي للأرصدة المستحقة:</strong>
-                                    يرتبط كل موظف برصيد إجازات سنوي محدد (21 أو 30 يوماً حسب سنوات الخدمة)؛ حيث يقوم النظام بخصم الأيام المعتمدة تلقائياً ومنع تقديم إجازات تتجاوز الرصيد إلا بموافقة إدارية استثنائية.
+                                    <strong>الضبط الآلي للأرصدة المستحقة (تراكمي نسبي):</strong>
+                                    يحسب النظام رصيد الإجازة السنوية <strong>تراكميًا نسبيًا</strong> من تاريخ التعيين (<code>floor((أيام الخدمة / 365.25) × أيام الإجازة السنوية) - إجمالي السنوية المعتمدة سابقًا</code>)، بينما تُحسب الأنواع الأخرى من رصيد النوع للسنة الميلادية الحالية.
                                 </div>
                             </div>
                             <div class="carnet-tip-item">
                                 <span>🛡️</span>
                                 <div>
                                     <strong>الحماية التلقائية من رصد الغياب:</strong>
-                                    أثناء فترة الإجازة المعتمدة، يقوم محرك الحضور والانصراف بتجميد رصد الغياب على الموظف تلقائياً، ويعتبره في حالة «في إجازة رسمية» دون توقيع أي جزاء أو خصم من الراتب.
+                                    أثناء فترة الإجازة المعتمدة، يسجل أمر رصد الغياب الآلي الموظف في حالة «في إجازة» دون رصد غياب.
                                 </div>
                             </div>
                             <div class="carnet-tip-item">
                                 <span>🔄</span>
                                 <div>
-                                    <strong>متابعة استئناف العمل (مباشرة العمل):</strong>
-                                    لا تكتمل دورة الإجازة إلا بتوثيق تاريخ العودة الفعلي؛ حيث يحسب النظام فوراً ما إذا كان الموظف قد عاد مبكراً أو في موعده أو تأخر عن العمل لتطبيق الإجراء النظامي المناسب.
+                                    <strong>متابعة مباشرة العمل والتنبيهات:</strong>
+                                    يمكن تسجيل تاريخ العودة الفعلي من شاشة التعديل أو مباشرة من إجراء الجدول «تسجيل العودة» لعرض مؤشر العودة (مبكر / في الموعد / متأخر) وتنبيهات تنبيهات تأخر العودة.
                                 </div>
                             </div>
                         </div>
-                    </section>
+</section>
 
                     <!-- القسم 3: كيف تعمل الشاشة تفصيلياً (الحقول والعمليات) -->
                     <section id="sec-fields-leaves" class="carnet-card carnet-searchable-section">
                         <div class="carnet-card-title-group">
                             <span class="carnet-card-icon-badge" style="background: rgba(217, 119, 6, 0.15); color: #d97706;">⚙️</span>
-                            <h2 class="carnet-card-title">كيف تعمل شاشة الإجازات تفصيلياً (10 حقول وعمليات أساسية)</h2>
+                            <h2 class="carnet-card-title">كيف تعمل شاشة الإجازات تفصيلياً (الحقول والعمليات الفعلية)</h2>
                         </div>
                         <p class="carnet-card-text" style="margin-bottom: 20px;">
-                            فيما يلي تفكيك شامل لكافة الحقول والوظائف البرمجية داخل نموذج الإجازات وفق أحدث المعايير البرمجية:
+                            تفصيل الحقول والوظائف البرمجية داخل نموذج وجدول الإجازات:
                         </p>
 
                         <div class="carnet-field-grid">
 
-                            <!-- الحقل 1: تحديد الموظف والهيكل الإداري -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
-                                    <span class="carnet-field-code">1. اختيار الموظف والفرع والقسم</span>
-                                    <span class="carnet-field-badge badge-req">إلزامي أساسي</span>
+                                    <span class="carnet-field-code">1. الموظف ونوع الإجازة والرصيد</span>
+                                    <span class="carnet-field-badge badge-calc">تراكمي لحظي</span>
                                 </div>
                                 <div class="carnet-field-body">
                                     <p>
-                                        يتم عبر مكون <code>EmployeeSelectionService</code> الذكي؛ حيث يمكنك فلترة واختيار الموظف حسب الشركة أو الفرع أو القسم الإداري، أو البحث بالاسم ورقم الهوية/الإقامة مباشرة. بمجرد اختيار الموظف، يسترجع النظام سجل رصيده وتاريخ تعيينه فوراً.
+                                        اختيار الموظف عبر أداة اختيار الموظف ونوع الإجازة، فيعرض الرصيد المتاح الرصيد المتاح المحسوب عبر النظام مع تفصيل (المستحق - المستهلك = المتاح).
                                     </p>
                                 </div>
                             </div>
 
-                            <!-- الحقل 2: نوع الإجازة -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
-                                    <span class="carnet-field-code">2. نوع الإجازة (Leave Type)</span>
-                                    <span class="carnet-field-badge badge-req">إلزامي</span>
+                                    <span class="carnet-field-code">2. التواريخ والأيام (مزامنة ثنائية)</span>
+                                    <span class="carnet-field-badge badge-sync">مزامنة تفاعلية</span>
                                 </div>
                                 <div class="carnet-field-body">
                                     <p>
-                                        قائمة بأنواع الإجازات المعرفة بالمنشأة (سنوية اعتيادية، مرضية، اضطرارية، وفاة، زواج، أمومة/أبوة، أداء امتحانات، أو إجازة بدون راتب). كل نوع إجازة يرتبط بقواعد رصيد وأثر مالي مستقل ومفعل في دليل أنواع الإجازات.
+                                        إدخال تاريخ البداية وعدد الأيام يحسب تاريخ النهاية تلقائيًا والعكس، مع منع تجاوز الرصيد إلا لمن يملك تجاوز رصيد الإجازة أو السوبر أدمن أو المالك.
                                     </p>
                                 </div>
                             </div>
 
-                            <!-- الحقل 3: رصيد الأيام المتاحة لحظياً -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
-                                    <span class="carnet-field-code">3. رصيد الإجازات المتاح (Available Balance)</span>
-                                    <span class="carnet-field-badge badge-calc">محسوب آلياً لحظياً</span>
+                                    <span class="carnet-field-code">3. الحالات الأربع المعتمدة</span>
+                                    <span class="carnet-field-badge badge-req">4 حالات</span>
                                 </div>
                                 <div class="carnet-field-body">
                                     <p>
-                                        حقل قراءة فقط <code>available_days_display</code> يعرض الرصيد المتبقي للموظف من هذا النوع حتى تاريخ اليوم، مع شريط مساعدة يوضح تفاصيل (المستحق كلياً - المستهلك سابقاً = المتاح حالياً)، لضمان الشفافية الكاملة قبل تقديم الطلب.
+                                        الحالات الفعلية في النظام هي:معلق، معتمد، مرفوض، وملغى. (لا توجد حالة «منجز / Completed»).
                                     </p>
                                 </div>
                             </div>
 
-                            <!-- الحقل 4: تاريخ البداية والنهاية والأيام (المزامنة الذكية) -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
-                                    <span class="carnet-field-code">4. التواريخ والأيام (Start / End Date / Days)</span>
-                                    <span class="carnet-field-badge badge-sync">مزامنة تفاعلية ثلاثية</span>
+                                    <span class="carnet-field-code">4. سبب الرفض والمرفقات والطباعة</span>
+                                    <span class="carnet-field-badge badge-doc">PDF + مرفقات</span>
                                 </div>
                                 <div class="carnet-field-body">
                                     <p>
-                                        مزامنة ذكية ثنائية الاتجاه: إذا حددت تاريخ البدء وأدخلت عدد الأيام، يحسب النظام تاريخ النهاية تلقائياً. وإذا اخترت تاريخي البدء والانتهاء، يُحسب عدد الأيام فوراً. مع تحقق لحظي لمنع تجاوز الرصيد المتاح المسموح به.
+                                        يدعم رفع المرفقات (<code>attachment_file</code>) وطباعة الإجازة عبر زر الطباعة. حقل سبب الرفض يظهر عند الرفض ويكون <strong>إلزاميًا في نافذة الرفض السريع بالجدول</strong> (التي تتطلب صلاحية تغيير حالة الإجازة).
                                     </p>
                                 </div>
                             </div>
 
-                            <!-- الحقل 5: حالة الطلب ومسار الاعتماد -->
                             <div class="carnet-field-card">
                                 <div class="carnet-field-header">
-                                    <span class="carnet-field-code">5. حالة الطلب (Status)</span>
-                                    <span class="carnet-field-badge badge-req">إلزامي رقابي</span>
+                                    <span class="carnet-field-code">5. تاريخ العودة الفعلي ومؤشر الفرق</span>
+                                    <span class="carnet-field-badge badge-sync">من الجدول أو التعديل</span>
                                 </div>
                                 <div class="carnet-field-body">
                                     <p>
-                                        يتحكم في دورة حياة الطلب عبر حالات محددة: <code>معلق (Pending)</code> للطلبات الجديدة، <code>معتمد (Approved)</code> لاعتماد الإجازة وخصم الرصيد، <code>مرفوض (Rejected)</code> لرفض الطلب، و<code>منجز (Completed)</code> بعد مباشرة العمل وإغلاق الدورة.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <!-- الحقل 6: سبب الإجازة وسبب الرفض -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <span class="carnet-field-code">6. مبررات الإجازة وملاحظات الرفض</span>
-                                    <span class="carnet-field-badge badge-opt">حقل نصي توثيقي</span>
-                                </div>
-                                <div class="carnet-field-body">
-                                    <p>
-                                        مساحة لتدوين سبب طلب الإجازة للمراجعة من قبل المدير المباشر، وفي حال تغيير الحالة إلى «مرفوض»، يظهر حقل إلزامي مشروط <code>rejection_reason</code> لتوثيق أسباب الرفض حفظاً لحقوق الموظف الإدارية.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <!-- الحقل 7: المرفقات والتقارير الطبية الرسمية -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <span class="carnet-field-code">7. المرفقات والمستندات (Attachments)</span>
-                                    <span class="carnet-field-badge badge-doc">مستند إلكتروني</span>
-                                </div>
-                                <div class="carnet-field-body">
-                                    <p>
-                                        إمكانية رفع التقارير الطبية المعتمدة من منصة «صحتي» في حالات الإجازات المرضية، أو تذاكر الطيران وتأشيرات الخروج والعودة، مع دعم التنزيل والاستعراض المباشر للمشرفين والمديرين المصرح لهم.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <!-- الحقل 8: تاريخ العودة الفعلي ومباشرة العمل -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <span class="carnet-field-code">8. تاريخ العودة الفعلي (Actual Return Date)</span>
-                                    <span class="carnet-field-badge badge-sync">يظهر في التعديل فقط</span>
-                                </div>
-                                <div class="carnet-field-body">
-                                    <p>
-                                        قسم مخصص يظهر في شاشة تعديل الإجازة عند استئناف الموظف لعمله؛ حيث يدخل مسؤول الموارد البشرية تاريخ العودة الفعلي لمقارنته آلياً بتاريخ نهاية الإجازة المعتمد وتحديث حالة الموظف بالنظام.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <!-- الحقل 9: مؤشر فرق العودة والانضباط -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <span class="carnet-field-code">9. مؤشر فرق العودة (Return Diff Info)</span>
-                                    <span class="carnet-field-badge badge-calc">تحليل ذكي ملون</span>
-                                </div>
-                                <div class="carnet-field-body">
-                                    <p>
-                                        يقوم النظام آلياً بتحليل فارق الأيام:
-                                        <br>• <strong>عودة مبكرة (Early Return):</strong> عاد الموظف قبل انتهاء إجازته ويُعاد الرصيد المتبقي لصالحه.
-                                        <br>• <strong>في الموعد (On Time):</strong> عودة منضبطة ومطابقة تماماً.
-                                        <br>• <strong>تأخير عن العودة (Late Return):</strong> رصد أيام التأخير تمهيداً لاحتسابها غياباً غير مبرر.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <!-- الحقل 10: الأثر المالي والربط بالحضور ومسير الرواتب -->
-                            <div class="carnet-field-card">
-                                <div class="carnet-field-header">
-                                    <span class="carnet-field-code">10. الأثر المالي والربط بمسير الرواتب</span>
-                                    <span class="carnet-field-badge badge-integ">ربط مالي تلقائي</span>
-                                </div>
-                                <div class="carnet-field-body">
-                                    <p>
-                                        تتكامل شاشة الإجازات مباشرة مع مسير الرواتب (Payroll Runs)؛ حيث تُصرف مستحقات الإجازة السنوية المدفوعة، بينما تُخصم أيام الإجازات غير المدفوعة أو أيام التأخير عن مباشرة العمل تلقائياً من راتب الشهر دون أي تدخل يدوي.
+                                        يُسجّل تاريخ العودة الفعلي من شاشة التعديل أو مباشرة عبر زر «تسجيل العودة» في الجدول، ويعرض المؤشر (عودة مبكرة / في الموعد / متأخر) مع تنبيهات تنبيهات تأخر العودة — دون استرداد آلي للأيام في الرصيد ودون خصم آلي في الرواتب.
                                     </p>
                                 </div>
                             </div>
@@ -3178,28 +2849,28 @@
                                 <span class="carnet-step-number">1</span>
                                 <div class="carnet-step-content">
                                     <h3>تقديم الطلب والتحقق من الرصيد</h3>
-                                    <p>يتم اختيار الموظف ونوع الإجازة، فيقوم النظام فوراً بعرض رصيده المتبقي ومزامنة تواريخ البدء والنهاية والأيام.</p>
+                                    <p>اختيار الموظف ونوع الإجازة لعرض رصيده المتبقي ومزامنة التواريخ والأيام وإرفاق المستندات إن وجدت.</p>
                                 </div>
                             </div>
                             <div class="carnet-step-card">
                                 <span class="carnet-step-number">2</span>
                                 <div class="carnet-step-content">
-                                    <h3>المراجعة الإدارية وسلسلة الاعتماد</h3>
-                                    <p>يراجع المدير المباشر ومسؤول الموارد البشرية توفر البديل ومرفقات التقرير الطبي ثم تغيير الحالة إلى «معتمد».</p>
+                                    <h3>الاعتماد أو الرفض (صلاحية change_leave_status)</h3>
+                                    <p>اعتماد الطلب (أو رفضه مع كتابة السبب في نافذة الرفض السريع بالجدول) لبدء خصم الأيام من الرصيد عند الاعتماد.</p>
                                 </div>
                             </div>
                             <div class="carnet-step-card">
                                 <span class="carnet-step-number">3</span>
                                 <div class="carnet-step-content">
-                                    <h3>سريان الإجازة وتجميد رصد الغياب</h3>
-                                    <p>طوال أيام الإجازة، يتعرف نظام الحضور والبصمة تلقائياً على أن الموظف مجاز رسمياً ويحميه من أي خصومات غياب.</p>
+                                    <h3>سريان الإجازة وحماية الحضور</h3>
+                                    <p>يسجل أمر الحضور الموظف في حالة «في إجازة» طوال الأيام المعتمدة دون رصد غياب.</p>
                                 </div>
                             </div>
                             <div class="carnet-step-card">
                                 <span class="carnet-step-number">4</span>
                                 <div class="carnet-step-content">
-                                    <h3>تسجيل مباشرة العمل وإغلاق الدورة</h3>
-                                    <p>عند عودة الموظف، يتم فتح الطلب وتدوين تاريخ العودة الفعلي للتحقق من الانضباط وترحيل الفروقات للرواتب.</p>
+                                    <h3>توثيق مباشرة العمل</h3>
+                                    <p>تسجيل تاريخ العودة الفعلي من زر «تسجيل العودة» في الجدول أو من شاشة التعديل لمراقبة الانضباط.</p>
                                 </div>
                             </div>
                         </div>
@@ -3209,36 +2880,29 @@
                     <section id="sec-tips-leaves" class="carnet-card carnet-searchable-section">
                         <div class="carnet-card-title-group">
                             <span class="carnet-card-icon-badge" style="background: rgba(217, 119, 6, 0.15); color: #d97706;">⭐</span>
-                            <h2 class="carnet-card-title">قواعد نظام العمل السعودي ولوائح الإجازات المعتمدة</h2>
+                            <h2 class="carnet-card-title">إرشادات الأرصدة والتعامل الفعلي مع الإجازات</h2>
                         </div>
 
                         <div class="carnet-tips-box">
                             <div class="carnet-tip-item">
-                                <span>📜</span>
+                                <span>📊</span>
                                 <div>
-                                    <strong>الإجازة السنوية (المادة 109 من نظام العمل):</strong>
-                                    يستحق العامل إجازة سنوية لا تقل عن 21 يوماً مدفوعة الأجر، وتزاد إلى ما لا يقل عن 30 يوماً إذا أمضى العامل في خدمة صاحب العمل خمس سنوات متصلة.
+                                    <strong>الاستحقاق السنوي التراكمي:</strong>
+                                    يُحسب استحقاق الإجازة السنوية تناسبيًا من تاريخ التعيين (<code>hire_date</code>) وليس رصيدًا ثابتًا في بداية السنة.
                                 </div>
                             </div>
                             <div class="carnet-tip-item">
-                                <span>🏥</span>
+                                <span>🔄</span>
                                 <div>
-                                    <strong>الإجازة المرضية (المادة 117):</strong>
-                                    للعامل الحق في إجازة مرضية بأجر كامل عن الـ 30 يوماً الأولى، وبثلاثة أرباع الأجر عن الـ 60 يوماً التالية، ودون أجر للـ 30 يوماً التي تلي ذلك خلال السنة الواحدة.
+                                    <strong>تعديل الأيام عند العودة المبكرة:</strong>
+                                    إذا عاد الموظف مبكرًا وأردت إرجاع الأيام المتبقية لرصيده، عدّل حقل عدد الأيام/تاريخ النهاية في سجل الإجازة بالإضافة لتسجيل تاريخ العودة الفعلي.
                                 </div>
                             </div>
                             <div class="carnet-tip-item">
-                                <span>📱</span>
+                                <span>💰</span>
                                 <div>
-                                    <strong>التقارير الطبية الرسمية عبر منصة «صحتي»:</strong>
-                                    يلتزم الموظف برفع الإجازة المرضية الصادرة من المنظومة الصحية المعتمدة بوزارة الصحة لتكون مقبولة ومعتمدة بنظام العمل.
-                                </div>
-                            </div>
-                            <div class="carnet-tip-item">
-                                <span>⚠️</span>
-                                <div>
-                                    <strong>التأخر عن مباشرة العمل بعد الإجازة:</strong>
-                                    يُعد الانقطاع عن العمل بعد انتهاء الإجازة دون إذن أو عذر مشروع غياباً غير مبرر يخضع لأحكام المادة 80 من نظام العمل بعد إنذار العامل كتابياً.
+                                    <strong>الإجازة بدون راتب والرواتب:</strong>
+                                    الخصم المالي للإجازات غير المدفوعة لا يتم تلقائيًا في مسيرات الرواتب حاليًا، ويلزم معالجته يدويًا عند إعداد المسير إن لزم.
                                 </div>
                             </div>
                         </div>
@@ -3258,37 +2922,37 @@
                                     <span>▼</span>
                                 </summary>
                                 <div class="carnet-faq-body">
-                                    نعم، يتحقق النظام برمجياً عبر دالة <code>LeaveBalanceService</code> من الرصيد؛ وفي حال كان عدد الأيام المطلوبة أكبر من الرصيد، يمنع الحفظ ويعرض تنبيهاً بالرصيد المتاح، ولا يمكن تجاوز ذلك إلا للمستخدمين ذوي الصلاحيات الإدارية الخاصة (Manager Override).
+                                    نعم، يتحقق النظام من الرصيد المتاح ويمنع الحفظ عند التجاوز إلا للسوبر أدمن أو المالك أو من يملك صلاحية تجاوز رصيد الإجازة.
                                 </div>
                             </details>
 
                             <details class="carnet-faq-item">
                                 <summary class="carnet-faq-summary">
-                                    <span>كيف يتعامل نظام البصمة مع الموظف الموجود في إجازة معتمدة؟</span>
+                                    <span>كيف يتعامل نظام الحضور مع الموظف الموجود في إجازة معتمدة؟</span>
                                     <span>▼</span>
                                 </summary>
                                 <div class="carnet-faq-body">
-                                    بمجرد اعتماد طلب الإجازة، يرصد محرك الحضور حالة الموظف كـ «في إجازة معتمدة»، ولا يُسجل عليه أي غياب أو خصم دقائق تأخير، ويبقى سجله نظيفاً تماماً لحين تاريخ عودته.
+                                    يسجل أمر رصد الغياب الآلي حالة الموظف «في إجازة» طوال فترة الإجازة المعتمدة دون رصد غياب.
                                 </div>
                             </details>
 
                             <details class="carnet-faq-item">
                                 <summary class="carnet-faq-summary">
-                                    <span>ماذا يحدث إذا عاد الموظف من إجازته مبكراً عن الموعد المحدد؟</span>
+                                    <span>هل يسترد النظام الأيام تلقائيًا عند تسجيل عودة مبكرة؟</span>
                                     <span>▼</span>
                                 </summary>
                                 <div class="carnet-faq-body">
-                                    عند تسجيل تاريخ العودة الفعلي المبكر، يُظهر النظام شارة «عودة مبكرة ✓»، ويتم استرجاع الأيام غير المستهلكة وإعادتها فوراً إلى رصيد إجازات الموظف السنوية.
+                                    لا، تسجيل تاريخ العودة الفعلي مبكرًا يعرض شارة العودة المبكرة للتوثيق فقط ولا يعدّل عدد الأيام؛ لاسترداد الأيام يجب تعديل عدد الأيام/تاريخ النهاية يدويًا.
                                 </div>
                             </details>
 
                             <details class="carnet-faq-item">
                                 <summary class="carnet-faq-summary">
-                                    <span>هل يؤثر تقديم إجازة بدون راتب (Unpaid Leave) على مسير الرواتب؟</span>
+                                    <span>هل تُخصم الإجازة بدون راتب تلقائيًا في مسير الرواتب؟</span>
                                     <span>▼</span>
                                 </summary>
                                 <div class="carnet-faq-body">
-                                    نعم، عند اعتماد إجازة بدون راتب، يتم ترحيل عدد أيام الإجازة تلقائياً كبند استقطاع في مسير رواتب الشهر المعني، ويُحسم أجر تلك الأيام بدقة وفق الأجر الأساسي والبدلات الخاضعة للخصم.
+                                    لا، خدمات الرواتب الحالية لا تقرأ سجلات الإجازات أو أيام التأخر عن العودة تلقائيًا؛ يُدار أي خصم مرتبط بها يدويًا عند إعداد المسير.
                                 </div>
                             </details>
                         </div>

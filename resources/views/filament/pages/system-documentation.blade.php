@@ -44,8 +44,8 @@
             color: #f1f5f9;
         }
 
-        /* Enforce fixed SVG sizing everywhere to prevent icon blowout */
-        .doc-hub-root svg {
+        /* Enforce fixed SVG sizing for icons without shrinking documentation diagrams */
+        .doc-hub-root svg:not(.orcal-diagram-svg) {
             width: 18px !important;
             height: 18px !important;
             min-width: 18px !important;

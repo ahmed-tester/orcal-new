@@ -871,7 +871,7 @@
         <!-- شبكة البطاقات الكبرى لإدارة المهام -->
         <div class="carnet-grand-grid">
 
-            <!-- 1. تعريف المهام والإشراف والمناوبة (Supervision and shifts) - Featured Card -->
+            <!-- 1. تعريف المهام والإشراف والمناوبة - Featured Card -->
             <div class="carnet-grand-card featured" style="border-top: 4px solid #0f766e;">
                 <div class="carnet-card-top">
                     <div class="carnet-card-icon-wrap bg-icon-teal">
@@ -974,7 +974,7 @@
 
     @elseif(in_array($activeSub, ['supervision-shifts', 'supervision', 'shifts', 'tasks']))
         <!-- ==========================================================================
-             الصفحة المنفصلة التوضيحية: تعريف المهام والإشراف والمناوبة (Supervision and shifts)
+             الصفحة المنفصلة التوضيحية: تعريف المهام والإشراف والمناوبة
              ========================================================================== -->
 
         <!-- 1. شريط التنقل العلوي -->
@@ -1008,7 +1008,7 @@
                     </svg>
                 </div>
                 <div class="carnet-title-text">
-                    <h1>شرح تعريف المهام والإشراف والمناوبة (Supervision and shifts)</h1>
+                    <h1>شرح تعريف المهام والإشراف والمناوبة</h1>
                     <p>دليل شامل لإعداد وتوصيف بنك المهام القياسية، أوزان التقييم، وجداول فترات الإشراف والمناوبة وتكليف المشرفين والفرق.</p>
                 </div>
             </div>
@@ -1042,7 +1042,7 @@
         <nav class="carnet-secondary-tabs">
             <a href="#sec-video-sup" class="carnet-tab-link">
                 <span>🎬</span>
-                <span>فيديو الشرح المسجل (Supervision & Shifts)</span>
+                <span>فيديو الشرح المسجل</span>
             </a>
             <a href="#sec-concept-sup" class="carnet-tab-link">
                 <span>💡</span>
@@ -1054,7 +1054,7 @@
             </a>
             <a href="#sec-shifts-fields" class="carnet-tab-link">
                 <span>🏢</span>
-                <span>دليل حقول الإشراف والمناوبة (Supervision & Shifts)</span>
+                <span>دليل حقول الإشراف والمناوبة</span>
             </a>
             <a href="#sec-workflow-sup" class="carnet-tab-link">
                 <span>🔄</span>
@@ -1118,11 +1118,13 @@
             <!-- المحتوى الرئيسي -->
             <main class="carnet-main-flow">
 
+                @include('filament.pages.documentation.charts.supervision-shifts-chart')
+
                 <!-- القسم 1: مشغل فيديو الإشراف والمناوبة وتعريف المهام -->
                 <section id="sec-video-sup" class="carnet-searchable-section">
                     <div class="carnet-video-head">
                         <span class="carnet-play-badge" style="background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);">▶</span>
-                        <h2>مشاهدة فيديو شرح تعريف المهام والإشراف والمناوبة (Supervision and shifts)</h2>
+                        <h2>مشاهدة فيديو شرح تعريف المهام والإشراف والمناوبة</h2>
                     </div>
                     <p class="carnet-video-subtitle">
                         شاهد التطبيق العملي الكامل لكيفية توصيف المهام في البنك المركزي للمهام وتحديد أوزانها، وإنشاء جداول الإشراف والمناوبة، وتعيين المشرفين وفرق العمل الميدانية ومتابعة فترات الدوام:
@@ -1196,7 +1198,7 @@
                         <h2 class="carnet-card-title">فكرة الشاشات والتكامل الإداري والتشغيلي</h2>
                     </div>
                     <p class="carnet-card-text">
-                        تُمثل شاشتا <strong>تعريف وبنك المهام (Tasks Catalog)</strong> و<strong>الإشراف والمناوبة (Supervision & Shifts)</strong> العمود الفقري لإدارة العمليات الميدانية والرقابية في المنشأة. يوفر النظام آلية موحدة لتوثيق المهام الوظيفية وجدولة النوبات الرقابية:
+                        تُمثل شاشتا <strong>تعريف وبنك المهام (Tasks Catalog)</strong> و<strong>الإشراف والمناوبة</strong> العمود الفقري لإدارة العمليات الميدانية والرقابية في المنشأة. يوفر النظام آلية موحدة لتوثيق المهام الوظيفية وجدولة النوبات الرقابية:
                     </p>
                     <div class="carnet-tips-box" style="margin-top: 14px;">
                         <div class="carnet-tip-item" style="border-color: #0f766e;">
@@ -1283,7 +1285,7 @@
                 <section id="sec-shifts-fields" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(13, 148, 136, 0.15); color: #0d9488;">🛡️</span>
-                        <h2 class="carnet-card-title">دليل حقول شاشة الإشراف والمناوبة (Supervision & Shifts)</h2>
+                        <h2 class="carnet-card-title">دليل حقول شاشة الإشراف والمناوبة</h2>
                     </div>
                     <p class="carnet-card-text">
                         تتيح هذه الشاشة توثيق فترات التكليف الإشرافي والمناوبات بدقة، مع الجلب الآلي لبيانات المشرف من ملف الموظف:
@@ -1292,7 +1294,7 @@
                     <div class="carnet-fields-grid">
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">نوع التكليف (Type)</span>
+                                <span class="carnet-field-code">نوع التكليف</span>
                                 <span class="carnet-field-badge badge-req">إلزامي</span>
                             </div>
                             <div class="carnet-field-body">
@@ -1302,11 +1304,11 @@
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">المشرف المسؤول (Supervisor)</span>
-                                <span class="carnet-field-badge badge-req">إلزامي</span>
+                                <span class="carnet-field-code">المشرف المسؤول</span>
+                                <span class="carnet-field-badge badge-req">إلزامي للإشراف</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>قائمة بحث سريعة في الموظفين المعتمدين، يعرض الاسم والمسمى الوظيفي والرقم الوظيفي.</p>
+                                <p><strong>إلزامي عند اختيار «إشراف» واختياري في «مناوبة».</strong> محصور في <strong>الموظفين السعوديين النشطين غير المؤقتين</strong> الذين يملكون صلاحية إشراف فريق المهام فقط (لا يوجد نوع حساب مستقل للمشرف).</p>
                             </div>
                         </div>
 
@@ -1316,39 +1318,53 @@
                                 <span class="carnet-field-badge badge-sync">جلب آلي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>يقوم النظام تلقائياً باستدعاء (رقم الهوية الوطنية، المسمى الوظيفي، القسم الإداري، ورقم الجوال) بمجرد اختيار المشرف.</p>
+                                <p>يقوم النظام تلقائيًا باستدعاء (رقم الهوية الوطنية، المسمى الوظيفي، القسم الإداري، رقم الجوال) وتعبئة المنشأة الافتراضية بمجرد اختيار المشرف.</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">الشركة / المنشأة (Company)</span>
+                                <span class="carnet-field-code">الشركة / المنشأة</span>
                                 <span class="carnet-field-badge badge-req">إلزامي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>المنشأة التابع لها هذا التكليف أو الموقع الميداني محل الإشراف والمتابعة.</p>
+                                <p>المنشأة التابع لها التكليف؛ تُستخدم مع نافذة التاريخ لتحديد نطاق صلاحية المشرف على فريقه فقط.</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">فريق العمل والمهام المسندة</span>
-                                <span class="carnet-field-badge badge-integ">متعدد الاختيار</span>
+                                <span class="carnet-field-code">فريق العمل</span>
+                                <span class="carnet-field-badge badge-integ">سعوديون نشطون فقط</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>تحديد أسماء الموظفين المكلفين بالعمل تحت إشراف هذا المشرف وتوصيف واجباتهم خلال الوردية.</p>
+                                <p>اختيار متعدد محصور في <strong>الموظفين السعوديين النشطين غير المؤقتين</strong> (يُرفض غير السعودي أو المؤقت أو غير النشط من الخادم). يصبح إلزاميًا في حالة «مناوبة» إذا لم يُحدد مشرف.</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">التوقيت والتاريخ والورديات</span>
-                                <span class="carnet-field-badge badge-doc">زمني</span>
+                                <span class="carnet-field-code">المهمة والمسمى والوصف والحالة</span>
+                                <span class="carnet-field-badge badge-opt">تفاصيل التكليف</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>تحديد تاريخ المناوبة، وقت البدء ووقت الانتهاء بدقة لتوثيق ساعات الالتزام الفعلي.</p>
+                                <p>يمكن ربط السجل بمهمة قياسية من بنك المهام لتعبئة <strong>مسمى التكليف</strong> و<strong>وصف المهام</strong> تلقائيًا، مع حقل <strong>الحالة</strong> الإلزامي (نشط، مكتمل، موقوف، ملغى) و<strong>الملاحظات</strong>.</p>
                             </div>
                         </div>
+
+                        <div class="carnet-field-card">
+                            <div class="carnet-field-header">
+                                <span class="carnet-field-code">التواريخ والأوقات</span>
+                                <span class="carnet-field-badge badge-doc">اختياري في النموذج</span>
+                            </div>
+                            <div class="carnet-field-body">
+                                <p>4 حقول اختيارية في النموذج: تاريخ البداية وتاريخ النهاية (تُعرض هجريًا وميلاديًا) و<code>start_time</code> و<code>end_time</code>. <strong>تنبيه:</strong> لتفعيل نطاق مراجعة المشرف على فريقه يجب تحديد المنشأة وتاريخي البداية والنهاية.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="margin-top: 16px; padding: 14px 16px; border-radius: 12px; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; font-size: 13.5px; line-height: 1.7;">
+                        <strong>ملاحظة حول المهام المحجوزة في بنك المهام:</strong> مهام تجديد المستندات المحجوزة للنظام لا يمكن تعديل كودها أو تعطيلها أو حذفها. كما يوفر جدول الإشراف أزرار <strong>طباعة السجل</strong> و<strong>طباعة كشف كامل</strong> و<strong>عرض تقييم المشرف</strong> وإجراء <strong>إنهاء مسؤولية الإشراف</strong> الذي يحوّل المناوبات النشطة إلى «مكتمل» ويسحب صلاحية إشراف فريق المهام دون توسيع نطاق المشرف السابق للمنشأة أو الفرع.
                     </div>
                 </section>
 
@@ -1358,21 +1374,20 @@
                         <span class="carnet-card-icon-badge" style="background: rgba(15, 118, 110, 0.15); color: #0f766e;">🔄</span>
                         <h2 class="carnet-card-title">دورة العمل التشغيلية خطوة بخطوة</h2>
                     </div>
-
-                    <div class="carnet-workflow-box">
+<div class="carnet-workflow-box">
                         <div class="carnet-step-card">
                             <span class="carnet-step-number">1</span>
                             <div class="carnet-step-details">
                                 <h4>تجهيز بنك المهام القياسية</h4>
-                                <p>الدخول لشاشة <code>/tasks</code> وإضافة المهام المتكررة في المنشأة مع تحديد اسم المهمة والوزن الافتراضي ووصفها الإجرائي.</p>
+                                <p>الدخول لشاشة <code>/tasks</code> (يتطلب صلاحية <code>create_task</code>) وإضافة المهام المتكررة وتحديد الاسم والوزن الافتراضي (0–100%) والحالة والوصف.</p>
                             </div>
                         </div>
 
                         <div class="carnet-step-card">
                             <span class="carnet-step-number">2</span>
                             <div class="carnet-step-details">
-                                <h4>إنشاء جدول الإشراف والمناوبة</h4>
-                                <p>التوجه لشاشة <code>/supervision-shifts</code> والضغط على زر "إضافة تكليف جديد"، وتحديد نوع التكليف (إشراف أو مناوبة).</p>
+                                <h4>إنشاء سجل الإشراف أو المناوبة</h4>
+                                <p>التوجه لشاشة <code>/supervision-shifts</code> (يتطلب <code>create_supervision_shift</code>) وتحديد نوع التكليف (إشراف أو مناوبة) وربطه اختياريًا بمهمة قياسية لتعبئة المسمى والوصف تلقائيًا.</p>
                             </div>
                         </div>
 
@@ -1380,23 +1395,23 @@
                             <span class="carnet-step-number">3</span>
                             <div class="carnet-step-details">
                                 <h4>اختيار المشرف واستدعاء بياناته</h4>
-                                <p>اختيار المشرف المسؤول من القائمة المنسدلة، حيث يقوم النظام فوراً بملء بيانات الهوية، الوظيفة، القسم، والجوال تلقائياً دون إدخال يدوي.</p>
+                                <p>اختيار المشرف من قائمة الموظفين السعوديين النشطين الحاملين لصلاحية إشراف فريق المهام، فيملأ النظام تلقائيًا الهوية والوظيفة والقسم والجوال والمنشأة.</p>
                             </div>
                         </div>
 
                         <div class="carnet-step-card">
                             <span class="carnet-step-number">4</span>
                             <div class="carnet-step-details">
-                                <h4>تحديد المنشأة والفترة وتكليف الفريق</h4>
-                                <p>ربط التكليف بالمنشأة، وضبط تاريخ ووقت الوردية، ثم اختيار الموظفين المكلفين بالمهام تحت إشراف هذا المسؤول.</p>
+                                <h4>تحديد المنشأة والفترة وفريق العمل</h4>
+                                <p>تحديد المنشأة وتاريخ البداية والنهاية (مطلوبان لتفعيل نطاق إشراف المشرف) ثم اختيار أعضاء الفريق من الموظفين السعوديين النشطين غير المؤقتين.</p>
                             </div>
                         </div>
 
                         <div class="carnet-step-card">
                             <span class="carnet-step-number">5</span>
                             <div class="carnet-step-details">
-                                <h4>الحفظ والمتابعة والتقييم الميداني</h4>
-                                <p>حفظ السجل، واستعراضه في جدول الإشراف والمناوبة لمتابعة نسبة الالتزام وتوثيق أي ملاحظات تشغيلية لاحقة.</p>
+                                <h4>المتابعة والطباعة وإنهاء الإشراف</h4>
+                                <p>استعراض السجل أو طباعته أو فتح «عرض التقييم»، وعند انتهاء مهمة المشرف يُستخدم زر <strong>إنهاء مسؤولية الإشراف</strong> لإغلاق المناوبات وسحب صلاحية الإشراف دون التأثير على الأدوار المشتركة.</p>
                             </div>
                         </div>
                     </div>
@@ -1416,37 +1431,37 @@
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                بنك المهام هو القاموس الإداري للمهام النموذجية وأوزانها في الشركة، بينما الإشراف والمناوبة يمثل التكليف الزمني والمكاني لمشرف محدد لإدارة وردية أو فريق عمل معين.
+                                بنك المهام هو القاموس الإداري للمهام القياسية وأوزانها في النظام، بينما الإشراف والمناوبة يحدد المشرف وفريق العمل السعودي ونطاق المنشأة والنافذة الزمنية التي يُسمح للمشرف بالمتابعة والتقييم ضمنها.
                             </div>
                         </details>
 
                         <details class="carnet-faq-item">
                             <summary class="carnet-faq-header">
-                                <span>هل يقوم النظام بتعبئة بيانات المشرف تلقائياً؟</span>
+                                <span>لماذا لا يظهر موظف معين في قائمة المشرفين أو فريق العمل؟</span>
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                نعم، بمجرد اختيار المشرف يقوم النظام بربط فوري مع ملفه الوظيفي وسحب رقم الهوية الوطنية، المسمى الوظيفي، القسم الإداري، ورقم الاتصال مباشرة لمنع الأخطاء اليدوية.
+                                يُشترط في جميع أعضاء الفريق والمشرفين أن يكونوا <strong>موظفين سعوديين نشطين غير مؤقتين</strong>. كما يُشترط في المشرف امتلاك صلاحية إشراف فريق المهام في دوره أو صلاحياته.
                             </div>
                         </details>
 
                         <details class="carnet-faq-item">
                             <summary class="carnet-faq-header">
-                                <span>هل يمكن تكليف أكثر من موظف ضمن فريق المشرف في نفس السجل؟</span>
+                                <span>ماذا يحدث عند الضغط على «إنهاء مسؤولية الإشراف»؟</span>
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                نعم، يدعم قسم "فريق العمل والمهام المسندة" اختيار وتكليف عدة موظفين مع تحديد واجباتهم خلال نفس فترة الإشراف أو الوردية.
+                                يحوّل النظام سجلات الإشراف النشطة للمشرف إلى حالة «مكتمل» ويسحب صلاحية إشراف فريق المهام المباشرة (أو الدور المخصص لها فقط)، مع تنبيه إذا كانت موروثة من دور مشترك، ولا يؤدي السحب أبدًا لتوسيع نطاق المشرف السابق على المنشأة أو الفرع.
                             </div>
                         </details>
 
                         <details class="carnet-faq-item">
                             <summary class="carnet-faq-header">
-                                <span>أين أجد ملف الفيديو المشروح في السيرفر؟</span>
+                                <span>ما الصلاحيات المطلوبة لإدارة هذه الشاشات؟</span>
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                يتواجد ملف الفيديو في المسار العام <code>public/videos/Supervision and shifts.mp4</code> ويمكن تشغيله مباشرة عبر هذا الدليل.
+                                لبنك المهام: <code>view_any_task</code>، <code>create_task</code>، <code>update_task</code>، <code>delete_task</code>. وللإشراف والمناوبة: <code>view_any_supervision_shift</code>، <code>create_supervision_shift</code>، <code>update_supervision_shift</code>، <code>delete_supervision_shift</code>.
                             </div>
                         </details>
                     </div>
@@ -1457,7 +1472,7 @@
 
     @elseif(in_array($activeSub, ['distribution-tasks', 'task-assignments']))
         <!-- ==========================================================================
-             الصفحة المنفصلة التوضيحية: توزيع ومتابعة المهام (Distribution of tasks)
+             الصفحة المنفصلة التوضيحية: توزيع ومتابعة المهام
              ========================================================================== -->
 
         <div class="carnet-sub-header-bar">
@@ -1489,7 +1504,7 @@
                     </svg>
                 </div>
                 <div class="carnet-title-text">
-                    <h1>شرح توزيع ومتابعة المهام (Distribution of tasks)</h1>
+                    <h1>شرح توزيع ومتابعة المهام</h1>
                     <p>دليل إسناد المهام على الموظفين، تحديد درجات الأوزان، ومتابعة نسب التنفيذ والتقييم الدوري.</p>
                 </div>
             </div>
@@ -1501,10 +1516,12 @@
             </div>
         </div>
 
+        @include('filament.pages.documentation.charts.distribution-tasks-chart')
+
         <section class="carnet-searchable-section" style="margin-bottom: 24px;">
             <div class="carnet-video-head">
                 <span class="carnet-play-badge" style="background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);">▶</span>
-                <h2>مشاهدة فيديو شرح توزيع ومتابعة المهام (Distribution of tasks)</h2>
+                <h2>مشاهدة فيديو شرح توزيع ومتابعة المهام</h2>
             </div>
             <div class="carnet-video-box">
                 <video controls preload="metadata" class="carnet-video-element" id="playerTaskDistribution">
@@ -1536,9 +1553,61 @@
             </div>
         </section>
 
+        <!-- المخطط التوضيحي ودليل توزيع ومتابعة المهام -->
+        <section class="carnet-card carnet-searchable-section" style="margin-bottom: 24px;">
+            <div class="carnet-card-title-group">
+                <span class="carnet-card-icon-badge" style="background: rgba(2, 132, 199, 0.15); color: #0284c7;">👥</span>
+                <h2 class="carnet-card-title">دورة توزيع المهام والمراجعة والاعتماد</h2>
+            </div>
+            <p class="carnet-card-text">
+                تفتح شاشة <code>/task-assignments</code> افتراضيًا على <strong>ملخص التكليفات (Summary)</strong> لعرض مؤشرات الإنجاز والتصدير والطباعة، بينما يعرض المسار <code>/task-assignments/detailed</code> السجل التفصيلي لكل تكليف. تُقصر التكليفات والتحويلات حصريًا على <strong>الموظفين السعوديين النشطين غير المؤقتين</strong>.
+            </p>
+<div class="carnet-fields-grid" style="margin-top: 16px;">
+                <div class="carnet-field-card">
+                    <div class="carnet-field-header">
+                        <span class="carnet-field-code">بيانات الرأس</span>
+                        <span class="carnet-field-badge badge-req">إلزامي</span>
+                    </div>
+                    <div class="carnet-field-body">
+                        <p>رقم المعاملة (يتولد تلقائيًا <code>ASN-Ymd-seq</code>)، تاريخ التكليف (إلزامي، هجري/ميلادي)، الموظف المكلف (سعودي نشط غير مؤقت)، من تاريخ / إلى تاريخ (اختياري)، وحالة الاكتمال التلقائية.</p>
+                    </div>
+                </div>
+
+                <div class="carnet-field-card">
+                    <div class="carnet-field-header">
+                        <span class="carnet-field-code">بنود المهام</span>
+                        <span class="carnet-field-badge badge-sync">مراجعة إلزامية</span>
+                    </div>
+                    <div class="carnet-field-body">
+                        <p>اختيار المهمة (يجلب الوزن الافتراضي)، الوزن (0–100%)، موعد التسليم (يُقفل بعد الإسناد)، الدرجة ونسبتها (تُملأ عند الاعتماد فقط)، وحقول التحويل/التأجيل حسب الحالة والصلاحية.</p>
+                    </div>
+                </div>
+
+                <div class="carnet-field-card">
+                    <div class="carnet-field-header">
+                        <span class="carnet-field-code">الإرجاع للتعديل</span>
+                        <span class="carnet-field-badge badge-doc">تصنيف إلزامي</span>
+                    </div>
+                    <div class="carnet-field-body">
+                        <p>عند إرجاع بند للتعديل يُشترط تحديد التصنيف (خلل تنفيذ أو تغيير نطاق) مع كتابة سبب الإرجاع، ولا تدخل النسبة في الإجمالي إلا بعد الاعتماد النهائي.</p>
+                    </div>
+                </div>
+
+                <div class="carnet-field-card">
+                    <div class="carnet-field-header">
+                        <span class="carnet-field-code">الصلاحيات المطلوبة</span>
+                        <span class="carnet-field-badge badge-integ">حوكمة</span>
+                    </div>
+                    <div class="carnet-field-body">
+                        <p><code>view_any_task_assignment</code>، <code>create_task_assignment</code>، <code>update_task_assignment</code>، <code>delete_task_assignment</code>، بالإضافة إلى <code>review_task_assignment</code> للمراجعة و<code>extend_task_assignment_due_date</code> لتمديد الموعد.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
     @elseif(in_array($activeSub, ['weekly-notes']))
         <!-- ==========================================================================
-             الصفحة المنفصلة التوضيحية: الملاحظات الأسبوعية (Weekly notes)
+             الصفحة المنفصلة التوضيحية: الملاحظات الأسبوعية
              ========================================================================== -->
 
         <div class="carnet-sub-header-bar">
@@ -1570,7 +1639,7 @@
                     </svg>
                 </div>
                 <div class="carnet-title-text">
-                    <h1>شرح الملاحظات الأسبوعية (Weekly notes)</h1>
+                    <h1>شرح الملاحظات الأسبوعية</h1>
                     <p>دليل تسجيل التقارير الميدانية الدورية، رصد التحديات التشغيلية، وتقديم التوصيات الإدارية الأسبوعية.</p>
                 </div>
             </div>
@@ -1582,10 +1651,12 @@
             </div>
         </div>
 
+        @include('filament.pages.documentation.charts.weekly-notes-chart')
+
         <section class="carnet-searchable-section" style="margin-bottom: 24px;">
             <div class="carnet-video-head">
                 <span class="carnet-play-badge" style="background: linear-gradient(135deg, #d97706 0%, #b45309 100%);">▶</span>
-                <h2>مشاهدة فيديو شرح الملاحظات الأسبوعية (Weekly notes)</h2>
+                <h2>مشاهدة فيديو شرح الملاحظات الأسبوعية</h2>
             </div>
             <div class="carnet-video-box">
                 <video controls preload="metadata" class="carnet-video-element" id="playerWeeklyNotes">
@@ -1628,6 +1699,48 @@
                 <div class="carnet-video-caption">
                     <span>📹 فيديو توضيحي مسجل: توثيق الملاحظات الميدانية والتقارير الأسبوعية</span>
                     <span>مسار الفيديو: <code>/vidoes/Weekly notes.mp4</code></span>
+                </div>
+            </div>
+        </section>
+
+        <!-- المخطط التوضيحي ودليل الملاحظات الأسبوعية -->
+        <section class="carnet-card carnet-searchable-section" style="margin-bottom: 24px;">
+            <div class="carnet-card-title-group">
+                <span class="carnet-card-icon-badge" style="background: rgba(217, 119, 6, 0.15); color: #d97706;">📝</span>
+                <h2 class="carnet-card-title">دليل حقول ودورة عمل الملاحظات الأسبوعية</h2>
+            </div>
+            <p class="carnet-card-text">
+                توثّق شاشة <code>/weekly-notes</code> الملاحظات التشغيلية والتقارير الأسبوعية على مستوى كل منشأة مصرح بها مع إمكانية إسناد المتابعة لموظف سعودي داخل المنشأة.
+            </p>
+<div class="carnet-fields-grid" style="margin-top: 16px;">
+                <div class="carnet-field-card">
+                    <div class="carnet-field-header">
+                        <span class="carnet-field-code">رقم الوصل وتاريخ الملاحظة</span>
+                        <span class="carnet-field-badge badge-req">تاريخ إلزامي</span>
+                    </div>
+                    <div class="carnet-field-body">
+                        <p><code>voucher_number</code> يُقترح تلقائيًا ويمكن تعديله (وإن تُرك فارغًا يُولّد تلقائيًا بصيغة <code>WN-Ymd-seq</code>). و<code>note_date</code> إلزامي ويدعم التقويمين الهجري والميلادي.</p>
+                    </div>
+                </div>
+
+                <div class="carnet-field-card">
+                    <div class="carnet-field-header">
+                        <span class="carnet-field-code">المنشأة والعنوان والمحتوى</span>
+                        <span class="carnet-field-badge badge-req">إلزامي</span>
+                    </div>
+                    <div class="carnet-field-body">
+                        <p><code>company_id</code> (ضمن المنشآت المصرح بها)، العنوان (بحد أقصى 255 حرفًا)، و<code>content</code> عبر محرر نص غني (RichEditor)، مع تسجيل منشئ الملاحظة تلقائيًا.</p>
+                    </div>
+                </div>
+
+                <div class="carnet-field-card">
+                    <div class="carnet-field-header">
+                        <span class="carnet-field-code">المكلف بالمتابعة والحالة</span>
+                        <span class="carnet-field-badge badge-opt">سعودي فقط</span>
+                    </div>
+                    <div class="carnet-field-body">
+                        <p><code>assigned_to</code> اختياري ومصفى بالمنشأة المختارة وللموظفين السعوديين فقط، و<code>status</code> إلزامي بحالته الافتراضية «معلقة».</p>
+                    </div>
                 </div>
             </div>
         </section>
