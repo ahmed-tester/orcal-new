@@ -580,6 +580,8 @@ return [
             'bulk_salary_invalid' => 'Please enter a valid basic salary amount greater than or equal to 0',
             'bulk_salary_applied_title' => 'Bulk Salary Applied Successfully',
             'bulk_salary_applied_body' => 'Applied basic salary :amount SAR to all :count employees in sheet',
+            'skipped_employees_title' => 'Could not calculate payroll for some employees (:count)',
+            'skipped_employees_body' => 'The following employees were skipped due to incomplete data: :details',
             'mark_paid' => 'Mark as Paid (moves to Paid list)',
             'mark_unpaid' => 'Unmark (moves to Unpaid list)',
             'scroll_left' => 'Scroll Left ◀',

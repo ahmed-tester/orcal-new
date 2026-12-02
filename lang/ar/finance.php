@@ -584,6 +584,8 @@ return [
             'bulk_salary_invalid' => 'يرجى إدخال مبلغ راتب أساسي صحيح أكبر من أو يساوي صفر',
             'bulk_salary_applied_title' => 'تم تطبيق الراتب الموحد بنجاح',
             'bulk_salary_applied_body' => 'تم تعيين راتب أساسي :amount ر.س لجميع موظفي الكشف (:count موظف)',
+            'skipped_employees_title' => 'تعذر احتساب رواتب بعض الموظفين (:count)',
+            'skipped_employees_body' => 'تم تخطي الموظفين التاليين لعدم اكتمال بياناتهم: :details',
             'mark_paid' => 'تأشير كـ مدفوع (ينتقل لكشف المدفوعين)',
             'mark_unpaid' => 'إلغاء التأشير (ينتقل لكشف غير المدفوعين)',
             'scroll_left' => 'تمرير لليسار ◀',

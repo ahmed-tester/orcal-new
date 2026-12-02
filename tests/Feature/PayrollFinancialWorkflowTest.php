@@ -7,6 +7,7 @@ use App\Enums\FinancialPaymentMethod;
 use App\Enums\PaymentItemCategory;
 use App\Enums\PaymentStatus;
 use App\Enums\Payroll\FinancialApprovalStatus;
+use App\Filament\Resources\PayrollRecords\Pages\ListPayrollRecords;
 use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Department;
@@ -25,9 +26,14 @@ use App\Services\Payroll\PayrollCalculationService;
 use App\Services\Payroll\PayrollDisbursementService;
 use App\Services\Payroll\PayrollRecordFinancialService;
 use App\Services\Payroll\PayrollSheetService;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
+use Monolog\Handler\TestHandler;
 use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
@@ -58,7 +64,7 @@ class PayrollFinancialWorkflowTest extends TestCase
         $_SERVER['DB_CONNECTION'] = 'sqlite';
         $_SERVER['DB_DATABASE'] = $database;
         RefreshDatabaseState::$migrated = false;
-        \Illuminate\Foundation\Testing\RefreshDatabaseState::$migrated = false;
+        RefreshDatabaseState::$migrated = false;
 
         return parent::createApplication();
     }
@@ -147,6 +153,64 @@ class PayrollFinancialWorkflowTest extends TestCase
         $this->employee->update(['department_id' => $subDept->id]);
 
         $this->actingAs($this->admin);
+    }
+
+    public function test_empty_payroll_sheet_logs_the_filter_that_removed_the_employee(): void
+    {
+        $handler = new TestHandler;
+        Log::channel('payroll')->getLogger()->pushHandler($handler);
+
+        $result = PayrollSheetService::buildSheetData([
+            'filterMode' => 'multiple_companies',
+            'selectedCompanyIds' => [$this->company->id],
+            'searchQuery' => 'private-search-no-match',
+        ]);
+
+        $this->assertSame([], $result['rows']);
+        $records = $handler->getRecords();
+        $this->assertCount(1, $records);
+        $this->assertSame('payroll_sheet_empty', $records[0]->message);
+        $context = $records[0]->context;
+        $this->assertSame([$this->company->id], $context['authorized_selected_company_ids']);
+        $this->assertSame(1, $context['registered']);
+        $this->assertSame(1, $context['active']);
+        $this->assertSame(1, $context['after_company_relation']);
+        $this->assertSame(1, $context['after_nationality']);
+        $this->assertSame(0, $context['after_employee_and_search']);
+        $this->assertSame(0, $context['after_sheet_exclusions']);
+        $this->assertSame(0, $context['after_payment_filter']);
+        $this->assertTrue($context['search_applied']);
+        $this->assertStringNotContainsString('private-search-no-match', json_encode($context));
+    }
+
+    public function test_nationality_click_returns_the_trace_logged_for_the_query_and_result(): void
+    {
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $page = Livewire::test(ListPayrollRecords::class)->set('filterMode', 'multiple_companies');
+        $handler = new TestHandler;
+        Log::channel('payroll')->getLogger()->pushHandler($handler);
+        $previousTrace = null;
+
+        foreach (['saudi' => 1, 'foreign' => 0] as $scope => $expected) {
+            $page->call('setNationalityScope', $scope)->assertSet('totalEmployees', $expected);
+            $records = $handler->getRecords();
+            $this->assertCount(3, $records);
+            $trace = $records[0]->context['trace_id'];
+            $this->assertTrue(Str::isUuid($trace));
+            $this->assertNotSame($previousTrace, $trace);
+            $page->assertReturned($trace);
+            $this->assertSame('payroll_sheet_scope_click', $records[0]->message);
+            $this->assertSame($scope, $records[0]->context['requested_scope']);
+            $this->assertSame('payroll_sheet_scope_query', $records[1]->message);
+            $this->assertSame($scope, $records[1]->context['nationality_scope']);
+            $this->assertSame($trace, $records[1]->context['trace_id']);
+            $this->assertSame($expected ? 'payroll_sheet_scope_result' : 'payroll_sheet_empty', $records[2]->message);
+            $this->assertSame($trace, $records[2]->context['trace_id']);
+            $this->assertSame(1, $records[2]->context['after_company_relation']);
+            $this->assertSame($expected, $records[2]->context['after_nationality']);
+            $previousTrace = $trace;
+            $handler->clear();
+        }
     }
 
     public function test_non_cash_receipt_confirmation_posts_once_to_unified_treasury_and_reverses_cleanly(): void
