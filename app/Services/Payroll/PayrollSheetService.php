@@ -18,6 +18,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class PayrollSheetService
 {
@@ -65,7 +66,9 @@ class PayrollSheetService
         $payrollMonth = $filters['payrollMonth'] ?? now()->format('Y-m');
         $searchQuery = trim($filters['searchQuery'] ?? '');
         $nationalityScope = $filters['nationalityScope'] ?? 'saudi';
+        $traceId = $filters['traceId'] ?? null;
         $user = auth()->user();
+        $authorizedIds = [];
 
         $query = Employee::query()
             ->where('status', 'active')
@@ -136,6 +139,7 @@ class PayrollSheetService
         $month = $monthDate->month;
 
         $allRows = [];
+        $skippedEmployees = [];
         $totalBasic = 0.0;
         $totalAdditional = 0.0;
         $totalDeduction = 0.0;
@@ -164,7 +168,18 @@ class PayrollSheetService
                 }
             }
 
-            $payrollData = PayrollCalculationService::resolveEmployeePayrollData($emp, $existing, $payrollMonth);
+            try {
+                $payrollData = PayrollCalculationService::resolveEmployeePayrollData($emp, $existing, $payrollMonth);
+            } catch (ValidationException $e) {
+                $skippedEmployees[] = [
+                    'employee_id' => $emp->id,
+                    'employee_number' => $emp->employee_number,
+                    'name' => $emp->user?->name ?? ('#'.$emp->id),
+                    'message' => $e->getMessage(),
+                ];
+
+                continue;
+            }
 
             $basic = $payrollData['basic_salary'];
             $additional = $payrollData['additional_amount'];
@@ -270,6 +285,7 @@ class PayrollSheetService
 
         return [
             'rows' => $rows,
+            'skippedEmployees' => $skippedEmployees,
             'checkedEmployees' => $checkedEmployees,
             'notes' => $notes,
             'counts' => [

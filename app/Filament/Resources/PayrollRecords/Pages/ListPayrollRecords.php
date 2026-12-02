@@ -15,7 +15,6 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class ListPayrollRecords extends ListRecords
@@ -361,16 +360,22 @@ class ListPayrollRecords extends ListRecords
         $this->loadSheet();
     }
 
-    public function setNationalityScope(string $scope): void
+    public function setNationalityScope(string $scope): ?string
     {
-        if (in_array($scope, ['saudi', 'foreign'])) {
-            $this->nationalityScope = $scope;
-            $this->checkedEmployees = [];
-            $this->notes = [];
-            $this->selectedEmployeeId = null;
-            $this->sheetPage = 1;
-            $this->loadSheet();
+        if (! in_array($scope, ['saudi', 'foreign'], true)) {
+            return null;
         }
+
+        $traceId = (string) Str::uuid();
+
+        $this->nationalityScope = $scope;
+        $this->checkedEmployees = [];
+        $this->notes = [];
+        $this->selectedEmployeeId = null;
+        $this->sheetPage = 1;
+        $this->loadSheetWithTrace($traceId);
+
+        return $traceId;
     }
 
     public function updatedOperationType(): void
@@ -461,6 +466,11 @@ class ListPayrollRecords extends ListRecords
 
     public function loadSheet(): void
     {
+        $this->loadSheetWithTrace(null);
+    }
+
+    private function loadSheetWithTrace(?string $traceId): void
+    {
         $result = PayrollSheetService::buildSheetData(
             filters: [
                 'filterMode' => $this->filterMode,
@@ -470,6 +480,7 @@ class ListPayrollRecords extends ListRecords
                 'selectedGuarantor' => $this->selectedGuarantor,
                 'operationType' => $this->operationType,
                 'nationalityScope' => $this->nationalityScope,
+                'traceId' => $traceId,
                 'employeeScope' => $this->employeeScope,
                 'selectedEmployeeId' => $this->selectedEmployeeId,
                 'paymentScope' => $this->paymentScope,
@@ -494,6 +505,21 @@ class ListPayrollRecords extends ListRecords
         $this->totalNetAmount = $result['totals']['totalNetAmount'];
         $this->totalPaidAmount = $result['totals']['totalPaidAmount'];
         $this->totalPendingAmount = $result['totals']['totalPendingAmount'];
+
+        $skippedEmployees = $result['skippedEmployees'] ?? [];
+        if ($skippedEmployees !== []) {
+            $details = implode(' | ', array_map(
+                fn (array $item): string => trim(($item['name'] ?? '').' ('.($item['employee_number'] ?? '#'.$item['employee_id']).'): '.($item['message'] ?? '')),
+                $skippedEmployees
+            ));
+
+            Notification::make()
+                ->title(__('finance.payroll_records.sheet.skipped_employees_title', ['count' => count($skippedEmployees)]))
+                ->body(__('finance.payroll_records.sheet.skipped_employees_body', ['details' => $details]))
+                ->warning()
+                ->persistent()
+                ->send();
+        }
 
         $this->recalculatePagination();
     }
@@ -702,15 +728,6 @@ class ListPayrollRecords extends ListRecords
             if ($failureReasons !== []) {
                 $summaryParts[] = 'السبب: '.implode(' — ', $failureReasons);
             }
-
-            Log::warning('Payroll sheet save/submit failure', [
-                'user_id' => auth()->id(),
-                'operation_type' => $this->operationType,
-                'payroll_month' => $this->payrollMonth,
-                'attempt_key' => $this->sheetAttemptKey,
-                'failed' => $result['failed'],
-                'save_failed' => $result['save_failed'],
-            ]);
         } else {
             // Rotate attempt key only after a clean completion so retries reuse the same key.
             $this->sheetAttemptKey = 'sheet:'.Str::uuid()->toString();

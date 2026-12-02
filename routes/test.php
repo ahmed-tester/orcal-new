@@ -19,7 +19,9 @@ use Database\Seeders\TicketsDemoSeeder;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -313,3 +315,226 @@ Route::get('/system/sync-document-renewal-permissions', function () {
         'permissions' => $synced,
     ]);
 })->name('system.sync-document-renewal-permissions');
+
+// ─── Reverse Cleanup Routes (Super Admin Only, for Testing/Demo Cleanup) ─────
+
+$cleanupOrphanApprovalRequests = function (array $requestIds): int {
+    $deleted = 0;
+    foreach (array_unique(array_filter($requestIds)) as $reqId) {
+        $stillHas = DB::table('financial_approval_request_items')->where('request_id', $reqId)->exists()
+            || DB::table('financial_approval_request_companies')->where('request_id', $reqId)->exists();
+        if (! $stillHas) {
+            $deleted += DB::table('financial_approval_requests')->where('id', $reqId)->delete();
+        }
+    }
+
+    return $deleted;
+};
+
+$deleteServiceTransactionCascade = function (int $txId): array {
+    $deleted = [];
+
+    $receiptIds = Schema::hasTable('financial_receipts') && Schema::hasColumn('financial_receipts', 'service_transaction_id')
+        ? DB::table('financial_receipts')->where('service_transaction_id', $txId)->pluck('id')->all()
+        : [];
+
+    if (! empty($receiptIds) && Schema::hasTable('cash_handover_items')) {
+        $handoverIds = DB::table('cash_handover_items')->whereIn('financial_receipt_id', $receiptIds)->pluck('cash_handover_id')->unique()->all();
+        $deleted['cash_handover_items'] = DB::table('cash_handover_items')->whereIn('financial_receipt_id', $receiptIds)->delete();
+        foreach ($handoverIds as $handoverId) {
+            if (! DB::table('cash_handover_items')->where('cash_handover_id', $handoverId)->exists()) {
+                $deleted['cash_handovers'] = ($deleted['cash_handovers'] ?? 0) + DB::table('cash_handovers')->where('id', $handoverId)->delete();
+            }
+        }
+    }
+
+    if (Schema::hasTable('financial_disbursements') && Schema::hasColumn('financial_disbursements', 'service_transaction_id')) {
+        $deleted['financial_disbursements'] = DB::table('financial_disbursements')->where('service_transaction_id', $txId)->delete();
+    }
+
+    if (! empty($receiptIds)) {
+        $deleted['financial_receipts'] = DB::table('financial_receipts')->whereIn('id', $receiptIds)->delete();
+    }
+
+    if (Schema::hasTable('batch_deposit_items') && Schema::hasColumn('batch_deposit_items', 'service_transaction_id')) {
+        $deleted['batch_deposit_items'] = DB::table('batch_deposit_items')->where('service_transaction_id', $txId)->delete();
+    }
+    if (Schema::hasTable('suspense_deposits') && Schema::hasColumn('suspense_deposits', 'allocated_service_transaction_id')) {
+        DB::table('suspense_deposits')->where('allocated_service_transaction_id', $txId)->update(['allocated_service_transaction_id' => null]);
+    }
+    if (Schema::hasTable('unified_deficiency_tasks')) {
+        $deleted['unified_deficiency_tasks'] = DB::table('unified_deficiency_tasks')->where('service_transaction_id', $txId)->delete();
+    }
+    if (Schema::hasTable('unified_audit_logs')) {
+        $deleted['unified_audit_logs'] = DB::table('unified_audit_logs')->where('service_transaction_id', $txId)->delete();
+    }
+    if (Schema::hasTable('invoices') && Schema::hasColumn('invoices', 'service_transaction_id')) {
+        $deleted['invoices'] = DB::table('invoices')->where('service_transaction_id', $txId)->delete();
+    }
+    if (Schema::hasTable('debts') && Schema::hasColumn('debts', 'service_transaction_id')) {
+        $deleted['debts'] = DB::table('debts')->where('service_transaction_id', $txId)->delete();
+    }
+
+    $deleted['service_transactions'] = DB::table('service_transactions')->where('id', $txId)->delete();
+
+    return array_filter($deleted);
+};
+
+$deleteUnusedUsers = function (array $userIds): int {
+    if (empty($userIds)) {
+        return 0;
+    }
+
+    $stillLinked = DB::table('employees')->whereIn('user_id', $userIds)->pluck('user_id')->all();
+    $deletable = array_values(array_diff($userIds, $stillLinked));
+    if (empty($deletable)) {
+        return 0;
+    }
+
+    DB::table('model_has_roles')->where('model_type', User::class)->whereIn('model_id', $deletable)->delete();
+    DB::table('model_has_permissions')->where('model_type', User::class)->whereIn('model_id', $deletable)->delete();
+
+    return DB::table('users')->whereIn('id', $deletable)->delete();
+};
+
+Route::prefix('system/cleanup')->group(function () use ($cleanupOrphanApprovalRequests, $deleteServiceTransactionCascade, $deleteUnusedUsers) {
+    Route::get('/service-transaction/{id}', function (int $id) use ($deleteServiceTransactionCascade) {
+        abort_unless(auth()->user()?->isSuperAdmin(), 403);
+        abort_unless(DB::table('service_transactions')->where('id', $id)->exists(), 404, 'Service transaction not found.');
+
+        $deleted = DB::transaction(fn () => $deleteServiceTransactionCascade($id));
+
+        return response()->json(['status' => 'deleted', 'type' => 'service_transaction', 'id' => $id, 'deleted' => $deleted]);
+    })->whereNumber('id')->name('system.cleanup.service-transaction');
+
+    Route::get('/cash-handover/{id}', function (int $id) {
+        abort_unless(auth()->user()?->isSuperAdmin(), 403);
+        abort_unless(DB::table('cash_handovers')->where('id', $id)->exists(), 404, 'Cash handover not found.');
+
+        $deleted = DB::transaction(function () use ($id): array {
+            $counts = [];
+            $counts['cash_handover_items'] = DB::table('cash_handover_items')->where('cash_handover_id', $id)->delete();
+            $counts['cash_handovers'] = DB::table('cash_handovers')->where('id', $id)->delete();
+
+            return array_filter($counts);
+        });
+
+        return response()->json(['status' => 'deleted', 'type' => 'cash_handover', 'id' => $id, 'deleted' => $deleted]);
+    })->whereNumber('id')->name('system.cleanup.cash-handover');
+
+    Route::get('/payroll-record/{id}', function (int $id) use ($cleanupOrphanApprovalRequests) {
+        abort_unless(auth()->user()?->isSuperAdmin(), 403);
+        abort_unless(DB::table('payroll_records')->where('id', $id)->exists(), 404, 'Payroll record not found.');
+
+        $deleted = DB::transaction(function () use ($id, $cleanupOrphanApprovalRequests): array {
+            $counts = [];
+            $reqIds = DB::table('financial_approval_request_items')->where('payroll_record_id', $id)->pluck('request_id')->all();
+            $counts['financial_approval_request_items'] = DB::table('financial_approval_request_items')->where('payroll_record_id', $id)->delete();
+            $counts['financial_approval_requests'] = $cleanupOrphanApprovalRequests($reqIds);
+            $counts['payroll_records'] = DB::table('payroll_records')->where('id', $id)->delete();
+
+            return array_filter($counts);
+        });
+
+        return response()->json(['status' => 'deleted', 'type' => 'payroll_record', 'id' => $id, 'deleted' => $deleted]);
+    })->whereNumber('id')->name('system.cleanup.payroll-record');
+
+    Route::get('/approval-request/{id}', function (int $id) {
+        abort_unless(auth()->user()?->isSuperAdmin(), 403);
+        abort_unless(DB::table('financial_approval_requests')->where('id', $id)->exists(), 404, 'Approval request not found.');
+
+        $deleted = DB::transaction(function () use ($id): array {
+            $counts = [];
+            $counts['financial_approval_request_items'] = DB::table('financial_approval_request_items')->where('request_id', $id)->delete();
+            $counts['financial_approval_request_companies'] = DB::table('financial_approval_request_companies')->where('request_id', $id)->delete();
+            $counts['financial_approval_request_logs'] = DB::table('financial_approval_request_logs')->where('request_id', $id)->delete();
+            $counts['financial_approval_requests'] = DB::table('financial_approval_requests')->where('id', $id)->delete();
+
+            return array_filter($counts);
+        });
+
+        return response()->json(['status' => 'deleted', 'type' => 'approval_request', 'id' => $id, 'deleted' => $deleted]);
+    })->whereNumber('id')->name('system.cleanup.approval-request');
+
+    Route::get('/employee/{id}', function (int $id) use ($cleanupOrphanApprovalRequests, $deleteServiceTransactionCascade, $deleteUnusedUsers) {
+        abort_unless(auth()->user()?->isSuperAdmin(), 403);
+        $emp = DB::table('employees')->where('id', $id)->first();
+        abort_unless($emp !== null, 404, 'Employee not found.');
+
+        $deleted = DB::transaction(function () use ($id, $emp, $cleanupOrphanApprovalRequests, $deleteServiceTransactionCascade, $deleteUnusedUsers): array {
+            $counts = [];
+            $txIds = DB::table('service_transactions')->where('employee_id', $id)->orWhere('executed_by', $id)->pluck('id')->all();
+            foreach ($txIds as $txId) {
+                foreach ($deleteServiceTransactionCascade($txId) as $tbl => $cnt) {
+                    $counts[$tbl] = ($counts[$tbl] ?? 0) + $cnt;
+                }
+            }
+
+            $reqIds = DB::table('financial_approval_request_items')->where('employee_id', $id)->pluck('request_id')->all();
+            $counts['financial_approval_request_items'] = ($counts['financial_approval_request_items'] ?? 0) + DB::table('financial_approval_request_items')->where('employee_id', $id)->delete();
+            $counts['financial_approval_requests'] = ($counts['financial_approval_requests'] ?? 0) + $cleanupOrphanApprovalRequests($reqIds);
+            $counts['payroll_records'] = DB::table('payroll_records')->where('employee_id', $id)->delete();
+            $counts['invoices'] = ($counts['invoices'] ?? 0) + DB::table('invoices')->where('employee_id', $id)->delete();
+            $counts['debts'] = ($counts['debts'] ?? 0) + DB::table('debts')->where('employee_id', $id)->delete();
+            $counts['employee_details'] = DB::table('employee_details')->where('employee_id', $id)->delete();
+            $counts['employees'] = DB::table('employees')->where('id', $id)->delete();
+
+            if ($emp->user_id) {
+                $counts['users'] = $deleteUnusedUsers([(int) $emp->user_id]);
+            }
+
+            return array_filter($counts);
+        });
+
+        return response()->json(['status' => 'deleted', 'type' => 'employee', 'id' => $id, 'deleted' => $deleted]);
+    })->whereNumber('id')->name('system.cleanup.employee');
+
+    Route::get('/company/{id}', function (int $id) use ($cleanupOrphanApprovalRequests, $deleteServiceTransactionCascade, $deleteUnusedUsers) {
+        abort_unless(auth()->user()?->isSuperAdmin(), 403);
+        abort_unless(DB::table('companies')->where('id', $id)->exists(), 404, 'Company not found.');
+
+        $deleted = DB::transaction(function () use ($id, $cleanupOrphanApprovalRequests, $deleteServiceTransactionCascade, $deleteUnusedUsers): array {
+            $counts = [];
+            $empIds = DB::table('employees')->where('company_id', $id)->pluck('id')->all();
+            $userIds = DB::table('employees')->where('company_id', $id)->whereNotNull('user_id')->pluck('user_id')->all();
+
+            $txIds = DB::table('service_transactions')->where('company_id', $id)->pluck('id')->all();
+            foreach ($txIds as $txId) {
+                foreach ($deleteServiceTransactionCascade($txId) as $tbl => $cnt) {
+                    $counts[$tbl] = ($counts[$tbl] ?? 0) + $cnt;
+                }
+            }
+
+            $reqIds = DB::table('financial_approval_request_companies')->where('company_id', $id)->pluck('request_id')
+                ->merge(DB::table('financial_approval_request_items')->where('company_id', $id)->pluck('request_id'))
+                ->unique()->values()->all();
+            $counts['financial_approval_request_items'] = ($counts['financial_approval_request_items'] ?? 0) + DB::table('financial_approval_request_items')->where('company_id', $id)->delete();
+            $counts['financial_approval_request_companies'] = DB::table('financial_approval_request_companies')->where('company_id', $id)->delete();
+            $counts['financial_approval_requests'] = ($counts['financial_approval_requests'] ?? 0) + $cleanupOrphanApprovalRequests($reqIds);
+
+            $counts['cash_handover_items'] = ($counts['cash_handover_items'] ?? 0) + DB::table('cash_handover_items')->where('company_id', $id)->delete();
+            $counts['cash_handovers'] = ($counts['cash_handovers'] ?? 0) + DB::table('cash_handovers')->where('company_id', $id)->delete();
+            $counts['invoices'] = ($counts['invoices'] ?? 0) + DB::table('invoices')->where('company_id', $id)->delete();
+            $counts['debts'] = ($counts['debts'] ?? 0) + DB::table('debts')->where('company_id', $id)->delete();
+            $counts['payroll_records'] = DB::table('payroll_records')->where('company_id', $id)->delete();
+            $counts['financial_receipts'] = ($counts['financial_receipts'] ?? 0) + DB::table('financial_receipts')->where('company_id', $id)->delete();
+
+            $counts['unified_deficiency_tasks'] = ($counts['unified_deficiency_tasks'] ?? 0) + DB::table('unified_deficiency_tasks')->where('company_id', $id)->delete();
+            $counts['unified_audit_logs'] = ($counts['unified_audit_logs'] ?? 0) + DB::table('unified_audit_logs')->where('company_id', $id)->delete();
+            $counts['company_attachments'] = DB::table('company_attachments')->where('company_id', $id)->delete();
+            $counts['company_department'] = DB::table('company_department')->where('company_id', $id)->delete();
+
+            if (! empty($empIds)) {
+                $counts['employee_details'] = DB::table('employee_details')->whereIn('employee_id', $empIds)->delete();
+            }
+            $counts['employees'] = DB::table('employees')->where('company_id', $id)->delete();
+            $counts['departments'] = DB::table('departments')->where('company_id', $id)->delete();
+            $counts['users'] = $deleteUnusedUsers($userIds);
+            $counts['companies'] = DB::table('companies')->where('id', $id)->delete();
+
+            return array_filter($counts);
+        });
+
+        return response()->json(['status' => 'deleted', 'type' => 'company', 'id' => $id, 'deleted' => $deleted]);
+    })->whereNumber('id')->name('system.cleanup.company');
+});
