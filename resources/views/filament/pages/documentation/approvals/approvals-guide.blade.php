@@ -627,7 +627,7 @@
                 <span>مشاركة الرابط</span>
             </button>
 
-            <button type="button" onclick="window.print()" class="carnet-btn carnet-btn-outline" title="طباعة الشرح أو حفظه كـ PDF">
+            <button type="button" onclick="window.print()" class="carnet-btn carnet-btn-outline" title="طباعة الشرح أو حفظه">
                 <span>🖨️</span>
                 <span>طباعة الدليل</span>
             </button>
@@ -656,6 +656,10 @@
         <a href="#sec-workflow" class="carnet-tab-link">
             <span>📋</span>
             <span>خطوات الاعتماد خطوة بخطوة</span>
+        </a>
+        <a href="#sec-notifications" class="carnet-tab-link">
+            <span>🔔</span>
+            <span>الإشعارات ومواعيد وصولها</span>
         </a>
         <a href="#sec-faq" class="carnet-tab-link">
             <span>❓</span>
@@ -710,6 +714,12 @@
                     </a>
                 </li>
                 <li class="carnet-index-item">
+                    <a href="#sec-notifications">
+                        <span class="icon">🔔</span>
+                        <span>الإشعارات: متى ولمن تصل؟</span>
+                    </a>
+                </li>
+                <li class="carnet-index-item">
                     <a href="#sec-faq">
                         <span class="icon">❓</span>
                         <span>الأسئلة الشائعة</span>
@@ -720,6 +730,7 @@
 
         <!-- المحتوى الرئيسي المتدفق (يسار) -->
         <main class="carnet-main-flow">
+            @include('filament.pages.documentation.charts.approvals-chart')
 
             <!-- القسم 1: فيديو الشرح التوضيحي (مطابق لتصميم كارنت مع شارة التشغيل الحمراء) -->
             <section id="sec-video" class="carnet-searchable-section">
@@ -744,7 +755,6 @@
                     </video>
                     <div class="carnet-video-caption">
                         <span>📹 فيديو توضيحي مسجل من واقع شاشات النظام</span>
-                        <span>مسار الفيديو: <code>/vidoes/approved.mp4</code></span>
                     </div>
                 </div>
             </section>
@@ -901,7 +911,44 @@
                 </div>
             </section>
 
-            <!-- القسم 7: الأسئلة الشائعة (FAQ) -->
+            <!-- القسم 7: الإشعارات (متى تصل ولمن؟) -->
+            <section id="sec-notifications" class="carnet-section-card carnet-searchable-section">
+                <h3 class="carnet-section-title">
+                    <span class="sec-icon">🔔</span>
+                    <span>الإشعارات: متى تصل ولمن تُرسل؟</span>
+                </h3>
+                <p style="margin: 0 0 14px 0; font-size: 13.5px; color: #475569; line-height: 1.8;">
+                    تختلف إشعارات الاعتماد بين سندات الأقساط والديون من جهة، ومعاملات الخدمات من جهة أخرى:
+                </p>
+                <div class="carnet-screens-grid">
+                    <div class="carnet-screen-box" style="border-right: 4px solid #64748b;">
+                        <h4 style="margin: 0 0 6px 0; font-size: 14px; font-weight: 800; color: #334155;">
+                            📄 سندات الأقساط وتحصيل الديون
+                        </h4>
+                        <p class="carnet-screen-desc">
+                            اعتماد السند أو إلغاء اعتماده أو تعديله في شاشات سداد الأقساط وتحصيل الديون لا يُصدر إشعارات تلقائية؛ وإنما يكتفي بتحديث الحالة في الجدول فوراً.
+                        </p>
+                    </div>
+                    <div class="carnet-screen-box" style="border-right: 4px solid #0284c7;">
+                        <h4 style="margin: 0 0 6px 0; font-size: 14px; font-weight: 800; color: #0284c7;">
+                            ⚙️ التشغيل في معاملات الخدمات
+                        </h4>
+                        <p class="carnet-screen-desc">
+                            تُرسل إشعارات للموظف المنفذ عند التكليف أو تجاوز موعد الاستحقاق، ولمنشئ المعاملة عند الإتمام، ولمعالجي التصعيد عند التصعيد، وللمنفذ والمصعّد عند الحل (دون إرسال إشعار لمتخذ الإجراء نفسه).
+                        </p>
+                    </div>
+                    <div class="carnet-screen-box" style="border-right: 4px solid #059669;">
+                        <h4 style="margin: 0 0 6px 0; font-size: 14px; font-weight: 800; color: #059669;">
+                            💰 القبض والعهد والمطالبات بالخدمات
+                        </h4>
+                        <p class="carnet-screen-desc">
+                            تسجيل تحصيل غير نقدي يُشعر مسؤولي تأكيد التحصيل، والتحصيل النقدي يُشعر مسؤولي العهد والإدارة العليا، وطلب توريد العهدة يُشعر مؤكدي التوريد، والمطالبة الشخصية تُشعر المعتمدين ثم مسؤولي الصرف ثم صاحب المطالبة، وعكس أي حركة يُشعر المخولين بالعكس والموظف المعني.
+                        </p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- القسم 8: الأسئلة الشائعة -->
             <section id="sec-faq" class="carnet-section-card carnet-searchable-section">
                 <h3 class="carnet-section-title">
                     <span class="sec-icon">❓</span>
@@ -911,31 +958,30 @@
                 <div class="carnet-faq-item">
                     <h5 class="carnet-faq-question">
                         <span>❓</span>
-                        <span>من يملك صلاحية اعتماد وإلغاء اعتماد السندات؟</span>
+                        <span>من يملك صلاحية اعتماد وإلغاء اعتماد السندات والمعاملات؟</span>
                     </h5>
                     <p class="carnet-faq-answer">
-                        صلاحية الاعتماد مقتصرة فقط على المشرف العام (Super Admin)، ملاك المنشأة، والمحاسبين الممنوحين صلاحيات:
-                        <code>approve_installment_payment</code> و <code>approve_debt_collection</code> و <code>approve_service_transaction</code>.
+                        صلاحية الاعتماد مقتصرة على المشرف العام، ملاك المنشأة، والمستخدمين الممنوحين صلاحيات اعتماد سداد الأقساط، أو اعتماد تحصيل الديون، أو اعتماد معاملات الخدمات، بالإضافة إلى صلاحيات تأكيد التحصيل وتوريد العهد واعتماد الصرف في معاملات الخدمات.
                     </p>
                 </div>
 
                 <div class="carnet-faq-item">
                     <h5 class="carnet-faq-question">
                         <span>❓</span>
-                        <span>ماذا يحدث عند الضغط على زر "اعتماد"؟</span>
+                        <span>ماذا يحدث عند الضغط على زر «اعتماد»؟</span>
                     </h5>
                     <p class="carnet-faq-answer">
-                        يتحول السند فوراً إلى حالة "معتمد" وتتغير شارته إلى اللون الأخضر، ويتم تأكيد صحة العملية في السجلات.
+                        تتحول حالة السند فوراً إلى «معتمد» باللون الأخضر كإجراء رقابي وتوثيقي داخل السجل، دون أن يُنشئ حركة خزينة تلقائية؛ حيث تتم حركات الخزينة في مسار القبض والتوريد والصرف المعتمد.
                     </p>
                 </div>
 
                 <div class="carnet-faq-item">
                     <h5 class="carnet-faq-question">
                         <span>❓</span>
-                        <span>هل يمكن التعديل على سند معتمد؟</span>
+                        <span>هل يمنع النظام تعديل السند المعتمد؟</span>
                     </h5>
                     <p class="carnet-faq-answer">
-                        لحماية البيانات، لا يجوز تعديل سند معتمد إلا بعد إلغاء اعتماده أولاً بالضغط على زر "إلغاء الاعتماد"، ثم إجراء التعديل وإعادة اعتماده مجدداً.
+                        لا يمنع النظام برمجياً تعديل السند المعتمد، لكن يُنصح إدارياً بإلغاء الاعتماد أولاً قبل التعديل ثم إعادة اعتماده حتى تبقى المراجعة موثقة وواضحة للمدققين.
                     </p>
                 </div>
             </section>

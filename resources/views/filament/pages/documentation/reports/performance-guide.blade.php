@@ -162,6 +162,7 @@
 
         <!-- المحتوى المتدفق الرئيسي (يسار) -->
         <main class="carnet-main-flow">
+            @include('filament.pages.documentation.charts.performance-chart')
 
             <!-- ==========================================================================
                  القسم: فيديو شرح منظومة الأداء

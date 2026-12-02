@@ -1959,8 +1959,8 @@
                     </svg>
                 </div>
                 <div class="carnet-title-text">
-                    <h1>شرح الخزنة وحركة الصندوق (Treasury and Cash Transactions)</h1>
-                    <p>دليل شامل لإدارة حركة السيولة النقدية، تسجيل سندات القبض والصرف، بنود الدفع والتحصيل، رقابة أرصدة الصناديق، ومطابقة العهد والإيداعات البنكية.</p>
+                    <h1>شرح الخزنة وحركة الصندوق</h1>
+                    <p>دليل تفصيلي لإدارة السيولة النقدية في شاشتي الملخص والسجل التفصيلي، تسجيل سندات القبض والصرف، الترقيم والرصيد التراكمي، واستلام العهد.</p>
                 </div>
             </div>
 
@@ -2006,7 +2006,11 @@
             </a>
             <a href="#sec-tips-treasury" class="carnet-tab-link">
                 <span>⭐</span>
-                <span>الرقابة المالية والجرد اليومي</span>
+                <span>الرقابة ومنع الحذف</span>
+            </a>
+            <a href="#sec-notifications-treasury" class="carnet-tab-link">
+                <span>🔔</span>
+                <span>الإشعارات ومواعيد وصولها</span>
             </a>
             <a href="#sec-faq-treasury" class="carnet-tab-link">
                 <span>❓</span>
@@ -2051,7 +2055,13 @@
                     <li class="carnet-index-item">
                         <a href="#sec-tips-treasury">
                             <span class="icon">⭐</span>
-                            <span>إجراءات الرقابة والجرد اليومي</span>
+                            <span>إجراءات الرقابة ومنع الحذف</span>
+                        </a>
+                    </li>
+                    <li class="carnet-index-item">
+                        <a href="#sec-notifications-treasury">
+                            <span class="icon">🔔</span>
+                            <span>الإشعارات: متى ولمن تصل؟</span>
                         </a>
                     </li>
                     <li class="carnet-index-item">
@@ -2065,12 +2075,13 @@
 
             <!-- المحتوى الرئيسي (يسار) -->
             <main class="carnet-main-flow">
+                @include('filament.pages.documentation.charts.treasury-chart')
 
                 <!-- القسم 1: مشغل فيديو الخزنة وحركة الصندوق -->
                 <section id="sec-video" class="carnet-searchable-section">
                     <div class="carnet-video-head">
                         <span class="carnet-play-badge" style="background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);">▶</span>
-                        <h2>مشاهدة فيديو شرح الخزنة وحركة الصندوق (Treasury and Cash Transactions)</h2>
+                        <h2>مشاهدة فيديو شرح الخزنة وحركة الصندوق</h2>
                     </div>
                     <p class="carnet-video-subtitle">
                         شاهد التطبيق العملي الكامل لكيفية تسجيل سندات القبض والصرف، تحديد بنود الحسابات، ربط الموظفين والمستفيدين، واحتساب رصيد الخزينة المتبقي:
@@ -2090,7 +2101,6 @@
                         </video>
                         <div class="carnet-video-caption">
                             <span>📹 فيديو توضيحي مسجل: سندات القبض والصرف وحركة الصندوق</span>
-                            <span>الملف: <code>/videos/Treasury and Cash Transactions.mp4</code></span>
                         </div>
                     </div>
                 </section>
@@ -2102,171 +2112,161 @@
                         <h2 class="carnet-card-title">فكرة الشاشة والرقابة على التدفقات النقدية</h2>
                     </div>
                     <p class="carnet-card-text">
-                        تُعد شاشة <strong>الخزنة وحركة الصندوق (Treasury and Cash Transactions)</strong> صمام الأمان للسيولة النقدية والمقبوضات اليومية في كل منشأة؛ حيث تُسجل كل ليرة وريال يدخل أو يخرج من خزينة الشركة بدقة متناهية وتربطه بسند رسمي:
+                        تُدار الخزينة عبر شاشتين متكاملتين: <strong>ملخص الخزينة</strong> (تجميع حسب المستفيد والمنشأة مع بطاقات الأرصدة الحالية) و<strong>السجل التفصيلي</strong> (جدول السندات الكامل مع أزرار الطباعة وتصدير كشف الحساب واستلام العهد النقدية والانتقال لطلبات الاعتماد):
                     </p>
                     <div class="carnet-tips-box" style="margin-top: 14px;">
                         <div class="carnet-tip-item" style="border-color: #0284c7; background: #f0f9ff; color: #0369a1;">
                             <span>📥</span>
                             <div>
-                                <strong>سندات القبض (Incoming / Receipts):</strong>
-                                توثيق إيرادات المبيعات، تحصيلات أقساط وسلف الموظفين، العمولات، والإيداعات النقدية؛ مما يزيد من رصيد الخزينة تلقائياً.
+                                <strong>سندات القبض (الوارد):</strong>
+                                توثيق تحصيلات الفواتير والخدمات وتوريد العهد النقدية وأي إيداعات نقدية أو بنكية؛ مما يزيد رصيد المنشأة التراكمي تلقائياً.
                             </div>
                         </div>
                         <div class="carnet-tip-item" style="border-color: #e11d48; background: #fff1f2; color: #be123c;">
                             <span>📤</span>
                             <div>
-                                <strong>سندات الصرف (Outgoing / Payments):</strong>
-                                توثيق سداد المصاريف التشغيلية، فواتير المشتريات، تسليم العهد النقدية، وصرف الرواتب النقدية؛ مما يخصم من رصيد الخزينة فوراً.
+                                <strong>سندات الصرف (المنصرف):</strong>
+                                توثيق سداد المصاريف التشغيلية وصرف المطالبات والرواتب المعتمدة؛ مما يخصم من رصيد الخزينة التراكمي للمنشأة.
                             </div>
                         </div>
                         <div class="carnet-tip-item" style="border-color: #059669; background: #ecfdf5; color: #065f46;">
                             <span>⚖️</span>
                             <div>
-                                <strong>الرصيد الدفتري واللحظي (Balance After):</strong>
-                                يحسب النظام الرصيد المتبقي للخزينة بعد كل حركة، مما يتيح للإدارة المالية والمحاسبين إجراء جرد مفاجئ ومطابقة النقدية الفعلية مع السجلات في أي لحظة.
+                                <strong>الرصيد بعد الحركة وحفظ وطباعة:</strong>
+                                يحسب النظام الرصيد التراكمي للمنشأة ذرياً بعد كل حركة، مع توفير زر «حفظ وطباعة السند» عند الإنشاء والتعديل وزر طباعة السند وكشف الحساب من السجل.
                             </div>
                         </div>
                     </div>
                 </section>
 
-                <!-- القسم 3: كيف تعمل الشاشة تفصيلياً (الحقول والعمليات) -->
+                <!-- القسم 3: كيف تعمل الشاشة تفصيلياً -->
                 <section id="sec-fields-treasury" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(2, 132, 199, 0.15); color: #0284c7;">⚙️</span>
                         <h2 class="carnet-card-title">كيف تعمل شاشة الخزنة تفصيلياً (10 حقول وعمليات أساسية)</h2>
                     </div>
                     <p class="carnet-card-text" style="margin-bottom: 20px;">
-                        فيما يلي تفكيك دقيق لكافة الحقول المحاسبية داخل نموذج حركة الخزينة من واقع كود النظام:
+                        فيما يلي تفصيل الحقول والعمليات الفعلية داخل نموذج حركة الخزينة:
                     </p>
 
                     <div class="carnet-field-grid">
 
-                        <!-- الحقل 1: رقم المعاملة ورقم السند -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
                                 <span class="carnet-field-code">1. أرقام الحركات والسندات</span>
-                                <span class="carnet-field-badge badge-calc">توليد آلي تسلسلي</span>
+                                <span class="carnet-field-badge badge-calc">توليد آلي بعد الحفظ</span>
                             </div>
                             <div class="carnet-field-body">
                                 <p>
-                                    يقوم النظام بتوليد <code>transaction_number</code> و <code>voucher_number</code> تسلسلي فريد وغير قابل للتكرار لكل سند قبض أو صرف، لضمان سهولة التتبع والتوثيق المالي والأرشفة.
+                                    يولّد النظام تلقائياً رقم الحركة ورقم السند التسلسلي الفريد لكل منشأة عند الحفظ، وتظهر هذه الأرقام مع الرصيد بعد الحركة في وضع العرض والتعديل بعد الإنشاء.
                                 </p>
                             </div>
                         </div>
 
-                        <!-- الحقل 2: تاريخ الحركة والمنشأة -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">2. تاريخ المعاملة والشركة</span>
+                                <span class="carnet-field-code">2. تاريخ المعاملة والمنشأة</span>
                                 <span class="carnet-field-badge badge-req">إلزامي أساسي</span>
                             </div>
                             <div class="carnet-field-body">
                                 <p>
-                                    تحديد <code>transaction_date</code> الذي يؤثر على التقارير المالية الدورية، واختيار المنشأة عبر <code>OrgSelect::company</code> لضمان فصل حسابات وخزن كل شركة بشكل مستقل.
+                                    تحديد تاريخ المعاملة (مع دعم التاريخ الهجري والميلادي)، واختيار المنشأة وفق صلاحيات المستخدم لعزل حركات وأرصدة كل منشأة بشكل مستقل.
                                 </p>
                             </div>
                         </div>
 
-                        <!-- الحقل 3: نوع الحركة (وارد / صادر) -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">3. نوع الحركة (Transaction Type)</span>
+                                <span class="carnet-field-code">3. نوع الحركة</span>
                                 <span class="carnet-field-badge badge-req">تحديد الأثر المالي</span>
                             </div>
                             <div class="carnet-field-body">
                                 <p>
-                                    تحديد ما إذا كانت الحركة: <code>وارد (Incoming)</code> كسند قبض يرفع رصيد الخزينة، أو <code>صادر (Outgoing)</code> كسند صرف يخفض رصيد الخزينة بموجب مبررات الصرف.
+                                    تحديد ما إذا كانت الحركة <strong>وارد</strong> (يزيد الرصيد) أو <strong>صادر</strong> (يخصم من الرصيد) عند حفظ الحركة.
                                 </p>
                             </div>
                         </div>
 
-                        <!-- الحقل 4: بند الدفع والتحصيل -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">4. بند الدفع والتحصيل (Item)</span>
+                                <span class="carnet-field-code">4. بند الدفع والتحصيل</span>
                                 <span class="carnet-field-badge badge-req">تصنيف محاسبي</span>
                             </div>
                             <div class="carnet-field-body">
                                 <p>
-                                    ربط الحركة ببند محدد من شاشة <code>payment_collection_item_id</code>؛ حيث يظهر التصنيف الرئيسي والفرعي (مثل: إيرادات عقود، سلف موظفين، مصاريف إدارية، صيانة ونظافة) لضبط شجرة الحسابات.
+                                    ربط الحركة ببند محدد من بنود الدفع والتحصيل (تصنيف رئيسي وفرعي) لتنظيم تقارير الإيرادات والمصروفات وكشف الحساب.
                                 </p>
                             </div>
                         </div>
 
-                        <!-- الحقل 5: المبلغ المالي -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">5. المبلغ المالي (Amount)</span>
+                                <span class="carnet-field-code">5. المبلغ المالي</span>
                                 <span class="carnet-field-badge badge-req">بالريال السعودي</span>
                             </div>
                             <div class="carnet-field-body">
                                 <p>
-                                    قيمة الحركة النقدية الفعلية المسددة أو المقبوضة؛ يتم التحقق برمجياً من عدم إدخال قيم سالبة، وفي سندات الصرف يتم التحقق من توفر رصيد كافٍ بالخزينة.
+                                    قيمة الحركة بالريال السعودي. في الحركات المالية التلقائية الموحدة (مثل الصرف المعتمد للرواتب أو الخدمات) يتحقق النظام من كفاية الرصيد قبل التنفيذ؛ بينما الإدخال اليدوي المباشر يمرر المبلغ المدخل مباشرة.
                                 </p>
                             </div>
                         </div>
 
-                        <!-- الحقل 6: تصنيف المستفيد / الدافع -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">6. تصنيف المستفيد (Beneficiary Type)</span>
-                                <span class="carnet-field-badge badge-sync">تفاعل ذكي لحظي</span>
+                                <span class="carnet-field-code">6. تصنيف المستفيد أو الدافع</span>
+                                <span class="carnet-field-badge badge-sync">3 خيارات معتمدة</span>
                             </div>
                             <div class="carnet-field-body">
                                 <p>
-                                    تحديد هوية الطرف الآخر: <code>موظف سعودي</code>، <code>موظف مقيم</code>، <code>عميل</code>، <code>مورد</code>، <code>شريك أو مالك</code>، أو <code>جهة أخرى</code> لتكييف الحقول المرتبطة به.
+                                    يقتصر الاختيار على ثلاث فئات فقط: <strong>موظف سعودي</strong>، أو <strong>موظف مقيم (غير سعودي)</strong>، أو <strong>أخرى / جهة خارجية</strong>.
                                 </p>
                             </div>
                         </div>
 
-                        <!-- الحقل 7: اختيار الموظف المستفيد -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">7. ربط الموظف (Employee Select)</span>
-                                <span class="carnet-field-badge badge-integ">ربط بالموارد البشرية</span>
+                                <span class="carnet-field-code">7. ربط الموظف</span>
+                                <span class="carnet-field-badge badge-integ">حسب الفئة المختارة</span>
                             </div>
                             <div class="carnet-field-body">
                                 <p>
-                                    في حال كان المستفيد موظفاً، يُفعل النظام حقل اختيار الموظف <code>employee_id</code> المربوط بالمنشأة عبر <code>TreasuryBeneficiaryService</code>، وينقل اسمه تلقائياً لحقل المستلم.
+                                    عند اختيار موظف سعودي أو مقيم، تظهر قائمة الموظفين المطابقة للفئة داخل المنشأة، ويُعبأ اسم المستلم تلقائياً في حقل المستلم أو الدافع.
                                 </p>
                             </div>
                         </div>
 
-                        <!-- الحقل 8: اسم المستلم أو الدافع الفعلي -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">8. المستلم أو الدافع (Recipient / Payer)</span>
+                                <span class="carnet-field-code">8. المستلم أو الدافع الفعلي</span>
                                 <span class="carnet-field-badge badge-req">توثيق الطرف الفعلي</span>
                             </div>
                             <div class="carnet-field-body">
                                 <p>
-                                    حقل <code>recipient_or_payer</code> يوثق الاسم الصريح للشخص أو المؤسسة التي سلمت أو استلمت المبلغ المالي لإثبات المسؤولية القانونية والمحاسبية.
+                                    حقل يوثق الاسم الصريح للشخص أو الجهة التي سلمت أو استلمت المبلغ المالي، ويظهر به التجميع في شاشة ملخص الخزينة.
                                 </p>
                             </div>
                         </div>
 
-                        <!-- الحقل 9: المسؤول المنفذ للحركة -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">9. المنفذ (Executed By)</span>
-                                <span class="carnet-field-badge badge-calc">أمين الصندوق المسجل</span>
+                                <span class="carnet-field-code">9. المسؤول المنفذ</span>
+                                <span class="carnet-field-badge badge-calc">تعبئة تلقائية</span>
                             </div>
                             <div class="carnet-field-body">
                                 <p>
-                                    يتم تعيين الموظف أو المستخدم الحالي تلقائياً كمنفذ للحركة <code>executed_by</code> لحفظ سجل المساءلة وتتبع من قام بقبض أو صرف النقدية من الخزينة.
+                                    يُعيّن الموظف المرتبط بالمستخدم الحالي تلقائياً كمنفذ للحركة، ولا يملك صلاحية تغييره إلا المشرف العام.
                                 </p>
                             </div>
                         </div>
 
-                        <!-- الحقل 10: الرصيد بعد الحركة والبيان -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">10. الرصيد بعد الحركة والوصف</span>
-                                <span class="carnet-field-badge badge-calc">رصيد دفتري تراكمي</span>
+                                <span class="carnet-field-code">10. الرصيد بعد الحركة والبيان</span>
+                                <span class="carnet-field-badge badge-calc">رصيد تراكمي مقفل</span>
                             </div>
                             <div class="carnet-field-body">
                                 <p>
-                                    يظهر حقل <code>balance_after</code> بعد حفظ السجل ليوضح الرصيد التراكمي المتبقي بالخزينة، مع حقل نصي تفصيلي <code>description</code> لشرح مبررات القيد والمرفقات.
+                                    يُحسب الرصيد التراكمي للمنشأة مع قفل السجل أثناء الإدخال لمنع تضارب الأرصدة، مع حقل بيان تفصيلي لشرح سبب السند.
                                 </p>
                             </div>
                         </div>
@@ -2274,84 +2274,101 @@
                     </div>
                 </section>
 
-                <!-- القسم 4: دورة تسجيل حركة الخزينة خطوة بخطوة -->
+                <!-- القسم 4: خطوات تسجيل حركة الخزينة -->
                 <section id="sec-workflow-treasury" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(2, 132, 199, 0.15); color: #0284c7;">📋</span>
-                        <h2 class="carnet-card-title">خطوات تسجيل واعتماد حركة الخزينة والصندوق</h2>
+                        <h2 class="carnet-card-title">خطوات تسجيل حركة الخزينة والصندوق</h2>
                     </div>
                     <div class="carnet-workflow-box">
                         <div class="carnet-step-card">
                             <span class="carnet-step-number" style="background: #0284c7;">1</span>
                             <div class="carnet-step-content">
-                                <h3>تحديد نوع السند والمنشأة والفرع</h3>
-                                <p>اختر ما إذا كنت بصدد تسجيل «سند قبض وارد» لإيداع نقدية، أو «سند صرف صادر» لإخراج نقدية، وحدد المنشأة التابعة.</p>
+                                <h3>تحديد المنشأة ونوع الحركة</h3>
+                                <p>اختر المنشأة وحدد ما إذا كانت الحركة «وارد» أو «صادر»، واختر تاريخ المعاملة وبند الدفع والتحصيل المناسب.</p>
                             </div>
                         </div>
                         <div class="carnet-step-card">
                             <span class="carnet-step-number" style="background: #0284c7;">2</span>
                             <div class="carnet-step-content">
-                                <h3>تحديد بند الحساب وهوية المستفيد</h3>
-                                <p>اختر بند التحصيل أو المصروف المناسب من القائمة، وحدد صفة المستفيد (موظف، عميل، مورد) لربطه بسجلاته فوراً.</p>
+                                <h3>تحديد فئة المستفيد واسمه</h3>
+                                <p>اختر فئة المستفيد (موظف سعودي، موظف مقيم، أو جهة خارجية) ليظهر الموظف أو يتم إدخال اسم المستلم/الدافع.</p>
                             </div>
                         </div>
                         <div class="carnet-step-card">
                             <span class="carnet-step-number" style="background: #0284c7;">3</span>
                             <div class="carnet-step-content">
-                                <h3>إدخال المبلغ المالي والبيان المحاسبي</h3>
-                                <p>أدخل قيمة المبلغ بالريال السعودي، ودون تفاصيل وفواتير السند في حقل الوصف لضمان سلامة المراجعة والتدقيق.</p>
+                                <h3>إدخال المبلغ والبيان والحفظ مع الطباعة</h3>
+                                <p>أدخل المبلغ والوصف، ثم اختر «حفظ» أو «حفظ وطباعة السند» لتوليد رقم الحركة والسند وحساب الرصيد التراكمي.</p>
                             </div>
                         </div>
                         <div class="carnet-step-card">
                             <span class="carnet-step-number" style="background: #0284c7;">4</span>
                             <div class="carnet-step-content">
-                                <h3>الحفظ وتحديث الرصيد وطباعة السند</h3>
-                                <p>بمجرد الحفظ، يُحدث النظام رصيد الصندوق لحظياً ويصدر رقم سند رسمي قابل للطباعة والتوقيع والتسليم للمستفيد.</p>
+                                <h3>المراجعة من الملخص والسجل التفصيلي</h3>
+                                <p>تابع الأرصدة من شاشة الملخص، أو استخدم السجل التفصيلي لطباعة السندات وتصدير كشف الحساب واستلام العهد النقدية.</p>
                             </div>
                         </div>
                     </div>
                 </section>
 
-                <!-- القسم 5: الرقابة المالية وإجراءات الجرد -->
+                <!-- القسم 5: الرقابة المالية ومنع الحذف -->
                 <section id="sec-tips-treasury" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(2, 132, 199, 0.15); color: #0284c7;">⭐</span>
-                        <h2 class="carnet-card-title">إرشادات الرقابة النقدية والجرد الدوري للخزن</h2>
+                        <h2 class="carnet-card-title">إجراءات الرقابة المالية ومنع الحذف</h2>
                     </div>
 
                     <div class="carnet-tips-box">
                         <div class="carnet-tip-item" style="border-color: #0284c7; background: #f0f9ff; color: #0369a1;">
+                            <span>🚫</span>
+                            <div>
+                                <strong>منع حذف حركات الخزينة نهائياً:</strong>
+                                حذف أي حركة خزينة معطّل برمجياً على مستوى الصلاحيات والنموذج لحفظ تسلسل الأرقام والأرصدة ومنع أي ثغرات محاسبية.
+                            </div>
+                        </div>
+                        <div class="carnet-tip-item" style="border-color: #0284c7; background: #f0f9ff; color: #0369a1;">
+                            <span>🔒</span>
+                            <div>
+                                <strong>تعديل الحركات وصلاحياته:</strong>
+                                يُسمح بالتعديل للمشرف العام والملاك ولمن يملك صلاحية تعديل حركات الخزينة، باستثناء حركات استرداد الفائض المالي المولّدة آلياً التي يُمنع تعديلها.
+                            </div>
+                        </div>
+                        <div class="carnet-tip-item" style="border-color: #0284c7; background: #f0f9ff; color: #0369a1;">
                             <span>🔍</span>
                             <div>
-                                <strong>الجرد اليومي لصندوق النقدية:</strong>
-                                التزم بإجراء مطابقة يومية في نهاية كل وردية عمل بين إجمالي النقدية الفعلية الموجودة في الدرج والرصيد الظاهر في حقل <code>balance_after</code>.
-                            </div>
-                        </div>
-                        <div class="carnet-tip-item" style="border-color: #0284c7; background: #f0f9ff; color: #0369a1;">
-                            <span>🧾</span>
-                            <div>
-                                <strong>تسوية العهد النقدية المؤقتة:</strong>
-                                عند صرف عهدة نقدية لموظف، يجب تسجيلها كسند صرف تحت بند «عهد موظفين»، ولا تُقفل العهدة إلا بتقديم الفواتير الضريبية الرسمية واسترداد المتبقي.
-                            </div>
-                        </div>
-                        <div class="carnet-tip-item" style="border-color: #0284c7; background: #f0f9ff; color: #0369a1;">
-                            <span>🏦</span>
-                            <div>
-                                <strong>التوريد البنكي للسيولة الفائضة:</strong>
-                                تجنب الاحتفاظ بمبالغ نقدية كبيرة في خزينة الفرع تفوق الحد التأميني المسموح؛ وقم بتوريد الفائض لحساب الشركة البنكي مع تسجيل سند صرف إيداع بنكي.
-                            </div>
-                        </div>
-                        <div class="carnet-tip-item" style="border-color: #0284c7; background: #f0f9ff; color: #0369a1;">
-                            <span>✍️</span>
-                            <div>
-                                <strong>التوقيع الحي على السندات:</strong>
-                                احرص على توقيع المستلم على السند الورقي المطبوع فور تسليم النقدية والاحتفاظ به في ملف سندات الصرف للمراجعة السنوية.
+                                <strong>الجرد اليومي وكشف الحساب:</strong>
+                                راجع الرصيد الحالي في شاشة الملخص وطابقه مع النقدية الفعلية، واستخدم تصدير كشف الحساب من السجل التفصيلي للمراجعة الدورية.
                             </div>
                         </div>
                     </div>
                 </section>
 
-                <!-- القسم 6: الأسئلة الشائعة حول الخزينة -->
+                <!-- القسم 6: الإشعارات (متى تصل ولمن؟) -->
+                <section id="sec-notifications-treasury" class="carnet-card carnet-searchable-section">
+                    <div class="carnet-card-title-group">
+                        <span class="carnet-card-icon-badge" style="background: rgba(2, 132, 199, 0.15); color: #0284c7;">🔔</span>
+                        <h2 class="carnet-card-title">الإشعارات: متى تصل ولمن تُرسل؟</h2>
+                    </div>
+                    <div class="carnet-tips-box">
+                        <div class="carnet-tip-item" style="border-color: #64748b; background: #f8fafc; color: #334155;">
+                            <span>📄</span>
+                            <div>
+                                <strong>حركات الخزينة اليدوية (إنشاء أو تعديل):</strong>
+                                لا يُرسل النظام إشعارات تلقائية عند تسجيل أو تعديل حركة خزينة مباشرة؛ وتُتابع الأرصدة والسندات من شاشات الخزينة وكشوفها.
+                            </div>
+                        </div>
+                        <div class="carnet-tip-item" style="border-color: #0284c7; background: #f0f9ff; color: #0369a1;">
+                            <span>🔗</span>
+                            <div>
+                                <strong>العمليات المرتبطة بالخزينة (العهد واعتماد الرواتب):</strong>
+                                الإشعارات المرتبطة بالخزينة تصدر من دورتين: دورة <strong>توريد العهد النقدية</strong> (تصل لمؤكدي استلام العهد والموظف المسلم)، ودورة <strong>اعتماد مسيرات الرواتب</strong> (تصل لمسؤولي الخزنة المخولين بالتعديل عند تقديم الطلب من المسير).
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- القسم 7: الأسئلة الشائعة حول الخزينة -->
                 <section id="sec-faq-treasury" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(2, 132, 199, 0.15); color: #0284c7;">❓</span>
@@ -2361,41 +2378,31 @@
                     <div class="carnet-faq-accordion">
                         <details class="carnet-faq-item">
                             <summary class="carnet-faq-summary">
-                                <span>هل يسمح النظام بصرف مبلغ يتجاوز رصيد الخزينة الحالي؟</span>
+                                <span>هل يمنع النظام الرصيد السالب في الخزينة؟</span>
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                النظام يراقب الرصيد النقدي المتاح لحظياً لمنع ظهور أرصدة سالبة (السحب على المكشوف) في الخزينة؛ وفي حال عدم توفر رصيد كافٍ، يتطلب الأمر تغذية الخزينة أولاً بسند قبض أو تحويل نقدي.
+                                في الحركات التلقائية الموحدة (مثل صرف الرواتب المعتمد وصرف معاملات الخدمات) يتحقق النظام من كفاية رصيد المنشأة قبل الصرف ويمنع الرصيد السالب؛ أما في سندات الإدخال اليدوي المباشر فيجب على المحاسب التأكد من توفر الرصيد قبل الحفظ.
                             </div>
                         </details>
 
                         <details class="carnet-faq-item">
                             <summary class="carnet-faq-summary">
-                                <span>كيف يتم تسجيل تحويل نقدية بين خزينتين أو فرعين؟</span>
+                                <span>هل يمكن حذف سند حركة خزينة بعد حفظه؟</span>
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                يتم ذلك بقيدين متقابلين: «سند صرف صادر» من الخزينة المحولة، و«سند قبض وارد» في الخزينة المستلمة تحت بند «تحويلات داخلية نقدية»، مع توثيق أرقام السندين لضمان توازن الحسابات.
+                                لا، حذف حركات الخزينة ممنوع نهائياً على الجميع لحفظ تسلسل الأرصدة والأرقام؛ وعند وجود خطأ يُعدّل السند من قِبل المخولين بالتعديل أو يُعالج بقيد عكسي.
                             </div>
                         </details>
 
                         <details class="carnet-faq-item">
                             <summary class="carnet-faq-summary">
-                                <span>هل يمكن تعديل أو حذف سند حركة خزينة بعد اعتماده؟</span>
+                                <span>ما الفرق بين شاشة ملخص الخزينة والسجل التفصيلي؟</span>
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                حفاظاً على النزاهة المحاسبية، تقتصر صلاحية تعديل السندات المالية على المشرفين الماليين (Super Admins) فقط؛ ويفضل محاسبياً تسجيل سند عكسي بدلاً من حذف السند الأصلي لتوثيق تاريخ الحركات.
-                            </div>
-                        </details>
-
-                        <details class="carnet-faq-item">
-                            <summary class="carnet-faq-summary">
-                                <span>أين تنعكس حركات الخزينة في القوائم والتقارير المالية؟</span>
-                                <span>▼</span>
-                            </summary>
-                            <div class="carnet-faq-body">
-                                تنعكس حركات الخزينة مباشرة في كشف حركة الصندوق اليومي، ميزان المراجعة، حساب الأستاذ المساعد للخزينة، وقائمة التدفقات النقدية الدورية.
+                                شاشة الملخص تجمع الحركات حسب المستفيد والمنشأة وتعرض مؤشرات الأرصدة الحالية مع نافذة تفاصيل لكل مستفيد؛ بينما السجل التفصيلي يعرض كل سند منفرداً مع أزرار الطباعة وتصدير كشف الحساب واستلام العهد النقدية والوصول لطلبات الاعتماد.
                             </div>
                         </details>
                     </div>
@@ -2416,8 +2423,8 @@
                     </svg>
                 </div>
                 <div class="carnet-title-text">
-                    <h1>شرح الأقساط والسلف (Installments and Advances)</h1>
-                    <p>دليل شامل لإدارة أقساط وسلف الموظفين، جدولة السداد، سندات التسديد المباشرة، والاقتطاع التلقائي من الراتب الشهري.</p>
+                    <h1>شرح الأقساط والسلف</h1>
+                    <p>دليل تفصيلي لإدارة أقساط وسلف الموظفين والأطراف الخارجية، جدولة الأقساط، سندات التسديد المباشرة، ومتابعة الأرصدة المتبقية.</p>
                 </div>
             </div>
 
@@ -2459,7 +2466,7 @@
             </a>
             <a href="#sec-payments-inst" class="carnet-tab-link">
                 <span>💸</span>
-                <span>سداد الأقساط (Installment Payments)</span>
+                <span>سداد الأقساط</span>
             </a>
             <a href="#sec-workflow-inst" class="carnet-tab-link">
                 <span>📋</span>
@@ -2467,7 +2474,11 @@
             </a>
             <a href="#sec-tips-inst" class="carnet-tab-link">
                 <span>⭐</span>
-                <span>إرشادات وضوابط نظامية</span>
+                <span>ضوابط وإرشادات</span>
+            </a>
+            <a href="#sec-notifications-inst" class="carnet-tab-link">
+                <span>🔔</span>
+                <span>الإشعارات ومواعيد وصولها</span>
             </a>
             <a href="#sec-faq-inst" class="carnet-tab-link">
                 <span>❓</span>
@@ -2506,7 +2517,7 @@
                     <li class="carnet-index-item">
                         <a href="#sec-payments-inst">
                             <span class="icon">💸</span>
-                            <span>سداد الأقساط (Payments)</span>
+                            <span>سداد الأقساط</span>
                         </a>
                     </li>
                     <li class="carnet-index-item">
@@ -2518,7 +2529,13 @@
                     <li class="carnet-index-item">
                         <a href="#sec-tips-inst">
                             <span class="icon">⭐</span>
-                            <span>ضوابط نظامية وإرشادات</span>
+                            <span>ضوابط وإرشادات</span>
+                        </a>
+                    </li>
+                    <li class="carnet-index-item">
+                        <a href="#sec-notifications-inst">
+                            <span class="icon">🔔</span>
+                            <span>الإشعارات: متى ولمن تصل؟</span>
                         </a>
                     </li>
                     <li class="carnet-index-item">
@@ -2532,15 +2549,16 @@
 
             <!-- المحتوى الرئيسي (يسار) -->
             <main class="carnet-main-flow">
+                @include('filament.pages.documentation.charts.installments-chart')
 
                 <!-- القسم 1: مشغل فيديو الأقساط والسلف -->
                 <section id="sec-video-inst" class="carnet-searchable-section">
                     <div class="carnet-video-head">
                         <span class="carnet-play-badge" style="background: linear-gradient(135deg, #d97706 0%, #b45309 100%);">▶</span>
-                        <h2>مشاهدة فيديو شرح الأقساط والسلف (Installments and Advances)</h2>
+                        <h2>مشاهدة فيديو شرح الأقساط والسلف</h2>
                     </div>
                     <p class="carnet-video-subtitle">
-                        شاهد التطبيق العملي الكامل لكيفية إنشاء أقساط وسلف الموظفين، تعيين خطط السداد الشهرية، تسجيل دفعات التسديد، والاقتطاع التلقائي من مسيرات الرواتب:
+                        شاهد التطبيق العملي لكيفية إنشاء أقساط وسلف الموظفين والأطراف الخارجية، تعيين خطط السداد الشهرية، وتسجيل سندات التسديد:
                     </p>
 
                     <div class="carnet-video-box">
@@ -2552,8 +2570,7 @@
                             متصفحك لا يدعم تشغيل الفيديو المباشر.
                         </video>
                         <div class="carnet-video-caption">
-                            <span>📹 فيديو توضيحي مسجل: دورة الأقساط والسلف وسندات السداد والربط بالرواتب</span>
-                            <span>الملف: <code>/videos/Installments and Advances.mp4</code></span>
+                            <span>📹 فيديو توضيحي مسجل: دورة الأقساط والسلف وسندات السداد</span>
                         </div>
                     </div>
                 </section>
@@ -2562,366 +2579,322 @@
                 <section id="sec-concept-inst" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(217, 119, 6, 0.15); color: #d97706;">💡</span>
-                        <h2 class="carnet-card-title">فكرة الشاشة والتكامل المالي مع الرواتب</h2>
+                        <h2 class="carnet-card-title">فكرة الشاشة وبنية الأقساط والسلف</h2>
                     </div>
                     <p class="carnet-card-text">
-                        تُمثل شاشة <strong>الأقساط والسلف (Installments and Advances)</strong> المركز الرئيسي لإدارة كافة أشكال التمويل والديون المستحقة على الموظفين أو العملاء الخارجيين. تدعم الشاشة نوعين أساسيين من العمليات:
+                        تُدار الأقساط والسلف عبر شاشتين: <strong>ملخص الأقساط والسلف</strong> (تجميع حسب المستفيد مع نافذة تفاصيل وتصدير) و<strong>السجل التفصيلي</strong> (عرض كافة السجلات والبحث والفلترة). وتدعم الشاشة نوعين من العمليات:
                     </p>
                     <div class="carnet-tips-box" style="margin-top: 14px;">
                         <div class="carnet-tip-item" style="border-color: #d97706;">
                             <span>💳</span>
                             <div>
-                                <strong>الأقساط (Installments):</strong>
-                                تُستخدم لتوثيق أي مبلغ مالي يُصرف للموظف أو طرف خارجي كدين مقسّط على فترة زمنية محددة (شهرية)، مثل: قروض شخصية، شراء أجهزة، تمويل سيارات، أو أي التزام مالي يُسدد على أقساط منتظمة.
+                                <strong>الأقساط:</strong>
+                                لتوثيق المبالغ المقسّطة على فترة شهرية للموظفين أو الأطراف الخارجية مع جدول استحقاقات وتتبع السداد.
                             </div>
                         </div>
                         <div class="carnet-tip-item" style="border-color: #d97706;">
                             <span>💵</span>
                             <div>
-                                <strong>السلف (Advances):</strong>
-                                تُستخدم لتوثيق المبالغ النقدية المصروفة مقدماً للموظف على حساب راتبه المستقبلي. يقوم النظام تلقائياً بخصم قسط السلفة شهرياً من مسير الراتب حتى السداد الكامل.
+                                <strong>السلف:</strong>
+                                لتوثيق المبالغ النقدية المصروفة مقدماً للموظف مع تحديد خطة سدادها ومتابعتها عبر سندات سداد الأقساط.
                             </div>
                         </div>
                         <div class="carnet-tip-item" style="border-color: #d97706;">
                             <span>🔗</span>
                             <div>
-                                <strong>التكامل مع مسيرات الرواتب:</strong>
-                                عند إعداد مسير راتب شهري، يقوم محرك <code>PayrollCalculationService</code> تلقائياً بفحص الأقساط والسلف المستحقة على الموظف للشهر الحالي ويخصمها من صافي الراتب، مما يمنع نسيان التحصيل ويضمن السداد المنتظم.
+                                <strong>الاستقلالية عن احتساب الرواتب التلقائي:</strong>
+                                الأقساط والسلف مفصولة تماماً عن حساب مسيرات الرواتب الشهرية ولا تُخصم تلقائياً من الراتب؛ بل تُسدد عبر شاشة «سداد الأقساط» (نقدياً، أو بربط سند بمسير راتب، أو بتحويل بنكي).
                             </div>
                         </div>
                         <div class="carnet-tip-item" style="border-color: #d97706;">
                             <span>👥</span>
                             <div>
-                                <strong>دعم المستفيدين الداخليين والخارجيين:</strong>
-                                يمكن تسجيل الأقساط لموظفي الشركة (داخلي) أو لأطراف خارجية مثل العملاء أو الموردين (خارجي)، مع توثيق بيانات الهوية ومعلومات التواصل والكفيل/الضامن.
+                                <strong>المستفيدون الداخليون والخارجيون:</strong>
+                                يدعم النظام تسجيل القسط لموظف تابع للمنشأة (داخلي) أو لطرف خارجي (خارجي) مع توثيق الهوية والتواصل والكفيل/الضامن.
                             </div>
                         </div>
                     </div>
                 </section>
 
-                <!-- القسم 3: كيف تعمل شاشة الأقساط تفصيلياً (الحقول والعمليات) -->
+                <!-- القسم 3: حقول نموذج الأقساط والسلف -->
                 <section id="sec-fields-inst" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(217, 119, 6, 0.15); color: #d97706;">⚙️</span>
-                        <h2 class="carnet-card-title">كيف تعمل شاشة الأقساط والسلف تفصيلياً (10 حقول وعمليات أساسية)</h2>
+                        <h2 class="carnet-card-title">تفصيل الحقول داخل نموذج القسط أو السلفة (10 حقول)</h2>
                     </div>
-                    <p class="carnet-card-text" style="margin-bottom: 20px;">
-                        فيما يلي تفكيك دقيق لكافة الحقول والأقسام داخل نموذج إنشاء قسط أو سلفة جديدة:
-                    </p>
 
                     <div class="carnet-field-grid">
 
-                        <!-- الحقل 1: نوع العملية -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">1. نوع العملية (Transaction Type)</span>
+                                <span class="carnet-field-code">1. نوع العملية</span>
                                 <span class="carnet-field-badge badge-req">إلزامي أساسي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>
-                                    تحديد ما إذا كان السجل <code>قسط (Installment)</code> مقسّط على أشهر، أو <code>سلفة (Advance)</code> مبلغ نقدي مسبق يُخصم من الراتب. هذا الاختيار يحدد نوع القسط المتاح ويؤثر على آلية الاستقطاع من مسير الرواتب.
-                                </p>
+                                <p>اختيار ما إذا كان السجل <strong>قسط</strong> أو <strong>سلفة</strong>، ويترتب عليه ترقيم السجل تلقائياً ببادئة مميزة لكل نوع.</p>
                             </div>
                         </div>
 
-                        <!-- الحقل 2: نوع المستفيد -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">2. نوع المستفيد (Beneficiary Type)</span>
+                                <span class="carnet-field-code">2. نوع المستفيد</span>
                                 <span class="carnet-field-badge badge-req">إلزامي أساسي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>
-                                    <code>داخلي (Internal)</code>: موظف تابع للمنشأة — يظهر حقل اختيار الشركة والموظف.<br>
-                                    <code>خارجي (External)</code>: عميل أو طرف خارجي — تظهر حقول إدخال الاسم ورقم الهوية والهاتف والعنوان والبريد الإلكتروني يدوياً.
-                                </p>
+                                <p><strong>داخلي:</strong> اختيار المنشأة والموظف.<br><strong>خارجي:</strong> إدخال الاسم ورقم الهوية والهاتف والعنوان والبريد الإلكتروني يدوياً.</p>
                             </div>
                         </div>
 
-                        <!-- الحقل 3: تاريخ التسجيل والحالة -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">3. تاريخ التسجيل والحالة (Date & Status)</span>
-                                <span class="carnet-field-badge badge-sync">تحديث تلقائي</span>
+                                <span class="carnet-field-code">3. تاريخ التسجيل والحالة</span>
+                                <span class="carnet-field-badge badge-sync">4 حالات معتمدة</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>
-                                    <code>installment_date</code>: تاريخ تسجيل القسط/السلفة (يُعبأ بتاريخ اليوم افتراضياً).<br>
-                                    <code>status</code>: حالة القسط — مفتوح (Open)، جاري السداد (In Progress)، مكتمل (Completed)، ملغي (Cancelled). تتحدث الحالة تلقائياً مع كل عملية سداد.
-                                </p>
+                                <p>يُعبأ تاريخ اليوم افتراضياً، والحالات المعتمدة هي: <strong>نشط / ساري</strong>، <strong>مكتمل المسدد</strong>، <strong>متأخر الاستحقاق</strong>، و<strong>ملغي</strong>.</p>
                             </div>
                         </div>
 
-                        <!-- الحقل 4: الشركة والموظف -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">4. الشركة والموظف (Company & Employee)</span>
+                                <span class="carnet-field-code">4. المنشأة والموظف</span>
                                 <span class="carnet-field-badge badge-sync">مزامنة تلقائية</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>
-                                    عند اختيار المستفيد الداخلي، يتم اختيار الشركة عبر مكون <code>OrgSelect::company</code> مع حصر الموظفين التابعين لها. عند اختيار الموظف، يتم مزامنة الشركة تلقائياً من بيانات عقد الموظف.
-                                </p>
+                                <p>عند اختيار المستفيد الداخلي تُعرض المنشآت المصرح بها وموظفوها، وتُزامن المنشأة تلقائياً عند تحديد الموظف.</p>
                             </div>
                         </div>
 
-                        <!-- الحقل 5: نوع القسط/السلفة -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">5. نوع القسط / السلفة (Installment Type)</span>
+                                <span class="carnet-field-code">5. نوع القسط أو السلفة</span>
                                 <span class="carnet-field-badge badge-integ">قابل للإنشاء المباشر</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>
-                                    يتم تصنيف الأقساط تحت أنواع مخصصة (ديون، سلف، أخرى) محفوظة في <code>InstallmentTypes</code>. يمكن إنشاء نوع جديد مباشرة من نافذة منبثقة أثناء التسجيل دون مغادرة الشاشة، مع تحديد التصنيف (ديون Debts / سلف Advances / أخرى Others).
-                                </p>
+                                <p>تصنيف السجل تحت أنواع مخصصة (ديون، سلف، أخرى) مع إمكانية إضافة نوع جديد مباشرة من نافذة سريعة داخل النموذج.</p>
                             </div>
                         </div>
 
-                        <!-- الحقل 6: المبلغ الإجمالي والدفعة المقدمة -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">6. المبلغ الإجمالي والدفعة المقدمة (Total & Down Payment)</span>
+                                <span class="carnet-field-code">6. المبلغ الإجمالي والدفعة المقدمة</span>
                                 <span class="carnet-field-badge badge-calc">إعادة حساب تلقائي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>
-                                    <code>total_amount</code>: المبلغ الكلي للقسط أو السلفة بالريال السعودي (SAR).<br>
-                                    <code>down_payment</code>: الدفعة المقدمة (إن وُجدت) التي تُخصم مباشرة من الإجمالي.<br>
-                                    عند تغيير أي من القيمتين، يعيد النظام حساب القسط الشهري والمتبقي فوراً عبر دالة <code>recalculateLoan</code>.
-                                </p>
+                                <p>إدخال المبلغ الكلي بالريال السعودي والدفعة المقدمة (إن وُجدت)، ليُعاد حساب القسط الشهري والمبلغ المتبقي لحظياً.</p>
                             </div>
                         </div>
 
-                        <!-- الحقل 7: عدد الأشهر والقسط الشهري -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">7. عدد الأشهر والقسط الشهري (Months & Monthly Amount)</span>
-                                <span class="carnet-field-badge badge-calc">معادلة آلية</span>
+                                <span class="carnet-field-code">7. عدد الأشهر والقسط الشهري</span>
+                                <span class="carnet-field-badge badge-calc">قابل للتعديل</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>
-                                    <code>months_count</code>: عدد أشهر التقسيط (الحد الأدنى شهر واحد).<br>
-                                    <code>monthly_amount</code>: القسط الشهري المحسوب تلقائياً:<br>
-                                    <code>القسط الشهري = (المبلغ الإجمالي - الدفعة المقدمة) ÷ عدد الأشهر</code><br>
-                                    يتم إعادة الحساب لحظياً عند تعديل أي من المدخلات.
-                                </p>
+                                <p>يُحسب القسط الشهري تلقائياً بقسمة (الإجمالي − الدفعة المقدمة) على عدد الأشهر، مع إمكانية تعديل قيمة القسط الشهري يدوياً عند الحاجة.</p>
                             </div>
                         </div>
 
-                        <!-- الحقل 8: المسدد والمتبقي -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">8. المبلغ المسدد والمتبقي (Paid & Remaining)</span>
+                                <span class="carnet-field-code">8. المبلغ المسدد والمتبقي</span>
                                 <span class="carnet-field-badge badge-calc">تحديث فوري</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>
-                                    <code>paid_amount</code>: إجمالي المبالغ المسددة حتى الآن.<br>
-                                    <code>remaining_amount</code>: المتبقي غير المسدد، يُحسب آلياً:<br>
-                                    <code>المتبقي = المبلغ الإجمالي - الدفعة المقدمة - المسدد</code><br>
-                                    الحقل معطّل (للقراءة فقط) لمنع التعديل اليدوي وضمان الدقة.
-                                </p>
+                                <p>المتبقي = الإجمالي − الدفعة المقدمة − إجمالي السندات المسددة. ويتحدث تلقائياً فور حفظ أي سند سداد، مع إكمال الحالة آلياً عند وصول المتبقي للصفر.</p>
                             </div>
                         </div>
 
-                        <!-- الحقل 9: تواريخ الاستحقاق والمنفذ -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">9. تواريخ الاستحقاق والمنفذ (Dates & Executor)</span>
+                                <span class="carnet-field-code">9. تواريخ الاستحقاق والمنفذ</span>
                                 <span class="carnet-field-badge badge-opt">اختياري</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>
-                                    <code>start_due_date</code>: تاريخ بداية استحقاق أول قسط.<br>
-                                    <code>final_due_date</code>: الموعد النهائي للسداد الكامل.<br>
-                                    <code>executed_by</code>: الموظف المسؤول عن تنفيذ/توثيق العملية (يُعبأ تلقائياً بالمستخدم الحالي، ولا يمكن تغييره إلا بواسطة المشرف الأعلى).
-                                </p>
+                                <p>تحديد تاريخ بداية الاستحقاق والموعد النهائي للسداد، مع تعيين الموظف المنفذ تلقائياً بالمستخدم الحالي (ويُسمح بتغييره للمشرف العام فقط).</p>
                             </div>
                         </div>
 
-                        <!-- الحقل 10: الكفيل/الضامن والإشعارات -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">10. الكفيل والإشعارات (Guarantor & Notifications)</span>
-                                <span class="carnet-field-badge badge-doc">توثيق قانوني</span>
+                                <span class="carnet-field-code">10. الضامن وبيانات التذكير</span>
+                                <span class="carnet-field-badge badge-doc">توثيق مرجعي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>
-                                    <code>guarantor_id</code>: اختيار كفيل/ضامن من قائمة الضامنين أو إنشاء ضامن جديد مباشرة (اسم، هوية، هاتف، وظيفة، عنوان).<br>
-                                    <code>notify_employee_id</code>: تعيين موظف يتلقى إشعارات تذكير بمواعيد السداد.<br>
-                                    <code>notification_notes</code>: ملاحظات إضافية تُرفق مع الإشعار.
-                                </p>
+                                <p>إمكانية اختيار أو إضافة ضامن، وحقل مرجعي لتسجيل الموظف المسؤول وملاحظات التنبيه للمتابعة الإدارية.</p>
                             </div>
                         </div>
 
                     </div>
                 </section>
 
-                <!-- القسم 4: سداد الأقساط (Installment Payments) -->
+                <!-- القسم 4: سداد الأقساط -->
                 <section id="sec-payments-inst" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(217, 119, 6, 0.15); color: #d97706;">💸</span>
-                        <h2 class="carnet-card-title">شاشة سداد الأقساط (Installment Payments) — سندات التسديد</h2>
+                        <h2 class="carnet-card-title">شاشة سداد الأقساط — سندات التسديد</h2>
                     </div>
                     <p class="carnet-card-text" style="margin-bottom: 16px;">
-                        شاشة منفصلة لتسجيل كل عملية سداد فردية مقابل قسط أو سلفة قائمة. كل سند سداد يُحدّث المبلغ المسدد والمتبقي في القسط الأصلي تلقائياً:
+                        شاشة مخصصة لتسجيل كل دفعة سداد مقابل قسط أو سلفة قائمة (ومرتبطة أيضاً بجدولة الأقساط الشهرية عند وجودها)، مع خيار «حفظ وطباعة السند» وزر طباعة السند من الجدول:
                     </p>
 
                     <div class="carnet-field-grid">
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">نوع السداد (Payment Type)</span>
+                                <span class="carnet-field-code">نوع السداد</span>
                                 <span class="carnet-field-badge badge-req">إلزامي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>تحديد ما إذا كان السند لسداد <code>قسط (Installment)</code> أو <code>سلفة (Advance)</code>، ويؤثر على قائمة الأقساط المتاحة للاختيار.</p>
+                                <p>تحديد ما إذا كان السند لسداد <strong>قسط</strong> أو <strong>سلفة</strong> لتصفية السجلات المفتوحة المطابقة.</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">اختيار القسط المستهدف (Installment)</span>
+                                <span class="carnet-field-code">اختيار القسط المستهدف</span>
                                 <span class="carnet-field-badge badge-sync">فلترة ذكية</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>يعرض فقط الأقساط النشطة ذات المتبقي الأكبر من صفر. عند اختيار القسط، يتم تعبئة المبلغ الشهري المستحق تلقائياً، ومزامنة بيانات الشركة والموظف.</p>
+                                <p>يعرض الأقساط أو السلف ذات المتبقي الأكبر من صفر، ويعبئ القيمة المستحقة ومعلومات المنشأة والموظف تلقائياً.</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">مبلغ السداد (Amount)</span>
-                                <span class="carnet-field-badge badge-req">إلزامي</span>
+                                <span class="carnet-field-code">مبلغ السداد</span>
+                                <span class="carnet-field-badge badge-req">تحديث فوري</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>المبلغ المراد سداده في هذه الدفعة بالريال السعودي. يُعبأ تلقائياً بقيمة القسط الشهري، ويمكن تعديله لسداد مبلغ أكبر أو أقل حسب الاتفاق.</p>
+                                <p>بمجرد حفظ سند السداد يُجمع المبلغ فوراً ضمن المسدد ويُخصم من المتبقي في القسط الأصلي (وفي القسط المجدول إن كان مرتبطاً به).</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">مصدر السداد (Payment Source)</span>
-                                <span class="carnet-field-badge badge-integ">ربط بالخزينة والرواتب</span>
+                                <span class="carnet-field-code">مصدر السداد</span>
+                                <span class="carnet-field-badge badge-integ">3 مصادر معتمدة</span>
                             </div>
                             <div class="carnet-field-body">
                                 <p>
-                                    <code>نقدي (Cash)</code>: يتم ربط السند بحركة خزينة واردة.<br>
-                                    <code>خصم من الراتب (Payroll Deduction)</code>: يتم ربط السند بمسير راتب محدد للخصم التلقائي.<br>
-                                    <code>تحويل بنكي (Bank Transfer)</code>: توثيق رقم التحويل.
+                                    <strong>نقدي:</strong> يرتبط بحركة خزينة واردة.<br>
+                                    <strong>خصم من الراتب:</strong> يرتبط بسجل مسير راتب محدد.<br>
+                                    <strong>تحويل بنكي:</strong> لتوثيق التحويلات البنكية.
                                 </p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">حالة الاعتماد (Approval Status)</span>
+                                <span class="carnet-field-code">حالة الاعتماد الإداري</span>
                                 <span class="carnet-field-badge badge-doc">صلاحيات محددة</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>يبدأ السند بحالة <code>غير معتمد (Unapproved)</code>، ولا يؤثر على المتبقي حتى اعتماده من صاحب الصلاحية. يمنع النظام التعديل على السندات المعتمدة إلا للمشرفين.</p>
+                                <p>يبدأ السند بحالة «غير معتمد» ويمكن اعتماده أو إلغاء اعتماده من الجدول لمن يملك الصلاحية، مع ملاحظة أن الرصيد المتبقي يتحدث فور الحفظ.</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">رقم السند والتاريخ (Voucher & Date)</span>
+                                <span class="carnet-field-code">رقم السند والتاريخ</span>
                                 <span class="carnet-field-badge badge-calc">توليد آلي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>يتم توليد <code>voucher_number</code> تسلسلي فريد تلقائياً بعد الحفظ لتوثيق السند. تاريخ السداد <code>payment_date</code> يُعبأ بتاريخ اليوم افتراضياً.</p>
+                                <p>يُولد رقم السند التسلسلي تلقائياً عند الحفظ ويُعبأ تاريخ السداد بتاريخ اليوم افتراضياً مع دعم التاريخ الهجري والميلادي.</p>
                             </div>
                         </div>
 
                     </div>
                 </section>
 
-                <!-- القسم 5: دورة إنشاء القسط وجدولة السداد -->
+                <!-- القسم 5: دورة إنشاء القسط والسداد -->
                 <section id="sec-workflow-inst" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(217, 119, 6, 0.15); color: #d97706;">📋</span>
-                        <h2 class="carnet-card-title">دورة إنشاء قسط/سلفة وجدولة السداد خطوة بخطوة</h2>
+                        <h2 class="carnet-card-title">دورة إنشاء قسط أو سلفة وسدادها خطوة بخطوة</h2>
                     </div>
                     <div class="carnet-workflow-box">
                         <div class="carnet-step-card">
                             <span class="carnet-step-number" style="background: #d97706;">1</span>
                             <div class="carnet-step-content">
                                 <h3>تحديد نوع العملية والمستفيد</h3>
-                                <p>اختر نوع العملية (قسط أو سلفة) ونوع المستفيد (موظف داخلي أو طرف خارجي). في حالة المستفيد الداخلي، اختر الشركة والموظف؛ وفي حالة الخارجي، أدخل بيانات الهوية والتواصل.</p>
+                                <p>اختر قسط أو سلفة، وحدد المستفيد (موظف داخلي أو طرف خارجي) وأدخل بياناته.</p>
                             </div>
                         </div>
                         <div class="carnet-step-card">
                             <span class="carnet-step-number" style="background: #d97706;">2</span>
                             <div class="carnet-step-content">
-                                <h3>إدخال البيانات المالية وخطة التقسيط</h3>
-                                <p>أدخل المبلغ الإجمالي، الدفعة المقدمة (إن وُجدت)، وعدد أشهر السداد. سيحسب النظام القسط الشهري والمتبقي تلقائياً. حدد تاريخ بداية الاستحقاق والتاريخ النهائي.</p>
+                                <h3>إدخال المبالغ وخطة الأشهر</h3>
+                                <p>أدخل الإجمالي والدفعة المقدمة وعدد الأشهر (أو القسط الشهري)، وتواريخ الاستحقاق والضامن عند الحاجة.</p>
                             </div>
                         </div>
                         <div class="carnet-step-card">
                             <span class="carnet-step-number" style="background: #d97706;">3</span>
                             <div class="carnet-step-content">
-                                <h3>إضافة الضامن وتفعيل الإشعارات (اختياري)</h3>
-                                <p>يمكنك إضافة كفيل/ضامن لضمان السداد، وتعيين موظف مسؤول يتلقى إشعارات تذكيرية قبل مواعيد استحقاق الأقساط.</p>
+                                <h3>تسجيل دفعات السداد من شاشة السداد</h3>
+                                <p>سجّل كل دفعة عبر شاشة سداد الأقساط مع تحديد المصدر (نقدي، خصم راتب، أو تحويل بنكي) وطباعة السند.</p>
                             </div>
                         </div>
                         <div class="carnet-step-card">
                             <span class="carnet-step-number" style="background: #d97706;">4</span>
                             <div class="carnet-step-content">
-                                <h3>حفظ القسط وبدء دورة السداد</h3>
-                                <p>بعد الحفظ يصبح القسط في حالة «مفتوح» وجاهزاً لاستقبال دفعات السداد. يمكن تسجيل الدفعات يدوياً من شاشة «سداد الأقساط» أو تلقائياً عبر الخصم من مسير الراتب الشهري.</p>
-                            </div>
-                        </div>
-                        <div class="carnet-step-card">
-                            <span class="carnet-step-number" style="background: #d97706;">5</span>
-                            <div class="carnet-step-content">
-                                <h3>الاكتمال التلقائي عند سداد كامل المبلغ</h3>
-                                <p>عند وصول المبلغ المسدد إلى إجمالي المطلوب (المتبقي = صفر)، يتحول القسط تلقائياً إلى حالة «مكتمل (Completed)» ويتوقف الخصم من الرواتب المستقبلية.</p>
+                                <h3>الاعتماد الإداري والإقفال التلقائي</h3>
+                                <p>راجع السند واعتمده من جدول السداد، وعند وصول المتبقي إلى صفر يتحول القسط تلقائياً إلى «مكتمل المسدد».</p>
                             </div>
                         </div>
                     </div>
                 </section>
 
-                <!-- القسم 6: إرشادات وضوابط نظامية -->
+                <!-- القسم 6: إرشادات وضوابط -->
                 <section id="sec-tips-inst" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(217, 119, 6, 0.15); color: #d97706;">⭐</span>
-                        <h2 class="carnet-card-title">إرشادات وضوابط نظامية لإدارة الأقساط والسلف</h2>
+                        <h2 class="carnet-card-title">ضوابط وإرشادات إدارة الأقساط والسلف</h2>
                     </div>
 
                     <div class="carnet-tips-box">
                         <div class="carnet-tip-item" style="border-color: #d97706;">
-                            <span>⚖️</span>
+                            <span>🔗</span>
                             <div>
-                                <strong>الحد الأقصى للاستقطاع (المادة 92 من نظام العمل):</strong>
-                                لا يجوز أن تتجاوز نسبة الاستقطاعات الإجمالية من راتب الموظف (سلف + أقساط + جزاءات) نسبة 50% من إجمالي الأجر المستحق، ما لم يوجد إذن قضائي أو خطي صريح من الموظف.
+                                <strong>فصل السلف عن مسير الرواتب التلقائي:</strong>
+                                لا يخصم النظام الأقساط أو السلف تلقائياً من مسير الراتب الشهري؛ لذا يجب تسجيل السداد يدوياً من شاشة سداد الأقساط.
                             </div>
                         </div>
                         <div class="carnet-tip-item" style="border-color: #d97706;">
                             <span>📋</span>
                             <div>
-                                <strong>توثيق إقرار الموظف:</strong>
-                                يُنصح بشدة بأخذ إقرار خطي من الموظف عند صرف السلفة أو القسط يتضمن: المبلغ، عدد الأقساط، تاريخ بداية الخصم، وموافقته على الخصم من الراتب. احفظ الإقرار في حقل الملاحظات.
+                                <strong>توثيق الإقرار والضامن:</strong>
+                                يُنصح بحفظ إقرار الموظف وملاحظات السداد وإضافة الضامن في السجل كمرجع قانوني وإداري.
                             </div>
                         </div>
                         <div class="carnet-tip-item" style="border-color: #d97706;">
-                            <span>🔒</span>
+                            <span>🧾</span>
                             <div>
-                                <strong>عدم تعديل الأقساط المكتملة:</strong>
-                                بعد إتمام سداد القسط بالكامل وتحوله لحالة «مكتمل»، لا يُسمح بتعديل بياناته إلا بواسطة المشرف الأعلى (Super Admin)، حفاظاً على سلامة السجلات المحاسبية.
-                            </div>
-                        </div>
-                        <div class="carnet-tip-item" style="border-color: #d97706;">
-                            <span>🔗</span>
-                            <div>
-                                <strong>ربط السداد بمصدر محدد:</strong>
-                                عند تسجيل دفعة سداد، احرص على ربطها بالمصدر الصحيح: حركة خزينة في حالة السداد النقدي، أو مسير راتب في حالة الخصم من الراتب، لضمان التتبع المحاسبي الدقيق وسلامة التقارير المالية.
+                                <strong>تطابق مصدر السداد:</strong>
+                                احرص على اختيار المصدر الصحيح في سند السداد (نقدي مع ربط الخزينة، أو خصم راتب، أو تحويل بنكي) لتطابق التقارير.
                             </div>
                         </div>
                     </div>
                 </section>
 
-                <!-- القسم 7: الأسئلة الشائعة حول الأقساط والسلف -->
+                <!-- القسم 7: الإشعارات (متى تصل ولمن؟) -->
+                <section id="sec-notifications-inst" class="carnet-card carnet-searchable-section">
+                    <div class="carnet-card-title-group">
+                        <span class="carnet-card-icon-badge" style="background: rgba(217, 119, 6, 0.15); color: #d97706;">🔔</span>
+                        <h2 class="carnet-card-title">الإشعارات: متى تصل ولمن تُرسل؟</h2>
+                    </div>
+                    <div class="carnet-tips-box">
+                        <div class="carnet-tip-item" style="border-color: #64748b; background: #f8fafc; color: #334155;">
+                            <span>🔕</span>
+                            <div>
+                                <strong>عدم وجود إشعارات تلقائية حالياً:</strong>
+                                عند إنشاء قسط أو سلفة، أو حلول موعد الاستحقاق، أو تسجيل سند سداد أو اعتماده، لا يُرسل النظام إشعارات تلقائية للمستخدمين؛ وتُستخدم حقول «موظف التنبيه» و«ملاحظات التنبيه» كبيانات مرجعية داخل السجل وتُتابع الأقساط من شاشات الملخص والسجل.
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- القسم 8: الأسئلة الشائعة حول الأقساط والسلف -->
                 <section id="sec-faq-inst" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(217, 119, 6, 0.15); color: #d97706;">❓</span>
@@ -2931,22 +2904,21 @@
                     <div class="carnet-faq-accordion">
                         <details class="carnet-faq-item">
                             <summary class="carnet-faq-summary">
-                                <span>ما الفرق بين القسط والسلفة في النظام؟</span>
+                                <span>هل يتم خصم القسط أو السلفة تلقائياً من الراتب الشهري؟</span>
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                <strong>القسط (Installment):</strong> مبلغ مالي يُصرف لغرض محدد (شراء جهاز، قرض، تمويل) ويُسدد على أشهر متعددة وفق خطة تقسيط محددة مسبقاً. يمكن أن يكون المستفيد موظفاً أو طرفاً خارجياً.<br>
-                                <strong>السلفة (Advance):</strong> مبلغ نقدي يُصرف للموظف مقدماً على حساب رواتبه القادمة، ويُخصم تلقائياً من مسير الراتب الشهري حتى السداد الكامل.
+                                لا، السلف والأقساط مفصولة حالياً عن احتساب مسيرات الرواتب، ويتم سدادها عبر شاشة «سداد الأقساط» (سواءً نقدياً أو بتحويل بنكي أو بربط سند بمسير راتب).
                             </div>
                         </details>
 
                         <details class="carnet-faq-item">
                             <summary class="carnet-faq-summary">
-                                <span>هل يتم خصم القسط تلقائياً من الراتب الشهري؟</span>
+                                <span>متى يتأثر المبلغ المتبقي عند تسجيل سند سداد؟</span>
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                نعم، عند إعداد مسير راتب شهري، يقوم محرك <code>PayrollCalculationService</code> تلقائياً بفحص جميع الأقساط والسلف المستحقة على الموظف للشهر الحالي ويخصم القسط الشهري المحدد من صافي الراتب. كما يمكن تسجيل دفعات سداد يدوية من شاشة «سداد الأقساط» للمبالغ النقدية.
+                                يتأثر المبلغ المسدد والمتبقي فوراً بمجرد حفظ سند السداد في شاشة سداد الأقساط، حتى قبل الضغط على زر الاعتماد الإداري في الجدول.
                             </div>
                         </details>
 
@@ -2956,37 +2928,17 @@
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                نعم، عند اختيار نوع المستفيد «خارجي (External)»، تظهر حقول إدخال البيانات الشخصية (الاسم، رقم الهوية الوطنية، رقم الهاتف، البريد الإلكتروني، العنوان) لتوثيق هوية المستفيد الخارجي. يمكن أيضاً إضافة كفيل/ضامن للقسط.
+                                نعم، عند اختيار نوع المستفيد «خارجي» تظهر حقول إدخال الاسم ورقم الهوية والهاتف والبريد والعنوان يدوياً، مع إمكانية إضافة ضامن.
                             </div>
                         </details>
 
                         <details class="carnet-faq-item">
                             <summary class="carnet-faq-summary">
-                                <span>ماذا يحدث عند سداد آخر قسط؟</span>
+                                <span>ماذا يحدث عند وصول المتبقي إلى صفر؟</span>
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                عند وصول <code>remaining_amount</code> إلى صفر (أي المبلغ المسدد = المبلغ الإجمالي - الدفعة المقدمة)، يتحول القسط تلقائياً إلى حالة «مكتمل (Completed)» ويتوقف ظهوره في قائمة الاستقطاعات الشهرية في مسيرات الرواتب.
-                            </div>
-                        </details>
-
-                        <details class="carnet-faq-item">
-                            <summary class="carnet-faq-summary">
-                                <span>هل يمكن سداد مبلغ أكبر من القسط الشهري المحدد؟</span>
-                                <span>▼</span>
-                            </summary>
-                            <div class="carnet-faq-body">
-                                نعم، يمكن تسجيل دفعة سداد بأي مبلغ (أكبر أو أقل من القسط الشهري) من شاشة «سداد الأقساط». النظام سيحدّث المبلغ المسدد والمتبقي تلقائياً وفقاً للمبلغ المُدخل.
-                            </div>
-                        </details>
-
-                        <details class="carnet-faq-item">
-                            <summary class="carnet-faq-summary">
-                                <span>هل يمكن إلغاء قسط بعد بدء السداد؟</span>
-                                <span>▼</span>
-                            </summary>
-                            <div class="carnet-faq-body">
-                                يمكن تغيير حالة القسط إلى «ملغي (Cancelled)» من قِبل المشرف المالي، لكن يجب أولاً التأكد من تسوية أي دفعات سداد مسجلة مسبقاً. القسط الملغي لا يظهر في مسيرات الرواتب المستقبلية ولا في شاشة السداد.
+                                يتحول القسط أو السلفة تلقائياً إلى حالة «مكتمل المسدد» ويتوقف ظهوره ضمن الأقساط المفتوحة في شاشة السداد.
                             </div>
                         </details>
                     </div>
@@ -3007,8 +2959,8 @@
                     </svg>
                 </div>
                 <div class="carnet-title-text">
-                    <h1>شرح المكافآت والحوافز (Rewards)</h1>
-                    <p>دليل شامل لتسجيل المكافآت الاستثنائية وحوافز الأداء والإنتاجية، احتساب الساعات والدقائق الإضافية، وترحيل المبالغ المستحقة لمسير الرواتب الشهري.</p>
+                    <h1>شرح المكافآت والحوافز</h1>
+                    <p>دليل تفصيلي لتسجيل المكافآت وحوافز الأداء في شاشتي الملخص السنوي والسجل التفصيلي، احتساب الساعات والدقائق، وربط المعتمد منها بمسير الرواتب.</p>
                 </div>
             </div>
 
@@ -3055,6 +3007,10 @@
             <a href="#sec-tips-rew" class="carnet-tab-link">
                 <span>⭐</span>
                 <span>إرشادات وضوابط نظامية</span>
+            </a>
+            <a href="#sec-notifications-rew" class="carnet-tab-link">
+                <span>🔔</span>
+                <span>الإشعارات ومواعيد وصولها</span>
             </a>
             <a href="#sec-faq-rew" class="carnet-tab-link">
                 <span>❓</span>
@@ -3103,6 +3059,12 @@
                         </a>
                     </li>
                     <li class="carnet-index-item">
+                        <a href="#sec-notifications-rew">
+                            <span class="icon">🔔</span>
+                            <span>الإشعارات: متى ولمن تصل؟</span>
+                        </a>
+                    </li>
+                    <li class="carnet-index-item">
                         <a href="#sec-faq-rew">
                             <span class="icon">❓</span>
                             <span>الأسئلة الشائعة</span>
@@ -3113,12 +3075,13 @@
 
             <!-- المحتوى الرئيسي -->
             <main class="carnet-main-flow">
+                @include('filament.pages.documentation.charts.rewards-chart')
 
                 <!-- القسم 1: مشغل فيديو المكافآت -->
                 <section id="sec-video-rew" class="carnet-searchable-section">
                     <div class="carnet-video-head">
                         <span class="carnet-play-badge" style="background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%);">▶</span>
-                        <h2>مشاهدة فيديو شرح المكافآت والحوافز (Rewards)</h2>
+                        <h2>مشاهدة فيديو شرح المكافآت والحوافز</h2>
                     </div>
                     <p class="carnet-video-subtitle">
                         شاهد التطبيق العملي الكامل لكيفية تسجيل المكافآت الاستثنائية وحوافز الأداء، احتساب ساعات ودقائق العمل الإضافي، واعتماد الصرف وربطه بالخزينة ومسيرات الرواتب:
@@ -3132,7 +3095,6 @@
                         </video>
                         <div class="carnet-video-caption">
                             <span>📹 فيديو توضيحي مسجل: دورة المكافآت والحوافز واحتساب الساعات والربط بالرواتب</span>
-                            <span>الملف: <code>/videos/Rewards.mp4</code></span>
                         </div>
                     </div>
                 </section>
@@ -3144,35 +3106,35 @@
                         <h2 class="carnet-card-title">فكرة الشاشة والتكامل المالي مع الرواتب</h2>
                     </div>
                     <p class="carnet-card-text">
-                        تُمثل شاشة <strong>المكافآت والحوافز (Employee Rewards)</strong> الأداة المركزية لتوثيق وصرف جميع أشكال المكافآت والحوافز المالية للموظفين خارج نطاق الراتب الأساسي. تتكامل مع مسيرات الرواتب والخزينة لضمان التتبع المالي الدقيق:
+                        تُدار المكافآت والحوافز عبر شاشتين: <strong>ملخص المكافآت السنوي</strong> (تجميع لكل موظف بالسنة مع بطاقات المؤشرات ونافذة التفاصيل والتصدير) و<strong>السجل التفصيلي</strong> (عرض وإدارة كل مكافأة منفردة):
                     </p>
                     <div class="carnet-tips-box" style="margin-top: 14px;">
                         <div class="carnet-tip-item" style="border-color: #7c3aed;">
                             <span>🏆</span>
                             <div>
-                                <strong>المكافآت الاستثنائية وحوافز الأداء:</strong>
-                                تسجيل مكافآت تقديرية للموظفين مقابل إنجازات أو أداء متميز، مع توثيق السبب والموقع وتاريخ الاستحقاق. يمكن ربط المكافأة مباشرة بمسير الراتب الشهري لضمان الصرف في الوقت المناسب.
+                                <strong>توثيق المكافآت والحوافز:</strong>
+                                تسجيل مكافآت الموظفين مقابل الأداء المتميز أو الساعات والدقائق الإضافية، مع توثيق السبب والموقع وتاريخ المكافأة.
                             </div>
                         </div>
                         <div class="carnet-tip-item" style="border-color: #7c3aed;">
                             <span>⏱️</span>
                             <div>
-                                <strong>احتساب ساعات ودقائق العمل الإضافي:</strong>
-                                يقوم النظام تلقائياً باحتساب قيمة المكافأة بناءً على معدل الأجر بالساعة (المستخرج من الراتب الأساسي ÷ 240 ساعة)، مضروباً في عدد الساعات والدقائق المدخلة، مع إظهار الصافي المستحق لحظياً.
+                                <strong>احتساب الساعات والدقائق بمعدل الساعة العادي:</strong>
+                                يستخرج النظام أجر الساعة بقسمة الراتب الأساسي على 240 ساعة (بدون مضاعفة تلقائية)، وأجر الدقيقة بقسمة أجر الساعة على 60، ثم يجمع مبلغ الساعات والدقائق لصافي المكافأة.
                             </div>
                         </div>
                         <div class="carnet-tip-item" style="border-color: #7c3aed;">
                             <span>🔗</span>
                             <div>
-                                <strong>التكامل مع مسيرات الرواتب والخزينة:</strong>
-                                عند إعداد مسير راتب شهري، يقوم محرك <code>PayrollCalculationService</code> تلقائياً بجمع جميع المكافآت المعتمدة للموظف في الشهر الحالي وإضافتها إلى إجمالي المستحقات. كما يمكن ربط المكافأة المصروفة بسند خزينة صادر.
+                                <strong>التكامل الدقيق مع مسيرات الرواتب:</strong>
+                                يجمع مسير الراتب الشهري تلقائياً المكافآت التي حالتها <strong>معتمدة</strong> فقط والمطابقة لشهر وسنة تاريخ المكافأة، بينما تُستبعد المكافآت المصروفة والمعلقة والملغاة منعاً للازدواجية.
                             </div>
                         </div>
                         <div class="carnet-tip-item" style="border-color: #7c3aed;">
                             <span>📊</span>
                             <div>
-                                <strong>دورة حياة المكافأة (Workflow):</strong>
-                                تمر المكافأة بحالات متعددة: <code>معلقة (Pending)</code> → <code>معتمدة (Approved)</code> → <code>مصروفة (Paid)</code> أو <code>مرفوضة (Rejected)</code>. كل حالة تؤثر على ظهور المكافأة في مسيرات الرواتب والتقارير المالية.
+                                <strong>الحالات الأربع الفعلية:</strong>
+                                تمر المكافأة بأربع حالات معتمدة: <strong>معلقة</strong>، <strong>معتمدة</strong>، <strong>مصروفة</strong>، و<strong>ملغاة</strong>.
                             </div>
                         </div>
                     </div>
@@ -3184,156 +3146,111 @@
                         <span class="carnet-card-icon-badge" style="background: rgba(124, 58, 237, 0.15); color: #7c3aed;">⚙️</span>
                         <h2 class="carnet-card-title">كيف تعمل شاشة المكافآت تفصيلياً (10 حقول وعمليات أساسية)</h2>
                     </div>
-                    <p class="carnet-card-text" style="margin-bottom: 20px;">
-                        فيما يلي تفكيك دقيق لكافة الحقول والمعادلات الحسابية داخل نموذج إنشاء مكافأة جديدة:
-                    </p>
 
                     <div class="carnet-field-grid">
 
-                        <!-- الحقل 1: رقم المكافأة والتاريخ -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">1. رقم المكافأة والتاريخ (Reward Number & Date)</span>
+                                <span class="carnet-field-code">1. رقم المكافأة والتاريخ</span>
                                 <span class="carnet-field-badge badge-calc">توليد آلي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>
-                                    <code>reward_number</code>: رقم تسلسلي فريد يُولّد تلقائياً بعد الحفظ لتوثيق المكافأة.<br>
-                                    <code>reward_date</code>: تاريخ تسجيل المكافأة (يُعبأ بتاريخ اليوم افتراضياً).
-                                </p>
+                                <p>يولّد النظام رقم المكافأة التسلسلي الفريد تلقائياً عند الحفظ، ويُعبأ تاريخ المكافأة بتاريخ اليوم افتراضياً ويُحدد به شهر احتسابها في الرواتب.</p>
                             </div>
                         </div>
 
-                        <!-- الحقل 2: الشركة والموظف -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">2. الشركة والموظف (Company & Employee)</span>
+                                <span class="carnet-field-code">2. المنشأة والموظف</span>
                                 <span class="carnet-field-badge badge-sync">مزامنة تلقائية</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>
-                                    اختيار الشركة عبر مكون <code>OrgSelect::company</code> ثم اختيار الموظف المستحق للمكافأة. عند اختيار الموظف، يتم مزامنة الشركة تلقائياً واستخراج <code>معدل الأجر بالساعة (hourly_rate)</code> من الراتب الأساسي: <code>الراتب ÷ 240 ساعة</code>.
-                                </p>
+                                <p>اختيار المنشأة والموظف المستحق، ليُستخرج أجر الساعة تلقائياً من الراتب الأساسي للموظف مقسوماً على 240 ساعة.</p>
                             </div>
                         </div>
 
-                        <!-- الحقل 3: سبب المكافأة والموقع -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">3. سبب المكافأة والموقع (Reason & Location)</span>
+                                <span class="carnet-field-code">3. سبب المكافأة والموقع</span>
                                 <span class="carnet-field-badge badge-req">إلزامي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>
-                                    <code>reason</code>: وصف سبب استحقاق المكافأة (مثال: أداء متميز، إنجاز مشروع، عمل إضافي).<br>
-                                    <code>location</code>: الموقع أو الفرع الذي تم فيه الإنجاز (اختياري).
-                                </p>
+                                <p>تحديد سبب الاستحقاق بوضوح، مع حقل اختياري للموقع أو الفرع الذي تم فيه العمل أو الإنجاز.</p>
                             </div>
                         </div>
 
-                        <!-- الحقل 4: حالة المكافأة -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">4. حالة المكافأة (Status)</span>
-                                <span class="carnet-field-badge badge-doc">دورة اعتماد</span>
+                                <span class="carnet-field-code">4. حالة المكافأة</span>
+                                <span class="carnet-field-badge badge-doc">4 حالات معتمدة</span>
                             </div>
                             <div class="carnet-field-body">
                                 <p>
-                                    <code>Pending</code>: معلقة في انتظار الاعتماد.<br>
-                                    <code>Approved</code>: معتمدة وجاهزة للصرف (تظهر في مسير الراتب).<br>
-                                    <code>Paid</code>: تم الصرف — يظهر حقل تاريخ الصرف وربط سند الخزينة.<br>
-                                    <code>Rejected</code>: مرفوضة ولن تُضاف للمسير.
+                                    <strong>معلقة:</strong> بانتظار المراجعة.<br>
+                                    <strong>معتمدة:</strong> تدخل في مسير راتب نفس الشهر.<br>
+                                    <strong>مصروفة:</strong> تم صرفها مباشرة من الخزينة.<br>
+                                    <strong>ملغاة:</strong> مستبعدة من الصرف والمسير.
                                 </p>
                             </div>
                         </div>
 
-                        <!-- الحقل 5: معدل الأجر بالساعة -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">5. معدل الأجر بالساعة (Hourly Rate)</span>
-                                <span class="carnet-field-badge badge-calc">محسوب من الراتب</span>
+                                <span class="carnet-field-code">5. أجر الساعة</span>
+                                <span class="carnet-field-badge badge-calc">قابل للتعديل</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>
-                                    يُحسب تلقائياً عند اختيار الموظف من خلال المعادلة:<br>
-                                    <code>hourly_rate = الراتب الأساسي ÷ 240</code> (30 يوم × 8 ساعات)<br>
-                                    يمكن تعديل القيمة يدوياً إن تطلب الأمر معدلاً مختلفاً. عند التعديل يُعاد حساب جميع المبالغ فوراً.
-                                </p>
+                                <p>يُحسب تلقائياً بقسمة الراتب الأساسي على 240 ساعة، ويمكن تعديله يدوياً عند الحاجة ليُعاد حساب المبالغ فوراً.</p>
                             </div>
                         </div>
 
-                        <!-- الحقل 6: عدد الساعات ومبلغها -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">6. عدد الساعات ومبلغها (Hours Count & Amount)</span>
+                                <span class="carnet-field-code">6. عدد الساعات ومبلغها</span>
                                 <span class="carnet-field-badge badge-calc">معادلة آلية</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>
-                                    <code>hours_count</code>: عدد ساعات العمل الإضافي أو المكافأة (يدعم أجزاء الساعة 0.25).<br>
-                                    <code>hours_amount</code>: محسوب تلقائياً:<br>
-                                    <code>مبلغ الساعات = معدل الساعة × عدد الساعات</code><br>
-                                    الحقل للقراءة فقط لمنع التعديل اليدوي.
-                                </p>
+                                <p>يدعم أجزاء الساعة (بخطوة ربع ساعة)، ويُحسب مبلغ الساعات آلياً بضرب أجر الساعة في عدد الساعات.</p>
                             </div>
                         </div>
 
-                        <!-- الحقل 7: الدقائق ومبلغها -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">7. الدقائق ومبلغها (Minutes Count & Amount)</span>
+                                <span class="carnet-field-code">7. الدقائق ومبلغها</span>
                                 <span class="carnet-field-badge badge-calc">معادلة آلية</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>
-                                    <code>minutes_count</code>: عدد الدقائق (0-59).<br>
-                                    <code>minute_rate</code>: محسوب تلقائياً: <code>معدل الساعة ÷ 60</code><br>
-                                    <code>minutes_amount</code>: <code>معدل الدقيقة × عدد الدقائق</code><br>
-                                    جميع الحقول المحسوبة للقراءة فقط.
-                                </p>
+                                <p>إدخال الدقائق (من 0 إلى 59)، ليُحسب أجر الدقيقة (أجر الساعة ÷ 60) ثم مبلغ الدقائق تلقائياً.</p>
                             </div>
                         </div>
 
-                        <!-- الحقل 8: صافي المكافأة المستحقة -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">8. صافي المكافأة (Net Amount)</span>
+                                <span class="carnet-field-code">8. صافي المكافأة</span>
                                 <span class="carnet-field-badge badge-calc">معادلة نهائية</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>
-                                    القيمة الإجمالية المستحقة للصرف، محسوبة تلقائياً:<br>
-                                    <code>الصافي = مبلغ الساعات + مبلغ الدقائق</code><br>
-                                    يظهر بخط عريض بارز باللون الأخضر لسهولة التحقق السريع. هذا هو المبلغ الذي يُضاف لمسير الراتب أو يُصرف من الخزينة.
-                                </p>
+                                <p><strong>الصافي = مبلغ الساعات + مبلغ الدقائق</strong>، وهو المبلغ النهائي الذي يُرحّل لمسير الراتب عند الاعتماد أو يُصرف من الخزينة.</p>
                             </div>
                         </div>
 
-                        <!-- الحقل 9: تاريخ الصرف وسند الخزينة -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">9. تاريخ الصرف وسند الخزينة (Paid Date & Treasury)</span>
+                                <span class="carnet-field-code">9. تاريخ الصرف وسند الخزينة</span>
                                 <span class="carnet-field-badge badge-integ">ربط بالخزينة</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>
-                                    يظهران فقط عند تغيير الحالة إلى <code>مصروفة (Paid)</code>:<br>
-                                    <code>paid_date</code>: تاريخ الصرف الفعلي.<br>
-                                    <code>treasury_transaction_id</code>: ربط المكافأة بسند صرف (حركة خزينة صادرة) لضمان التتبع المالي الكامل والتوازن المحاسبي.
-                                </p>
+                                <p>عند تحويل الحالة إلى «مصروفة»، يظهر حقل تاريخ الصرف الفعلي وحقل ربط المكافأة بحركة خزينة صادرة.</p>
                             </div>
                         </div>
 
-                        <!-- الحقل 10: الملاحظات -->
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">10. الملاحظات (Notes)</span>
+                                <span class="carnet-field-code">10. الملاحظات</span>
                                 <span class="carnet-field-badge badge-opt">اختياري</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>
-                                    حقل نصي حر لإضافة أي ملاحظات إضافية حول المكافأة مثل: تفاصيل الإنجاز، قرار الإدارة، مرجع الاعتماد، أو أي تعليقات توثيقية.
-                                </p>
+                                <p>مساحة لتوثيق أي تفاصيل إضافية أو مرجع إداري خاص بالمكافأة.</p>
                             </div>
                         </div>
 
@@ -3350,81 +3267,77 @@
                         <div class="carnet-step-card">
                             <span class="carnet-step-number" style="background: #7c3aed;">1</span>
                             <div class="carnet-step-content">
-                                <h3>إنشاء سجل مكافأة جديد</h3>
-                                <p>اختر الشركة والموظف المستحق، وسيقوم النظام تلقائياً باستخراج معدل الأجر بالساعة من الراتب الأساسي. أدخل سبب المكافأة والموقع.</p>
+                                <h3>اختيار المنشأة والموظف وتاريخ المكافأة</h3>
+                                <p>حدد المنشأة والموظف وتاريخ المكافأة وسببها، ليظهر أجر الساعة التلقائي فوراً.</p>
                             </div>
                         </div>
                         <div class="carnet-step-card">
                             <span class="carnet-step-number" style="background: #7c3aed;">2</span>
                             <div class="carnet-step-content">
-                                <h3>إدخال الساعات والدقائق المستحقة</h3>
-                                <p>أدخل عدد ساعات ودقائق العمل الإضافي أو الحافز. سيقوم النظام فوراً بحساب مبلغ الساعات ومبلغ الدقائق وصافي المكافأة الإجمالي عبر دالة <code>recalculateBonus</code>.</p>
+                                <h3>تحديد الساعات والدقائق واحتساب الصافي</h3>
+                                <p>أدخل الساعات والدقائق (وعدّل أجر الساعة إذا لزم معدل خاص) ليُحسب صافي المكافأة آلياً.</p>
                             </div>
                         </div>
                         <div class="carnet-step-card">
                             <span class="carnet-step-number" style="background: #7c3aed;">3</span>
                             <div class="carnet-step-content">
-                                <h3>حفظ المكافأة بحالة «معلقة»</h3>
-                                <p>يتم حفظ السجل بحالة <code>Pending</code> في انتظار اعتماد المشرف المالي أو المدير المباشر. المكافأة المعلقة لا تؤثر على مسيرات الرواتب.</p>
-                            </div>
-                        </div>
-                        <div class="carnet-step-card">
-                            <span class="carnet-step-number" style="background: #7c3aed;">4</span>
-                            <div class="carnet-step-content">
-                                <h3>اعتماد المكافأة للصرف</h3>
-                                <p>يقوم المشرف بتغيير الحالة إلى <code>Approved</code>. الآن تظهر المكافأة تلقائياً في مسير الراتب الشهري للموظف ضمن بند المكافآت والحوافز.</p>
-                            </div>
-                        </div>
-                        <div class="carnet-step-card">
-                            <span class="carnet-step-number" style="background: #7c3aed;">5</span>
-                            <div class="carnet-step-content">
-                                <h3>الصرف الفعلي وتوثيق السند</h3>
-                                <p>عند الصرف، تتحول الحالة إلى <code>Paid</code> ويُسجل تاريخ الصرف الفعلي مع ربط المكافأة بسند خزينة (حركة صادرة) لضمان التوازن المالي والتدقيق المحاسبي.</p>
+                                <h3>اعتماد المكافأة أو صرفها مباشرة</h3>
+                                <p>تُحفظ المكافأة «معلقة»، وعند تغييرها إلى «معتمدة» تدخل تلقائياً في مسير راتب نفس الشهر، أو تُحوّل إلى «مصروفة» مع تاريخ الصرف وسند الخزينة.</p>
                             </div>
                         </div>
                     </div>
                 </section>
 
-                <!-- القسم 5: إرشادات وضوابط نظامية -->
+                <!-- القسم 5: إرشادات وضوابط -->
                 <section id="sec-tips-rew" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(124, 58, 237, 0.15); color: #7c3aed;">⭐</span>
-                        <h2 class="carnet-card-title">إرشادات وضوابط نظامية لإدارة المكافآت والحوافز</h2>
+                        <h2 class="carnet-card-title">ضوابط وإرشادات إدارة المكافآت والحوافز</h2>
                     </div>
 
                     <div class="carnet-tips-box">
                         <div class="carnet-tip-item" style="border-color: #7c3aed;">
                             <span>📋</span>
                             <div>
-                                <strong>توثيق سبب المكافأة بدقة:</strong>
-                                احرص دائماً على كتابة سبب واضح ومحدد للمكافأة في حقل <code>reason</code>. الأسباب العامة مثل «أداء جيد» غير كافية — اذكر الإنجاز المحدد مثل: «إنجاز مشروع تطوير واجهة العميل قبل الموعد بأسبوعين».
+                                <strong>توثيق السبب والتاريخ بدقة:</strong>
+                                اكتب سبباً واضحاً ومحدداً لكل مكافأة، وتأكد من أن تاريخ المكافأة يقع في الشهر المطلوب إضافتها لمسيره.
                             </div>
                         </div>
                         <div class="carnet-tip-item" style="border-color: #7c3aed;">
-                            <span>⏰</span>
+                            <span>⏱️</span>
                             <div>
-                                <strong>احتساب الساعات الإضافية (المادة 107 من نظام العمل):</strong>
-                                يجب ألا تزيد ساعات العمل الإضافي عن 720 ساعة سنوياً. ويُحتسب أجر الساعة الإضافية بنسبة 150% من أجر الساعة العادية (الأساسي + 50%) وفق نظام العمل السعودي.
+                                <strong>معدل أجر الساعة الافتراضي:</strong>
+                                النظام يحسب أجر الساعة بمعدل 100% (الراتب الأساسي ÷ 240)، وإذا تطلب الأمر معدلاً خاصاً (مثل 150%) فيمكن تعديل حقل أجر الساعة يدوياً.
                             </div>
                         </div>
                         <div class="carnet-tip-item" style="border-color: #7c3aed;">
                             <span>🔒</span>
                             <div>
-                                <strong>لا تعدّل مكافأة مصروفة:</strong>
-                                بعد تحول المكافأة إلى حالة «مصروفة (Paid)» وربطها بسند خزينة، لا يُنصح بتعديلها. في حالة الخطأ، أنشئ سجل تسوية أو سند عكسي بدلاً من تعديل السجل الأصلي.
-                            </div>
-                        </div>
-                        <div class="carnet-tip-item" style="border-color: #7c3aed;">
-                            <span>🏦</span>
-                            <div>
-                                <strong>ربط المكافأة بسند الخزينة:</strong>
-                                عند الصرف النقدي، اربط المكافأة بحركة خزينة صادرة (<code>treasury_transaction_id</code>) لضمان خصم المبلغ من رصيد الخزينة وتوثيق المعاملة في كشف حركة الصندوق.
+                                <strong>عدم التعديل بعد الصرف:</strong>
+                                يُنصح إدارياً بعدم تعديل المكافأة بعد تحويلها إلى «مصروفة» وربطها بسند الخزينة حفاظاً على تطابق السجلات.
                             </div>
                         </div>
                     </div>
                 </section>
 
-                <!-- القسم 6: الأسئلة الشائعة -->
+                <!-- القسم 6: الإشعارات (متى تصل ولمن؟) -->
+                <section id="sec-notifications-rew" class="carnet-card carnet-searchable-section">
+                    <div class="carnet-card-title-group">
+                        <span class="carnet-card-icon-badge" style="background: rgba(124, 58, 237, 0.15); color: #7c3aed;">🔔</span>
+                        <h2 class="carnet-card-title">الإشعارات: متى تصل ولمن تُرسل؟</h2>
+                    </div>
+                    <div class="carnet-tips-box">
+                        <div class="carnet-tip-item" style="border-color: #64748b; background: #f8fafc; color: #334155;">
+                            <span>🔕</span>
+                            <div>
+                                <strong>عدم وجود إشعارات تلقائية للمكافآت:</strong>
+                                لا يُرسل النظام إشعارات تلقائية عند تسجيل المكافأة أو اعتمادها أو صرفها أو إلغائها؛ وتُراجع المكافآت من شاشات الملخص السنوي والسجل التفصيلي وتُجمع المعتمدة تلقائياً في مسيرات الرواتب.
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- القسم 7: الأسئلة الشائعة -->
                 <section id="sec-faq-rew" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(124, 58, 237, 0.15); color: #7c3aed;">❓</span>
@@ -3434,56 +3347,31 @@
                     <div class="carnet-faq-accordion">
                         <details class="carnet-faq-item">
                             <summary class="carnet-faq-summary">
-                                <span>كيف يتم احتساب صافي المكافأة تلقائياً؟</span>
+                                <span>أي حالة مكافأة تدخل في مسير الراتب الشهري؟</span>
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                عند اختيار الموظف، يستخرج النظام <code>معدل الأجر بالساعة = الراتب الأساسي ÷ 240</code>. ثم يحسب:<br>
-                                <code>مبلغ الساعات = معدل الساعة × عدد الساعات</code><br>
-                                <code>معدل الدقيقة = معدل الساعة ÷ 60</code><br>
-                                <code>مبلغ الدقائق = معدل الدقيقة × عدد الدقائق</code><br>
-                                <code>الصافي = مبلغ الساعات + مبلغ الدقائق</code>
+                                فقط المكافآت التي حالتها «معتمدة» والمطابقة لشهر وسنة تاريخ المكافأة. أما المعلقة والملغاة والمصروفة فلا تُجمع في المسير منعاً للصرف المزدوج.
                             </div>
                         </details>
 
                         <details class="carnet-faq-item">
                             <summary class="carnet-faq-summary">
-                                <span>هل تضاف المكافأة تلقائياً لمسير الراتب الشهري؟</span>
+                                <span>هل يمكن تعديل أجر الساعة يدوياً؟</span>
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                نعم، ولكن فقط المكافآت التي حالتها <code>Approved</code> (معتمدة) تظهر في مسير الراتب. المكافآت المعلقة (Pending) أو المرفوضة (Rejected) لا تؤثر على حسابات المسير. المكافآت المصروفة (Paid) عبر الخزينة مباشرة لا تُضاف للمسير لتفادي الازدواجية.
+                                نعم، يُحسب أجر الساعة تلقائياً بقسمة الراتب الأساسي على 240 ساعة، ويمكن تعديله يدوياً ليعيد النظام حساب مبلغ الساعات والدقائق والصافي فوراً.
                             </div>
                         </details>
 
                         <details class="carnet-faq-item">
                             <summary class="carnet-faq-summary">
-                                <span>هل يمكن تعديل معدل الأجر بالساعة يدوياً؟</span>
+                                <span>هل يمكن تسجيل أكثر من مكافأة لنفس الموظف في نفس الشهر؟</span>
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                نعم، رغم أن <code>hourly_rate</code> يُحسب تلقائياً من الراتب الأساسي، إلا أنه قابل للتعديل اليدوي. هذا مفيد في حالات مثل: معدل خاص للعمل في أيام العطل الرسمية (200% بدلاً من 150%)، أو مكافأة بمعدل ثابت مختلف عن الراتب التعاقدي.
-                            </div>
-                        </details>
-
-                        <details class="carnet-faq-item">
-                            <summary class="carnet-faq-summary">
-                                <span>ما الفرق بين صرف المكافأة من الراتب ومن الخزينة؟</span>
-                                <span>▼</span>
-                            </summary>
-                            <div class="carnet-faq-body">
-                                <strong>من الراتب:</strong> يتم اعتماد المكافأة (Approved) وتُضاف تلقائياً كبند في مسير الراتب الشهري التالي ضمن إجمالي المستحقات.<br>
-                                <strong>من الخزينة:</strong> تُصرف نقداً مباشرة من الخزينة ويتم ربط المكافأة بسند خزينة صادر، وتتحول الحالة إلى (Paid) مع تسجيل تاريخ الصرف الفعلي.
-                            </div>
-                        </details>
-
-                        <details class="carnet-faq-item">
-                            <summary class="carnet-faq-summary">
-                                <span>هل يمكن إعطاء أكثر من مكافأة لنفس الموظف في نفس الشهر؟</span>
-                                <span>▼</span>
-                            </summary>
-                            <div class="carnet-faq-body">
-                                نعم، لا يوجد قيد على عدد المكافآت لنفس الموظف في نفس الشهر. يمكن تسجيل مكافآت متعددة بأسباب مختلفة، وسيقوم مسير الراتب بجمعها جميعاً تلقائياً ضمن بند المكافآت.
+                                نعم، لا يوجد حد لعدد المكافآت في الشهر الواحد، ويجمع مسير الراتب كافة المكافآت المعتمدة للموظف في ذلك الشهر تلقائياً.
                             </div>
                         </details>
                     </div>
@@ -3536,7 +3424,7 @@
         <nav class="carnet-secondary-tabs">
             <a href="#sec-video" class="carnet-tab-link">
                 <span>🎬</span>
-                <span>فيديو الشرح (finance_assets)</span>
+                <span>فيديو الشرح المسجل</span>
             </a>
             <a href="#sec-idea-af" class="carnet-tab-link">
                 <span>💡</span>
@@ -3558,6 +3446,10 @@
                 <span>🔐</span>
                 <span>الصلاحيات والقواعد</span>
             </a>
+            <a href="#sec-notifications-af" class="carnet-tab-link">
+                <span>🔔</span>
+                <span>الإشعارات ومواعيد وصولها</span>
+            </a>
             <a href="#sec-faq-af" class="carnet-tab-link">
                 <span>❓</span>
                 <span>الأسئلة الشائعة</span>
@@ -3577,7 +3469,7 @@
                     <li class="carnet-index-item">
                         <a href="#sec-video">
                             <span class="icon">🎬</span>
-                            <span>فيديو الشرح (finance_assets)</span>
+                            <span>فيديو الشرح المسجل</span>
                         </a>
                     </li>
                     <li class="carnet-index-item">
@@ -3611,6 +3503,12 @@
                         </a>
                     </li>
                     <li class="carnet-index-item">
+                        <a href="#sec-notifications-af">
+                            <span class="icon">🔔</span>
+                            <span>الإشعارات: متى ولمن تصل؟</span>
+                        </a>
+                    </li>
+                    <li class="carnet-index-item">
                         <a href="#sec-faq-af">
                             <span class="icon">❓</span>
                             <span>الأسئلة الشائعة</span>
@@ -3620,8 +3518,9 @@
             </aside>
 
             <main class="carnet-main-flow">
+                @include('filament.pages.documentation.charts.asset-funds-chart')
 
-                <!-- القسم: فيديو شرح صندوق الأصول وحركة السندات finance_assets.mp4 -->
+                <!-- القسم: فيديو شرح صندوق الأصول وحركة السندات -->
                 <section id="sec-video" class="carnet-searchable-section">
                     <div class="carnet-video-head">
                         <span class="carnet-play-badge" style="background: linear-gradient(135deg, #4f46e5 0%, #4338ca 100%);">▶</span>
@@ -3649,7 +3548,6 @@
                         </video>
                         <div class="carnet-video-caption">
                             <span>📹 فيديو توضيحي مسجل من واقع شاشات النظام</span>
-                            <span>مسار الفيديو: <code>/vidoes/finance_assets.mp4</code></span>
                         </div>
                     </div>
                 </section>
@@ -3661,28 +3559,28 @@
                         <h2 class="carnet-card-title">ما هو صندوق الأصول؟</h2>
                     </div>
                     <p class="carnet-card-text">
-                        صندوق الأصول هو <strong>حساب مستقل داخل النظام</strong> تُحفظ فيه مبالغ محتجزة إلى وقت الحاجة إليها، وليس حساباً للتداول اليومي ولا يرتبط بالخزينة العامة. يُستخدم لتجميع مبالغ مثل: فائض مبيعات، مبالغ مخصّصة لمؤسسة أو إدارة معيّنة، أو مبالغ زكاة وضريبة محجوزة حتى يتم سدادها.
+                        صندوق الأصول هو <strong>حساب مستقل داخل النظام</strong> تُحفظ فيه مبالغ ومستحقات محتجزة أو مخصصة لمشاريع ومنشآت محددة، ولا يرتبط برصيد الخزينة العامة. ويُدار عبر ثلاث شاشات متكاملة: <strong>صناديق الأصول</strong>، <strong>سندات الإيداع والسحب</strong>، و<strong>كشف حركة الصندوق</strong>:
                     </p>
                     <div class="carnet-tips-box" style="margin-top: 14px;">
                         <div class="carnet-tip-item" style="border-color: #16a34a; background: #f0fdf4; color: #14532d;">
                             <span>⬇️</span>
                             <div>
-                                <strong>سند إيداع:</strong>
-                                يُسجَّل عند إضافة مبلغ إلى الصندوق، و<strong>يزيد الرصيد</strong> مباشرة.
+                                <strong>سند الإيداع:</strong>
+                                يُسجَّل عند إضافة مبلغ إلى الصندوق (شامل الضريبة)، ويحسب النظام الضريبة وصافي ما بعد الضريبة ثم يخصم نسبة الحجز وحصة الصندوق تلقائياً.
                             </div>
                         </div>
                         <div class="carnet-tip-item" style="border-color: #dc2626; background: #fef2f2; color: #7f1d1d;">
                             <span>⬆️</span>
                             <div>
-                                <strong>سند سحب:</strong>
-                                يُسجَّل عند إخراج مبلغ من الصندوق، و<strong>ينقص الرصيد</strong> مباشرة.
+                                <strong>سند السحب:</strong>
+                                يُسجَّل لمصروف عام من الصندوق أو كسحب مرتبط بسند إيداع محدد، مع فحص الرصيد المتاح ومنع تجاوزه.
                             </div>
                         </div>
                         <div class="carnet-tip-item" style="border-color: #4f46e5; background: #eef2ff; color: #312e81;">
                             <span>🧮</span>
                             <div>
-                                <strong>الرصيد الحالي:</strong>
-                                يُحسب تلقائياً = مجموع الإيداعات ناقص مجموع السحوبات. لا يُدخَل يدوياً أبداً، ويتحدّث فور حفظ أي سند.
+                                <strong>تحديث الرصيد التلقائي:</strong>
+                                يُحسب رصيد الصندوق تلقائياً ويتحدث فور إضافة أو تعديل أو حذف أي سند، مع وجود حماية تمنع السحب بأكبر من الرصيد المتاح.
                             </div>
                         </div>
                     </div>
@@ -3695,100 +3593,44 @@
                         <h2 class="carnet-card-title">خطوات إنشاء صندوق جديد</h2>
                     </div>
                     <p class="carnet-card-text" style="margin-bottom: 18px;">
-                        من القائمة الجانبية افتح <strong>المالية العامة والخدمات</strong> ثم <strong>صناديق الأصول</strong>، واضغط زر <strong>جديد</strong>، ثم اتبع الخطوات التالية:
+                        من القائمة الجانبية افتح <strong>صناديق الأصول</strong> واضغط زر <strong>جديد</strong>، ثم أدخل البيانات التالية:
                     </p>
 
-                    <div class="carnet-workflow-box">
-                        <div class="carnet-step-card">
-                            <div class="carnet-step-number">1</div>
-                            <div class="carnet-step-content">
-                                <h3>اسم الصندوق وتاريخ الإنشاء</h3>
-                                <p>اكتب اسماً واضحاً يدل على الغرض من الصندوق، مثل «صندوق فائض مبيعات الفرع». تاريخ الإنشاء يُقترح تلقائياً بتاريخ اليوم ويمكن تغييره.</p>
-                            </div>
-                        </div>
-                        <div class="carnet-step-card">
-                            <div class="carnet-step-number">2</div>
-                            <div class="carnet-step-content">
-                                <h3>حالة الصندوق</h3>
-                                <p>اختر <strong>نشط</strong> إذا كان الصندوق يعمل، أو <strong>مغلق</strong> إذا توقف العمل عليه. الصندوق المغلق يبقى محفوظاً بكامل حركاته لكنه لا يظهر في قائمة اختيار الصناديق عند تسجيل سند جديد.</p>
-                            </div>
-                        </div>
-                        <div class="carnet-step-card">
-                            <div class="carnet-step-number">3</div>
-                            <div class="carnet-step-content">
-                                <h3>النبذة وشروط الإيداع والسحب</h3>
-                                <p>اكتب نبذة تعريفية عن وظيفة الصندوق، ثم اكتب شروط الإيداع والسحب بلسان واضح — فهي المرجع الذي يعود إليه المحاسب عند تنفيذ أي حركة.</p>
-                            </div>
-                        </div>
-                        <div class="carnet-step-card">
-                            <div class="carnet-step-number">4</div>
-                            <div class="carnet-step-content">
-                                <h3>مدير الصندوق ومحاسبه</h3>
-                                <p>اختر المدير والمحاسب من قائمة الموظفين السعوديين المسجلين في النظام. اختيارهما هنا يمنحهما صلاحية الدخول على الصندوق وسنداته وكشفه تلقائياً. الحقلان اختياريان ويمكن إضافتهما لاحقاً.</p>
-                            </div>
-                        </div>
-                        <div class="carnet-step-card">
-                            <div class="carnet-step-number">5</div>
-                            <div class="carnet-step-content">
-                                <h3>الحفظ</h3>
-                                <p>بعد الحفظ يُولّد النظام رقم الصندوق تلقائياً ويعرضه في أعلى النموذج وفي قائمة الصناديق.</p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="carnet-field-grid" style="margin-top: 20px;">
+                    <div class="carnet-field-grid">
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">رقم الصندوق</span>
-                                <span class="carnet-field-badge badge-calc">يُولّد تلقائياً</span>
+                                <span class="carnet-field-code">1. رقم الصندوق واسمه</span>
+                                <span class="carnet-field-badge badge-calc">توليد آلي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>رقم متسلسل فريد يُنشئه النظام بعد الحفظ، ولا يمكن تعديله يدوياً.</p>
+                                <p>يُولّد رقم الصندوق تلقائياً بعد الحفظ، ويُدخل اسم الصندوق وتاريخ الإنشاء وحالته (نشط أو مغلق).</p>
                             </div>
                         </div>
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">اسم الصندوق</span>
-                                <span class="carnet-field-badge badge-req">مطلوب</span>
+                                <span class="carnet-field-code">2. نسبة الضريبة الافتراضية</span>
+                                <span class="carnet-field-badge badge-req">مطلوب (افتراضي 15%)</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>الاسم الذي يظهر في القوائم والكشوف المطبوعة.</p>
+                                <p>نسبة مئوية من 0% إلى 100% (الافتراضي 15%)، تُعبأ تلقائياً في حقل الضريبة عند إنشاء أي سند إيداع جديد لهذا الصندوق.</p>
                             </div>
                         </div>
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">تاريخ الإنشاء</span>
-                                <span class="carnet-field-badge badge-req">مطلوب</span>
-                            </div>
-                            <div class="carnet-field-body">
-                                <p>تاريخ بداية الصندوق، ويظهر في رأس كشف الحركة المطبوع.</p>
-                            </div>
-                        </div>
-                        <div class="carnet-field-card">
-                            <div class="carnet-field-header">
-                                <span class="carnet-field-code">الحالة</span>
-                                <span class="carnet-field-badge badge-req">مطلوب</span>
-                            </div>
-                            <div class="carnet-field-body">
-                                <p>نشط أو مغلق. الحالة لا تحذف أي بيانات، بل تمنع فقط تسجيل سندات جديدة على الصندوق المغلق.</p>
-                            </div>
-                        </div>
-                        <div class="carnet-field-card">
-                            <div class="carnet-field-header">
-                                <span class="carnet-field-code">مدير الصندوق ومحاسبه</span>
+                                <span class="carnet-field-code">3. مدير الصندوق ومحاسبه</span>
                                 <span class="carnet-field-badge badge-opt">اختياري</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>يُختاران من الموظفين السعوديين، ويُحفظ اسم كل منهما على الصندوق تلقائياً، وتُمنح لهما صلاحية الوصول الخاصة بالصندوق.</p>
+                                <p>يُختاران من الموظفين السعوديين المسجلين في النظام، ويُمنحان تلقائياً صلاحية الوصول للصندوق وسنداته وكشفه.</p>
                             </div>
                         </div>
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">النبذة والشروط والملاحظات</span>
+                                <span class="carnet-field-code">4. النبذة والشروط والملاحظات</span>
                                 <span class="carnet-field-badge badge-opt">اختياري</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>نصوص حرة توضّح هدف الصندوق وقواعد الإيداع والسحب فيه.</p>
+                                <p>نصوص توضح الغرض من الصندوق وضوابط الإيداع والسحب المعتمدة عليه.</p>
                             </div>
                         </div>
                     </div>
@@ -3801,69 +3643,35 @@
                         <h2 class="carnet-card-title">تسجيل سند إيداع أو سحب</h2>
                     </div>
                     <p class="carnet-card-text" style="margin-bottom: 18px;">
-                        كل حركة على الصندوق تُسجَّل من شاشة <strong>سندات الإيداع والسحب</strong> بزر <strong>جديد</strong>. الشاشة واحدة للنوعين، والفرق فقط في نوع السند الذي تختاره.
+                        تُسجَّل الحركات من شاشة <strong>سندات الإيداع والسحب</strong> على الصناديق النشطة فقط، وتختلف الحقول والمعادلات حسب نوع السند:
                     </p>
 
-                    <div class="carnet-workflow-box">
-                        <div class="carnet-step-card">
-                            <div class="carnet-step-number">1</div>
-                            <div class="carnet-step-content">
-                                <h3>اختر الصندوق</h3>
-                                <p>تظهر في القائمة <strong>الصناديق النشطة فقط</strong>. إذا لم تجد صندوقك، فتأكد أولاً من أن حالته «نشط» في شاشة الصناديق.</p>
+                    <div class="carnet-field-grid">
+                        <div class="carnet-field-card">
+                            <div class="carnet-field-header">
+                                <span class="carnet-field-code">أولاً: سند الإيداع</span>
+                                <span class="carnet-field-badge badge-calc">استخراج الضريبة والاستقطاعات</span>
+                            </div>
+                            <div class="carnet-field-body">
+                                <p>
+                                    يُحدد الصندوق والتاريخ ونوع المصدر (ربط بمنشأة أو إدخال حر) واسم المقاول ورقم الفاتورة الضريبية، ثم يُدخل <strong>المبلغ الإجمالي شامل الضريبة</strong>:<br>
+                                    • <strong>فصل الضريبة:</strong> يستخرج النظام المبلغ الصافي بعد الضريبة ومبلغ الضريبة تلقائياً وفق النسبة.<br>
+                                    • <strong>نسبة الحجز وحصة الصندوق:</strong> يُحسب مبلغ الحجز ومبلغ حصة الصندوق من الصافي بعد الضريبة.<br>
+                                    • <strong>الصافي النهائي للسند:</strong> الصافي بعد الضريبة − مبلغ الحجز − حصة الصندوق.
+                                </p>
                             </div>
                         </div>
-                        <div class="carnet-step-card">
-                            <div class="carnet-step-number">2</div>
-                            <div class="carnet-step-content">
-                                <h3>حدد نوع السند والتاريخ</h3>
-                                <p><strong>إيداع</strong> لمبلغ يدخل الصندوق، أو <strong>سحب</strong> لمبلغ يخرج منه. ثم حدد تاريخ السند (اليوم افتراضياً).</p>
-                            </div>
-                        </div>
-                        <div class="carnet-step-card">
-                            <div class="carnet-step-number">3</div>
-                            <div class="carnet-step-content">
-                                <h3>حدد مصدر أو وجهة المبلغ</h3>
-                                <p>اختر <strong>ربط بمنشأة</strong> لتختار المنشأة من القائمة، أو <strong>إدخال حر</strong> لتكتب اسم الطرف أو الجهة بنفسك. لا يمكن استخدام الخيارين معاً: اختيار أحدهما يُخفي الآخر تلقائياً.</p>
-                            </div>
-                        </div>
-                        <div class="carnet-step-card">
-                            <div class="carnet-step-number">4</div>
-                            <div class="carnet-step-content">
-                                <h3>أدخل بنود المبلغ ثم احفظ</h3>
-                                <p>أضف بنداً لكل جزء من المبلغ، واكتب بيانه والمبلغ والنسبة إن لزم. مجموع كل بند وإجمالي السند يُحسبان تلقائياً أثناء الإدخال.</p>
-                            </div>
-                        </div>
-                    </div>
 
-                    <div style="margin-top: 20px; padding: 20px 22px; background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 14px;">
-                        <h3 style="font-size: 15.5px; font-weight: 900; color: #312e81; margin: 0 0 10px 0;">مثال عملي على حساب المبلغ</h3>
-                        <p style="font-size: 13.5px; line-height: 1.9; color: #3730a3; margin: 0;">
-                            البند الأول: الإجمالي 1,000 + أخرى 1 بمبلغ 100 + أخرى 2 بمبلغ 50 ← مجموع البند = <strong>1,150 ريال</strong>.<br>
-                            البند الثاني: الإجمالي 500 فقط ← مجموع البند = <strong>500 ريال</strong>.<br>
-                            إجمالي السند = 1,150 + 500 = <strong>1,650 ريال</strong>، وينعكس هذا المبلغ على رصيد الصندوق فور الحفظ.
-                        </p>
-                    </div>
-
-                    <div class="carnet-tips-box" style="margin-top: 18px;">
-                        <div class="carnet-tip-item" style="border-color: #4f46e5;">
-                            <span>🔒</span>
-                            <div>
-                                <strong>إجمالي السند للقراءة فقط:</strong>
-                                لا يمكن كتابته يدوياً، فهو ناتج جمع البنود. إذا أردت تغيير المبلغ فعدّل البنود نفسها.
+                        <div class="carnet-field-card">
+                            <div class="carnet-field-header">
+                                <span class="carnet-field-code">ثانياً: سند السحب</span>
+                                <span class="carnet-field-badge badge-req">فحص الرصيد المتاح</span>
                             </div>
-                        </div>
-                        <div class="carnet-tip-item" style="border-color: #4f46e5;">
-                            <span>💡</span>
-                            <div>
-                                <strong>حقل النسبة للتوضيح فقط:</strong>
-                                النسبة المئوية لا تدخل في حساب المبلغ، والحساب يعتمد على الإجمالي وأخرى 1 وأخرى 2 فقط.
-                            </div>
-                        </div>
-                        <div class="carnet-tip-item" style="border-color: #4f46e5;">
-                            <span>📝</span>
-                            <div>
-                                <strong>اكتب البيان بوضوح:</strong>
-                                استخدم حقل الملاحظات لذكر سبب الإيداع أو وجهة السحب، لأن هذا النص يظهر في كشف الحركة وفي النسخة المطبوعة.
+                            <div class="carnet-field-body">
+                                <p>
+                                    يُحدد نوع الصرف: <strong>مصروف عام</strong> من الصندوق، أو <strong>مرتبط بسند إيداع</strong> (مع اختيار سند الإيداع المستهدف)، وسبب الصرف والمبلغ بدون ضريبة ونسبة الضريبة ليُحسب الإجمالي (المبلغ + الضريبة):<br>
+                                    • <strong>حماية الرصيد:</strong> يمنع النظام برمجياً أي سحب يتجاوز الرصيد المتاح للصندوق أو الرصيد المتبقي لسند الإيداع المرتبط.
+                                </p>
                             </div>
                         </div>
                     </div>
@@ -3873,56 +3681,32 @@
                 <section id="sec-statement-af" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(79, 70, 229, 0.15); color: #4f46e5;">📊</span>
-                        <h2 class="carnet-card-title">كشف حركة الصندوق وطباعته</h2>
+                        <h2 class="carnet-card-title">كشف حركة الصندوق وتخصيص الطباعة</h2>
                     </div>
                     <p class="carnet-card-text" style="margin-bottom: 18px;">
-                        شاشة <strong>كشف حركة الصندوق</strong> تعرض كل حركات الصندوق خلال فترة تحددها، وتُستخدم للمراجعة والتسليم والطباعة.
+                        شاشة <strong>كشف حركة الصندوق</strong> تتيح اختيار الصندوق والفترة ونوع العملية (الكل / الإيداعات / السحوبات)، وتوفر:
                     </p>
 
                     <div class="carnet-workflow-box">
                         <div class="carnet-step-card">
                             <div class="carnet-step-number">1</div>
                             <div class="carnet-step-content">
-                                <h3>اختر الصندوق</h3>
-                                <p>لن تظهر أي نتيجة قبل اختيار الصندوق. القائمة تعرض الصناديق المتاحة لك حسب صلاحياتك.</p>
+                                <h3>7 بطاقات ملخص قابلة للاختيار</h3>
+                                <p>إجمالي الإيداعات، إجمالي السحوبات، إجمالي الضريبة، إجمالي الحجز، إجمالي حصة الصندوق، صافي الرصيد، والرصيد الإجمالي؛ ويمكنك تحديد البطاقات التي تظهر في الشاشة والطباعة.</p>
                             </div>
                         </div>
                         <div class="carnet-step-card">
                             <div class="carnet-step-number">2</div>
                             <div class="carnet-step-content">
-                                <h3>حدد الفترة ونوع العمليات</h3>
-                                <p>«من تاريخ» و«إلى تاريخ» لتحديد الفترة، ونوع العمليات: الكل، أو الواردات فقط، أو المصروفات فقط. النتائج تتحدّث فوراً دون زر تنفيذ.</p>
+                                <h3>جدولان منفصلان وقوالب أعمدة</h3>
+                                <p>يعرض الكشف جدولاً مستقلاً لسندات الإيداع وآخر لسندات السحب، مع قوالب جاهزة (الكل، الضرائب، الاستقطاعات، مخصص) لاختيار الأعمدة المطلوبة.</p>
                             </div>
                         </div>
                         <div class="carnet-step-card">
                             <div class="carnet-step-number">3</div>
                             <div class="carnet-step-content">
-                                <h3>راجع الملخص والجدول</h3>
-                                <p>خمس بطاقات في الأعلى: إجمالي الواردات، إجمالي المصروفات، إجمالي مبلغ الضريبة، إجمالي مبلغ الاستقطاع، والرصيد الصافي للفترة المحددة. ثم جدول الحركات بالتاريخ والنوع والجهة والمبلغ.</p>
-                            </div>
-                        </div>
-                        <div class="carnet-step-card">
-                            <div class="carnet-step-number">4</div>
-                            <div class="carnet-step-content">
-                                <h3>اطبع الكشف</h3>
-                                <p>اضغط زر <strong>طباعة</strong> ليُفتح الكشف في نافذة جديدة جاهزاً للطباعة أو الحفظ، ويحتوي بيانات الصندوق والفترة والجدول والملخص.</p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="carnet-tips-box" style="margin-top: 18px;">
-                        <div class="carnet-tip-item" style="border-color: #4f46e5;">
-                            <span>📌</span>
-                            <div>
-                                <strong>الملخص يخص الفترة المختارة:</strong>
-                                الأرقام في البطاقات والكشف المطبوع تخص الفترة المفلترة فقط، وليست رصيد الصندوق الكلي.
-                            </div>
-                        </div>
-                        <div class="carnet-tip-item" style="border-color: #4f46e5;">
-                            <span>🖨️</span>
-                            <div>
-                                <strong>الطباعة بالعربية:</strong>
-                                الكشف يخرج بالعربية ومن اليمين إلى اليسار، بنفس أسماء الصناديق والملاحظات المسجلة في النظام.
+                                <h3>طباعة الكشف المخصص</h3>
+                                <p>زر الطباعة يُخرج ملفاً عربياً جاهزاً بنفس البطاقات والأعمدة التي قمت بتحديدها للفترة المختارة.</p>
                             </div>
                         </div>
                     </div>
@@ -3939,49 +3723,45 @@
                         <div class="carnet-tip-item" style="border-color: #4f46e5;">
                             <span>👤</span>
                             <div>
-                                <strong>مدير الصندوق ومحاسبه:</strong>
-                                من يُختار في بيانات الصندوق يدخل على صندوقه وسنداته وكشفه تلقائياً دون منحه صلاحيات إضافية.
+                                <strong>صلاحيات مدير الصندوق ومحاسبه:</strong>
+                                من يُعيَّن في بيانات الصندوق يدخل على صندوقه وسنداته وكشفه تلقائياً، والمالك والمشرف العام يطلعان على كافة الصناديق.
                             </div>
                         </div>
-                        <div class="carnet-tip-item" style="border-color: #4f46e5;">
-                            <span>👑</span>
+                        <div class="carnet-tip-item" style="border-color: #dc2626; background: #fef2f2; color: #7f1d1d;">
+                            <span>⛔</span>
                             <div>
-                                <strong>المالك والمدير الأعلى للنظام:</strong>
-                                يرى ويتحكم في كل الصناديق بلا استثناء.
-                            </div>
-                        </div>
-                        <div class="carnet-tip-item" style="border-color: #4f46e5;">
-                            <span>🎛️</span>
-                            <div>
-                                <strong>باقي المستخدمين:</strong>
-                                يصلون حسب الصلاحيات الممنوحة لهم من شاشة الأدوار: استعراض الصناديق، إنشاء صندوق، تعديل، حذف، وإدارة السندات، واستعراض الكشف.
-                            </div>
-                        </div>
-                        <div class="carnet-tip-item" style="border-color: #f59e0b; background: #fffbeb; color: #78350f;">
-                            <span>⚠️</span>
-                            <div>
-                                <strong>الرصيد قد يصبح سالباً:</strong>
-                                النظام لا يمنع حالياً تسجيل سحب أكبر من رصيد الصندوق، ويظهر الرصيد بالأحمر في هذه الحالة. راجع الشروط جيداً قبل السحب.
+                                <strong>منع السحب الزائد على الرصيد:</strong>
+                                يرفض النظام أي سند سحب يتجاوز الرصيد الإجمالي المتاح للصندوق أو المتبقي من سند الإيداع المرتبط به.
                             </div>
                         </div>
                         <div class="carnet-tip-item" style="border-color: #dc2626; background: #fef2f2; color: #7f1d1d;">
                             <span>🗑️</span>
                             <div>
-                                <strong>حذف الصندوق يحذف كل سنداته:</strong>
-                                إذا توقف العمل على صندوق فالأفضل تحويل حالته إلى «مغلق» بدلاً من حذفه، حتى تبقى حركاته محفوظة للمراجعة.
-                            </div>
-                        </div>
-                        <div class="carnet-tip-item" style="border-color: #16a34a; background: #f0fdf4; color: #14532d;">
-                            <span>🔄</span>
-                            <div>
-                                <strong>الرصيد يتحدّث تلقائياً:</strong>
-                                أي إضافة أو تعديل أو حذف لسند ينعكس فوراً على رصيد الصندوق وعلى عمود «الرصيد الحالي» في شاشة الصناديق.
+                                <strong>حماية سند الإيداع من الحذف:</strong>
+                                يُمنع حذف أي سند إيداع إذا كانت هناك سندات سحب مرتبطة به حتى يتم حذف السحوبات المرتبطة أولاً.
                             </div>
                         </div>
                     </div>
                 </section>
 
-                <!-- القسم 6: الأسئلة الشائعة -->
+                <!-- القسم 6: الإشعارات (متى تصل ولمن؟) -->
+                <section id="sec-notifications-af" class="carnet-card carnet-searchable-section">
+                    <div class="carnet-card-title-group">
+                        <span class="carnet-card-icon-badge" style="background: rgba(79, 70, 229, 0.15); color: #4f46e5;">🔔</span>
+                        <h2 class="carnet-card-title">الإشعارات: متى تصل ولمن تُرسل؟</h2>
+                    </div>
+                    <div class="carnet-tips-box">
+                        <div class="carnet-tip-item" style="border-color: #64748b; background: #f8fafc; color: #334155;">
+                            <span>🔕</span>
+                            <div>
+                                <strong>عدم وجود إشعارات تلقائية لصندوق الأصول:</strong>
+                                لا يُرسل النظام إشعارات تلقائية عند إنشاء صندوق أصول أو تسجيل سند إيداع أو سحب، وتُتابع الحركات والأرصدة مباشرة من شاشات الصندوق وكشف الحساب.
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- القسم 7: الأسئلة الشائعة -->
                 <section id="sec-faq-af" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(79, 70, 229, 0.15); color: #4f46e5;">❓</span>
@@ -3991,71 +3771,41 @@
                     <div class="carnet-faq-accordion">
                         <details class="carnet-faq-item">
                             <summary class="carnet-faq-summary">
-                                <span>أين أجد صندوق الأصول في القائمة؟</span>
+                                <span>هل يمنع النظام تسجيل سحب أكبر من رصيد الصندوق؟</span>
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                من القائمة الجانبية: <strong>المالية العامة والخدمات</strong>، ثم <strong>صناديق الأصول</strong> لإدارة الصناديق، و<strong>سندات الإيداع والسحب</strong> لتسجيل الحركات، و<strong>كشف حركة الصندوق</strong> للاستعراض والطباعة.
+                                نعم، يتحقق النظام برمجياً قبل الحفظ من أن مبلغ السحب لا يتجاوز الرصيد المتاح للصندوق، وكذلك لا يتجاوز الرصيد المتبقي من سند الإيداع في حال كان السحب مرتبطاً بإيداع محدد.
                             </div>
                         </details>
 
                         <details class="carnet-faq-item">
                             <summary class="carnet-faq-summary">
-                                <span>لماذا لا يظهر الصندوق عند تسجيل سند؟</span>
+                                <span>هل يمكن حذف سند إيداع بعد تسجيل سحوبات عليه؟</span>
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                قائمة السندات تعرض الصناديق النشطة فقط. افتح شاشة الصناديق وتأكد من أن حالة الصندوق «نشط»، ثم أعد المحاولة.
+                                لا، يمنع النظام حذف سند الإيداع إذا وُجدت سندات سحب مرتبطة به، ويجب حذف السحوبات المرتبطة أولاً إذا لزم الأمر.
                             </div>
                         </details>
 
                         <details class="carnet-faq-item">
                             <summary class="carnet-faq-summary">
-                                <span>كيف أعرف رصيد الصندوق الآن؟</span>
+                                <span>هل حركات صندوق الأصول تؤثر على الخزينة العامة؟</span>
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                عمود <strong>الرصيد الحالي</strong> في شاشة الصناديق يعرض الرصيد لحظياً. وللتفصيل استخدم كشف الحركة واختر الفترة المطلوبة.
+                                لا، صندوق الأصول مستقل تماماً عن الخزينة العامة ولا يُنشئ أي حركة خزينة.
                             </div>
                         </details>
 
                         <details class="carnet-faq-item">
                             <summary class="carnet-faq-summary">
-                                <span>هل يمكن تعديل سند بعد حفظه؟</span>
+                                <span>هل يمكن تخصيص البطاقات والأعمدة عند طباعة كشف الحساب؟</span>
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                نعم، من زر التعديل في شاشة السندات. بعد التعديل يعيد النظام حساب إجمالي السند ورصيد الصندوق تلقائياً. احرص على مراجعة الكشف بعد أي تعديل.
-                            </div>
-                        </details>
-
-                        <details class="carnet-faq-item">
-                            <summary class="carnet-faq-summary">
-                                <span>هل حركات الصندوق تؤثر على الخزينة العامة؟</span>
-                                <span>▼</span>
-                            </summary>
-                            <div class="carnet-faq-body">
-                                لا. صندوق الأصول مستقل تماماً عن الخزينة، ولا يُنشئ أي حركة خزينة أو سند صرف. هو حساب حفظ وتجميع فقط.
-                            </div>
-                        </details>
-
-                        <details class="carnet-faq-item">
-                            <summary class="carnet-faq-summary">
-                                <span>هل يمكن طباعة سند الإيداع أو السحب؟</span>
-                                <span>▼</span>
-                            </summary>
-                            <div class="carnet-faq-body">
-                                الطباعة المتاحة حالياً هي <strong>كشف حركة الصندوق</strong>. أما طباعة سند منفرد للإيداع أو السحب فغير متاحة في هذه النسخة، ويمكن الاعتماد على سطر السند داخل الكشف المطبوع للتوثيق.
-                            </div>
-                        </details>
-
-                        <details class="carnet-faq-item">
-                            <summary class="carnet-faq-summary">
-                                <span>ماذا يحدث عند حذف سند؟</span>
-                                <span>▼</span>
-                            </summary>
-                            <div class="carnet-faq-body">
-                                يُحذف السند نهائياً ويُعاد حساب رصيد الصندوق فوراً. لا يوجد سجل تدقيق للسندات المحذوفة، لذلك احتفظ بالكشف المطبوع أو أرسله بالبريد قبل الحذف إذا كان مطلوباً للتوثيق.
+                                نعم، في شاشة كشف حركة الصندوق يمكنك اختيار البطاقات السبع المطلوبة وتحديد قالب الأعمدة أو تخصيصها يدوياً، وتنطبق نفس الاختيارات على نسخة الطباعة.
                             </div>
                         </details>
                     </div>
