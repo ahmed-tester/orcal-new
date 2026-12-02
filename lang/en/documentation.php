@@ -393,7 +393,7 @@ return [
         'hub_note' => 'Comprehensive operational guide for collection & payroll runs, treasury transactions, installment schedules, and staff incentives.',
         'card_payroll_title' => 'Collection and Payroll Runs',
         'card_payroll_en' => 'COLLECTION AND PAYROLL RUNS',
-        'card_payroll_desc' => 'Monthly payroll preparation, collection runs, allowances, reward integrations, loan deductions, and Wage Protection System (WPS) compliance.',
+        'card_payroll_desc' => 'Interactive monthly payroll and collection sheets, allowances, rewards, attendance deductions, and treasury/manager approval workflow.',
         'card_treasury_title' => 'Treasury and Cash Transactions',
         'card_treasury_en' => 'TREASURY AND CASH TRANSACTIONS',
         'card_treasury_desc' => 'Receipt and payment vouchers, cash drawer balances, bank deposits, and internal transfers.',
