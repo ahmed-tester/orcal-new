@@ -19,6 +19,8 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Tabs;
+use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Schema;
 use Illuminate\Support\HtmlString;
 
@@ -29,10 +31,16 @@ class SaudiEmployeeForm
         return $schema
             ->columns(1)
             ->components([
-                Section::make(__('employees.fields.saudi_employee_data'))
-                    ->icon('heroicon-o-user')
-                    ->columns(4)
-                    ->schema([
+                Tabs::make('saudi_employee_tabs')
+                    ->tabs([
+                        Tab::make('employee_data')
+                            ->label(__('employees.fields.saudi_employee_data'))
+                            ->icon('heroicon-o-user')
+                            ->schema([
+                                Section::make(__('employees.fields.saudi_employee_data'))
+                                    ->icon('heroicon-o-user')
+                                    ->columns(4)
+                                    ->schema([
                         Radio::make('registration_source')
                             ->label(__('employees.fields.registration_source'))
                             ->options([
@@ -131,15 +139,25 @@ class SaudiEmployeeForm
                             ->placeholder('SA03 8000 0000 6080 1016 7519')
                             ->columnSpan(2),
 
-                        SaudiEmployeeRoleAccessSection::make()
-                            ->columnSpanFull(),
-
                         Textarea::make('notes')
                             ->label(__('employees.fields.notes'))
                             ->rows(2)
                             ->columnSpanFull(),
                     ]),
+                            ]),
 
+                        Tab::make('role_access')
+                            ->label(__('employees.role_access.section_title'))
+                            ->icon('heroicon-o-shield-check')
+                            ->schema([
+                                SaudiEmployeeRoleAccessSection::make()
+                                    ->columnSpanFull(),
+                            ]),
+
+                        Tab::make('salary_details')
+                            ->label(__('employees.salary_profile.sections.salary_details'))
+                            ->icon('heroicon-o-banknotes')
+                            ->schema([
                 Section::make(__('employees.salary_profile.sections.salary_details'))
                     ->description(__('employees.salary_profile.sections.salary_details_desc'))
                     ->icon('heroicon-o-banknotes')
@@ -198,7 +216,12 @@ class SaudiEmployeeForm
                             ->dehydrated(false)
                             ->default(0),
                     ]),
+                            ]),
 
+                        Tab::make('overtime_compensation')
+                            ->label(__('employees.salary_profile.sections.overtime_compensation'))
+                            ->icon('heroicon-o-clock')
+                            ->schema([
                 Section::make(__('employees.salary_profile.sections.overtime_compensation'))
                     ->description(__('employees.salary_profile.sections.overtime_compensation_desc'))
                     ->icon('heroicon-o-clock')
@@ -222,7 +245,12 @@ class SaudiEmployeeForm
                             ->placeholder(__('employees.salary_profile.placeholders.unspecified'))
                             ->helperText(__('employees.salary_profile.helpers.hourly_rate_unit')),
                     ]),
+                            ]),
 
+                        Tab::make('time_calculation')
+                            ->label(__('employees.salary_profile.sections.time_calculation'))
+                            ->icon('heroicon-o-calculator')
+                            ->schema([
                 Section::make(__('employees.salary_profile.sections.time_calculation'))
                     ->description(__('employees.salary_profile.sections.time_calculation_desc'))
                     ->icon('heroicon-o-calculator')
@@ -259,7 +287,12 @@ class SaudiEmployeeForm
                             ->content(fn (callable $get): HtmlString => self::formatDerivedHourlyRatePreview($get))
                             ->columnSpan(2),
                     ]),
+                            ]),
 
+                        Tab::make('job_info')
+                            ->label(__('employees.sections.job_info'))
+                            ->icon('heroicon-o-briefcase')
+                            ->schema([
                 Section::make(__('employees.sections.job_info'))
                     ->description(__('employees.sections.job_info_desc'))
                     ->icon('heroicon-o-briefcase')
@@ -292,6 +325,8 @@ class SaudiEmployeeForm
                             ->required(),
 
                         ...EmployeeServiceDurationService::makeFormFields(),
+                    ]),
+                            ]),
                     ]),
             ]);
     }

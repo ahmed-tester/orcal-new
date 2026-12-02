@@ -291,17 +291,24 @@
 
     {{-- Toolbar (Hidden during print) --}}
     <div class="print-toolbar">
+        @php
+            $employeeTabNationality = match (request('nationality')) {
+                'saudi', 'saudi_and_owners' => 'saudi',
+                'foreign' => 'foreign',
+                default => 'all',
+            };
+        @endphp
         <div class="toolbar-group">
             <span style="font-weight: 700; font-size: 12.5px; color: #1e293b;">نوع الكشف عند العرض:</span>
-            <a href="{{ request()->fullUrlWithQuery(['statement_type' => 'all', 'export_mode' => 'print']) }}" 
+            <a href="{{ request()->fullUrlWithQuery(['statement_type' => 'all', 'nationality' => 'all', 'export_mode' => 'print']) }}" 
                class="tab-btn {{ $statement_type === 'all' ? 'active' : '' }}">
                 📋 الكل (الموظفين والمُلّاك معاً)
             </a>
-            <a href="{{ request()->fullUrlWithQuery(['statement_type' => 'employees_only', 'export_mode' => 'print']) }}" 
+            <a href="{{ request()->fullUrlWithQuery(['statement_type' => 'employees_only', 'nationality' => $employeeTabNationality, 'export_mode' => 'print']) }}" 
                class="tab-btn {{ $statement_type === 'employees_only' ? 'active' : '' }}">
                 👤 كشف للموظفين فقط
             </a>
-            <a href="{{ request()->fullUrlWithQuery(['statement_type' => 'owners_only', 'export_mode' => 'print']) }}" 
+            <a href="{{ request()->fullUrlWithQuery(['statement_type' => 'owners_only', 'nationality' => 'all', 'export_mode' => 'print']) }}" 
                class="tab-btn {{ $statement_type === 'owners_only' ? 'active' : '' }}">
                 🏢 كشف للمُلّاك فقط
             </a>

@@ -122,7 +122,7 @@ return [
         'section_title' => 'Job Role & Permissions',
         'section_desc' => 'Manage administrative position, department, system role, and detailed permissions in one place',
         'lock_notice' => 'You do not have permission to edit roles and permissions. Read-only view.',
-        'job_title_placeholder' => 'Select position',
+        'job_title_placeholder' => 'Select job title',
         'administration' => 'Administration',
         'administration_placeholder' => 'Select administration',
         'main_department' => 'Main Department',
@@ -286,9 +286,11 @@ return [
         ],
         'nationality' => 'Employee Nationality',
         'nationalities' => [
-            'all' => 'All Nationalities (Saudi & Resident)',
             'saudi' => 'Saudi Employees Only',
-            'foreign' => 'Resident Employees Only',
+            'owners_only' => 'Owners Only',
+            'saudi_and_owners' => 'Saudi Employees & Owners',
+            'foreign' => 'Foreign (Non-Saudi) Employees Only',
+            'all' => 'All',
         ],
         'export_mode' => 'View Mode',
         'modes' => [

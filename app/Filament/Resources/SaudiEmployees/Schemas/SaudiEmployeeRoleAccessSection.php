@@ -69,26 +69,52 @@ class SaudiEmployeeRoleAccessSection
 
                 Grid::make(['default' => 1, 'md' => 3])
                     ->schema([
-                        CompanyFormService::makeJobTitleSelect()
-                            ->placeholder(__('employees.role_access.job_title_placeholder'))
+                        Select::make('roles')
+                            ->label(__('employees.fields.job_title'))
+                            ->options(fn () => Role::where('name', '!=', 'Super Admin')->pluck('name', 'name'))
+                            ->multiple()
+                            ->searchable()
+                            ->preload()
                             ->live()
+                            ->placeholder(__('employees.role_access.job_title_placeholder'))
                             ->disabled(fn (): bool => ! $canManage())
+                            ->afterStateUpdated(function ($state, callable $set): void {
+                                self::applyRolePermissionsToForm(is_array($state) ? $state : [], $set);
+                            })
                             ->createOptionForm(fn (): array => $canManage() ? [
                                 TextInput::make('name')
-                                    ->label(__('employees.role_access.quick_add_job_title_name'))
+                                    ->label(__('employees.role_access.quick_add_role_name'))
+                                    ->helperText(__('employees.role_access.quick_add_role_helper'))
                                     ->required()
-                                    ->maxLength(255),
+                                    ->maxLength(255)
+                                    ->unique(Role::class, 'name', ignoreRecord: false),
                             ] : [])
-                            ->createOptionUsing(function (array $data, callable $get): int {
-                                $companyId = $get('company_id');
-                                $jobTitle = JobTitle::create([
+                            ->createOptionUsing(function (array $data, callable $get, $livewire): string {
+                                $role = Role::create([
                                     'name' => trim((string) $data['name']),
-                                    'company_id' => $companyId ?: null,
-                                    'is_global' => empty($companyId),
-                                    'status' => 'active',
+                                    'guard_name' => 'web',
                                 ]);
 
-                                return $jobTitle->id;
+                                $livewireData = is_array($livewire->data ?? null) ? $livewire->data : [];
+                                $selectedPerms = [];
+                                foreach (array_keys(SaudiEmployeeRoleAccessService::getPermissionGroups()) as $groupKey) {
+                                    $vals = $livewireData["perm_group_{$groupKey}"] ?? $get("perm_group_{$groupKey}");
+                                    if (is_array($vals)) {
+                                        foreach ($vals as $perm) {
+                                            $selectedPerms[$perm] = true;
+                                        }
+                                    }
+                                }
+
+                                if ($selectedPerms !== []) {
+                                    $valid = Permission::query()
+                                        ->whereIn('name', array_keys($selectedPerms))
+                                        ->pluck('name')
+                                        ->all();
+                                    $role->syncPermissions($valid);
+                                }
+
+                                return $role->name;
                             }),
 
                         SaudiEmployeeDepartmentQuickAddActions::attachAdministrationQuickAdd(
@@ -167,52 +193,26 @@ class SaudiEmployeeRoleAccessSection
                                 }),
                         ),
 
-                        Select::make('roles')
-                            ->label(__('employees.role_access.role_system'))
-                            ->options(fn () => Role::where('name', '!=', 'Super Admin')->pluck('name', 'name'))
-                            ->multiple()
-                            ->searchable()
-                            ->preload()
-                            ->live()
+                        CompanyFormService::makeJobTitleSelect(label: __('employees.role_access.role_system'))
                             ->placeholder(__('employees.role_access.role_placeholder'))
+                            ->live()
                             ->disabled(fn (): bool => ! $canManage())
-                            ->afterStateUpdated(function ($state, callable $set): void {
-                                self::applyRolePermissionsToForm(is_array($state) ? $state : [], $set);
-                            })
                             ->createOptionForm(fn (): array => $canManage() ? [
                                 TextInput::make('name')
-                                    ->label(__('employees.role_access.quick_add_role_name'))
-                                    ->helperText(__('employees.role_access.quick_add_role_helper'))
+                                    ->label(__('employees.role_access.quick_add_job_title_name'))
                                     ->required()
-                                    ->maxLength(255)
-                                    ->unique(Role::class, 'name', ignoreRecord: false),
+                                    ->maxLength(255),
                             ] : [])
-                            ->createOptionUsing(function (array $data, callable $get, $livewire): string {
-                                $role = Role::create([
+                            ->createOptionUsing(function (array $data, callable $get): int {
+                                $companyId = $get('company_id');
+                                $jobTitle = JobTitle::create([
                                     'name' => trim((string) $data['name']),
-                                    'guard_name' => 'web',
+                                    'company_id' => $companyId ?: null,
+                                    'is_global' => empty($companyId),
+                                    'status' => 'active',
                                 ]);
 
-                                $livewireData = is_array($livewire->data ?? null) ? $livewire->data : [];
-                                $selectedPerms = [];
-                                foreach (array_keys(SaudiEmployeeRoleAccessService::getPermissionGroups()) as $groupKey) {
-                                    $vals = $livewireData["perm_group_{$groupKey}"] ?? $get("perm_group_{$groupKey}");
-                                    if (is_array($vals)) {
-                                        foreach ($vals as $perm) {
-                                            $selectedPerms[$perm] = true;
-                                        }
-                                    }
-                                }
-
-                                if ($selectedPerms !== []) {
-                                    $valid = Permission::query()
-                                        ->whereIn('name', array_keys($selectedPerms))
-                                        ->pluck('name')
-                                        ->all();
-                                    $role->syncPermissions($valid);
-                                }
-
-                                return $role->name;
+                                return $jobTitle->id;
                             }),
 
                         TextInput::make('user_password')
