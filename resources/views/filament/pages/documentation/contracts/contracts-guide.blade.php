@@ -1064,20 +1064,20 @@
 
             <div class="carnet-sub-nav-tabs">
                 <button type="button" wire:click="setSub(null)" class="carnet-sub-tab-pill">
-                    <span>📌 الرئيسية (Hub)</span>
+                    <span>📌 الرئيسية</span>
                 </button>
                 <button type="button" wire:click="setSub('sales-contracts')" class="carnet-sub-tab-pill active">
-                    <span>📑 عروض الأسعار والعقود والفوترة</span>
+                    <span>📑 عروض الأسعار والعقود</span>
                 </button>
                 <button type="button" wire:click="setSub('invoices')" class="carnet-sub-tab-pill">
-                    <span>🧾 الفواتير وسندات الخدمات</span>
+                    <span>🧾 الفواتير وسندات التحصيل</span>
                 </button>
-                <a href="/customers" class="carnet-sub-tab-pill">
+                <button type="button" wire:click="setSub('customers')" class="carnet-sub-tab-pill">
                     <span>👥 العملاء</span>
-                </a>
-                <a href="/services" class="carnet-sub-tab-pill">
+                </button>
+                <button type="button" wire:click="setSub('services')" class="carnet-sub-tab-pill">
                     <span>🏷️ قائمة الخدمات</span>
-                </a>
+                </button>
             </div>
         </div>
 
@@ -1090,8 +1090,8 @@
                     </svg>
                 </div>
                 <div class="carnet-title-text">
-                    <h1>شرح المبيعات والعقود والفوترة (Sales, Contracts and Invoices)</h1>
-                    <p>دليل شامل لإعداد عروض الأسعار، إبرام العقود المعتمدة، جدولة الدفعات، وإصدار الفواتير وسندات استحقاق الخدمات.</p>
+                    <h1>شرح عروض الأسعار والعقود</h1>
+                    <p>دليل تفصيلي لإعداد عروض الأسعار والعقود، إدخال البنود والأسعار، متابعة الحالات الخمس، وطباعة النسخ الرسمية.</p>
                 </div>
             </div>
 
@@ -1124,19 +1124,23 @@
         <nav class="carnet-secondary-tabs">
             <a href="#sec-video-contracts" class="carnet-tab-link">
                 <span>🎬</span>
-                <span>فيديو الشرح المسجل (الجزء 1 & 2)</span>
+                <span>فيديو الشرح المسجل (الجزء 1 و 2)</span>
             </a>
             <a href="#sec-concept-contracts" class="carnet-tab-link">
                 <span>💡</span>
-                <span>فكرة الدورة التجارية والتكامل المالي</span>
+                <span>فكرة العروض والعقود</span>
             </a>
             <a href="#sec-offers-fields" class="carnet-tab-link">
                 <span>📋</span>
-                <span>دليل حقول شاشة عروض الأسعار والعقود</span>
+                <span>دليل حقول عروض الأسعار والعقود</span>
             </a>
             <a href="#sec-workflow-contracts" class="carnet-tab-link">
                 <span>🔄</span>
                 <span>دورة العمل خطوة بخطوة</span>
+            </a>
+            <a href="#sec-notifications-contracts" class="carnet-tab-link">
+                <span>🔔</span>
+                <span>الإشعارات ومواعيد وصولها</span>
             </a>
             <a href="#sec-faq-contracts" class="carnet-tab-link">
                 <span>❓</span>
@@ -1179,6 +1183,12 @@
                         </a>
                     </li>
                     <li class="carnet-index-item">
+                        <a href="#sec-notifications-contracts">
+                            <span class="icon">🔔</span>
+                            <span>الإشعارات: متى ولمن تصل؟</span>
+                        </a>
+                    </li>
+                    <li class="carnet-index-item">
                         <a href="#sec-faq-contracts">
                             <span class="icon">❓</span>
                             <span>الأسئلة الشائعة</span>
@@ -1189,12 +1199,13 @@
 
             <!-- المحتوى الرئيسي -->
             <main class="carnet-main-flow">
+                @include('filament.pages.documentation.charts.contracts-sales-chart')
 
                 <!-- القسم 1: مشغل فيديو المبيعات والعقود والفوترة (جزأين مع أزرار تبديل تفاعلية) -->
                 <section id="sec-video-contracts" class="carnet-searchable-section">
                     <div class="carnet-video-head">
                         <span class="carnet-play-badge" style="background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);">▶</span>
-                        <h2>مشاهدة فيديو شرح المبيعات والعقود والفوترة (Sales, contracts, and invoices)</h2>
+                        <h2>مشاهدة فيديو شرح المبيعات والعقود والفوترة</h2>
                     </div>
                     <p class="carnet-video-subtitle">
                         شاهد التطبيق العملي الكامل لدورة المبيعات مقسمة إلى جزأين متكاملين لتغطية إعداد عروض الأسعار، إبرام العقود، وإصدار الفواتير وسندات الخدمات:
@@ -1222,7 +1233,7 @@
                                 id="contractsBtnInvoices"
                                 onclick="switchContractsVideo(3)"
                                 class="carnet-video-tab-btn">
-                            <span>🧾 شرح الفواتير التخصصي (Invoices)</span>
+                            <span>🧾 شرح الفواتير التخصصي</span>
                             <span style="font-size: 11px; padding: 2px 6px; border-radius: 4px; background: rgba(0,0,0,0.08);">فيديو 3</span>
                         </button>
                     </div>
@@ -1237,7 +1248,6 @@
                             </video>
                             <div class="carnet-video-caption">
                                 <span>📹 فيديو مسجل (الجزء 1): دورة إعداد عروض الأسعار، صياغة البنود، وإبرام العقود الرسمية</span>
-                                <span>الملف: <code>/videos/Sales, contracts, and invoices.mp4</code></span>
                             </div>
                         </div>
 
@@ -1250,7 +1260,6 @@
                             </video>
                             <div class="carnet-video-caption">
                                 <span>📹 فيديو مسجل (الجزء 2): استكمال اعتماد العقود، سندات استحقاق الخدمات، وإصدار الفواتير</span>
-                                <span>الملف: <code>/videos/Sales, contracts, and invoices 2.mp4</code></span>
                             </div>
                         </div>
 
@@ -1262,8 +1271,7 @@
                                 متصفحك لا يدعم تشغيل الفيديو المباشر.
                             </video>
                             <div class="carnet-video-caption">
-                                <span>📹 فيديو توضيحي مسجل: دورة الفواتير وسندات الخدمات الضريبية ومتابعة التحصيل</span>
-                                <span>الملف: <code>/videos/Invoices.mp4</code></span>
+                                <span>📹 فيديو توضيحي مسجل: دورة الفواتير وسندات الخدمات وتحصيلها</span>
                             </div>
                         </div>
                     </div>
@@ -1273,24 +1281,24 @@
                 <section id="sec-concept-contracts" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(37, 99, 235, 0.15); color: #2563eb;">💡</span>
-                        <h2 class="carnet-card-title">فكرة الدورة التجارية والتكامل المالي والإداري</h2>
+                        <h2 class="carnet-card-title">فكرة شاشة عروض الأسعار والعقود</h2>
                     </div>
                     <p class="carnet-card-text">
-                        يُشكل قسم <strong>المبيعات والعقود والفوترة</strong> محور النشاط الإيرادي في المنشأة، حيث يبدأ من فتح ملف العميل وحتى التحصيل المالي النهائي:
+                        تُستخدم شاشة <strong>عروض الأسعار والعقود</strong> لإعداد عروض الأسعار الرسمية والعقود للعملاء وتنسيق بنودها وطباعتها بشكل احترافي بهوية المنشأة:
                     </p>
                     <div class="carnet-tips-box" style="margin-top: 14px;">
                         <div class="carnet-tip-item" style="border-color: #2563eb;">
                             <span>📑</span>
                             <div>
-                                <strong>عروض الأسعار والعقود (Quotations & Binding Contracts):</strong>
-                                إنشاء عرض سعر رسمي للعميل يحتوي على بنود الخدمات وقيمتها والخصومات والضرائب. بمجرد موافقة العميل، يتحول العرض بضغطة زر إلى عقد رسمي ملزم يتضمن شروط التعاقد والدفعات.
+                                <strong>إعداد العروض والعقود وطباعتها:</strong>
+                                اختيار تصنيف العقد، المنشأة المصدرة، والعميل المستفيد، ثم إضافة البنود والأسعار يدوياً ومتابعة حالة العرض عبر 5 حالات معتمدة (مسودة، مرسل، مقبول، مرفوض، ملغي)، مع إمكانية الطباعة وتنزيل نسخة رسمية.
                             </div>
                         </div>
                         <div class="carnet-tip-item" style="border-color: #10b981;">
                             <span>🧾</span>
                             <div>
-                                <strong>الفواتير الضريبية وسندات استحقاق الخدمات:</strong>
-                                توليد الفواتير المرتبطة بالعقد أو فواتير الخدمات المنفصلة، واحتساب ضريبة القيمة المضافة 15%، والربط المباشر مع حركة الخزينة وسندات القبض ومسيرات التحصيل.
+                                <strong>الاستقلالية عن الفواتير وسندات العقود:</strong>
+                                شاشة عروض الأسعار والعقود مستقلة عن شاشة الفواتير وشاشة سندات العقود؛ فلا يوجد زر لتحويل عرض السعر تلقائياً إلى فاتورة أو عقد ساري بضغطة زر، وتُنشأ الفواتير من شاشة الفواتير المستقلة.
                             </div>
                         </div>
                     </div>
@@ -1300,60 +1308,60 @@
                 <section id="sec-offers-fields" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(37, 99, 235, 0.15); color: #2563eb;">📋</span>
-                        <h2 class="carnet-card-title">دليل حقول شاشة عروض الأسعار والعقود (Offers & Contracts)</h2>
+                        <h2 class="carnet-card-title">دليل حقول شاشة عروض الأسعار والعقود</h2>
                     </div>
                     <p class="carnet-card-text">
-                        تشمل شاشة العقد وعرض السعر الحقول المنظمة للاتفاق التجاري والمالي:
+                        تشمل شاشة العرض والعقد الحقول الفعلية التالية:
                     </p>
 
                     <div class="carnet-fields-grid">
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">تصنيف العقد (Contract Category)</span>
+                                <span class="carnet-field-code">1. تصنيف العقد ونوع العرض</span>
                                 <span class="carnet-field-badge badge-req">إلزامي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>نوع القالب المعتمد (عرض سعر مبدئي، عقد عمل موحد، عقد توريد وخدمات)، حيث يستدعي النموذج الشروط والأحكام الافتراضية فوراً.</p>
+                                <p>اختيار فئة العقد ونوعه وحالته من الحالات الخمس (مسودة، مرسل، مقبول، مرفوض، ملغي).</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">العميل المستفيد (Customer)</span>
+                                <span class="carnet-field-code">2. العميل المستفيد</span>
                                 <span class="carnet-field-badge badge-req">إلزامي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>اختيار العميل أو الجهة المستفيدة من قاعدة بيانات العملاء، واستدعاء الرقم الضريبي وعنوان المقر والسجل التجاري تلقائياً.</p>
+                                <p>اختيار العميل من القائمة أو إضافته سريعاً من نفس الشاشة (بحقول النوع والاسم والجوال والسجل التجاري والعنوان) لحفظ ربطه بالعرض.</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">الشركة المصدرة (Company)</span>
+                                <span class="carnet-field-code">3. المنشأة المصدرة</span>
                                 <span class="carnet-field-badge badge-req">إلزامي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>منشأة المؤسسة التابع لها التعاقد، لوضع الشعار الرسمي والترويسة والختم الإلكتروني المعتمد على الورقة الرسمية.</p>
+                                <p>المنشأة التي يصدر باسمها العرض أو العقد لإظهار ترويستها وشعارها وختمها في النسخة المطبوعة.</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">تاريخ السريان والصلاحية</span>
+                                <span class="carnet-field-code">4. تاريخ العرض وصلاحيته</span>
                                 <span class="carnet-field-badge badge-doc">زمني</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>تحديد تاريخ بدء العقد، وتاريخ الانتهاء، ومدة صلاحية العرض المالي قبل اعتماده النهائي.</p>
+                                <p>تحديد تاريخ إصدار العرض وتاريخ انتهاء صلاحيته للمتابعة الإدارية.</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card" style="grid-column: 1 / -1;">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">جدول بنود الخدمات والكميات (Items Repeater)</span>
-                                <span class="carnet-field-badge badge-integ">جدول مالي</span>
+                                <span class="carnet-field-code">5. جدول بنود العرض والكميات</span>
+                                <span class="carnet-field-badge badge-integ">إدخال يدوي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>إضافة الخدمات من قائمة الأسعار، تحديد الكمية، سعر الوحدة، نسبة الخصم، ونسبة الضريبة، ليقوم النظام بحساب الإجمالي الصافي تلقائياً.</p>
+                                <p>إدخال كل بند يدوياً (اسم البند، الوحدة، الكمية، سعر الوحدة، والمواصفات)، ويحسب النظام إجمالي كل بند بضرب الكمية في السعر تلقائياً (بدون سحب تلقائي من دليل الخدمات، وبدون خصم أو ضريبة على مستوى البند).</p>
                             </div>
                         </div>
                     </div>
@@ -1363,87 +1371,96 @@
                 <section id="sec-workflow-contracts" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(37, 99, 235, 0.15); color: #2563eb;">🔄</span>
-                        <h2 class="carnet-card-title">دورة إبرام العقود والفوترة خطوة بخطوة</h2>
+                        <h2 class="carnet-card-title">دورة إعداد عروض الأسعار والعقود خطوة بخطوة</h2>
                     </div>
 
                     <div class="carnet-workflow-box">
                         <div class="carnet-step-card">
                             <span class="carnet-step-number">1</span>
                             <div class="carnet-step-details">
-                                <h4>تسجيل بيانات العميل وبنك الخدمات</h4>
-                                <p>التأكد من تسجيل العميل في شاشة <code>/customers</code> وإضافة الخدمات والأسعار في شاشة <code>/services</code>.</p>
+                                <h4>تحديد العميل والمنشأة والتصنيف</h4>
+                                <p>افتح شاشة عروض الأسعار واختر المنشأة وفئة العقد والعميل (أو أضف العميل سريعاً من داخل النموذج).</p>
                             </div>
                         </div>
 
                         <div class="carnet-step-card">
                             <span class="carnet-step-number">2</span>
                             <div class="carnet-step-details">
-                                <h4>إنشاء عرض السعر (Quotation)</h4>
-                                <p>الدخول لشاشة <code>/offers</code> واختيار قالب العرض، واختيار العميل، وإضافة بنود الخدمات المطلوبة مع الأسعار والشروط.</p>
+                                <h4>إضافة البنود والأسعار وتاريخ الصلاحية</h4>
+                                <p>أدخل البنود والكميات وأسعار الوحدات والمواصفات وحدد تاريخ العرض وصلاحيته.</p>
                             </div>
                         </div>
 
                         <div class="carnet-step-card">
                             <span class="carnet-step-number">3</span>
                             <div class="carnet-step-details">
-                                <h4>المعاينة والطباعة أو الإرسال للعميل</h4>
-                                <p>طباعة العرض بهوية الشركة الرسمية أو تصديره للمراجعة والاعتماد من قبل إدارة العميل.</p>
+                                <h4>المعاينة والطباعة وتحديث الحالة</h4>
+                                <p>اطبع العرض أو نزّل نسخته الرسمية للعميل، وحدّث حالته (مرسل / مقبول / مرفوض / ملغي) من التعديل.</p>
                             </div>
                         </div>
 
                         <div class="carnet-step-card">
                             <span class="carnet-step-number">4</span>
                             <div class="carnet-step-details">
-                                <h4>تحويل العرض لعقد رسمي معتمد</h4>
-                                <p>تحديث حالة العرض إلى "معتمد / عقد ساري"، وتوثيق التوقيعات وجدولة دفعات السداد المستحقة.</p>
-                            </div>
-                        </div>
-
-                        <div class="carnet-step-card">
-                            <span class="carnet-step-number">5</span>
-                            <div class="carnet-step-details">
-                                <h4>إصدار الفواتير وسندات استحقاق الخدمات</h4>
-                                <p>توليد الفواتير الضريبية عبر شاشة <code>/invoices</code> ومتابعة حالة التحصيل والربط المالي مع الخزينة.</p>
+                                <h4>إصدار الفاتورة من شاشة الفواتير عند الحاجة</h4>
+                                <p>عند الاتفاق، أنشئ الفاتورة وسجّل تحصيلها من شاشة الفواتير المستقلة.</p>
                             </div>
                         </div>
                     </div>
                 </section>
 
-                <!-- القسم 5: الأسئلة الشائعة -->
+                <!-- القسم 5: الإشعارات (متى تصل ولمن؟) -->
+                <section id="sec-notifications-contracts" class="carnet-card carnet-searchable-section">
+                    <div class="carnet-card-title-group">
+                        <span class="carnet-card-icon-badge" style="background: rgba(37, 99, 235, 0.15); color: #2563eb;">🔔</span>
+                        <h2 class="carnet-card-title">الإشعارات: متى تصل ولمن تُرسل؟</h2>
+                    </div>
+                    <div class="carnet-tips-box">
+                        <div class="carnet-tip-item" style="border-color: #64748b; background: #f8fafc; color: #334155;">
+                            <span>🔕</span>
+                            <div>
+                                <strong>عدم وجود إشعارات تلقائية لعروض الأسعار والعقود:</strong>
+                                لا يُرسل النظام إشعارات تلقائية للمستخدمين أو العملاء عند إنشاء عرض السعر أو تعديله أو تغيير حالته، وتُتابع العروض مباشرة من جدول شاشة العروض.
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- القسم 6: الأسئلة الشائعة -->
                 <section id="sec-faq-contracts" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(37, 99, 235, 0.15); color: #2563eb;">❓</span>
-                        <h2 class="carnet-card-title">الأسئلة الشائعة حول المبيعات والعقود والفوترة</h2>
+                        <h2 class="carnet-card-title">الأسئلة الشائعة حول عروض الأسعار والعقود</h2>
                     </div>
 
                     <div class="carnet-faq-box">
                         <details class="carnet-faq-item">
                             <summary class="carnet-faq-header">
-                                <span>لماذا تم تقسيم شرح العقود والفوترة إلى جزأين؟</span>
+                                <span>هل يمكن تحويل عرض السعر إلى فاتورة بضغطة زر؟</span>
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                تم تقسيم الفيديو إلى جزأين لتسهيل المتابعة: الجزء الأول يركز على إعداد عروض الأسعار، صياغة البنود، وإبرام العقد، بينما يركز الجزء الثاني على اعتماد العقود، سندات الخدمات، والفوترة الضريبية.
+                                لا، شاشة عروض الأسعار مستقلة عن شاشة الفواتير ولا يوجد إجراء تحويل مباشر بينهما؛ تُنشأ الفاتورة من شاشة الفواتير وتُربط بالعميل والمنشأة.
                             </div>
                         </details>
 
                         <details class="carnet-faq-item">
                             <summary class="carnet-faq-header">
-                                <span>هل يمكن تحويل عرض السعر إلى فاتورة مباشرة؟</span>
+                                <span>هل تُسحب بنود عرض السعر تلقائياً من قائمة أسعار الخدمات؟</span>
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                نعم، بعد اعتماد عرض السعر، يمكن توليد الفاتورة الضريبية وجلب جميع بنود الخدمات والأسعار تلقائياً دون إعادة إدخالها.
+                                لا، بنود عرض السعر تُكتب وتُسعّر يدوياً داخل جدول البنود (اسم البند، الوحدة، الكمية، سعر الوحدة، والمواصفات)، ولا تتضمن حقول خصم أو ضريبة لكل بند.
                             </div>
                         </details>
 
                         <details class="carnet-faq-item">
                             <summary class="carnet-faq-header">
-                                <span>هل يتم احتساب ضريبة القيمة المضافة تلقائياً؟</span>
+                                <span>ما هي حالات عرض السعر المتاحة؟</span>
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                نعم، يقوم النظام بحساب ضريبة القيمة المضافة (15%) على البنود الخاضعة للضريبة، وعرض الإجمالي قبل الضريبة وقيمة الضريبة والإجمالي النهائي بدقة.
+                                الحالات الخمس المعتمدة هي: مسودة، مرسل، مقبول، مرفوض، وملغي.
                             </div>
                         </details>
                     </div>
@@ -1454,7 +1471,7 @@
 
     @elseif(in_array($activeSub, ['invoices']))
         <!-- ==========================================================================
-             الصفحة المنفصلة التوضيحية: الفواتير وسندات الخدمات (Invoices.mp4)
+             الصفحة المنفصلة التوضيحية: الفواتير وسندات التحصيل
              ========================================================================== -->
 
         <div class="carnet-sub-header-bar">
@@ -1464,13 +1481,19 @@
 
             <div class="carnet-sub-nav-tabs">
                 <button type="button" wire:click="setSub(null)" class="carnet-sub-tab-pill">
-                    <span>📌 الرئيسية (Hub)</span>
+                    <span>📌 الرئيسية</span>
                 </button>
                 <button type="button" wire:click="setSub('sales-contracts')" class="carnet-sub-tab-pill">
-                    <span>📑 عروض الأسعار والعقود والفوترة</span>
+                    <span>📑 عروض الأسعار والعقود</span>
                 </button>
                 <button type="button" wire:click="setSub('invoices')" class="carnet-sub-tab-pill active">
-                    <span>🧾 الفواتير وسندات الخدمات</span>
+                    <span>🧾 الفواتير وسندات التحصيل</span>
+                </button>
+                <button type="button" wire:click="setSub('customers')" class="carnet-sub-tab-pill">
+                    <span>👥 العملاء</span>
+                </button>
+                <button type="button" wire:click="setSub('services')" class="carnet-sub-tab-pill">
+                    <span>🏷️ قائمة الخدمات</span>
                 </button>
             </div>
         </div>
@@ -1483,35 +1506,278 @@
                     </svg>
                 </div>
                 <div class="carnet-title-text">
-                    <h1>شرح الفواتير وسندات الخدمات (Invoices & Billing)</h1>
-                    <p>دليل شامل لإصدار الفواتير الضريبية، توثيق سندات الخدمات، ومتابعة حالات السداد والتحصيل المالي.</p>
+                    <h1>شرح الفواتير وسندات التحصيل</h1>
+                    <p>دليل تفصيلي لإصدار الفواتير، ضبط الضريبة يدوياً، تسجيل التحصيل النقدي كعهدة أو غير النقدي، وتأكيد أو توريد المبالغ للخزينة.</p>
                 </div>
             </div>
 
             <div class="carnet-actions-box">
+                <input
+                    type="search"
+                    id="carnetSearchInput"
+                    class="carnet-search-input"
+                    placeholder="ابحث في دليل الفواتير..."
+                    onkeyup="filterCarnetContent()"
+                >
+                <button type="button" onclick="copyCarnetShareLink('invoices')" class="carnet-btn-action">
+                    <span>🔗</span>
+                    <span>نسخ الرابط</span>
+                </button>
+                <button type="button" onclick="window.print()" class="carnet-btn-action">
+                    <span>🖨️</span>
+                    <span>طباعة الدليل</span>
+                </button>
                 <a href="/invoices" class="carnet-btn-action" style="background: #10b981; color: #ffffff; border-color: #10b981;">
                     <span>فتح شاشة الفواتير ⇦</span>
                 </a>
             </div>
         </div>
 
-        <section class="carnet-searchable-section" style="margin-bottom: 24px;">
-            <div class="carnet-video-head">
-                <span class="carnet-play-badge" style="background: linear-gradient(135deg, #059669 0%, #10b981 100%);">▶</span>
-                <h2>مشاهدة فيديو شرح الفواتير وسندات الخدمات (Invoices)</h2>
-            </div>
-            <div class="carnet-video-box">
-                <video controls preload="auto" class="carnet-video-element" id="playerInvoicesDirect">
-                    <source src="{{ asset('videos/Invoices.mp4') }}" type="video/mp4">
-                    <source src="/videos/Invoices.mp4" type="video/mp4">
-                    متصفحك لا يدعم تشغيل الفيديو المباشر.
-                </video>
-                <div class="carnet-video-caption">
-                    <span>📹 فيديو توضيحي مسجل: دورة الفواتير الضريبية وسندات استحقاق الخدمات</span>
-                    <span>الملف: <code>/videos/Invoices.mp4</code></span>
-                </div>
-            </div>
-        </section>
+        <nav class="carnet-secondary-tabs">
+            <a href="#sec-video-inv" class="carnet-tab-link">
+                <span>🎬</span>
+                <span>فيديو الشرح المسجل</span>
+            </a>
+            <a href="#sec-concept-inv" class="carnet-tab-link">
+                <span>💡</span>
+                <span>فكرة الفواتير والتحصيل</span>
+            </a>
+            <a href="#sec-fields-inv" class="carnet-tab-link">
+                <span>📋</span>
+                <span>الحقول والضريبة وحماية التعديل</span>
+            </a>
+            <a href="#sec-workflow-inv" class="carnet-tab-link">
+                <span>🔄</span>
+                <span>دورة التحصيل والتوريد للخزينة</span>
+            </a>
+            <a href="#sec-notifications-inv" class="carnet-tab-link">
+                <span>🔔</span>
+                <span>الإشعارات ومواعيد وصولها</span>
+            </a>
+            <a href="#sec-faq-inv" class="carnet-tab-link">
+                <span>❓</span>
+                <span>الأسئلة الشائعة</span>
+            </a>
+        </nav>
+
+        <div class="carnet-content-grid">
+            <aside class="carnet-sidebar-index">
+                <h3>
+                    <span>📑</span>
+                    <span>محتويات الدليل</span>
+                </h3>
+                <ul class="carnet-index-list">
+                    <li class="carnet-index-item"><a href="#sec-video-inv"><span class="icon">🎬</span><span>فيديو الشرح المسجل</span></a></li>
+                    <li class="carnet-index-item"><a href="#sec-concept-inv"><span class="icon">💡</span><span>فكرة الفواتير والتحصيل</span></a></li>
+                    <li class="carnet-index-item"><a href="#sec-fields-inv"><span class="icon">📋</span><span>الحقول والضريبة والحماية</span></a></li>
+                    <li class="carnet-index-item"><a href="#sec-workflow-inv"><span class="icon">🔄</span><span>دورة التحصيل والتوريد</span></a></li>
+                    <li class="carnet-index-item"><a href="#sec-notifications-inv"><span class="icon">🔔</span><span>الإشعارات: متى ولمن تصل؟</span></a></li>
+                    <li class="carnet-index-item"><a href="#sec-faq-inv"><span class="icon">❓</span><span>الأسئلة الشائعة</span></a></li>
+                </ul>
+            </aside>
+
+            <main class="carnet-main-flow">
+                @include('filament.pages.documentation.charts.contracts-invoices-chart')
+
+                <section id="sec-video-inv" class="carnet-searchable-section" style="margin-bottom: 24px;">
+                    <div class="carnet-video-head">
+                        <span class="carnet-play-badge" style="background: linear-gradient(135deg, #059669 0%, #10b981 100%);">▶</span>
+                        <h2>مشاهدة فيديو شرح الفواتير وسندات التحصيل</h2>
+                    </div>
+                    <div class="carnet-video-box">
+                        <video controls preload="auto" class="carnet-video-element" id="playerInvoicesDirect">
+                            <source src="{{ asset('videos/Invoices.mp4') }}" type="video/mp4">
+                            <source src="/videos/Invoices.mp4" type="video/mp4">
+                            متصفحك لا يدعم تشغيل الفيديو المباشر.
+                        </video>
+                        <div class="carnet-video-caption">
+                            <span>📹 فيديو توضيحي مسجل: دورة الفواتير وسندات التحصيل</span>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="sec-concept-inv" class="carnet-card carnet-searchable-section">
+                    <div class="carnet-card-title-group">
+                        <span class="carnet-card-icon-badge" style="background: rgba(16, 185, 129, 0.15); color: #059669;">💡</span>
+                        <h2 class="carnet-card-title">فكرة الفواتير والدورة المالية الموحدة</h2>
+                    </div>
+                    <p class="carnet-card-text">
+                        ترتبط شاشة <strong>الفواتير</strong> بالدورة المالية الموحدة للقبض وتوريد العهد؛ فلا يُخصم أو يُضاف للخزينة بمجرد إنشاء الفاتورة، بل يمر التحصيل بمسار منضبط:
+                    </p>
+                    <div class="carnet-tips-box" style="margin-top: 14px;">
+                        <div class="carnet-tip-item" style="border-color: #059669;">
+                            <span>💵</span>
+                            <div>
+                                <strong>التحصيل النقدي (عهدة الموظف):</strong>
+                                يُثبّت فور التسجيل كعهدة على الموظف المحصل، ولا يدخل رصيد الخزينة إلا بعد تقديم طلب توريد العهدة وتأكيده من أمين الخزينة برمز التوقيع.
+                            </div>
+                        </div>
+                        <div class="carnet-tip-item" style="border-color: #0284c7;">
+                            <span>🏦</span>
+                            <div>
+                                <strong>التحصيل غير النقدي (التحويل والشبكة):</strong>
+                                يبدأ بحالة «بانتظار التأكيد»، ولا يُحدّث المبلغ المدفوع ولا يدخل الخزينة إلا بعد تأكيد التحصيل من المخولين مع توثيق المرجع والإثبات.
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="sec-fields-inv" class="carnet-card carnet-searchable-section">
+                    <div class="carnet-card-title-group">
+                        <span class="carnet-card-icon-badge" style="background: rgba(16, 185, 129, 0.15); color: #059669;">📋</span>
+                        <h2 class="carnet-card-title">الحقول الأساسية وضوابط الضريبة وحماية التعديل</h2>
+                    </div>
+                    <div class="carnet-fields-grid">
+                        <div class="carnet-field-card">
+                            <div class="carnet-field-header">
+                                <span class="carnet-field-code">1. المنشأة والفرع والنوع والعميل</span>
+                                <span class="carnet-field-badge badge-req">بيانات أساسية</span>
+                            </div>
+                            <div class="carnet-field-body">
+                                <p>اختيار المنشأة والفرع ونوع الفاتورة والعميل والموظف المسؤول، مع تحديد تاريخ الإصدار وتاريخ الاستحقاق.</p>
+                            </div>
+                        </div>
+                        <div class="carnet-field-card">
+                            <div class="carnet-field-header">
+                                <span class="carnet-field-code">2. البنود ونسبة الضريبة</span>
+                                <span class="carnet-field-badge badge-calc">إدخال يدوي</span>
+                            </div>
+                            <div class="carnet-field-body">
+                                <p>تُضاف البنود وتُسعّر مع تحديد نسبة الضريبة لكل بند يدوياً (تبدأ افتراضياً من 0% ولا تُضاف نسبة 15% تلقائياً).</p>
+                            </div>
+                        </div>
+                        <div class="carnet-field-card">
+                            <div class="carnet-field-header">
+                                <span class="carnet-field-code">3. خيار التحصيل عند الإنشاء</span>
+                                <span class="carnet-field-badge badge-integ">ربط فوري</span>
+                            </div>
+                            <div class="carnet-field-body">
+                                <p>عند تفعيل خيار تم التحصيل أثناء إنشاء الفاتورة، يُنشئ النظام سند قبض تلقائياً حسب طريقة الدفع المختارة.</p>
+                            </div>
+                        </div>
+                        <div class="carnet-field-card">
+                            <div class="carnet-field-header">
+                                <span class="carnet-field-code">4. قفل التعديل والحذف</span>
+                                <span class="carnet-field-badge badge-doc">حماية مالية</span>
+                            </div>
+                            <div class="carnet-field-body">
+                                <p>بمجرد وجود أثر مالي على الفاتورة أو ارتباطها بمعاملة خدمة أو مصروف تجديد مستند، يُمنع تعديل بنودها ومبالغها ومنشأتها وعميلها أو حذفها.</p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="sec-workflow-inv" class="carnet-card carnet-searchable-section">
+                    <div class="carnet-card-title-group">
+                        <span class="carnet-card-icon-badge" style="background: rgba(16, 185, 129, 0.15); color: #059669;">🔄</span>
+                        <h2 class="carnet-card-title">دورة تحصيل الفاتورة والترحيل للخزينة</h2>
+                    </div>
+                    <div class="carnet-workflow-box">
+                        <div class="carnet-step-card">
+                            <span class="carnet-step-number">1</span>
+                            <div class="carnet-step-details">
+                                <h4>إنشاء الفاتورة وضبط بنودها</h4>
+                                <p>أدخل المنشأة والعميل والبنود ونسبة الضريبة (إن وجدت) وتاريخ الاستحقاق.</p>
+                            </div>
+                        </div>
+                        <div class="carnet-step-card">
+                            <span class="carnet-step-number">2</span>
+                            <div class="carnet-step-details">
+                                <h4>تسجيل سند التحصيل</h4>
+                                <p>سجّل التحصيل نقدياً (عهدة على الموظف) أو غير نقدي (بانتظار التأكيد).</p>
+                            </div>
+                        </div>
+                        <div class="carnet-step-card">
+                            <span class="carnet-step-number">3</span>
+                            <div class="carnet-step-details">
+                                <h4>تأكيد غير النقدي أو توريد العهدة النقدية</h4>
+                                <p>يُؤكد التحصيل غير النقدي بالمرجع والإثبات، وتُورّد العهدة النقدية للخزينة برمز التوقيع الرباعي.</p>
+                            </div>
+                        </div>
+                        <div class="carnet-step-card">
+                            <span class="carnet-step-number">4</span>
+                            <div class="carnet-step-details">
+                                <h4>الترحيل للخزينة والعكس عند الخطأ</h4>
+                                <p>عند التأكيد يُرحّل المبلغ كوارد للخزينة، ويمكن للمخولين عكس التحصيل المؤكد عند الحاجة.</p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="sec-notifications-inv" class="carnet-card carnet-searchable-section">
+                    <div class="carnet-card-title-group">
+                        <span class="carnet-card-icon-badge" style="background: rgba(16, 185, 129, 0.15); color: #059669;">🔔</span>
+                        <h2 class="carnet-card-title">الإشعارات: متى تصل ولمن تُرسل؟</h2>
+                    </div>
+                    <div class="carnet-tips-box">
+                        <div class="carnet-tip-item" style="border-color: #0284c7;">
+                            <span>📩</span>
+                            <div>
+                                <strong>عند تسجيل تحصيل غير نقدي:</strong>
+                                يصل إشعار فوراً إلى المستخدمين النشطين في نطاق المنشأة والفرع ممن يملكون صلاحية تأكيد التحصيل (باستثناء من سجل التحصيل).
+                            </div>
+                        </div>
+                        <div class="carnet-tip-item" style="border-color: #059669;">
+                            <span>✅</span>
+                            <div>
+                                <strong>عند تأكيد التحصيل:</strong>
+                                يصل إشعار إلى منشئ الفاتورة (إذا كان مختلفاً عن المؤكد ويملك أهلية الوصول).
+                            </div>
+                        </div>
+                        <div class="carnet-tip-item" style="border-color: #d97706;">
+                            <span>💰</span>
+                            <div>
+                                <strong>عند طلب وتأكيد توريد العهدة النقدية:</strong>
+                                عند طلب التوريد يصل إشعار لمؤكدي استلام العهد؛ وعند التأكيد أو الرفض أو العكس يصل إشعار لأطراف العهدة (المحصل والمسلم).
+                            </div>
+                        </div>
+                        <div class="carnet-tip-item" style="border-color: #dc2626;">
+                            <span>🔄</span>
+                            <div>
+                                <strong>عند عكس تحصيل مؤكد:</strong>
+                                يصل إشعار إلى الموظف المحصل ومنشئ الفاتورة (باستثناء من نفذ العكس).
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="sec-faq-inv" class="carnet-card carnet-searchable-section">
+                    <div class="carnet-card-title-group">
+                        <span class="carnet-card-icon-badge" style="background: rgba(16, 185, 129, 0.15); color: #059669;">❓</span>
+                        <h2 class="carnet-card-title">الأسئلة الشائعة حول الفواتير والتحصيل</h2>
+                    </div>
+                    <div class="carnet-faq-box">
+                        <details class="carnet-faq-item">
+                            <summary class="carnet-faq-header">
+                                <span>هل تُضاف ضريبة 15% تلقائياً على الفاتورة؟</span>
+                                <span>▼</span>
+                            </summary>
+                            <div class="carnet-faq-body">
+                                لا، نسبة الضريبة تبدأ من 0% افتراضياً ويجب إدخال النسبة المطلوبة يدوياً لكل بند.
+                            </div>
+                        </details>
+                        <details class="carnet-faq-item">
+                            <summary class="carnet-faq-header">
+                                <span>لماذا لا أستطيع تعديل أو حذف فاتورة بعد تحصيلها؟</span>
+                                <span>▼</span>
+                            </summary>
+                            <div class="carnet-faq-body">
+                                لحماية السجلات المالية، أي فاتورة لها أثر مالي أو مرتبطة بمعاملة خدمة أو مصروف تجديد مستند تُقفل عن تعديل المبالغ والبنود والأطراف وعن الحذف.
+                            </div>
+                        </details>
+                        <details class="carnet-faq-item">
+                            <summary class="carnet-faq-header">
+                                <span>هل ترتبط الفواتير بمسيرات التحصيل في شاشة الرواتب؟</span>
+                                <span>▼</span>
+                            </summary>
+                            <div class="carnet-faq-body">
+                                لا، الفواتير تتبع الدورة المالية الموحدة للقبض وتوريد العهد إلى الخزينة ولا ترتبط بمسيرات الرواتب أو التحصيل الخاصة بالموظفين.
+                            </div>
+                        </details>
+                    </div>
+                </section>
+            </main>
+        </div>
 
     @elseif(in_array($activeSub, ['services', 'service-prices', 'pricing']))
         <!-- ==========================================================================
@@ -1527,20 +1793,20 @@
 
             <div class="carnet-sub-nav-tabs">
                 <button type="button" wire:click="setSub(null)" class="carnet-sub-tab-pill">
-                    <span>📌 الرئيسية (Hub)</span>
+                    <span>📌 الرئيسية</span>
                 </button>
                 <button type="button" wire:click="setSub('sales-contracts')" class="carnet-sub-tab-pill">
                     <span>📑 عروض الأسعار والعقود</span>
                 </button>
                 <button type="button" wire:click="setSub('invoices')" class="carnet-sub-tab-pill">
-                    <span>🧾 الفواتير وسندات الخدمات</span>
+                    <span>🧾 الفواتير وسندات التحصيل</span>
                 </button>
                 <button type="button" wire:click="setSub('services')" class="carnet-sub-tab-pill active">
                     <span>🏷️ قائمة أسعار الخدمات</span>
                 </button>
-                <a href="/customers" class="carnet-sub-tab-pill">
+                <button type="button" wire:click="setSub('customers')" class="carnet-sub-tab-pill">
                     <span>👥 العملاء</span>
-                </a>
+                </button>
             </div>
         </div>
 
@@ -1554,8 +1820,8 @@
                     </svg>
                 </div>
                 <div class="carnet-title-text">
-                    <h1>شرح قائمة أسعار الخدمات (Service Price List)</h1>
-                    <p>دليل شامل لإدارة بنك الخدمات، ضبط وتحديث الأسعار القياسية، تصنيف الباقات، والربط مع عروض الأسعار والفواتير.</p>
+                    <h1>شرح قائمة أسعار الخدمات</h1>
+                    <p>دليل تفصيلي لإدارة دليل الخدمات، ضبط الأسعار القياسية، تحديد النطاق العام أو الخاص بمنشأة، وحالة التفعيل.</p>
                 </div>
             </div>
 
@@ -1585,19 +1851,23 @@
         <nav class="carnet-secondary-tabs">
             <a href="#sec-video-serv" class="carnet-tab-link">
                 <span>🎬</span>
-                <span>فيديو الشرح المسجل (Service Price List)</span>
+                <span>فيديو الشرح المسجل</span>
             </a>
             <a href="#sec-concept-serv" class="carnet-tab-link">
                 <span>💡</span>
-                <span>فكرة بنك الخدمات والتكامل التجاري</span>
+                <span>فكرة دليل الخدمات</span>
             </a>
             <a href="#sec-fields-serv" class="carnet-tab-link">
                 <span>📋</span>
-                <span>دليل حقول شاشة الخدمات والأسعار</span>
+                <span>دليل حقول الخدمات والأسعار</span>
             </a>
             <a href="#sec-workflow-serv" class="carnet-tab-link">
                 <span>🔄</span>
                 <span>دورة إدارة الأسعار خطوة بخطوة</span>
+            </a>
+            <a href="#sec-notifications-serv" class="carnet-tab-link">
+                <span>🔔</span>
+                <span>الإشعارات ومواعيد وصولها</span>
             </a>
             <a href="#sec-faq-serv" class="carnet-tab-link">
                 <span>❓</span>
@@ -1640,6 +1910,12 @@
                         </a>
                     </li>
                     <li class="carnet-index-item">
+                        <a href="#sec-notifications-serv">
+                            <span class="icon">🔔</span>
+                            <span>الإشعارات: متى ولمن تصل؟</span>
+                        </a>
+                    </li>
+                    <li class="carnet-index-item">
                         <a href="#sec-faq-serv">
                             <span class="icon">❓</span>
                             <span>الأسئلة الشائعة</span>
@@ -1650,12 +1926,13 @@
 
             <!-- المحتوى الرئيسي -->
             <main class="carnet-main-flow">
+                @include('filament.pages.documentation.charts.contracts-services-chart')
 
                 <!-- القسم 1: مشغل فيديو قائمة أسعار الخدمات -->
                 <section id="sec-video-serv" class="carnet-searchable-section">
                     <div class="carnet-video-head">
                         <span class="carnet-play-badge" style="background: linear-gradient(135deg, #d97706 0%, #b45309 100%);">▶</span>
-                        <h2>مشاهدة فيديو شرح قائمة أسعار الخدمات (Service Price List)</h2>
+                        <h2>مشاهدة فيديو شرح قائمة أسعار الخدمات</h2>
                     </div>
                     <p class="carnet-video-subtitle">
                         شاهد التطبيق العملي الكامل لكيفية إضافة وتوصيف الخدمات في بنك الأسعار، تحديد النطاق (عام أو خاص بمنشأة)، تسعير الباقات وتصنيفاتها، وربطها التلقائي بعروض الأسعار والفواتير:
@@ -1672,8 +1949,7 @@
                             متصفحك لا يدعم تشغيل الفيديو المباشر.
                         </video>
                         <div class="carnet-video-caption">
-                            <span>📹 فيديو توضيحي مسجل: شرح بنك وقائمة أسعار الخدمات وتصنيفاتها وضبط الأسعار القياسية</span>
-                            <span>الملف: <code>/videos/Service Price List.mp4</code></span>
+                            <span>📹 فيديو توضيحي مسجل: شرح دليل وقائمة أسعار الخدمات وتصنيفاتها وضبط الأسعار القياسية</span>
                         </div>
                     </div>
                 </section>
@@ -1682,24 +1958,24 @@
                 <section id="sec-concept-serv" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(217, 119, 6, 0.15); color: #d97706;">💡</span>
-                        <h2 class="carnet-card-title">فكرة بنك الخدمات والتكامل التجاري والمالي</h2>
+                        <h2 class="carnet-card-title">فكرة دليل الخدمات والتكامل التشغيلي</h2>
                     </div>
                     <p class="carnet-card-text">
-                        تُمثل شاشة <strong>قائمة أسعار الخدمات (Services & Price List)</strong> الفهرس المرجعي المركزي لجميع المنتجات والخدمات المعروضة لعملاء المنشأة. تمنع التخبط وتضمن توحيد الأسعار والخصومات:
+                        تُمثل شاشة <strong>قائمة أسعار الخدمات</strong> الفهرس المرجعي للخدمات الحكومية والتشغيلية وأسعارها القياسية:
                     </p>
                     <div class="carnet-tips-box" style="margin-top: 14px;">
                         <div class="carnet-tip-item" style="border-color: #d97706;">
                             <span>🏷️</span>
                             <div>
-                                <strong>توحيد الأسعار القياسية:</strong>
-                                ضبط الأسعار الافتراضية لكل خدمة مع تحديد الفئة (سجلات، بلديات، رخص عمل، جوازات، تأشيرات، تأمين)، مما يمنح مسؤولي المبيعات سرعة فائقة في اختيار البنود داخل عروض الأسعار والعقود.
+                                <strong>توحيد الأسعار والتصنيفات:</strong>
+                                ضبط السعر المرجعي لكل خدمة وتحديد فئتها وحالتها (نشط أو غير نشط) لتسهيل استخدامها في معاملات الخدمات والتقارير.
                             </div>
                         </div>
                         <div class="carnet-tip-item" style="border-color: #b45309;">
                             <span>🏢</span>
                             <div>
                                 <strong>مرونة نطاق الخدمة (عامة أو تابعة لمنشأة):</strong>
-                                يتيح النظام تخصيص خدمات عامة مشتركة لجميع الشركات، أو خدمات حصرية تابعة لشركة محددة بأسعار وشروط خاصة بها.
+                                يمكن تعريف خدمة عامة مع اسم المستفيد، أو ربط الخدمة بمنشأة محددة (مع إمكانية توجيهها لموظف أو للمنشأة أو بشكل عام).
                             </div>
                         </div>
                     </div>
@@ -1709,80 +1985,77 @@
                 <section id="sec-fields-serv" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(217, 119, 6, 0.15); color: #d97706;">📋</span>
-                        <h2 class="carnet-card-title">دليل حقول شاشة قائمة أسعار الخدمات (Services Fields)</h2>
+                        <h2 class="carnet-card-title">دليل حقول شاشة قائمة أسعار الخدمات</h2>
                     </div>
-                    <p class="carnet-card-text">
-                        تتضمن شاشة الخدمة البيانات الأساسية المحددة للخدمة وقيمتها:
-                    </p>
 
                     <div class="carnet-fields-grid">
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">نطاق الخدمة (Scope Type)</span>
+                                <span class="carnet-field-code">1. نطاق الخدمة</span>
                                 <span class="carnet-field-badge badge-req">إلزامي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>الاختيار بين <strong>خدمة عامة (General)</strong> تطبق على مستوى المجموعة، أو <strong>خدمة منشأة (Company)</strong> تقتصر على شركة معينة.</p>
+                                <p>الاختيار بين <strong>خدمة عامة</strong> (ويظهر معها حقل اسم المستفيد)، أو <strong>خدمة تابعة لمنشأة</strong> محددة.</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">الشركة التابعة (Company)</span>
+                                <span class="carnet-field-code">2. المنشأة التابعة أو اسم المستفيد</span>
                                 <span class="carnet-field-badge badge-opt">شرطي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>يظهر في حال تحديد نطاق الخدمة كـ "خاص بمنشأة"، لتحديد الشركة المالكة لهذه الخدمة بدقة.</p>
+                                <p>في الخدمة العامة يظهر حقل اسم المستفيد، وفي خدمة المنشأة يظهر حقل اختيار المنشأة المالكة للخدمة.</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">اسم الخدمة (Service Name)</span>
+                                <span class="carnet-field-code">3. اسم الخدمة والحالة</span>
                                 <span class="carnet-field-badge badge-req">إلزامي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>المسمى الواضح للخدمة (مثل: تجديد رخصة العمل، إصدار إقامة جديدة، فحص موقع بلدي، تجديد سجل تجاري).</p>
+                                <p>المسمى الواضح للخدمة، مع تحديد حالتها (نشط أو غير نشط) للتحكم في ظهورها عند الاختيار.</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">فئة وتصنيف الخدمة (Category)</span>
+                                <span class="carnet-field-code">4. فئة وتصنيف الخدمة</span>
                                 <span class="carnet-field-badge badge-integ">تصنيف</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>تصنيف الخدمة حسب الجهة: سجلات ورخص، بلديات، رخص عمل، جوازات، تأشيرات، تأمين طبي، أو أخرى.</p>
+                                <p>تصنيف الخدمة حسب نوعها (سجلات ورخص، بلديات، رخص عمل، جوازات، تأشيرات، تأمين طبي، أو أخرى).</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">نوع الهدف (Target Type)</span>
+                                <span class="carnet-field-code">5. الجهة المستهدفة</span>
                                 <span class="carnet-field-badge badge-req">إلزامي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>تحديد الجهة المستفيدة من تنفيذ الخدمة: منشأة (Company)، موظف (Employee)، أو عام (General).</p>
+                                <p>تحديد ما إذا كانت الخدمة موجّهة إلى منشأة، أو موظف (ويظهر حقل اختيار الموظف)، أو عامة.</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">السعر القياسي (Price)</span>
+                                <span class="carnet-field-code">6. السعر القياسي</span>
                                 <span class="carnet-field-badge badge-req">إلزامي - مالي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>القيمة المالية المعتمدة للخدمة بالريال السعودي قبل الضريبة، وتظهر تلقائياً عند إضافة الخدمة في الفواتير أو العروض.</p>
+                                <p>القيمة المالية المعتمدة للخدمة بالريال السعودي.</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card" style="grid-column: 1 / -1;">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">الوصف والشروط الإضافية (Description)</span>
+                                <span class="carnet-field-code">7. الملاحظات والشروط</span>
                                 <span class="carnet-field-badge badge-opt">اختياري</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>ملاحظات إيضاحية عن متطلبات الخدمة والاشتراطات الحكومية ومكونات الحزمة التسعيرية.</p>
+                                <p>حقل الملاحظات لتوضيح متطلبات الخدمة والاشتراطات المرتبطة بها.</p>
                             </div>
                         </div>
                     </div>
@@ -1799,46 +2072,47 @@
                         <div class="carnet-step-card">
                             <span class="carnet-step-number">1</span>
                             <div class="carnet-step-details">
-                                <h4>الدخول لشاشة قائمة الخدمات</h4>
-                                <p>التوجه للرابط <code>/services</code> والضغط على زر "إضافة خدمة جديدة".</p>
+                                <h4>تحديد النطاق والمنشأة أو المستفيد</h4>
+                                <p>اختر ما إذا كانت الخدمة عامة (مع اسم المستفيد) أو تابعة لمنشأة محددة.</p>
                             </div>
                         </div>
 
                         <div class="carnet-step-card">
                             <span class="carnet-step-number">2</span>
                             <div class="carnet-step-details">
-                                <h4>تحديد النطاق والمنشأة</h4>
-                                <p>اختيار ما إذا كانت الخدمة عامة لجميع الشركات أو خاصة بمنشأة معينة، وتحديد المنشأة التابعة.</p>
+                                <h4>توصيف الخدمة وتصنيفها وتحديد الجهة المستهدفة</h4>
+                                <p>أدخل اسم الخدمة وفئتها وحالتها وحدد الجهة المستهدفة (منشأة، موظف، أو عام).</p>
                             </div>
                         </div>
 
                         <div class="carnet-step-card">
                             <span class="carnet-step-number">3</span>
                             <div class="carnet-step-details">
-                                <h4>توصيف الخدمة وتصنيفها</h4>
-                                <p>إدخال اسم الخدمة بدقة، وتحديد فئتها ونوع الهدف (منشأة أو موظف أو عام).</p>
-                            </div>
-                        </div>
-
-                        <div class="carnet-step-card">
-                            <span class="carnet-step-number">4</span>
-                            <div class="carnet-step-details">
-                                <h4>تحديد السعر وحفظ السجل</h4>
-                                <p>إدخال السعر القياسي المعتمد، وحفظ السجل لتصبح الخدمة جاهزة للاستخدام الفوري.</p>
-                            </div>
-                        </div>
-
-                        <div class="carnet-step-card">
-                            <span class="carnet-step-number">5</span>
-                            <div class="carnet-step-details">
-                                <h4>استدعاء الخدمة في العروض والفواتير</h4>
-                                <p>عند إنشاء أي عرض سعر أو فاتورة، تظهر الخدمة في القائمة المنسدلة ويتم جلب سعرها آلياً بضغطة زر واحدة.</p>
+                                <h4>تحديد السعر والملاحظات وحفظ السجل</h4>
+                                <p>أدخل السعر القياسي بالريال والملاحظات ثم احفظ لتصبح الخدمة جاهزة في معاملات الخدمات.</p>
                             </div>
                         </div>
                     </div>
                 </section>
 
-                <!-- القسم 5: الأسئلة الشائعة -->
+                <!-- القسم 5: الإشعارات (متى تصل ولمن؟) -->
+                <section id="sec-notifications-serv" class="carnet-card carnet-searchable-section">
+                    <div class="carnet-card-title-group">
+                        <span class="carnet-card-icon-badge" style="background: rgba(217, 119, 6, 0.15); color: #d97706;">🔔</span>
+                        <h2 class="carnet-card-title">الإشعارات: متى تصل ولمن تُرسل؟</h2>
+                    </div>
+                    <div class="carnet-tips-box">
+                        <div class="carnet-tip-item" style="border-color: #64748b; background: #f8fafc; color: #334155;">
+                            <span>🔕</span>
+                            <div>
+                                <strong>عدم وجود إشعارات تلقائية لدليل الخدمات:</strong>
+                                لا يُرسل النظام إشعارات تلقائية عند إضافة خدمة أو تعديل سعرها في الدليل؛ وتخضع الشاشة لصلاحيات العرض والإنشاء والتعديل والحذف.
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- القسم 6: الأسئلة الشائعة -->
                 <section id="sec-faq-serv" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(217, 119, 6, 0.15); color: #d97706;">❓</span>
@@ -1848,31 +2122,21 @@
                     <div class="carnet-faq-box">
                         <details class="carnet-faq-item">
                             <summary class="carnet-faq-header">
-                                <span>هل يمكن تعديل سعر الخدمة أثناء إنشاء عرض السعر أو الفاتورة؟</span>
+                                <span>هل تُسحب أسعار الخدمات تلقائياً إلى بنود عروض الأسعار؟</span>
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                نعم، السعر المحدد في قائمة الخدمات هو السعر الافتراضي المرجعي، ولكن يتيح النظام لمسؤول المبيعات تقديم خصم أو تعديل السعر النهائي حسب الاتفاق مع العميل.
+                                لا، دليل الخدمات يُستخدم في معاملات الخدمات وتقاريرها، بينما بنود عروض الأسعار تُكتب وتُسعّر يدوياً داخل شاشة العروض.
                             </div>
                         </details>
 
                         <details class="carnet-faq-item">
                             <summary class="carnet-faq-header">
-                                <span>ما فائدة تحديد فئة الخدمة (Category)؟</span>
+                                <span>ما فائدة تحديد فئة الخدمة وحالتها؟</span>
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                تصنيف الخدمة يساعد في الفلترة السريعة وتوليد التقارير الإدارية التحليلية لمعرفة أكثر الخدمات طلباً وإيراداً لكل قطاع (بلديات، جوازات، تأمينات، إلخ).
-                            </div>
-                        </details>
-
-                        <details class="carnet-faq-item">
-                            <summary class="carnet-faq-header">
-                                <span>أين يتم وضع فيديو شرح قائمة الأسعار؟</span>
-                                <span>▼</span>
-                            </summary>
-                            <div class="carnet-faq-body">
-                                يتم وضع الفيديو في المسار <code>public/videos/Service Price List.mp4</code> ويتم تشغيله مباشرة في هذه الصفحة.
+                                التصنيف يساعد في الفلترة وتقارير الخدمات، وحالة الخدمة (نشط / غير نشط) تتحكم في إتاحة الخدمة دون حذف سجلها التاريخي.
                             </div>
                         </details>
                     </div>
@@ -1895,13 +2159,13 @@
 
             <div class="carnet-sub-nav-tabs">
                 <button type="button" wire:click="setSub(null)" class="carnet-sub-tab-pill">
-                    <span>📌 الرئيسية (Hub)</span>
+                    <span>📌 الرئيسية</span>
                 </button>
                 <button type="button" wire:click="setSub('sales-contracts')" class="carnet-sub-tab-pill">
                     <span>📑 عروض الأسعار والعقود</span>
                 </button>
                 <button type="button" wire:click="setSub('invoices')" class="carnet-sub-tab-pill">
-                    <span>🧾 الفواتير وسندات الخدمات</span>
+                    <span>🧾 الفواتير وسندات التحصيل</span>
                 </button>
                 <button type="button" wire:click="setSub('customers')" class="carnet-sub-tab-pill active">
                     <span>👥 العملاء والجهات المستفيدة</span>
@@ -1921,8 +2185,8 @@
                     </svg>
                 </div>
                 <div class="carnet-title-text">
-                    <h1>شرح العملاء والجهات المستفيدة (Customers and Beneficiarie)</h1>
-                    <p>دليل شامل لإدارة ملفات العملاء المركزية، السجلات التجارية، الأرقام الضريبية، جهات الاتصال، ومتابعة الحسابات والتعاملات.</p>
+                    <h1>شرح العملاء والجهات المستفيدة</h1>
+                    <p>دليل تفصيلي لإدارة ملفات العملاء المركزية، السجلات التجارية والأرقام الضريبية الاختيارية، وبيانات التواصل والعنوان.</p>
                 </div>
             </div>
 
@@ -1952,11 +2216,11 @@
         <nav class="carnet-secondary-tabs">
             <a href="#sec-video-cust" class="carnet-tab-link">
                 <span>🎬</span>
-                <span>فيديو الشرح المسجل (Customers & Beneficiaries)</span>
+                <span>فيديو الشرح المسجل</span>
             </a>
             <a href="#sec-concept-cust" class="carnet-tab-link">
                 <span>💡</span>
-                <span>فكرة ملف العميل والتكامل المالي</span>
+                <span>فكرة ملف العميل</span>
             </a>
             <a href="#sec-fields-cust" class="carnet-tab-link">
                 <span>📋</span>
@@ -1965,6 +2229,10 @@
             <a href="#sec-workflow-cust" class="carnet-tab-link">
                 <span>🔄</span>
                 <span>دورة إدارة العملاء خطوة بخطوة</span>
+            </a>
+            <a href="#sec-notifications-cust" class="carnet-tab-link">
+                <span>🔔</span>
+                <span>الإشعارات ومواعيد وصولها</span>
             </a>
             <a href="#sec-faq-cust" class="carnet-tab-link">
                 <span>❓</span>
@@ -2007,6 +2275,12 @@
                         </a>
                     </li>
                     <li class="carnet-index-item">
+                        <a href="#sec-notifications-cust">
+                            <span class="icon">🔔</span>
+                            <span>الإشعارات: متى ولمن تصل؟</span>
+                        </a>
+                    </li>
+                    <li class="carnet-index-item">
                         <a href="#sec-faq-cust">
                             <span class="icon">❓</span>
                             <span>الأسئلة الشائعة</span>
@@ -2017,12 +2291,13 @@
 
             <!-- المحتوى الرئيسي -->
             <main class="carnet-main-flow">
+                @include('filament.pages.documentation.charts.contracts-customers-chart')
 
                 <!-- القسم 1: مشغل فيديو العملاء والجهات المستفيدة -->
                 <section id="sec-video-cust" class="carnet-searchable-section">
                     <div class="carnet-video-head">
                         <span class="carnet-play-badge" style="background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%);">▶</span>
-                        <h2>مشاهدة فيديو شرح العملاء والجهات المستفيدة (Customers and Beneficiarie)</h2>
+                        <h2>مشاهدة فيديو شرح العملاء والجهات المستفيدة</h2>
                     </div>
                     <p class="carnet-video-subtitle">
                         شاهد التطبيق العملي الكامل لكيفية إضافة وتوثيق ملفات العملاء والشركات والجهات المستفيدة، تسجيل السجلات التجارية والأرقام الضريبية، وبيانات التواصل والعناوين، والربط مع العقود والفواتير:
@@ -2044,7 +2319,6 @@
                         </video>
                         <div class="carnet-video-caption">
                             <span>📹 فيديو توضيحي مسجل: إدارة ملفات العملاء والجهات المستفيدة والسجلات الضريبية</span>
-                            <span>الملف: <code>/videos/Customers and Beneficiarie.mp4</code></span>
                         </div>
                     </div>
                 </section>
@@ -2053,24 +2327,24 @@
                 <section id="sec-concept-cust" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(124, 58, 237, 0.15); color: #7c3aed;">💡</span>
-                        <h2 class="carnet-card-title">فكرة ملف العميل والتكامل المالي والتجاري</h2>
+                        <h2 class="carnet-card-title">فكرة ملف العميل والربط التجاري</h2>
                     </div>
                     <p class="carnet-card-text">
-                        تُمثل شاشة <strong>العملاء والجهات المستفيدة (Customers & Beneficiaries)</strong> السجل الأساسي لجميع الشركاء التجاريين للمنشأة. يضمن التوثيق الدقيق للبيانات القانونية والضريبية سلامة الفواتير الإلكترونية والعقود الملزمة:
+                        تُمثل شاشة <strong>العملاء والجهات المستفيدة</strong> السجل المركزي لجميع العملاء المتعاملين مع المنشأة، وتُستخدم لاختيارهم مباشرة في عروض الأسعار والفواتير ومعاملات الخدمات:
                     </p>
                     <div class="carnet-tips-box" style="margin-top: 14px;">
                         <div class="carnet-tip-item" style="border-color: #7c3aed;">
                             <span>🏢</span>
                             <div>
-                                <strong>تعدد أنواع الكيانات (أفراد، شركات، مؤسسات، جهات حكومية):</strong>
-                                يتكيف النموذج بذكاء حسب نوع العميل، فيطلب الهوية الوطنية للأفراد، بينما يطلب السجل التجاري والرقم الضريبي للشركات والمؤسسات لضمان الامتثال مع هيئة الزكاة والضريبة والجمارك (ZATCA).
+                                <strong>تعدد أنواع العملاء:</strong>
+                                يدعم النظام تسجيل الأفراد والشركات والمؤسسات والجهات الحكومية، مع توثيق الهوية أو السجل التجاري والرقم الضريبي الاختياري.
                             </div>
                         </div>
                         <div class="carnet-tip-item" style="border-color: #6d28d9;">
                             <span>📑</span>
                             <div>
-                                <strong>الربط الفوري مع العقود والفواتير:</strong>
-                                بمجرد حفظ ملف العميل، يتم استدعاؤه فوراً في شاشة عروض الأسعار وشاشة الفواتير وسندات استحقاق الخدمات دون الحاجة لإعادة إدخال بياناته.
+                                <strong>الاستدعاء والإضافة السريعة:</strong>
+                                بمجرد حفظ ملف العميل يظهر في قوائم العروض والفواتير، كما يمكن إضافة عميل جديد سريعاً من داخل شاشة عروض الأسعار.
                             </div>
                         </div>
                     </div>
@@ -2080,100 +2354,97 @@
                 <section id="sec-fields-cust" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(124, 58, 237, 0.15); color: #7c3aed;">📋</span>
-                        <h2 class="carnet-card-title">دليل حقول شاشة العملاء والجهات المستفيدة (Customer Fields)</h2>
+                        <h2 class="carnet-card-title">دليل حقول شاشة العملاء والجهات المستفيدة</h2>
                     </div>
-                    <p class="carnet-card-text">
-                        تتوزع بيانات العميل على قسمين أساسيين: البيانات الأساسية وبيانات الاتصال والعنوان:
-                    </p>
 
                     <div class="carnet-fields-grid">
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">نوع العميل (Customer Type)</span>
+                                <span class="carnet-field-code">1. نوع العميل</span>
                                 <span class="carnet-field-badge badge-req">إلزامي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>الاختيار بين: فرد (Individual)، شركة (Company)، مؤسسة (Establishment)، جهة حكومية (Government)، أو أخرى.</p>
+                                <p>الاختيار بين: فرد، شركة، مؤسسة، جهة حكومية، أو أخرى.</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">اسم العميل (Name)</span>
+                                <span class="carnet-field-code">2. اسم العميل</span>
                                 <span class="carnet-field-badge badge-req">إلزامي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>الاسم التجاري أو الشخصي المعتمد الذي سيظهر في ترويسة العقود والفواتير الضريبية.</p>
+                                <p>الاسم الرسمي أو التجاري للعميل الذي يظهر في العقود والفواتير.</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">حالة الحساب (Status)</span>
+                                <span class="carnet-field-code">3. حالة الحساب</span>
                                 <span class="carnet-field-badge badge-req">إلزامي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>تحديد ما إذا كان العميل نشطاً (Active) ومتاحاً للتعامل أو موقوفاً مؤقتاً (Inactive).</p>
+                                <p>تحديد ما إذا كان العميل نشطاً أو غير نشط.</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">الهوية الوطنية / الإقامة</span>
-                                <span class="carnet-field-badge badge-opt">للأفراد</span>
-                            </div>
-                            <div class="carnet-field-body">
-                                <p>رقم الهوية الوطنية أو الإقامة النظامية للعملاء الأفراد لتوثيق العقود الشخصية.</p>
-                            </div>
-                        </div>
-
-                        <div class="carnet-field-card">
-                            <div class="carnet-field-header">
-                                <span class="carnet-field-code">رقم السجل التجاري (CR Number)</span>
-                                <span class="carnet-field-badge badge-integ">للشركات والمؤسسات</span>
-                            </div>
-                            <div class="carnet-field-body">
-                                <p>رقم السجل التجاري الصادر من وزارة التجارة لربط الكيان الرسمي في العقود المؤسسية.</p>
-                            </div>
-                        </div>
-
-                        <div class="carnet-field-card">
-                            <div class="carnet-field-header">
-                                <span class="carnet-field-code">الرقم الضريبي (Tax Number)</span>
-                                <span class="carnet-field-badge badge-doc">15 رقماً</span>
-                            </div>
-                            <div class="carnet-field-body">
-                                <p>الرقم الضريبي المعتمد المكون من 15 رقماً واللازم لإصدار الفواتير الضريبية النظامية وتوليد رمز الاستجابة السريع QR.</p>
-                            </div>
-                        </div>
-
-                        <div class="carnet-field-card">
-                            <div class="carnet-field-header">
-                                <span class="carnet-field-code">رقم الجوال والتواصل (Phone)</span>
-                                <span class="carnet-field-badge badge-req">إلزامي</span>
-                            </div>
-                            <div class="carnet-field-body">
-                                <p>رقم الهاتف المعتمد مع مفتاح الدولة للاتصال وإرسال إشعارات العقود وتأكيدات السداد.</p>
-                            </div>
-                        </div>
-
-                        <div class="carnet-field-card">
-                            <div class="carnet-field-header">
-                                <span class="carnet-field-code">البريد الإلكتروني (Email)</span>
+                                <span class="carnet-field-code">4. الهوية الوطنية أو الإقامة</span>
                                 <span class="carnet-field-badge badge-opt">اختياري</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>عنوان البريد الإلكتروني المعتمد لإرسال نسخ عروض الأسعار والفواتير الإلكترونية وسندات القبض.</p>
+                                <p>رقم الهوية أو الإقامة لتوثيق العملاء الأفراد.</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">المدينة والعنوان الوطني (Address)</span>
+                                <span class="carnet-field-code">5. رقم السجل التجاري</span>
                                 <span class="carnet-field-badge badge-opt">اختياري</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>المدينة وتفاصيل العنوان الوطني والشارع والمبنى المعتمد لإثبات المقر في المراسلات والعقود.</p>
+                                <p>رقم السجل التجاري الخاص بالشركات والمؤسسات.</p>
+                            </div>
+                        </div>
+
+                        <div class="carnet-field-card">
+                            <div class="carnet-field-header">
+                                <span class="carnet-field-code">6. الرقم الضريبي</span>
+                                <span class="carnet-field-badge badge-opt">اختياري</span>
+                            </div>
+                            <div class="carnet-field-body">
+                                <p>حقل اختياري لتسجيل الرقم الضريبي للعميل (دون فرض طول 15 رقماً برمجياً).</p>
+                            </div>
+                        </div>
+
+                        <div class="carnet-field-card">
+                            <div class="carnet-field-header">
+                                <span class="carnet-field-code">7. رقم الجوال</span>
+                                <span class="carnet-field-badge badge-req">إلزامي</span>
+                            </div>
+                            <div class="carnet-field-body">
+                                <p>رقم التواصل المعتمد للعميل للرجوع إليه عند الحاجة.</p>
+                            </div>
+                        </div>
+
+                        <div class="carnet-field-card">
+                            <div class="carnet-field-header">
+                                <span class="carnet-field-code">8. البريد الإلكتروني</span>
+                                <span class="carnet-field-badge badge-opt">اختياري</span>
+                            </div>
+                            <div class="carnet-field-body">
+                                <p>البريد الإلكتروني للعميل كبيان مرجعي داخل الملف.</p>
+                            </div>
+                        </div>
+
+                        <div class="carnet-field-card">
+                            <div class="carnet-field-header">
+                                <span class="carnet-field-code">9. المدينة والعنوان والملاحظات</span>
+                                <span class="carnet-field-badge badge-opt">اختياري</span>
+                            </div>
+                            <div class="carnet-field-body">
+                                <p>المدينة والعنوان التفصيلي وأي ملاحظات خاصة بالعميل.</p>
                             </div>
                         </div>
                     </div>
@@ -2190,46 +2461,47 @@
                         <div class="carnet-step-card">
                             <span class="carnet-step-number">1</span>
                             <div class="carnet-step-details">
-                                <h4>الدخول لشاشة العملاء</h4>
-                                <p>التوجه للرابط <code>/customers</code> والضغط على زر "إضافة عميل جديد".</p>
+                                <h4>فتح شاشة العملاء أو الإضافة السريعة</h4>
+                                <p>توجه لشاشة العملاء واضغط إضافة جديد، أو أضف العميل سريعاً من نموذج عرض السعر.</p>
                             </div>
                         </div>
 
                         <div class="carnet-step-card">
                             <span class="carnet-step-number">2</span>
                             <div class="carnet-step-details">
-                                <h4>تحديد نوع العميل واسمه التجاري</h4>
-                                <p>اختيار صفة العميل (شركة أو مؤسسة أو فرد)، وكتابة الاسم الرسمي المعتمد وتحديد حالة التفعيل.</p>
+                                <h4>تحديد النوع والاسم والجوال والحالة</h4>
+                                <p>اختر نوع العميل وأدخل الاسم الرسمي ورقم الجوال والحالة.</p>
                             </div>
                         </div>
 
                         <div class="carnet-step-card">
                             <span class="carnet-step-number">3</span>
                             <div class="carnet-step-details">
-                                <h4>توثيق السجل التجاري والرقم الضريبي</h4>
-                                <p>إدخال رقم السجل التجاري والرقم الضريبي (15 رقماً) لضمان دقة الفوترة الإلكترونية.</p>
-                            </div>
-                        </div>
-
-                        <div class="carnet-step-card">
-                            <span class="carnet-step-number">4</span>
-                            <div class="carnet-step-details">
-                                <h4>إدخال بيانات الاتصال والعنوان</h4>
-                                <p>تسجيل رقم الجوال، البريد الإلكتروني، والمدينة والعنوان الوطني، وتدوين أي ملاحظات خاصة بالعميل.</p>
-                            </div>
-                        </div>
-
-                        <div class="carnet-step-card">
-                            <span class="carnet-step-number">5</span>
-                            <div class="carnet-step-details">
-                                <h4>الحفظ والاستدعاء الفوري في العقود والفواتير</h4>
-                                <p>حفظ الملف، ليظهر العميل فوراً في القوائم المنسدلة لشاشات عروض الأسعار <code>/offers</code> والفواتير <code>/invoices</code>.</p>
+                                <h4>إكمال البيانات الاختيارية والحفظ</h4>
+                                <p>أضف السجل التجاري والرقم الضريبي والبريد والعنوان ثم احفظ ليصبح العميل متاحاً في العروض والفواتير.</p>
                             </div>
                         </div>
                     </div>
                 </section>
 
-                <!-- القسم 5: الأسئلة الشائعة -->
+                <!-- القسم 5: الإشعارات (متى تصل ولمن؟) -->
+                <section id="sec-notifications-cust" class="carnet-card carnet-searchable-section">
+                    <div class="carnet-card-title-group">
+                        <span class="carnet-card-icon-badge" style="background: rgba(124, 58, 237, 0.15); color: #7c3aed;">🔔</span>
+                        <h2 class="carnet-card-title">الإشعارات: متى تصل ولمن تُرسل؟</h2>
+                    </div>
+                    <div class="carnet-tips-box">
+                        <div class="carnet-tip-item" style="border-color: #64748b; background: #f8fafc; color: #334155;">
+                            <span>🔕</span>
+                            <div>
+                                <strong>عدم وجود إشعارات تلقائية للعملاء:</strong>
+                                لا يُرسل النظام رسائل نصية أو بريد إلكتروني تلقائياً للعملاء عند تسجيلهم أو إصدار العروض والفواتير؛ وتُستخدم حقول الجوال والبريد للتوثيق والرجوع إليها يدوياً.
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- القسم 6: الأسئلة الشائعة -->
                 <section id="sec-faq-cust" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(124, 58, 237, 0.15); color: #7c3aed;">❓</span>
@@ -2243,27 +2515,17 @@
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                نعم، تدعم شاشة عروض الأسعار خاصية الإضافة السريعة للعميل دون الحاجة لمغادرة الشاشة، ويتم حفظ بياناته مباشرة في سجل العملاء.
+                                نعم، تدعم شاشة عروض الأسعار خاصية الإضافة السريعة للعميل (بإدخال النوع والاسم والجوال والسجل التجاري والعنوان) ويُحفظ مباشرة في سجل العملاء.
                             </div>
                         </details>
 
                         <details class="carnet-faq-item">
                             <summary class="carnet-faq-header">
-                                <span>ما أهمية تسجيل الرقم الضريبي للعميل؟</span>
+                                <span>هل حقل الرقم الضريبي إلزامي عند تسجيل العميل؟</span>
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                الرقم الضريبي ضروري لإصدار الفواتير الضريبية المتوافقة مع اشتراطات هيئة الزكاة والضريبة والجمارك (ZATCA)، حيث يظهر في الفاتورة المطبوعة وضمن بيانات رمز الاستجابة السريع QR.
-                            </div>
-                        </details>
-
-                        <details class="carnet-faq-item">
-                            <summary class="carnet-faq-header">
-                                <span>أين يتم وضع فيديو شرح العملاء في السيرفر؟</span>
-                                <span>▼</span>
-                            </summary>
-                            <div class="carnet-faq-body">
-                                يتم وضع الفيديو في المسار <code>public/videos/Customers and Beneficiarie.mp4</code> ويمكن تشغيله مباشرة عبر هذا الدليل.
+                                لا، الرقم الضريبي اختياري في نموذج العميل ولا يشترط النظام طولاً محدداً له عند الحفظ.
                             </div>
                         </details>
                     </div>

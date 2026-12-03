@@ -69,27 +69,54 @@ class SaudiEmployeeRoleAccessSection
 
                 Grid::make(['default' => 1, 'md' => 3])
                     ->schema([
-                        CompanyFormService::makeJobTitleSelect()
-                            ->placeholder(__('employees.role_access.job_title_placeholder'))
+                        Select::make('roles')
+                            ->label(__('employees.fields.job_title'))
+                            ->options(fn (): array => SaudiEmployeeRoleAccessService::getEditableRoleOptions())
+                            ->multiple()
+                            ->searchable()
+                            ->preload()
                             ->live()
+                            ->placeholder(__('employees.role_access.job_title_placeholder'))
                             ->disabled(fn (): bool => ! $canManage())
+                            ->afterStateUpdated(function ($state, callable $set): void {
+                                self::applyRolePermissionsToForm(is_array($state) ? $state : [], $set);
+                            })
                             ->createOptionForm(fn (): array => $canManage() ? [
                                 TextInput::make('name')
-                                    ->label(__('employees.role_access.quick_add_job_title_name'))
+                                    ->label(__('employees.role_access.quick_add_role_name'))
+                                    ->helperText(__('employees.role_access.quick_add_role_helper'))
                                     ->required()
-                                    ->maxLength(255),
+                                    ->maxLength(255)
+                                    ->unique(Role::class, 'name', ignoreRecord: false),
                             ] : [])
-                            ->createOptionUsing(function (array $data, callable $get): int {
-                                $companyId = $get('company_id');
-                                $jobTitle = JobTitle::create([
+                            ->createOptionUsing(function (array $data, callable $get, $livewire): string {
+                                $role = Role::create([
                                     'name' => trim((string) $data['name']),
-                                    'company_id' => $companyId ?: null,
-                                    'is_global' => empty($companyId),
-                                    'status' => 'active',
+                                    'guard_name' => 'web',
                                 ]);
 
-                                return $jobTitle->id;
-                            }),
+                                $livewireData = is_array($livewire->data ?? null) ? $livewire->data : [];
+                                $selectedPerms = [];
+                                foreach (array_keys(SaudiEmployeeRoleAccessService::getPermissionGroups()) as $groupKey) {
+                                    $vals = $livewireData["perm_group_{$groupKey}"] ?? $get("perm_group_{$groupKey}");
+                                    if (is_array($vals)) {
+                                        foreach ($vals as $perm) {
+                                            $selectedPerms[$perm] = true;
+                                        }
+                                    }
+                                }
+
+                                if ($selectedPerms !== []) {
+                                    $valid = Permission::query()
+                                        ->whereIn('name', array_keys($selectedPerms))
+                                        ->pluck('name')
+                                        ->all();
+                                    $role->syncPermissions($valid);
+                                }
+
+                                return $role->name;
+                            })
+                            ->suffixAction(self::makeEditRoleAction()),
 
                         SaudiEmployeeDepartmentQuickAddActions::attachAdministrationQuickAdd(
                             Select::make('administration_id')
@@ -167,52 +194,26 @@ class SaudiEmployeeRoleAccessSection
                                 }),
                         ),
 
-                        Select::make('roles')
-                            ->label(__('employees.role_access.role_system'))
-                            ->options(fn () => Role::where('name', '!=', 'Super Admin')->pluck('name', 'name'))
-                            ->multiple()
-                            ->searchable()
-                            ->preload()
-                            ->live()
+                        CompanyFormService::makeJobTitleSelect(label: __('employees.role_access.role_system'))
                             ->placeholder(__('employees.role_access.role_placeholder'))
+                            ->live()
                             ->disabled(fn (): bool => ! $canManage())
-                            ->afterStateUpdated(function ($state, callable $set): void {
-                                self::applyRolePermissionsToForm(is_array($state) ? $state : [], $set);
-                            })
                             ->createOptionForm(fn (): array => $canManage() ? [
                                 TextInput::make('name')
-                                    ->label(__('employees.role_access.quick_add_role_name'))
-                                    ->helperText(__('employees.role_access.quick_add_role_helper'))
+                                    ->label(__('employees.role_access.quick_add_job_title_name'))
                                     ->required()
-                                    ->maxLength(255)
-                                    ->unique(Role::class, 'name', ignoreRecord: false),
+                                    ->maxLength(255),
                             ] : [])
-                            ->createOptionUsing(function (array $data, callable $get, $livewire): string {
-                                $role = Role::create([
+                            ->createOptionUsing(function (array $data, callable $get): int {
+                                $companyId = $get('company_id');
+                                $jobTitle = JobTitle::create([
                                     'name' => trim((string) $data['name']),
-                                    'guard_name' => 'web',
+                                    'company_id' => $companyId ?: null,
+                                    'is_global' => empty($companyId),
+                                    'status' => 'active',
                                 ]);
 
-                                $livewireData = is_array($livewire->data ?? null) ? $livewire->data : [];
-                                $selectedPerms = [];
-                                foreach (array_keys(SaudiEmployeeRoleAccessService::getPermissionGroups()) as $groupKey) {
-                                    $vals = $livewireData["perm_group_{$groupKey}"] ?? $get("perm_group_{$groupKey}");
-                                    if (is_array($vals)) {
-                                        foreach ($vals as $perm) {
-                                            $selectedPerms[$perm] = true;
-                                        }
-                                    }
-                                }
-
-                                if ($selectedPerms !== []) {
-                                    $valid = Permission::query()
-                                        ->whereIn('name', array_keys($selectedPerms))
-                                        ->pluck('name')
-                                        ->all();
-                                    $role->syncPermissions($valid);
-                                }
-
-                                return $role->name;
+                                return $jobTitle->id;
                             }),
 
                         TextInput::make('user_password')
@@ -237,10 +238,106 @@ class SaudiEmployeeRoleAccessSection
             ]);
     }
 
+    private static function makeEditRoleAction(): Action
+    {
+        $canEditRole = fn (): bool => SaudiEmployeeRoleAccessService::canUpdateSystemRole(auth()->user());
+
+        return Action::make('edit_role')
+            ->label(__('employees.role_access.quick_edit_role'))
+            ->icon('heroicon-o-pencil-square')
+            ->tooltip(__('employees.role_access.quick_edit_role'))
+            ->color('gray')
+            ->visible($canEditRole)
+            ->authorize($canEditRole)
+            ->modalHeading(__('employees.role_access.quick_edit_role'))
+            ->modalWidth('4xl')
+            ->fillForm(fn (callable $get): array => self::fillEditRoleFormState($get('roles')))
+            ->schema([
+                Grid::make(['default' => 1, 'md' => 2])
+                    ->schema([
+                        Select::make('target_role')
+                            ->label(__('employees.role_access.quick_edit_role_target'))
+                            ->placeholder(__('employees.role_access.quick_edit_role_target_placeholder'))
+                            ->options(fn (): array => SaudiEmployeeRoleAccessService::getEditableRoleOptions())
+                            ->searchable()
+                            ->preload()
+                            ->live()
+                            ->required()
+                            ->afterStateUpdated(function ($state, callable $set): void {
+                                $roleName = is_string($state) ? $state : '';
+                                $set('name', $roleName !== '' ? $roleName : null);
+                                self::applyRolePermissionsToForm(
+                                    $roleName !== '' ? [$roleName] : [],
+                                    $set,
+                                    'edit_perm_group_'
+                                );
+                            }),
+
+                        TextInput::make('name')
+                            ->label(__('employees.role_access.quick_add_role_name'))
+                            ->required()
+                            ->maxLength(255),
+                    ]),
+
+                Section::make(__('employees.role_access.quick_edit_role_permissions'))
+                    ->compact()
+                    ->schema(self::buildPermissionCards($canEditRole, 'edit_perm_group_', true)),
+            ])
+            ->action(fn (array $data, callable $get, callable $set) => self::handleEditRoleSubmit($data, $get, $set));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function fillEditRoleFormState(mixed $selectedRoles): array
+    {
+        $firstRole = is_array($selectedRoles)
+            ? collect($selectedRoles)->first(fn ($r): bool => is_string($r) && $r !== '' && $r !== 'Super Admin')
+            : null;
+
+        $state = [
+            'target_role' => $firstRole,
+            'name' => $firstRole,
+        ];
+
+        if (! is_string($firstRole) || $firstRole === '') {
+            return $state;
+        }
+
+        return [
+            ...$state,
+            ...self::mapRolePermissionsToGroupState([$firstRole], 'edit_perm_group_'),
+        ];
+    }
+
+    private static function handleEditRoleSubmit(array $data, callable $get, callable $set): void
+    {
+        $targetRole = (string) ($data['target_role'] ?? '');
+        $newName = (string) ($data['name'] ?? '');
+        $selectedPerms = SaudiEmployeeRoleAccessService::collectSelectedPermissionsFromState($data, 'edit_perm_group_');
+
+        $role = SaudiEmployeeRoleAccessService::updateRoleFromQuickEdit($targetRole, $newName, $selectedPerms);
+
+        $currentRoles = $get('roles');
+        if (is_array($currentRoles) && in_array($targetRole, $currentRoles, true)) {
+            $updatedRoles = array_values(array_unique(array_map(
+                fn ($r) => $r === $targetRole ? $role->name : $r,
+                $currentRoles
+            )));
+            $set('roles', $updatedRoles);
+            self::applyRolePermissionsToForm($updatedRoles, $set);
+        }
+
+        Notification::make()
+            ->title(__('employees.role_access.quick_edit_role_updated', ['name' => $role->name]))
+            ->success()
+            ->send();
+    }
+
     /**
      * @return array<int, Section>
      */
-    private static function buildPermissionCards(\Closure $canManage): array
+    private static function buildPermissionCards(\Closure $canManage, string $prefix = 'perm_group_', bool $dehydrated = false): array
     {
         $permissionCards = [];
         foreach (SaudiEmployeeRoleAccessService::getPermissionGroups() as $groupKey => $group) {
@@ -251,16 +348,16 @@ class SaudiEmployeeRoleAccessSection
                 ->compact()
                 ->collapsible()
                 ->collapsed()
-                ->description(function (callable $get) use ($groupKey, $totalInGroup): string {
-                    $selected = $get("perm_group_{$groupKey}");
+                ->description(function (callable $get) use ($prefix, $groupKey, $totalInGroup): string {
+                    $selected = $get("{$prefix}{$groupKey}");
                     $count = is_array($selected) ? count($selected) : 0;
 
                     return "{$count} / {$totalInGroup}";
                 })
                 ->headerActions([
-                    Action::make("toggle_all_{$groupKey}")
-                        ->label(function (callable $get) use ($groupKey, $permKeys): string {
-                            $selected = $get("perm_group_{$groupKey}");
+                    Action::make("toggle_all_{$prefix}{$groupKey}")
+                        ->label(function (callable $get) use ($prefix, $groupKey, $permKeys): string {
+                            $selected = $get("{$prefix}{$groupKey}");
                             $selected = is_array($selected) ? $selected : [];
                             $allSelected = $permKeys !== [] && count(array_intersect($permKeys, $selected)) === count($permKeys);
 
@@ -271,21 +368,21 @@ class SaudiEmployeeRoleAccessSection
                         ->link()
                         ->size('sm')
                         ->visible($canManage)
-                        ->action(function (callable $get, callable $set) use ($groupKey, $permKeys): void {
-                            $selected = $get("perm_group_{$groupKey}");
+                        ->action(function (callable $get, callable $set) use ($prefix, $groupKey, $permKeys): void {
+                            $selected = $get("{$prefix}{$groupKey}");
                             $selected = is_array($selected) ? $selected : [];
                             $allSelected = $permKeys !== [] && count(array_intersect($permKeys, $selected)) === count($permKeys);
 
-                            $set("perm_group_{$groupKey}", $allSelected ? [] : $permKeys);
+                            $set("{$prefix}{$groupKey}", $allSelected ? [] : $permKeys);
                         }),
                 ])
                 ->schema([
-                    CheckboxList::make("perm_group_{$groupKey}")
+                    CheckboxList::make("{$prefix}{$groupKey}")
                         ->hiddenLabel()
                         ->options($group['permissions'])
                         ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                         ->live()
-                        ->dehydrated(false)
+                        ->dehydrated($dehydrated)
                         ->disabled(fn (): bool => ! $canManage()),
                 ]);
         }
@@ -293,10 +390,21 @@ class SaudiEmployeeRoleAccessSection
         return $permissionCards;
     }
 
-    private static function applyRolePermissionsToForm(array $roles, callable $set): void
+    private static function applyRolePermissionsToForm(array $roles, callable $set, string $prefix = 'perm_group_'): void
     {
-        $rolePerms = SaudiEmployeeRoleAccessService::getPermissionsForRoles($roles);
-        $rolePermSet = array_flip($rolePerms);
+        foreach (self::mapRolePermissionsToGroupState($roles, $prefix) as $fieldKey => $groupSelected) {
+            $set($fieldKey, $groupSelected);
+        }
+    }
+
+    /**
+     * @param  array<int, string>  $roles
+     * @return array<string, array<int, string>>
+     */
+    private static function mapRolePermissionsToGroupState(array $roles, string $prefix = 'perm_group_'): array
+    {
+        $rolePermSet = array_flip(SaudiEmployeeRoleAccessService::getPermissionsForRoles($roles));
+        $state = [];
 
         foreach (SaudiEmployeeRoleAccessService::getPermissionGroups() as $groupKey => $group) {
             $groupSelected = [];
@@ -305,8 +413,10 @@ class SaudiEmployeeRoleAccessSection
                     $groupSelected[] = $perm;
                 }
             }
-            $set("perm_group_{$groupKey}", $groupSelected);
+            $state["{$prefix}{$groupKey}"] = $groupSelected;
         }
+
+        return $state;
     }
 
     private static function formatDepartmentCompaniesPreview(mixed $departmentId): HtmlString

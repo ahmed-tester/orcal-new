@@ -1210,15 +1210,16 @@
 
             <!-- المحتوى الرئيسي -->
             <main class="carnet-main-flow">
+                @include('filament.pages.documentation.charts.violations-chart')
 
-                <!-- القسم 1: مشغل الفيديو الشامل المعتمد (Violations Collection Fund) -->
+                <!-- القسم 1: مشغل الفيديو الشامل المعتمد -->
                 <section id="sec-video-vio" class="carnet-searchable-section">
                     <div class="carnet-video-head">
                         <span class="carnet-play-badge" style="background: linear-gradient(135deg, #881337 0%, #be123c 100%);">▶</span>
-                        <h2>مشاهدة فيديو شرح قسم المخالفات وصندوق التحصيل (Violations Collection Fund)</h2>
+                        <h2>مشاهدة فيديو شرح قسم المخالفات وصندوق التحصيل</h2>
                     </div>
                     <p class="carnet-video-subtitle">
-                        شاهد التطبيق العملي الكامل والشامل الذي يوضح دورة العمل المشتركة بين سجل المخالفات، لوائح وأنظمة الجزاءات، وصندوق تحصيل المخالفات في فيديو موحد:
+                        شاهد التطبيق العملي الكامل والشامل الذي يوضح دورة العمل المشتركة بين سجل المخالفات، لوائح وأنظمة المخالفات، وصندوق تحصيل المخالفات في فيديو موحد:
                     </p>
 
                     <!-- أزرار التبديل السريع بين الفيديو الشامل وفيديو سجل المخالفات -->
@@ -1227,7 +1228,7 @@
                                 id="vioBtnFund"
                                 onclick="switchViolationsVideo(1)"
                                 class="carnet-video-tab-btn active">
-                            <span>📹 الفيديو الشامل (شارح الثلاثة معاً: Violations Collection Fund)</span>
+                            <span>📹 الفيديو الشامل (شارح الثلاثة معاً: صندوق تحصيل المخالفات)</span>
                             <span style="font-size: 11px; padding: 2px 6px; border-radius: 4px; background: rgba(255,255,255,0.25);">الفيديو الأساسي</span>
                         </button>
 
@@ -1235,7 +1236,7 @@
                                 id="vioBtnRecord"
                                 onclick="switchViolationsVideo(2)"
                                 class="carnet-video-tab-btn">
-                            <span>📹 فيديو سجل وتوثيق المخالفات (Record of violations)</span>
+                            <span>📹 فيديو سجل وتوثيق المخالفات</span>
                             <span style="font-size: 11px; padding: 2px 6px; border-radius: 4px; background: rgba(0,0,0,0.08);">سجل المخالفات</span>
                         </button>
                     </div>
@@ -1277,28 +1278,28 @@
                     </div>
                 </section>
 
-                <!-- القسم 2: فكرة اللائحة والامتثال لنظام العمل -->
+                <!-- القسم 2: فكرة القسم ومتابعة المهل والسداد -->
                 <section id="sec-concept-vio" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(190, 18, 60, 0.15); color: #be123c;">💡</span>
-                        <h2 class="carnet-card-title">فكرة النظام والتكامل مع لائحة الجزاءات ونظام العمل السعودي</h2>
+                        <h2 class="carnet-card-title">فكرة النظام ومتابعة مخالفات المنشآت وصندوق السداد</h2>
                     </div>
                     <p class="carnet-card-text">
-                        يُطبق هذا القسم المعايير النظامية الواردة في اللائحة التنفيذية لنظام العمل السعودي لإدارة الانضباط الوظيفي بطريقة شفافة وعادلة تضمن حفظ حقوق المنشأة والموظف معاً:
+                        يركّز هذا القسم على رصد المخالفات المسجلة على المنشآت من الجهات الرقابية (مثل البلدية والدفاع المدني وغيرها)، ومتابعة مهلها القانونية، وإدارة تمويلها وسدادها عبر صندوق مستقل:
                     </p>
                     <div class="carnet-tips-box" style="margin-top: 14px;">
                         <div class="carnet-tip-item" style="border-color: #be123c;">
-                            <span>⚖️</span>
+                            <span>⏱️</span>
                             <div>
-                                <strong>تدرج العقوبات والمخالفات المعتمدة:</strong>
-                                لا تُفرض العقوبة عشوائياً، بل يستند النظام إلى جدول تدرج الجزاء (المرة الأولى: إنذار/لفت نظر، المرة الثانية: خصم نسبة، المرة الثالثة: خصم كامل، المرة الرابعة: إيقاف/فصل)، مع تحديد فترة التقادم القانونية.
+                                <strong>مراحل ومهل متابعة المخالفة (6 مراحل):</strong>
+                                تمر المخالفة بمراحل واضحة: التصحيح (14 يوماً)، الاعتراض (60 يوماً)، المهلة (90 يوماً)، المرحلة القانونية، التنفيذ الإداري، أو موقوفة، مع متابعة التواريخ الهجرية والميلادية في تقرير التنبيهات.
                             </div>
                         </div>
                         <div class="carnet-tip-item" style="border-color: #d97706;">
                             <span>💰</span>
                             <div>
-                                <strong>صندوق حصيلة الجزاءات (حساب نظامي مخصص):</strong>
-                                وفقاً للمادة (73) من نظام العمل، فإن مبالغ الخصومات الناتجة عن الجزاءات لا تُعتبر إيراداً للشركة، بل تُودع في صندوق خاص مستقل يُصرف منه على الأنشطة الاجتماعية والرعاية الطبية والمكافآت التقديرية لكافة العاملين.
+                                <strong>صندوق حركات المخالفات (<code>/violation-transactions</code>):</strong>
+                                حساب مستقل لكل منشأة يسجل حركات الوارد (تمويل الصندوق) وحركات المنصرف (سداد مخالفة واحدة أو سداد عدة مخالفات دفعة واحدة) مع حساب الرصيد التراكمي تلقائياً وتحديث المبلغ المدفوع والمتبقي لكل مخالفة.
                             </div>
                         </div>
                     </div>
@@ -1308,70 +1309,50 @@
                 <section id="sec-violations-fields" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(190, 18, 60, 0.15); color: #be123c;">📋</span>
-                        <h2 class="carnet-card-title">دليل حقول شاشة سجل المخالفات (Violations Log)</h2>
+                        <h2 class="carnet-card-title">دليل حقول شاشة سجل المخالفات</h2>
                     </div>
                     <p class="carnet-card-text">
-                        تتضمن شاشة تسجيل المخالفة <code>/violations</code> حقول التوثيق والتحقيق الإداري:
+                        تتضمن شاشة تسجيل المخالفة <code>/violations</code> حقول التوثيق والمتابعة المالية والقانونية:
                     </p>
 
                     <div class="carnet-fields-grid">
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">الموظف المخالف (Employee)</span>
+                                <span class="carnet-field-code">المنشأة ورقم المخالفة</span>
+                                <span class="carnet-field-badge badge-req">إلزامي / آلي</span>
+                            </div>
+                            <div class="carnet-field-body">
+                                <p>اختيار المنشأة المعنية، ويُولّد النظام رقم مخالفة تلقائياً بصيغة <code>VIO-C{company_id}-0001</code>، مع إمكانية تسجيل الرقم الخارجي الصادر من الجهة الرقابية.</p>
+                            </div>
+                        </div>
+
+                        <div class="carnet-field-card">
+                            <div class="carnet-field-header">
+                                <span class="carnet-field-code">التصنيف والنوع والجهة المصدرة</span>
                                 <span class="carnet-field-badge badge-req">إلزامي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>اختيار الموظف، ويقوم النظام تلقائياً بربط منشأته، قسمه، مسماه الوظيفي، وراتبه الأساسي لاحتساب قيمة الخصم.</p>
+                                <p>ربط المخالفة بالتصنيف والنوع المعتمدين وتحديد الجهة المصدرة ووصف المخالفة وإرفاق المستند الرسمي.</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">نوع وتصنيف المخالفة</span>
-                                <span class="carnet-field-badge badge-req">إلزامي</span>
+                                <span class="carnet-field-code">المرحلة والمهل النظامية</span>
+                                <span class="carnet-field-badge badge-sync">6 مراحل</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>اختيار بند المخالفة من لائحة الجزاءات (تأخر، غياب، مخالفة تعليمات السلامة، عدم الانضباط في الوردية).</p>
+                                <p>تتبع المرحلة الحالية وتواريخها المزدوجة (التصحيح، الاعتراض، المهلة، القانونية، التنفيذ الإداري، وتاريخ الإغلاق).</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">تكرار المخالفة (Degree / Tier)</span>
-                                <span class="carnet-field-badge badge-sync">آلي / محدد</span>
-                            </div>
-                            <div class="carnet-field-body">
-                                <p>تحديد سابقة الموظف في نفس المخالفة: المرة الأولى، الثانية، الثالثة، أو الرابعة لتطبيق الجزاء المناسب.</p>
-                            </div>
-                        </div>
-
-                        <div class="carnet-field-card">
-                            <div class="carnet-field-header">
-                                <span class="carnet-field-code">نوع الجزاء المطبق (Penalty Type)</span>
-                                <span class="carnet-field-badge badge-req">إلزامي</span>
-                            </div>
-                            <div class="carnet-field-body">
-                                <p>إنذار كتابي، لفت نظر، حسم من الراتب (عدد أيام أو نسبة محددة)، إيقاف مؤقت، أو إحالة للتحقيق.</p>
-                            </div>
-                        </div>
-
-                        <div class="carnet-field-card">
-                            <div class="carnet-field-header">
-                                <span class="carnet-field-code">قيمة الحسم المالي (Deduction)</span>
+                                <span class="carnet-field-code">المبلغ وحالة السداد</span>
                                 <span class="carnet-field-badge badge-calc">حساب آلي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>في حال تضمن الجزاء خصماً مالياً، يُحسب المبلغ بدقة وترحيله تلقائياً لمسير الراتب الشهري ولصندوق التحصيل.</p>
-                            </div>
-                        </div>
-
-                        <div class="carnet-field-card">
-                            <div class="carnet-field-header">
-                                <span class="carnet-field-code">تاريخ المخالفة والواقعة</span>
-                                <span class="carnet-field-badge badge-doc">زمني</span>
-                            </div>
-                            <div class="carnet-field-body">
-                                <p>تاريخ ارتكاب المخالفة وتاريخ إيقاع الجزاء لتوثيق المدد النظامية وسقوط المخالفة بمضي المدة.</p>
+                                <p>قيمة المخالفة، والمبلغ المدفوع، والمتبقي، وحالة السداد (معلقة، غير مسددة، مسددة جزئياً، مسددة) التي تتحدث تلقائياً مع سندات الصندوق.</p>
                             </div>
                         </div>
                     </div>
@@ -1381,10 +1362,10 @@
                 <section id="sec-regulations-fields" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(79, 70, 229, 0.15); color: #4f46e5;">📜</span>
-                        <h2 class="carnet-card-title">لوائح وأنظمة وتصنيفات المخالفات (Violation Regulations)</h2>
+                        <h2 class="carnet-card-title">لوائح وأنظمة وتصنيفات المخالفات</h2>
                     </div>
                     <p class="carnet-card-text">
-                        توفر شاشة <code>/violation-regulations</code> الهيكل القانوني المعتمد للمخالفات في المنشأة، وتتضمن:
+                        توفر شاشة <code>/violation-regulations</code> المرجع التنظيمي وتصنيفات المخالفات في المنشأة، وتتضمن:
                     </p>
 
                     <div class="carnet-fields-grid">
@@ -1394,27 +1375,27 @@
                                 <span class="carnet-field-badge badge-req">إلزامي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>النص الدقيق للمخالفة وفق صياغة نموذج لائحة تنظيم العمل الموحدة المعتمدة من وزارة الموارد البشرية.</p>
+                                <p>توثيق نص اللائحة أو البند النظامي والوصف المرجعي لكل تصنيف أو نوع مخالفة.</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">مصفوفة تدرج العقوبات (Penalty Matrix)</span>
-                                <span class="carnet-field-badge badge-integ">متدرج</span>
+                                <span class="carnet-field-code">الحدود والضوابط الاسترشادية</span>
+                                <span class="carnet-field-badge badge-integ">مرجعي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>تحديد عقوبة كل تكرار بدقة: عقوبة المرة الأولى، المرة الثانية، المرة الثالثة، والمرة الرابعة لتوحيد القرارات.</p>
+                                <p>حفظ الضوابط والغرامات الاسترشادية لتوحيد المرجعية عند مراجعة المخالفات.</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">أقسام وتصنيفات المخالفات</span>
+                                <span class="carnet-field-code">التصنيفات والأنواع</span>
                                 <span class="carnet-field-badge badge-sync">تصنيف</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>تقسيم المخالفات إلى: مخالفات مواعيد العمل، مخالفات السلوك والانضباط، مخالفات السلامة والصحة المهنية، ومخالفات الإضرار بالعمل.</p>
+                                <p>تنظيم المخالفات حسب التصنيف والنوع لتسهيل الفلترة والتقارير ولوحة الأداء.</p>
                             </div>
                         </div>
                     </div>
@@ -1424,40 +1405,40 @@
                 <section id="sec-fund-fields" class="carnet-card carnet-searchable-section">
                     <div class="carnet-card-title-group">
                         <span class="carnet-card-icon-badge" style="background: rgba(217, 119, 6, 0.15); color: #d97706;">💰</span>
-                        <h2 class="carnet-card-title">صندوق تحصيل المخالفات (Violations Collection Fund)</h2>
+                        <h2 class="carnet-card-title">صندوق تحصيل وسداد المخالفات</h2>
                     </div>
                     <p class="carnet-card-text">
-                        تُسجل شاشة <code>/violation-transactions</code> حركة الصندوق التكافلي للجزاءات وتتكامل مع الخزينة ومسيرات الرواتب:
+                        تُسجل شاشة <code>/violation-transactions</code> حركات الوارد والمنصرف لصندوق المخالفات لكل منشأة برقم سند تلقائي تسلسلي:
                     </p>
 
                     <div class="carnet-fields-grid">
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">حركات الإيداع الآلية (Deposits)</span>
-                                <span class="carnet-field-badge badge-calc">ربط مع الرواتب</span>
+                                <span class="carnet-field-code">حركات الوارد (تمويل الصندوق)</span>
+                                <span class="carnet-field-badge badge-calc">تمويل الصندوق</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>عند اعتماد مسير الرواتب الشهري، تُرحل كافة مبالغ استقطاعات الجزاءات تلقائياً إلى رصيد هذا الصندوق.</p>
+                                <p>تسجيل المبالغ المودعة في الصندوق لرفع رصيد المنشأة المتاح لسداد المخالفات.</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">سندات الصرف المعتمدة (Disbursements)</span>
-                                <span class="carnet-field-badge badge-doc">صرف نظامي</span>
+                                <span class="carnet-field-code">حركات المنصرف وسداد المخالفات</span>
+                                <span class="carnet-field-badge badge-doc">تسوية ذرية</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>توثيق مصارف الصندوق النظامية: مساعدات إنسانية للموظفين، مكافآت التميز، أو دعم الأنشطة الاجتماعية والرياضية.</p>
+                                <p>سداد مخالفة واحدة أو عدة مخالفات معاً مع قفل ذري للتحقق من مطابقة المبلغ للمتبقي الفعلي وتحديث حالة السداد تلقائياً.</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">الرصيد التراكمي والإحصائيات</span>
+                                <span class="carnet-field-code">الرصيد التراكمي والطباعة</span>
                                 <span class="carnet-field-badge badge-integ">إحصائي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>شاشة إحصائية تعرض إجمالي المبالغ المحصلة، إجمالي المنصرف، والرصيد النقدي المتاح في الصندوق في أي وقت.</p>
+                                <p>عرض الرصيد التراكمي بعد كل حركة لكل منشأة مع إمكانية طباعة السند وكشف حركات الصندوق.</p>
                             </div>
                         </div>
                     </div>
@@ -1474,40 +1455,32 @@
                         <div class="carnet-step-card">
                             <span class="carnet-step-number">1</span>
                             <div class="carnet-step-details">
-                                <h4>ضبط لوائح وتصنيفات المخالفات</h4>
-                                <p>التأكد من اعتماد جدول المخالفات وتدرج العقوبات في شاشة <code>/violation-regulations</code> المتوافقة مع نظام العمل.</p>
+                                <h4>تهيئة التصنيفات والأنواع واللوائح</h4>
+                                <p>اعتماد تصنيفات وأنواع المخالفات والمرجع النظامي في شاشة <code>/violation-regulations</code>.</p>
                             </div>
                         </div>
 
                         <div class="carnet-step-card">
                             <span class="carnet-step-number">2</span>
                             <div class="carnet-step-details">
-                                <h4>رصد المخالفة وتوثيق الواقعة</h4>
-                                <p>الدخول لشاشة <code>/violations</code> وتسجيل الواقعة، اختيار الموظف ونوع المخالفة وتاريخها مع إرفاق محضر التحقيق أو الإفادة.</p>
+                                <h4>رصد المخالفة وتوثيق المهل</h4>
+                                <p>الدخول لشاشة <code>/violations</code> وتسجيل المنشأة، الجهة المصدرة، الرقم الخارجي، المبلغ، وتواريخ المهل النظامية مع المرفق.</p>
                             </div>
                         </div>
 
                         <div class="carnet-step-card">
                             <span class="carnet-step-number">3</span>
                             <div class="carnet-step-details">
-                                <h4>احتساب درجة التكرار وإيقاع الجزاء</h4>
-                                <p>التحقق من سوابق الموظف وإصدار القرار الإداري بالجزاء المقرر (إنذار، خصم مالي، إلخ).</p>
+                                <h4>متابعة المراحل والتنبيهات</h4>
+                                <p>مراقبة انتقال المخالفة بين مراحل التصحيح والاعتراض والمهلة والقانونية عبر تقرير التنبيهات ولوحة الأداء.</p>
                             </div>
                         </div>
 
                         <div class="carnet-step-card">
                             <span class="carnet-step-number">4</span>
                             <div class="carnet-step-details">
-                                <h4>الربط الآلي مع مسير الرواتب</h4>
-                                <p>في حال وجود خصم مالي، يُدرج الخصم تلقائياً في خانة الجزاءات بمسير راتب الشهر المستحق.</p>
-                            </div>
-                        </div>
-
-                        <div class="carnet-step-card">
-                            <span class="carnet-step-number">5</span>
-                            <div class="carnet-step-details">
-                                <h4>الترحيل لصندوق تحصيل الجزاءات</h4>
-                                <p>يتم تحويل قيمة الخصم لحساب <code>/violation-transactions</code> لتوظيفها لاحقاً في أوجه الرعاية المقررة نظاماً.</p>
+                                <h4>تمويل الصندوق وتسجيل السداد</h4>
+                                <p>تسجيل حركة وارد أو منصرف في <code>/violation-transactions</code> لسداد مخالفة واحدة أو مجموعة مخالفات وتحديث المتبقي وحالة السداد تلقائياً.</p>
                             </div>
                         </div>
                     </div>
@@ -1523,21 +1496,21 @@
                     <div class="carnet-faq-box">
                         <details class="carnet-faq-item">
                             <summary class="carnet-faq-header">
-                                <span>لماذا يشرح فيديو Violations Collection Fund الشاشات الثلاث معاً؟</span>
+                                <span>لماذا يشرح الفيديو الشامل الشاشات الثلاث معاً؟</span>
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                لأنها تمثل دورة نظامية مترابطة ومتكاملة: اللائحة تحدد العقوبة، وسجل المخالفات يوثق الواقعة، وصندوق التحصيل يستقبل مبالغ الخصومات ويتابع حركتها المالية، ولذا جاء الشرح شاملاً وموحداً لتغطية الدورة كاملة.
+                                لأنها تمثل دورة مترابطة: اللوائح والتصنيفات توحد التوصيف، وسجل المخالفات يوثق الواقعة ومهلها ومبلغها، وصندوق المخالفات يدير حركات التمويل والسداد والرصيد التراكمي لكل منشأة.
                             </div>
                         </details>
 
                         <details class="carnet-faq-item">
                             <summary class="carnet-faq-header">
-                                <span>هل يحق للمنشأة الاستفادة من مبالغ جزاءات الموظفين كأرباح؟</span>
+                                <span>هل تُخصم هذه المخالفات تلقائياً من مسيرات رواتب الموظفين؟</span>
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                نظاماً ووفق المادة 73 من نظام العمل السعودي، لا يجوز لصاحب العمل التصرف في الغرامات المقتطعة لمنفعته الخاصة، بل تُخصص للخدمات الاجتماعية والأنشطة الترفيهية والمكافآت لعموم العاملين بالمنشأة.
+                                لا؛ هذا القسم مخصص لمخالفات المنشآت والجهات الرقابية، ويتم سدادها عبر حركات الصرف في صندوق المخالفات (<code>/violation-transactions</code>) وليس من مسيرات الرواتب.
                             </div>
                         </details>
 

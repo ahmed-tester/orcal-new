@@ -16,6 +16,9 @@
     </div>
 </div>
 
+<!-- 0. Flowchart -->
+@include('filament.pages.documentation.charts.official-letters-chart')
+
 <!-- 1. General Concept -->
 <div class="doc-concept-card">
     <div class="doc-concept-header">

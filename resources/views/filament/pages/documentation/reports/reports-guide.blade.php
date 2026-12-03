@@ -734,6 +734,7 @@
 
         <!-- المحتوى الرئيسي المتدفق (يسار) -->
         <main class="carnet-main-flow">
+            @include('filament.pages.documentation.charts.reports-chart')
 
             <!-- 1. الفكرة العامة والهدف -->
             <section id="sec-rep-concept" class="carnet-section-card carnet-searchable-report">

@@ -115,6 +115,7 @@ use App\Services\HijriDateService;
 use App\Services\Notifications\OperationsNotificationDiagnostics;
 use App\Services\Notifications\SmsService;
 use App\Services\OwnerAuthorizationService;
+use App\Services\Panel\DashboardAccessService;
 use App\Services\Panel\SidebarBadgeService;
 use App\Services\Performance\PerformanceDashboardDiagnostics;
 use Filament\Actions\DeleteBulkAction;
@@ -143,6 +144,8 @@ class AppServiceProvider extends ServiceProvider
             SmsServiceInterface::class,
             SmsService::class
         );
+
+        $this->app->scoped(DashboardAccessService::class);
 
         $this->app->scoped(
             NavigationManager::class,

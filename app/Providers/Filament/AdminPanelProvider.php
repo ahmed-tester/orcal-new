@@ -4,9 +4,13 @@ namespace App\Providers\Filament;
 
 use App\Filament\Pages\Auth\Login;
 use App\Filament\Pages\Dashboard;
+use App\Filament\Widgets\AssetStatsOverviewWidget;
+use App\Filament\Widgets\DashboardEmptyStateWidget;
+use App\Filament\Widgets\DashboardPermissionsStatWidget;
 use App\Filament\Widgets\FinancialStatsOverviewWidget;
-use App\Filament\Widgets\NotificationsBannerWidget;
+use App\Filament\Widgets\OverviewOperationalStatsWidget;
 use App\Filament\Widgets\StatsOverviewWidget;
+use App\Filament\Widgets\TaskStatsOverviewWidget;
 use App\Models\Setting;
 use App\Services\Panel\NavigationOrderService;
 use Filament\Http\Middleware\Authenticate;
@@ -101,9 +105,13 @@ class AdminPanelProvider extends PanelProvider
                 Dashboard::class,
             ])
             ->widgets([
-                NotificationsBannerWidget::class,
                 FinancialStatsOverviewWidget::class,
                 StatsOverviewWidget::class,
+                TaskStatsOverviewWidget::class,
+                AssetStatsOverviewWidget::class,
+                OverviewOperationalStatsWidget::class,
+                DashboardPermissionsStatWidget::class,
+                DashboardEmptyStateWidget::class,
             ])
             ->middleware([
                 EncryptCookies::class,
