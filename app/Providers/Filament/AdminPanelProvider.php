@@ -4,6 +4,7 @@ namespace App\Providers\Filament;
 
 use App\Filament\Pages\Auth\Login;
 use App\Filament\Pages\Dashboard;
+use App\Filament\Widgets\DashboardModulesWidget;
 use App\Filament\Widgets\FinancialStatsOverviewWidget;
 use App\Filament\Widgets\NotificationsBannerWidget;
 use App\Filament\Widgets\StatsOverviewWidget;
@@ -104,6 +105,7 @@ class AdminPanelProvider extends PanelProvider
                 NotificationsBannerWidget::class,
                 FinancialStatsOverviewWidget::class,
                 StatsOverviewWidget::class,
+                DashboardModulesWidget::class,
             ])
             ->middleware([
                 EncryptCookies::class,

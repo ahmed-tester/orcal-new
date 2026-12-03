@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Widgets\FinancialStatsOverviewWidget;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Pages\Dashboard as BaseDashboard;
@@ -15,6 +16,10 @@ class Dashboard extends BaseDashboard
 
     public function filtersForm(Schema $schema): Schema
     {
+        if (! FinancialStatsOverviewWidget::canView()) {
+            return $schema->components([]);
+        }
+
         return $schema
             ->components([
                 Section::make(__('dashboard.filters.date_filter'))
