@@ -7,7 +7,9 @@ use App\Models\Company;
 use App\Models\Department;
 use App\Models\User;
 use App\Services\Employees\SaudiEmployeeRoleAccessService;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -182,5 +184,51 @@ class SaudiEmployeeRoleAccessServiceTest extends TestCase
         $compInfo = SaudiEmployeeRoleAccessService::getDepartmentCompaniesInfo($sub->id);
         $this->assertFalse($compInfo['is_global']);
         $this->assertSame(['شركة الاختبار'], $compInfo['names']);
+    }
+
+    public function test_update_role_from_quick_edit_updates_name_and_permissions(): void
+    {
+        $p1 = Permission::firstOrCreate(['name' => 'view_any_saudi_employee', 'guard_name' => 'web']);
+        $p2 = Permission::firstOrCreate(['name' => 'update_saudi_employee', 'guard_name' => 'web']);
+
+        $role = Role::firstOrCreate(['name' => 'Old Role', 'guard_name' => 'web']);
+        $role->syncPermissions([$p1->name]);
+        Role::firstOrCreate(['name' => 'Existing Role', 'guard_name' => 'web']);
+
+        $updated = SaudiEmployeeRoleAccessService::updateRoleFromQuickEdit(
+            'Old Role',
+            '  Renamed Role  ',
+            [$p2->name, 'non_existent_perm']
+        );
+
+        $this->assertSame('Renamed Role', $updated->name);
+        $this->assertSame([$p2->name], $updated->permissions()->pluck('name')->all());
+
+        $this->expectException(ValidationException::class);
+        SaudiEmployeeRoleAccessService::updateRoleFromQuickEdit(
+            'Renamed Role',
+            'Existing Role',
+            [$p2->name]
+        );
+    }
+
+    public function test_update_role_from_quick_edit_requires_update_role_permission(): void
+    {
+        Permission::firstOrCreate(['name' => 'view_any_role', 'guard_name' => 'web']);
+        Permission::firstOrCreate(['name' => 'update_role', 'guard_name' => 'web']);
+        Role::firstOrCreate(['name' => 'Cashier', 'guard_name' => 'web']);
+
+        $viewerOnly = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+        $viewerOnly->givePermissionTo('view_any_role');
+
+        $editor = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+        $editor->givePermissionTo('update_role');
+
+        $this->assertFalse(SaudiEmployeeRoleAccessService::canUpdateSystemRole($viewerOnly));
+        $this->assertTrue(SaudiEmployeeRoleAccessService::canUpdateSystemRole($editor));
+
+        $this->actingAs($viewerOnly);
+        $this->expectException(AuthorizationException::class);
+        SaudiEmployeeRoleAccessService::updateRoleFromQuickEdit('Cashier', 'Updated Cashier', []);
     }
 }

@@ -7,10 +7,13 @@ use App\Filament\Resources\Roles\Schemas\RoleForm;
 use App\Models\Department;
 use App\Models\User;
 use App\Services\Departments\DepartmentHierarchyService;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 class SaudiEmployeeRoleAccessService
 {
@@ -24,6 +27,15 @@ class SaudiEmployeeRoleAccessService
             || $user->can('update_admin')
             || $user->can('view_any_role')
             || $user->can('update_role');
+    }
+
+    public static function canUpdateSystemRole(?User $user): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        return $user->isSuperAdmin() || $user->can('update_role');
     }
 
     /**
@@ -68,16 +80,16 @@ class SaudiEmployeeRoleAccessService
     }
 
     /**
-     * Collect all selected permissions from perm_group_* form state keys.
+     * Collect all selected permissions from form state keys with the given prefix.
      *
      * @param  array<string, mixed>  $rawState
      * @return array<int, string>
      */
-    public static function collectSelectedPermissionsFromState(array $rawState): array
+    public static function collectSelectedPermissionsFromState(array $rawState, string $prefix = 'perm_group_'): array
     {
         $selected = [];
         foreach (array_keys(static::getPermissionGroups()) as $groupKey) {
-            $groupValues = $rawState["perm_group_{$groupKey}"] ?? [];
+            $groupValues = $rawState["{$prefix}{$groupKey}"] ?? [];
             if (is_array($groupValues)) {
                 foreach ($groupValues as $perm) {
                     if (is_string($perm) && $perm !== '') {
@@ -88,6 +100,75 @@ class SaudiEmployeeRoleAccessService
         }
 
         return array_keys($selected);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function getEditableRoleOptions(): array
+    {
+        return Role::query()
+            ->where('guard_name', 'web')
+            ->where('name', '!=', 'Super Admin')
+            ->orderBy('name')
+            ->pluck('name', 'name')
+            ->all();
+    }
+
+    /**
+     * Update an existing system role's name and permissions from quick-edit modal.
+     *
+     * @param  array<int, string>  $selectedPermissions
+     *
+     * @throws AuthorizationException
+     * @throws ValidationException
+     */
+    public static function updateRoleFromQuickEdit(string $targetRoleName, string $newName, array $selectedPermissions): Role
+    {
+        if (auth()->check() && ! static::canUpdateSystemRole(auth()->user())) {
+            throw new AuthorizationException(__('employees.role_access.lock_notice'));
+        }
+
+        $role = Role::query()
+            ->where('guard_name', 'web')
+            ->where('name', '!=', 'Super Admin')
+            ->where('name', $targetRoleName)
+            ->firstOrFail();
+
+        $trimmedName = trim($newName);
+        if (strcasecmp($trimmedName, 'Super Admin') === 0) {
+            throw ValidationException::withMessages([
+                'name' => __('employees.role_access.quick_edit_role_reserved'),
+            ]);
+        }
+
+        $duplicateExists = Role::query()
+            ->where('guard_name', 'web')
+            ->where('name', $trimmedName)
+            ->whereKeyNot($role->getKey())
+            ->exists();
+
+        if ($duplicateExists) {
+            throw ValidationException::withMessages([
+                'name' => __('employees.role_access.quick_edit_role_duplicate'),
+            ]);
+        }
+
+        $role->name = $trimmedName;
+        $role->save();
+
+        $validPermissions = $selectedPermissions === []
+            ? []
+            : Permission::query()
+                ->where('guard_name', 'web')
+                ->whereIn('name', $selectedPermissions)
+                ->pluck('name')
+                ->all();
+
+        $role->syncPermissions($validPermissions);
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        return $role;
     }
 
     /**
