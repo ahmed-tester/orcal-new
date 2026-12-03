@@ -2,11 +2,14 @@
 
 namespace App\Services\Panel;
 
-use App\Filament\Pages\NotificationsReport;
+use App\Filament\Pages\AssetFundStatement;
 use App\Models\Branch;
+use App\Models\Employee;
+use App\Models\ServiceTransaction;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Gate;
 use Throwable;
 
 class DashboardAccessService
@@ -49,6 +52,16 @@ class DashboardAccessService
     protected array $sourceScopeCache = [];
 
     /**
+     * @var array<int, ?bool>
+     */
+    protected array $saudiEmployeeCache = [];
+
+    /**
+     * @var array<int, ?string>
+     */
+    protected array $myTasksModeCache = [];
+
+    /**
      * Resolve per-source access and scope for the given user.
      *
      * @return array{allowed: bool, all: bool, company_ids: list<int>, branch_id: ?int}
@@ -86,7 +99,8 @@ class DashboardAccessService
      */
     public function canViewManagementStats(?User $user): bool
     {
-        return $this->hasAnyAllowedSource($user, self::MANAGEMENT_SOURCES);
+        return $this->hasAnyAllowedSource($user, self::MANAGEMENT_SOURCES)
+            || $this->resolveTemporaryEmployeeScope($user)['allowed'];
     }
 
     /**
@@ -98,13 +112,245 @@ class DashboardAccessService
     }
 
     /**
-     * Check whether the user can view the notifications banner widget.
+     * Resolve scope for temporary employees (matches TemporaryEmployeePolicy::viewAny).
+     *
+     * @return array{allowed: bool, all: bool, company_ids: list<int>, branch_id: ?int}
      */
-    public function canViewNotificationsBanner(?User $user): bool
+    public function resolveTemporaryEmployeeScope(?User $user): array
     {
-        return $user !== null
-            && $user->isSuperAdmin()
-            && NotificationsReport::canAccess();
+        if (! $user) {
+            return $this->deniedScope();
+        }
+
+        foreach (['view_any_temporary_employee', 'view_any_employee'] as $permission) {
+            $scope = $this->resolveSourceScope($user, $permission, true);
+            if ($scope['allowed']) {
+                return $scope;
+            }
+        }
+
+        return $this->deniedScope();
+    }
+
+    /**
+     * Resolve personal "My Tasks" mode: 'tasks' (Saudi), 'services' (foreign with service access), or null.
+     */
+    public function resolveMyTasksMode(?User $user): ?string
+    {
+        if (! $user) {
+            return null;
+        }
+
+        $objectId = spl_object_id($user);
+        if (array_key_exists($objectId, $this->myTasksModeCache)) {
+            return $this->myTasksModeCache[$objectId];
+        }
+
+        $employee = $user->employee;
+        if (! $employee) {
+            return $this->myTasksModeCache[$objectId] = null;
+        }
+
+        if ($this->isSaudiEmployee($employee)) {
+            return $this->myTasksModeCache[$objectId] = 'tasks';
+        }
+
+        if (
+            Gate::forUser($user)->allows('viewAny', ServiceTransaction::class)
+            && $this->resolveSourceScope($user, 'view_any_service_transaction', true)['allowed']
+        ) {
+            return $this->myTasksModeCache[$objectId] = 'services';
+        }
+
+        return $this->myTasksModeCache[$objectId] = null;
+    }
+
+    public function canViewMyTasksStat(?User $user): bool
+    {
+        return $this->resolveMyTasksMode($user) !== null;
+    }
+
+    public function canViewTaskBankStat(?User $user): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        return $user->isSuperAdmin() || $this->hasDirectOrRolePermission($user, 'view_any_task');
+    }
+
+    /**
+     * @return array{allowed: bool, all: bool, company_ids: list<int>, branch_id: ?int}
+     */
+    public function resolveTaskAssignmentsScope(?User $user): array
+    {
+        return $this->resolveSourceScope($user, 'view_any_task_assignment', true);
+    }
+
+    public function canViewAssetFundsStat(?User $user): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        return $user->isSuperAdmin() || $this->hasDirectOrRolePermission($user, 'view_any_asset_fund');
+    }
+
+    public function canViewAssetFundMovementStat(?User $user): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->isSuperAdminOrOwner()) {
+            return AssetFundStatement::canAccess();
+        }
+
+        return $this->hasDirectOrRolePermission($user, 'view_any_asset_fund_voucher')
+            || $this->hasDirectOrRolePermission($user, 'view_asset_fund_statement');
+    }
+
+    /**
+     * Determine available dashboard stat keys grouped by domain using permissions/scopes only (no aggregate queries).
+     *
+     * @return array{employees: list<string>, tasks: list<string>, finance_assets: list<string>}
+     */
+    public function getAvailableCardKeysByDomain(?User $user): array
+    {
+        if (! $user) {
+            return ['employees' => [], 'tasks' => [], 'finance_assets' => []];
+        }
+
+        return [
+            'employees' => $this->resolveEmployeeCardKeys($user),
+            'tasks' => $this->resolveTaskCardKeys($user),
+            'finance_assets' => $this->resolveFinanceAssetCardKeys($user),
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function resolveEmployeeCardKeys(User $user): array
+    {
+        $saudiScope = $this->resolveSourceScope($user, 'view_any_saudi_employee', true);
+        $foreignScope = $this->resolveSourceScope($user, 'view_any_foreign_employee', true);
+
+        return array_keys(array_filter([
+            'companies' => $this->resolveSourceScope($user, 'view_any_company', false)['allowed'],
+            'saudi' => $saudiScope['allowed'],
+            'foreign' => $foreignScope['allowed'],
+            'workforce' => $saudiScope['allowed']
+                && $foreignScope['allowed']
+                && $this->scopesMatch($saudiScope, $foreignScope),
+            'temporary_employees' => $this->resolveTemporaryEmployeeScope($user)['allowed'],
+            'branches' => $this->resolveSourceScope($user, 'view_any_branch', true)['allowed'],
+            'owners' => $this->resolveSourceScope($user, 'view_any_owner', false)['allowed'],
+        ]));
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function resolveTaskCardKeys(User $user): array
+    {
+        return array_keys(array_filter([
+            'my_tasks' => $this->canViewMyTasksStat($user),
+            'task_assignments' => $this->resolveTaskAssignmentsScope($user)['allowed'],
+            'task_bank' => $this->canViewTaskBankStat($user),
+        ]));
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function resolveFinanceAssetCardKeys(User $user): array
+    {
+        return array_keys(array_filter([
+            'treasury' => $this->resolveSourceScope($user, 'view_any_treasury_transaction', false)['allowed'],
+            'revenue' => $this->hasAnyAllowedSource($user, [
+                'view_any_invoice' => true,
+                'view_any_daily_journal' => true,
+            ]),
+            'payroll' => $this->resolveSourceScope($user, 'view_any_payroll_record', true)['allowed'],
+            'installments' => $this->hasAnyAllowedSource($user, [
+                'view_any_installment' => true,
+                'view_any_installment_payment' => true,
+            ]),
+            'asset_funds' => $this->canViewAssetFundsStat($user),
+            'asset_fund_movement' => $this->canViewAssetFundMovementStat($user),
+        ]));
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getAvailableTabs(?User $user): array
+    {
+        $byDomain = $this->getAvailableCardKeysByDomain($user);
+        $nonEmptyDomains = array_keys(array_filter($byDomain, fn (array $keys): bool => $keys !== []));
+        $totalCards = array_sum(array_map('count', $byDomain));
+
+        if (count($nonEmptyDomains) <= 1 || $totalCards <= 6) {
+            return [];
+        }
+
+        return ['overview', ...$nonEmptyDomains];
+    }
+
+    /**
+     * Pick up to 6 diverse cards for the Overview tab.
+     *
+     * @return list<string>
+     */
+    public function getOverviewCardKeys(?User $user): array
+    {
+        $byDomain = $this->getAvailableCardKeysByDomain($user);
+        $available = array_merge($byDomain['employees'], $byDomain['tasks'], $byDomain['finance_assets']);
+        if ($available === []) {
+            return [];
+        }
+
+        $selected = [];
+        $appendIfAvailable = static function (string $key) use (&$selected, $available): void {
+            if (count($selected) < 6 && in_array($key, $available, true) && ! in_array($key, $selected, true)) {
+                $selected[] = $key;
+            }
+        };
+
+        foreach (['treasury', 'revenue', 'workforce', 'companies'] as $priorityKey) {
+            $appendIfAvailable($priorityKey);
+        }
+
+        foreach ([['my_tasks', 'task_assignments', 'task_bank'], ['asset_funds', 'asset_fund_movement']] as $domainCandidates) {
+            $firstMatch = collect($domainCandidates)->first(fn (string $key): bool => in_array($key, $available, true));
+            if ($firstMatch !== null) {
+                $appendIfAvailable($firstMatch);
+            }
+        }
+
+        foreach ($available as $remainingKey) {
+            $appendIfAvailable($remainingKey);
+        }
+
+        return $selected;
+    }
+
+    public function hasAnyDashboardStat(?User $user): bool
+    {
+        $byDomain = $this->getAvailableCardKeysByDomain($user);
+
+        return array_sum(array_map('count', $byDomain)) > 0;
+    }
+
+    protected function isSaudiEmployee(Employee $employee): bool
+    {
+        $employeeId = (int) $employee->getKey();
+
+        return $this->saudiEmployeeCache[$employeeId] ??= Employee::query()
+            ->saudi()
+            ->whereKey($employeeId)
+            ->exists();
     }
 
     /**

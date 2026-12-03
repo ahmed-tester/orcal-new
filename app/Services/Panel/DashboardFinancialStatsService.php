@@ -21,27 +21,29 @@ class DashboardFinancialStatsService
     /**
      * Gather authorized financial stats data.
      *
+     * @param  ?list<string>  $onlyKeys
      * @return array<string, mixed>
      */
-    public function getStats(?User $user, mixed $startDate = null, mixed $endDate = null): array
+    public function getStats(?User $user, mixed $startDate = null, mixed $endDate = null, ?array $onlyKeys = null): array
     {
         [$startDate, $endDate] = $this->accessService->normalizeDateRange($startDate, $endDate);
+        $wants = static fn (string $key): bool => $onlyKeys === null || in_array($key, $onlyKeys, true);
 
         $data = [];
 
-        if ($treasury = $this->resolveTreasuryData($user, $startDate, $endDate)) {
+        if ($wants('treasury') && ($treasury = $this->resolveTreasuryData($user, $startDate, $endDate))) {
             $data['treasury'] = $treasury;
         }
 
-        if ($revenue = $this->resolveRevenueData($user, $startDate, $endDate)) {
+        if ($wants('revenue') && ($revenue = $this->resolveRevenueData($user, $startDate, $endDate))) {
             $data['revenue'] = $revenue;
         }
 
-        if ($payroll = $this->resolvePayrollData($user, $startDate, $endDate)) {
+        if ($wants('payroll') && ($payroll = $this->resolvePayrollData($user, $startDate, $endDate))) {
             $data['payroll'] = $payroll;
         }
 
-        if ($installments = $this->resolveInstallmentsData($user, $startDate, $endDate)) {
+        if ($wants('installments') && ($installments = $this->resolveInstallmentsData($user, $startDate, $endDate))) {
             $data['installments'] = $installments;
         }
 

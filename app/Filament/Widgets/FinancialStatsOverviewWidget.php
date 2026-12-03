@@ -18,9 +18,26 @@ class FinancialStatsOverviewWidget extends BaseWidget
 
     protected ?string $pollingInterval = '10s';
 
+    /** @var ?list<string> */
+    public ?array $onlyKeys = null;
+
     public static function canView(): bool
     {
         return app(DashboardAccessService::class)->canViewFinancialStats(auth()->user());
+    }
+
+    /**
+     * @return int | array<string, ?int> | null
+     */
+    protected function getColumns(): int|array|null
+    {
+        $count = count($this->getCachedStats());
+
+        if ($count > 0 && $count < 3) {
+            return ['@xl' => $count, '!@lg' => $count];
+        }
+
+        return parent::getColumns();
     }
 
     protected function getStats(): array
@@ -29,7 +46,7 @@ class FinancialStatsOverviewWidget extends BaseWidget
         $startDate = $this->pageFilters['startDate'] ?? null;
         $endDate = $this->pageFilters['endDate'] ?? null;
 
-        $data = app(DashboardFinancialStatsService::class)->getStats($user, $startDate, $endDate);
+        $data = app(DashboardFinancialStatsService::class)->getStats($user, $startDate, $endDate, $this->onlyKeys);
 
         if ($data === []) {
             return [];

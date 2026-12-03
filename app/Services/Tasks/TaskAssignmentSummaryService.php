@@ -105,10 +105,10 @@ class TaskAssignmentSummaryService
     }
 
     /**
-     * Task assignment items limited to the authorized assignments and the
-     * active period filters.
+     * Task assignment items limited to authorized assignments and item company
+     * scope, without applying period filters.
      */
-    public static function items(array $filters = []): Builder
+    public static function authorizedItemsQuery(array $filters = []): Builder
     {
         $query = TaskAssignmentItem::query()
             ->whereIn('task_assignment_id', self::assignments($filters)->select('task_assignments.id'));
@@ -143,6 +143,17 @@ class TaskAssignmentSummaryService
                     });
             });
         }
+
+        return $query;
+    }
+
+    /**
+     * Task assignment items limited to the authorized assignments and the
+     * active period filters.
+     */
+    public static function items(array $filters = []): Builder
+    {
+        $query = self::authorizedItemsQuery($filters);
 
         self::applyItemFilters($query, $filters);
 
