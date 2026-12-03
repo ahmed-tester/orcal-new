@@ -4,12 +4,17 @@ namespace App\Services\Printing;
 
 use App\Models\Company;
 use App\Models\Employee;
+use App\Models\ForeignEmployee;
 use App\Models\Owner;
+use App\Models\SaudiEmployee;
+use App\Services\CompanyAccessScopeService;
 use App\Services\CompanyFormService;
 use App\Services\HijriDateService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
 
 class EmployeesStatementService
 {
@@ -32,10 +37,14 @@ class EmployeesStatementService
         $authorizedCompanyIds = $user ? array_map('intval', CompanyFormService::getAuthorizedCompanyIds($user)) : [];
 
         $this->authorizeCompanyAccess($isSuperAdmin, $authorizedCompanyIds, $companyId);
+
+        $permissions = $this->resolveCategoryPermissions();
+        $this->authorizeRequestedCategories($statementType, $nationality, $permissions);
+
         $companyTitle = $this->resolveCompanyTitle($companyId);
 
-        $employees = $this->queryEmployees($statementType, $nationality, $companyId, $status, $isSuperAdmin, $authorizedCompanyIds);
-        $owners = $this->queryOwners($statementType, $nationality, $companyId, $status, $isSuperAdmin, $authorizedCompanyIds);
+        $employees = $this->queryEmployees($statementType, $nationality, $companyId, $status, $isSuperAdmin, $authorizedCompanyIds, $permissions);
+        $owners = $this->queryOwners($statementType, $nationality, $companyId, $status, $isSuperAdmin, $authorizedCompanyIds, $permissions);
 
         [$records, $stats] = $this->buildRecordsAndStats($statementType, $employees, $owners);
         [$title, $typeLabel] = $this->resolveTitles($statementType, $nationality);
@@ -79,6 +88,60 @@ class EmployeesStatementService
     }
 
     /**
+     * @return array{saudi: bool, foreign: bool, owners: bool}
+     */
+    protected function resolveCategoryPermissions(): array
+    {
+        return [
+            'saudi' => Gate::allows('viewAny', SaudiEmployee::class),
+            'foreign' => Gate::allows('viewAny', ForeignEmployee::class),
+            'owners' => Gate::allows('viewAny', Owner::class),
+        ];
+    }
+
+    /**
+     * @param  array{saudi: bool, foreign: bool, owners: bool}  $permissions
+     */
+    protected function authorizeRequestedCategories(string $statementType, string $nationality, array $permissions): void
+    {
+        if ($statementType === 'owners_only' || $nationality === 'owners_only') {
+            abort_unless($permissions['owners'], 403);
+
+            return;
+        }
+
+        if ($statementType === 'dual_only') {
+            $hasEmployeeAccess = match ($nationality) {
+                'saudi' => $permissions['saudi'],
+                'foreign' => $permissions['foreign'],
+                default => $permissions['saudi'] || $permissions['foreign'],
+            };
+            abort_unless($permissions['owners'] && $hasEmployeeAccess, 403);
+
+            return;
+        }
+
+        if ($statementType === 'employees_only') {
+            $hasAccess = match ($nationality) {
+                'saudi' => $permissions['saudi'],
+                'foreign' => $permissions['foreign'],
+                default => $permissions['saudi'] || $permissions['foreign'],
+            };
+            abort_unless($hasAccess, 403);
+
+            return;
+        }
+
+        $hasAccess = match ($nationality) {
+            'saudi' => $permissions['saudi'],
+            'saudi_and_owners' => $permissions['saudi'] && $permissions['owners'],
+            'foreign' => $permissions['foreign'],
+            default => $permissions['saudi'] || $permissions['foreign'] || $permissions['owners'],
+        };
+        abort_unless($hasAccess, 403);
+    }
+
+    /**
      * @param  array<int, int>  $authorizedCompanyIds
      */
     protected function authorizeCompanyAccess(bool $isSuperAdmin, array $authorizedCompanyIds, mixed $companyId): void
@@ -108,7 +171,44 @@ class EmployeesStatementService
     }
 
     /**
+     * Apply employee category permissions, company scope, and branch scope.
+     *
      * @param  array<int, int>  $authorizedCompanyIds
+     * @param  array{saudi: bool, foreign: bool, owners: bool}  $permissions
+     */
+    protected function applyEmployeeVisibilityScope(
+        Builder $query,
+        string $nationality,
+        bool $isSuperAdmin,
+        array $authorizedCompanyIds,
+        array $permissions
+    ): void {
+        if (! $permissions['saudi'] && ! $permissions['foreign']) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+
+        if (! $isSuperAdmin) {
+            $query->whereIn('company_id', $authorizedCompanyIds);
+        }
+
+        CompanyAccessScopeService::apply($query);
+
+        if (in_array($nationality, ['saudi', 'saudi_and_owners'], true)) {
+            $permissions['saudi'] ? $query->saudi() : $query->whereRaw('1 = 0');
+        } elseif ($nationality === 'foreign') {
+            $permissions['foreign'] ? $query->foreign() : $query->whereRaw('1 = 0');
+        } elseif ($permissions['saudi'] && ! $permissions['foreign']) {
+            $query->saudi();
+        } elseif ($permissions['foreign'] && ! $permissions['saudi']) {
+            $query->foreign();
+        }
+    }
+
+    /**
+     * @param  array<int, int>  $authorizedCompanyIds
+     * @param  array{saudi: bool, foreign: bool, owners: bool}  $permissions
      * @return Collection<int, Employee>
      */
     protected function queryEmployees(
@@ -117,33 +217,49 @@ class EmployeesStatementService
         mixed $companyId,
         string $status,
         bool $isSuperAdmin,
-        array $authorizedCompanyIds
+        array $authorizedCompanyIds,
+        array $permissions
     ): Collection {
-        $includeEmployees = $statementType !== 'owners_only' && $nationality !== 'owners_only';
+        $includeEmployees = $statementType !== 'owners_only'
+            && $nationality !== 'owners_only'
+            && ($permissions['saudi'] || $permissions['foreign']);
         if (! $includeEmployees) {
             return collect();
         }
 
-        $query = Employee::with(['user.owners', 'company', 'branch', 'department', 'jobTitle', 'details']);
+        $ownerRelationFilter = function ($q) use ($permissions, $isSuperAdmin, $authorizedCompanyIds): void {
+            if (! $permissions['owners']) {
+                $q->whereRaw('1 = 0');
+
+                return;
+            }
+
+            if (! $isSuperAdmin) {
+                $q->whereIn('company_id', $authorizedCompanyIds);
+            }
+        };
+
+        $query = Employee::with([
+            'user.owners' => $ownerRelationFilter,
+            'company',
+            'branch',
+            'department',
+            'jobTitle',
+            'details',
+        ]);
 
         if ($statementType === 'dual_only') {
-            $query->whereHas('user.owners');
+            $query->whereHas('user.owners', fn (Builder $q) => $ownerRelationFilter($q));
         }
+
+        $this->applyEmployeeVisibilityScope($query, $nationality, $isSuperAdmin, $authorizedCompanyIds, $permissions);
 
         if (! empty($companyId) && $companyId !== 'all') {
             $query->where('company_id', (int) $companyId);
-        } elseif (! $isSuperAdmin) {
-            $query->whereIn('company_id', $authorizedCompanyIds);
         }
 
         if (! empty($status) && $status !== 'all') {
             $query->where('status', $status);
-        }
-
-        if (in_array($nationality, ['saudi', 'saudi_and_owners'], true)) {
-            $query->saudi();
-        } elseif ($nationality === 'foreign') {
-            $query->foreign();
         }
 
         return $query->orderBy('id', 'desc')->get();
@@ -151,6 +267,7 @@ class EmployeesStatementService
 
     /**
      * @param  array<int, int>  $authorizedCompanyIds
+     * @param  array{saudi: bool, foreign: bool, owners: bool}  $permissions
      * @return Collection<int, Owner>
      */
     protected function queryOwners(
@@ -159,8 +276,13 @@ class EmployeesStatementService
         mixed $companyId,
         string $status,
         bool $isSuperAdmin,
-        array $authorizedCompanyIds
+        array $authorizedCompanyIds,
+        array $permissions
     ): Collection {
+        if (! $permissions['owners']) {
+            return collect();
+        }
+
         $includeOwners = match ($statementType) {
             'employees_only' => false,
             'owners_only' => true,
@@ -172,16 +294,27 @@ class EmployeesStatementService
             return collect();
         }
 
-        $query = Owner::with(['user.employee', 'company']);
+        $employeeScopeNationality = $statementType === 'owners_only' ? 'all' : $nationality;
+
+        $query = Owner::with([
+            'user.employee' => fn ($q) => $this->applyEmployeeVisibilityScope(
+                $q->getQuery(),
+                $employeeScopeNationality,
+                $isSuperAdmin,
+                $authorizedCompanyIds,
+                $permissions
+            ),
+            'company',
+        ]);
 
         if ($statementType === 'dual_only') {
-            $query->whereHas('user.employee', function ($q) use ($nationality) {
-                if (in_array($nationality, ['saudi', 'saudi_and_owners'], true)) {
-                    $q->saudi();
-                } elseif ($nationality === 'foreign') {
-                    $q->foreign();
-                }
-            });
+            $query->whereHas('user.employee', fn (Builder $q) => $this->applyEmployeeVisibilityScope(
+                $q,
+                $employeeScopeNationality,
+                $isSuperAdmin,
+                $authorizedCompanyIds,
+                $permissions
+            ));
         }
 
         if (! empty($companyId) && $companyId !== 'all') {

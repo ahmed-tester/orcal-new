@@ -5,7 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Debt;
 use App\Models\Invoice;
 use App\Models\TreasuryTransaction;
+use App\Models\Violation;
+use App\Models\ViolationCategory;
+use App\Models\ViolationRegulation;
 use App\Models\ViolationTransaction;
+use App\Models\ViolationType;
 use App\Services\Printing\EmployeesStatementService;
 use App\Services\Printing\ExportPdfService;
 use App\Services\Printing\FinancialStatementsExportService;
@@ -27,6 +31,14 @@ class ExportPdfController extends Controller
      */
     public function exportViolations(Request $request, string $section): Response
     {
+        $modelClass = match ($section) {
+            'categories' => ViolationCategory::class,
+            'types' => ViolationType::class,
+            'regulations' => ViolationRegulation::class,
+            default => Violation::class,
+        };
+        Gate::authorize('viewAny', $modelClass);
+
         return $this->violationsExportService->exportSection($section, $request->query('company_id'));
     }
 

@@ -6,6 +6,8 @@ use App\Models\Violation;
 use App\Models\ViolationCategory;
 use App\Models\ViolationRegulation;
 use App\Models\ViolationType;
+use App\Services\CompanyAccessScopeService;
+use App\Services\CompanyFormService;
 use App\Services\HijriDateService;
 use Illuminate\Http\Response;
 use Illuminate\Support\Str;
@@ -111,8 +113,31 @@ class ViolationsExportService
         $currency = __('exports.common.currency_sar');
 
         $query = Violation::with(['company', 'category', 'type', 'recorder']);
-        if (! empty($companyId)) {
-            $query->where('company_id', $companyId);
+        $requestedCompanyId = ($companyId !== null && $companyId !== '' && $companyId !== 'all')
+            ? (int) $companyId
+            : null;
+
+        $user = auth()->user();
+        if (! $user?->isSuperAdmin()) {
+            $authorizedCompanyIds = $user
+                ? array_values(array_unique(array_map('intval', CompanyFormService::getAuthorizedCompanyIds($user))))
+                : [];
+
+            if ($authorizedCompanyIds === []) {
+                abort(403, __('exports.employees_statement.no_authorized_companies'));
+            }
+
+            if ($requestedCompanyId !== null && ! in_array($requestedCompanyId, $authorizedCompanyIds, true)) {
+                abort(403, __('exports.employees_statement.unauthorized_company'));
+            }
+
+            $query->whereIn('company_id', $authorizedCompanyIds);
+        }
+
+        CompanyAccessScopeService::apply($query);
+
+        if ($requestedCompanyId !== null) {
+            $query->where('company_id', $requestedCompanyId);
         }
 
         $violations = $query->orderBy('violation_date', 'desc')->get();
