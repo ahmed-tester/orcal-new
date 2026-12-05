@@ -4,10 +4,12 @@ namespace App\Filament\Resources\Leaves\Pages;
 
 use App\Enums\LeaveStatus;
 use App\Filament\Resources\Leaves\LeaveResource;
+use App\Filament\Resources\LeaveTypes\LeaveTypeResource;
 use App\Filament\Traits\HasFilterBarState;
 use App\Models\Employee;
 use App\Models\Leave;
 use App\Services\Leaves\LeaveSummaryService;
+use App\Services\Leaves\LeaveTypeService;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Page;
@@ -90,6 +92,13 @@ class LeavesSummary extends Page
                 ->icon('heroicon-o-table-cells')
                 ->color('gray')
                 ->url(fn (): string => LeaveResource::getUrl('detailed')),
+
+            Action::make('manageLeaveTypes')
+                ->label(__('leaves.summary.manage_leave_types'))
+                ->icon('heroicon-o-tag')
+                ->color('gray')
+                ->url(fn (): string => LeaveTypeResource::getUrl('index'))
+                ->visible(fn (): bool => LeaveTypeService::canManage()),
         ];
     }
 

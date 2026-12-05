@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Enums\AnnualLeaveType;
 use App\Enums\LeaveStatus;
 use App\Filament\Resources\Leaves\Pages\LeavesSummary;
 use App\Models\Employee;
@@ -13,60 +12,23 @@ use Carbon\Carbon;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
-use Spatie\Permission\PermissionRegistrar;
+use Tests\Feature\Concerns\SetsUpLeaveTestSchema;
 use Tests\TestCase;
 
 class LeaveSummaryServiceTest extends TestCase
 {
+    use SetsUpLeaveTestSchema;
+
     protected function setUp(): void
     {
         parent::setUp();
-        $this->assertSame('sqlite', config('database.default'));
-        $this->assertSame(':memory:', config('database.connections.sqlite.database'));
-        foreach (['0001_01_01_000000_create_users_table.php', '2026_09_17_123833_create_permission_tables.php'] as $file) {
-            (require database_path('migrations/'.$file))->up();
-        }
-        Schema::table('employees', fn (Blueprint $table) => $table->integer('annual_leave_days')->default(30));
-        foreach (['companies', 'branches', 'departments', 'job_titles'] as $name) {
-            Schema::create($name, function (Blueprint $table) {
-                $table->id();
-                $table->string('name')->nullable();
-                $table->string('trade_name')->nullable();
-                $table->unsignedBigInteger('company_id')->nullable();
-            });
-        }
-        Schema::create('leave_types', function (Blueprint $table) {
-            $table->id();
-            $table->string('name');
-            $table->integer('annual_balance')->default(30);
-        });
-        Schema::create('leaves', function (Blueprint $table) {
-            $table->id();
-            $table->unsignedBigInteger('employee_id');
-            $table->unsignedBigInteger('leave_type_id')->default(1);
-            $table->date('start_date');
-            $table->date('end_date');
-            $table->date('actual_return_date')->nullable();
-            $table->integer('days');
-            $table->string('status')->default('pending');
-            $table->unsignedBigInteger('approved_by')->nullable();
-            $table->timestamp('approved_at')->nullable();
-            $table->text('rejection_reason')->nullable();
-            $table->text('reason')->nullable();
-            $table->string('attachment_file')->nullable();
-            $table->json('metadata')->nullable();
-            $table->timestamps();
-        });
-        DB::table('leave_types')->insert(['id' => 1, 'name' => AnnualLeaveType::DEDICATED_NAME]);
+        $this->setUpLeaveTestSchema();
         DB::table('companies')->insert([['id' => 1, 'trade_name' => 'Company One'], ['id' => 2, 'trade_name' => 'Company Two']]);
         DB::table('branches')->insert([['id' => 1, 'name' => 'Branch One', 'company_id' => 1], ['id' => 2, 'name' => 'Branch Two', 'company_id' => 1]]);
-        app(PermissionRegistrar::class)->forgetCachedPermissions();
         Carbon::setTestNow('2026-11-10 12:00:00');
     }
 

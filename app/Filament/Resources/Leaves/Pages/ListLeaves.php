@@ -2,9 +2,10 @@
 
 namespace App\Filament\Resources\Leaves\Pages;
 
-use App\Enums\UserType;
+use App\Enums\LeaveStatus;
 use App\Filament\Resources\Leaves\LeaveResource;
-use App\Models\Leave;
+use App\Filament\Resources\LeaveTypes\LeaveTypeResource;
+use App\Services\Leaves\LeaveTypeService;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
@@ -24,29 +25,34 @@ class ListLeaves extends ListRecords
                 ->color('gray')
                 ->url(fn (): string => LeaveResource::getUrl('index')),
 
+            Action::make('manageLeaveTypes')
+                ->label(__('leaves.summary.manage_leave_types'))
+                ->icon('heroicon-o-tag')
+                ->color('gray')
+                ->url(fn (): string => LeaveTypeResource::getUrl('index'))
+                ->visible(fn (): bool => LeaveTypeService::canManage()),
+
             CreateAction::make()->label(__('admin.add_new')),
         ];
     }
 
     public function getTabs(): array
     {
-        $user = auth()->user();
-        $pendingQuery = Leave::where('status', 'pending');
-        if ($user && ! $user->hasRole('Super Admin') && $user->user_type !== UserType::SUPER_ADMIN && $user->user_type !== UserType::OWNER && $user->branch_id) {
-            $pendingQuery->whereHas('employee', fn ($q) => $q->where('branch_id', $user->branch_id));
-        }
+        $pendingCount = LeaveResource::getEloquentQuery()
+            ->where('status', LeaveStatus::PENDING->value)
+            ->count();
 
         return [
             'all' => Tab::make(__('admin.all')),
             'pending' => Tab::make(__('leaves.statuses.pending_short'))
-                ->modifyQueryUsing(fn (Builder $query) => $query->where('status', 'pending'))
-                ->badge($pendingQuery->count())
+                ->modifyQueryUsing(fn (Builder $query) => $query->where('status', LeaveStatus::PENDING->value))
+                ->badge($pendingCount)
                 ->badgeColor('warning'),
             'approved' => Tab::make(__('leaves.statuses.approved_short'))
-                ->modifyQueryUsing(fn (Builder $query) => $query->where('status', 'approved'))
+                ->modifyQueryUsing(fn (Builder $query) => $query->where('status', LeaveStatus::APPROVED->value))
                 ->badgeColor('success'),
             'rejected' => Tab::make(__('leaves.statuses.rejected'))
-                ->modifyQueryUsing(fn (Builder $query) => $query->where('status', 'rejected'))
+                ->modifyQueryUsing(fn (Builder $query) => $query->where('status', LeaveStatus::REJECTED->value))
                 ->badgeColor('danger'),
         ];
     }

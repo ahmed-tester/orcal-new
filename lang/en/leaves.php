@@ -49,6 +49,7 @@ return [
         'create_record' => 'New Leave Request',
         'detailed_view' => 'Detailed Leaves Log',
         'summary_view' => 'Employee Summary',
+        'manage_leave_types' => 'Manage Leave Types',
         'annual_available' => 'Available annual leave balance: :available days (accrued: :accrued days for :months months service at :rate days/year quota set in employee profile — historically used: :used days)',
         'other_available' => 'Available :name balance: :available days (annual quota: :quota days — used this year: :used days)',
         'not_available' => '—',
@@ -275,5 +276,14 @@ return [
             'reason' => 'Reason',
             'status' => 'Status',
         ],
+    ],
+
+    'leave_type_actions' => [
+        'create_heading' => 'Add New Leave Type',
+        'edit_heading' => 'Edit Selected Leave Type',
+        'edit_tooltip' => 'Edit selected leave type',
+        'created_notification' => 'Leave type added successfully',
+        'updated_notification' => 'Leave type updated successfully',
+        'choose_active_type' => 'Select an active leave type to save the request.',
     ],
 ];

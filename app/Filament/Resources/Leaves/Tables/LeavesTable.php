@@ -254,14 +254,14 @@ class LeavesTable
 
                         Select::make('leave_type_id')
                             ->label(__('leaves.fields.leave_type'))
-                            ->options(fn () => LeaveBalanceService::getLeaveTypeOptions())
+                            ->options(fn () => LeaveBalanceService::getLeaveTypeOptions(onlyActive: false))
                             ->placeholder(__('leaves.actions.all_types'))
                             ->searchable(),
 
                         Select::make('status')
                             ->label(__('leaves.fields.status'))
                             ->options([
-                                'all' => __('leaves.actions.all_types') ? __('admin.all') ?? 'الكل' : 'الكل',
+                                'all' => __('admin.all'),
                                 'approved' => __('leaves.statuses.approved'),
                                 'pending' => __('leaves.statuses.pending'),
                                 'rejected' => __('leaves.statuses.rejected'),

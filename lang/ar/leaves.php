@@ -46,6 +46,7 @@ return [
         'create_record' => 'طلب إجازة جديد',
         'detailed_view' => 'السجل التفصيلي للإجازات',
         'summary_view' => 'ملخص الموظفين',
+        'manage_leave_types' => 'إدارة أنواع الإجازات',
         'annual_available' => 'رصيد الإجازة السنوية المتاح: :available يوم (مستحق تراكمياً: :accrued يوم عن مدة خدمة :months شهر برصيد :rate يوم/سنة محدد من شاشة الموظف — مستهلك تاريخياً: :used يوم)',
         'other_available' => 'رصيد :name المتاح: :available يوم (الرصيد السنوي: :quota يوم — المستهلك هذا العام: :used يوم)',
         'not_available' => '—',
@@ -258,5 +259,13 @@ return [
             'reason' => 'السبب',
             'status' => 'الحالة',
         ],
+    ],
+    'leave_type_actions' => [
+        'create_heading' => 'إضافة نوع إجازة جديد',
+        'edit_heading' => 'تعديل نوع الإجازة المختار',
+        'edit_tooltip' => 'تعديل نوع الإجازة المختار',
+        'created_notification' => 'تمت إضافة نوع الإجازة بنجاح',
+        'updated_notification' => 'تم تحديث نوع الإجازة بنجاح',
+        'choose_active_type' => 'اختر نوع إجازة نشطًا لحفظ الطلب.',
     ],
 ];

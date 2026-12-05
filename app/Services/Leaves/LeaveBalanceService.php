@@ -3,6 +3,7 @@
 namespace App\Services\Leaves;
 
 use App\Enums\AnnualLeaveType;
+use App\Enums\GeneralStatus;
 use App\Enums\LeaveStatus;
 use App\Models\Employee;
 use App\Models\Leave;
@@ -12,6 +13,22 @@ use Carbon\Carbon;
 
 class LeaveBalanceService
 {
+    public const DEFAULT_ANNUAL_RATE = 21;
+
+    public const DEFAULT_OTHER_QUOTA = 30;
+
+    /**
+     * Per-request cache of calculated balances.
+     *
+     * @var array<string, array<string, mixed>>
+     */
+    private static array $balanceCache = [];
+
+    public static function clearBalanceCache(): void
+    {
+        static::$balanceCache = [];
+    }
+
     /**
      * Check if the current or given user has manager authority to override leave balances.
      */
@@ -19,12 +36,8 @@ class LeaveBalanceService
     {
         $user = $user ?? auth()->user();
 
-        if (!$user) {
+        if (! $user) {
             return false;
-        }
-
-        if (method_exists($user, 'isSuperAdminOrOwner') && $user->isSuperAdminOrOwner()) {
-            return true;
         }
 
         if ($user->isSuperAdmin() || $user->isOwner()) {
@@ -45,9 +58,9 @@ class LeaveBalanceService
     /**
      * Get options list for leave types select field:
      * - The fixed dedicated annual leave is always at the very top.
-     * - Plus ALL other leave types from the database (including "سنوي", "مرضي", etc.)!
+     * - Plus other leave types from the database (active only by default, optionally preserving an existing record's type).
      */
-    public static function getLeaveTypeOptions(): array
+    public static function getLeaveTypeOptions(bool $onlyActive = true, ?int $includeId = null): array
     {
         $dedicatedId = static::getDedicatedAnnualLeaveTypeId();
         $options = [];
@@ -58,6 +71,15 @@ class LeaveBalanceService
 
         $allOthers = LeaveType::query()
             ->when($dedicatedId, fn ($q) => $q->where('id', '!=', $dedicatedId))
+            ->when($onlyActive, function ($q) use ($includeId) {
+                $q->where(function ($sub) use ($includeId) {
+                    $sub->where('status', GeneralStatus::ACTIVE->value);
+
+                    if ($includeId !== null) {
+                        $sub->orWhere('id', $includeId);
+                    }
+                });
+            })
             ->get();
 
         foreach ($allOthers as $lt) {
@@ -99,10 +121,10 @@ class LeaveBalanceService
             $employee = Employee::find($employee);
         }
 
-        if (!$employee) {
+        if (! $employee) {
             return [
                 'is_annual' => false,
-                'annual_rate' => 21,
+                'annual_rate' => static::DEFAULT_ANNUAL_RATE,
                 'hire_date' => null,
                 'service_months' => 0,
                 'accrued_days' => 0,
@@ -112,14 +134,27 @@ class LeaveBalanceService
             ];
         }
 
+        $targetDate = $asOfDate ? Carbon::parse($asOfDate) : now();
+        $cacheKey = implode(':', [
+            $employee->id,
+            $leaveTypeId ?? 'none',
+            $ignoreLeaveId ?? 'none',
+            $targetDate->format('Y-m-d'),
+            $employee->annual_leave_days ?? 'default',
+            $employee->hire_date ?? 'none',
+        ]);
+
+        if (isset(static::$balanceCache[$cacheKey])) {
+            return static::$balanceCache[$cacheKey];
+        }
+
         $isAnnual = static::isAnnualLeaveType($leaveTypeId);
 
         // Service duration calculation based on hire_date
-        $hireDate = $employee->hire_date 
-            ? Carbon::parse($employee->hire_date) 
+        $hireDate = $employee->hire_date
+            ? Carbon::parse($employee->hire_date)
             : ($employee->created_at ? Carbon::parse($employee->created_at) : now());
 
-        $targetDate = $asOfDate ? Carbon::parse($asOfDate) : now();
         if ($targetDate->lessThan($hireDate)) {
             $targetDate = $hireDate;
         }
@@ -130,9 +165,9 @@ class LeaveBalanceService
 
         if ($isAnnual) {
             // Relies DIRECTLY on the annual rate given to the employee in the employee screen!
-            $annualRate = (int) ($employee->annual_leave_days ?? 21);
+            $annualRate = (int) ($employee->annual_leave_days ?? static::DEFAULT_ANNUAL_RATE);
             if ($annualRate <= 0) {
-                $annualRate = 21;
+                $annualRate = static::DEFAULT_ANNUAL_RATE;
             }
 
             // Accrued based on service duration from hire date, rounded down to integer (floor)
@@ -161,7 +196,7 @@ class LeaveBalanceService
         } else {
             // Other leave types (e.g. sick leave) rely on LeaveType->annual_balance
             $leaveType = $leaveTypeId ? LeaveType::find($leaveTypeId) : null;
-            $annualRate = (int) ($leaveType?->annual_balance ?? 30);
+            $annualRate = (int) ($leaveType?->annual_balance ?? static::DEFAULT_OTHER_QUOTA);
             $totalQuota = (float) $annualRate;
 
             $usedQuery = Leave::query()
@@ -187,7 +222,7 @@ class LeaveBalanceService
             ]);
         }
 
-        return [
+        return static::$balanceCache[$cacheKey] = [
             'is_annual' => $isAnnual,
             'annual_rate' => $annualRate,
             'hire_date' => $hireDate->format('Y-m-d'),
@@ -234,6 +269,48 @@ class LeaveBalanceService
         } catch (\Throwable) {
             return null;
         }
+    }
+
+    /**
+     * Format the return-date comparison message (early, on time, late, overdue, or pending).
+     */
+    public static function formatReturnDifferenceInfo(
+        Carbon|string|null $endDate,
+        Carbon|string|null $actualReturnDate
+    ): string {
+        if (! $endDate) {
+            return __('leaves.fields.return_diff_pending');
+        }
+
+        try {
+            $end = Carbon::parse($endDate)->startOfDay();
+
+            if ($actualReturnDate) {
+                $actual = Carbon::parse($actualReturnDate)->startOfDay();
+                $diff = (int) $end->diffInDays($actual, false);
+                $unit = abs($diff) === 1 ? __('leaves.units.day') : __('leaves.units.days');
+
+                if ($diff < 0) {
+                    return __('leaves.return_statuses.early', ['days' => abs($diff), 'unit' => $unit]).' ✓';
+                }
+
+                if ($diff === 0) {
+                    return __('leaves.return_statuses.on_time').' ✓';
+                }
+
+                return __('leaves.return_statuses.late', ['days' => $diff, 'unit' => $unit]).' ⚠️';
+            }
+
+            if (now()->startOfDay()->greaterThan($end)) {
+                $overdueDays = (int) $end->diffInDays(now()->startOfDay());
+                $unit = $overdueDays === 1 ? __('leaves.units.day') : __('leaves.units.days');
+
+                return __('leaves.return_statuses.overdue', ['days' => $overdueDays, 'unit' => $unit]).' ⚠️';
+            }
+        } catch (\Throwable) {
+        }
+
+        return __('leaves.fields.return_diff_pending');
     }
 }
 

@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\AnnualLeaveType;
+use App\Enums\GeneralStatus;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -30,7 +32,12 @@ class LeaveType extends Model
     protected static function booted(): void
     {
         static::saving(function (LeaveType $leaveType) {
-            $leaveType->annual_balance = (int)($leaveType->annual_balance ?? 0);
+            if ($leaveType->hasProtectedIdentity()) {
+                $leaveType->name = $leaveType->getRawOriginal('name');
+                $leaveType->status = $leaveType->getRawOriginal('status');
+            }
+
+            $leaveType->annual_balance = (int) ($leaveType->annual_balance ?? 0);
         });
     }
 
@@ -40,7 +47,7 @@ class LeaveType extends Model
             'annual_balance' => 'integer',
             'is_paid' => 'boolean',
             'requires_approval' => 'boolean',
-            'status' => \App\Enums\GeneralStatus::class,
+            'status' => GeneralStatus::class,
         ];
     }
 
@@ -56,6 +63,11 @@ class LeaveType extends Model
 
     public function isDedicatedAnnual(): bool
     {
-        return \App\Enums\AnnualLeaveType::DEDICATED_ANNUAL->matches($this->id);
+        return AnnualLeaveType::DEDICATED_ANNUAL->matches($this->id);
+    }
+
+    public function hasProtectedIdentity(): bool
+    {
+        return $this->exists && AnnualLeaveType::DEDICATED_ANNUAL->recognizesDatabaseName((string) $this->getRawOriginal('name'));
     }
 }

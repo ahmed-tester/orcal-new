@@ -7,11 +7,18 @@ use Filament\Support\Contracts\HasColor;
 use Filament\Support\Contracts\HasIcon;
 use Filament\Support\Contracts\HasLabel;
 
-enum AnnualLeaveType: string implements HasLabel, HasColor, HasIcon
+enum AnnualLeaveType: string implements HasColor, HasIcon, HasLabel
 {
     case DEDICATED_ANNUAL = 'dedicated_annual';
 
     public const DEDICATED_NAME = 'رصيد الإجازة السنوية (المخصص للموظف)';
+
+    private const LEGACY_NAME_FRAGMENT = 'المخصص للموظف';
+
+    public function recognizesDatabaseName(string $name): bool
+    {
+        return $name === $this->getDatabaseName() || str_contains($name, self::LEGACY_NAME_FRAGMENT);
+    }
 
     public function getLabel(): string
     {
@@ -53,17 +60,17 @@ enum AnnualLeaveType: string implements HasLabel, HasColor, HasIcon
         }
 
         $type = LeaveType::where('name', $this->getDatabaseName())
-            ->orWhere('name', 'like', '%المخصص للموظف%')
+            ->orWhere('name', 'like', '%'.self::LEGACY_NAME_FRAGMENT.'%')
             ->first();
 
-        if (!$type) {
+        if (! $type) {
             $type = LeaveType::firstOrCreate(
                 ['name' => $this->getDatabaseName()],
                 [
                     'annual_balance' => 0,
                     'is_paid' => true,
                     'requires_approval' => true,
-                    'status' => \App\Enums\GeneralStatus::ACTIVE,
+                    'status' => GeneralStatus::ACTIVE,
                 ]
             );
         }
