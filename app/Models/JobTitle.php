@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\GeneralStatus;
 use App\Enums\JobTitleScope;
+use App\Services\Employees\JobTitleService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -35,13 +36,30 @@ class JobTitle extends Model
 
     protected static function booted(): void
     {
-        static::saving(function (JobTitle $jobTitle) {
+        static::saving(function (JobTitle $jobTitle): void {
             if ($jobTitle->is_global) {
                 $jobTitle->company_id = null;
+                $jobTitle->department_id = null;
             }
             if ($jobTitle->sort_order === null) {
                 $jobTitle->sort_order = 0;
             }
+        });
+
+        static::updating(function (JobTitle $jobTitle): void {
+            JobTitleService::assertUpdateCompatible($jobTitle);
+        });
+
+        static::deleting(function (JobTitle $jobTitle): void {
+            JobTitleService::assertDeletable($jobTitle);
+        });
+
+        static::saved(function (): void {
+            JobTitleService::clearCache();
+        });
+
+        static::deleted(function (): void {
+            JobTitleService::clearCache();
         });
     }
 
@@ -66,13 +84,13 @@ class JobTitle extends Model
 
     public function getCompanyDisplayNameAttribute(): string
     {
-        return $this->isGlobal() ? 'عام للمجموعة بالكامل 🌐' : ($this->company?->trade_name ?? '—');
+        return $this->isGlobal() ? __('organization.job_titles.scope.global_display') : ($this->company?->trade_name ?? '—');
     }
 
     public function getFormattedNameWithScopeAttribute(): string
     {
         $suffix = $this->isGlobal()
-            ? ' [عام للمجموعة 🌐]'
+            ? ' ['.__('organization.job_titles.scope.global_badge').']'
             : ($this->company ? " [{$this->company->trade_name}]" : '');
 
         return $this->name.$suffix;

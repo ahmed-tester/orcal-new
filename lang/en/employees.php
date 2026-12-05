@@ -12,6 +12,7 @@ return [
 
     'sections' => [
         'personal_info' => 'Personal & Basic Information',
+        'temporary_registration' => 'Temporary Employment & Registration Details',
         'personal_info_saudi_desc' => 'Account and National ID information for Saudi employees',
         'personal_info_foreign_desc' => 'Account and nationality information for resident employees',
         'legal_info' => 'Residency & Legal Documents',
@@ -109,6 +110,7 @@ return [
             'national_id_exists' => 'This national ID is already registered for another employee.',
             'email_exists' => 'This email is already registered for another user.',
             'owner_data_unavailable' => 'The selected owner data is unavailable or the owner account does not exist.',
+            'saudi_employee_data_unavailable' => 'The selected Saudi employee data is unavailable or the account does not exist.',
             'owner_already_employee' => 'This owner is already registered as an employee in the system.',
         ],
         'expiry_status' => [

@@ -371,7 +371,8 @@ class CompanyFormService
     public static function makeCompanySelect(
         string $name = 'company_id',
         ?string $label = null,
-        bool $required = true
+        bool $required = true,
+        bool $clearJobTitle = true,
     ): Select {
         return Select::make($name)
             ->label($label ?? __('employees.fields.company'))
@@ -388,10 +389,12 @@ class CompanyFormService
             )
             ->default(fn () => static::getDefaultCompanyId())
             ->live()
-            ->afterStateUpdated(function (callable $set) {
+            ->afterStateUpdated(function (callable $set) use ($clearJobTitle) {
                 $set('branch_id', null);
                 $set('department_id', null);
-                $set('job_title_id', null);
+                if ($clearJobTitle) {
+                    $set('job_title_id', null);
+                }
                 $set('invoice_type_id', null);
                 $set('employee_id', null);
             })

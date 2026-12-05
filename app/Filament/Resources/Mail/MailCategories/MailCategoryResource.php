@@ -17,6 +17,8 @@ class MailCategoryResource extends Resource
 {
     protected static ?string $model = MailCategory::class;
 
+    protected static bool $shouldRegisterNavigation = false;
+
     protected static ?int $navigationSort = 5;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-tag';

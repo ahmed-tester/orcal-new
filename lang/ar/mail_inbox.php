@@ -425,6 +425,8 @@ return [
         'exclusion_keyword_placeholder' => 'مثال: نشرة إعلانية، unsubscribe',
     ],
     'modal' => [
+        'create_category_heading' => 'إضافة تصنيف بريد',
+        'edit_category_heading' => 'تعديل اسم التصنيف وألوانه',
         'thread_heading' => 'محادثة: :subject',
         'thread_description' => 'إجمالي رسائل المحادثة: :count',
         'empty_thread' => 'لا توجد رسائل أخرى في هذه المحادثة.',
@@ -480,11 +482,14 @@ return [
         'move_to_excluded' => 'نقل إلى المستبعد والسبام',
         'move_to_normal' => 'إعادة للوارد العادي',
         'change_category' => 'تغيير التصنيف',
+        'create_and_apply_category' => 'حفظ وتطبيق التصنيف',
         'download_file' => 'تنزيل الملف',
         'open_file' => 'فتح الملف',
         'preview_image' => 'معاينة الصورة',
     ],
     'messages' => [
+        'category_created' => 'تمت إضافة التصنيف وتطبيقه على الرسالة.',
+        'category_updated' => 'تم تحديث اسم التصنيف وألوانه.',
         'settings_saved' => 'تم حفظ إعدادات البريد.',
         'follow_up_saved' => 'تم تحديث متابعة الرسالة.',
         'sync_queued' => 'تمت جدولة المزامنة الأولى للحساب.',
@@ -594,6 +599,7 @@ return [
         'change_category' => 'تغيير التصنيف فقط',
     ],
     'helpers' => [
+        'edit_category_appearance' => 'يظهر الاسم واللون الجديدان لكل الرسائل التي تستخدم هذا التصنيف.',
         'category_slug' => 'معرّف إنجليزي ثابت (حروف صغيرة وأرقام و - و _) لا يتغير بعد الإنشاء.',
         'category_excluded' => 'عند التفعيل، تدخل رسائل هذا التصنيف تلقائياً في تبويب «المستبعد والسبام».',
         'category_active' => 'عند التعطيل، يختفي التصنيف من الاختيارات الجديدة مع بقائه في الرسائل القديمة.',

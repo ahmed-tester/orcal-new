@@ -4,9 +4,11 @@ namespace App\Services\Mail;
 
 use App\Enums\Mail\MailMessageStatus;
 use App\Enums\Mail\MailPriority;
+use App\Models\Mail\MailCategory;
 use App\Models\Mail\MailMessage;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -209,6 +211,23 @@ class MailMessageService
                 'is_important' => false,
             ]);
         });
+    }
+
+    public function createAndApplyCategory(MailMessage $message, array $data, User $actor): void
+    {
+        Gate::forUser($actor)->authorize('create', MailCategory::class);
+
+        DB::transaction(function () use ($message, $data, $actor): void {
+            $lockedMessage = MailMessage::query()->lockForUpdate()->findOrFail($message->getKey());
+            Gate::forUser($actor)->authorize('review', $lockedMessage);
+
+            $category = MailCategory::create(Arr::only($data, ['slug', 'name_ar', 'name_en', 'color', 'chart_color']));
+
+            // A newly created category is active and non-excluded, so the message keeps its status and importance.
+            $lockedMessage->update(['category' => $category->slug]);
+        });
+
+        $message->refresh();
     }
 
     public function moveMessage(MailMessage $message, string $destination, User $actor, ?string $category = null): void

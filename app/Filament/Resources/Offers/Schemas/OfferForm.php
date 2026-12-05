@@ -5,11 +5,13 @@ namespace App\Filament\Resources\Offers\Schemas;
 use App\Enums\CustomerType;
 use App\Enums\OfferStatus;
 use App\Enums\OfferType;
+use App\Filament\Resources\ContractCategories\Schemas\ContractCategoryForm;
 use App\Filament\Resources\Customers\Schemas\CustomerForm;
-use App\Models\ContractCategory;
 use App\Models\Employee;
 use App\Models\Offer;
+use App\Services\CompanyFormService;
 use App\Services\ContractTemplateService;
+use App\Services\Offers\ContractCategoryService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
@@ -34,33 +36,7 @@ class OfferForm
                     ->icon('heroicon-o-document-text')
                     ->columns(3)
                     ->schema([
-                        Select::make('contract_category_id')
-                             ->label(__('offers.fields.offer_type'))
-                            ->relationship('contractCategory', 'name')
-                            ->searchable()
-                            ->preload()
-                            ->required()
-                            ->default(fn () => ContractCategory::where('code', 'QUOTATION')->value('id') ?? ContractCategory::first()?->id)
-                            ->createOptionForm([
-                                TextInput::make('name')
-                                    ->label(__('contract_categories.fields.name'))
-                                    ->required(),
-                                RichEditor::make('default_template')
-                                    ->label(__('contract_categories.fields.default_template')),
-                            ])
-                            ->live()
-                            ->afterStateUpdated(function ($state, $set) {
-                                if ($state && ($cat = ContractCategory::find($state))) {
-                                    if (!empty($cat->default_template)) {
-                                        $set('terms_and_conditions', $cat->default_template);
-                                    } elseif (!empty($cat->code)) {
-                                        $set('terms_and_conditions', ContractTemplateService::getDefaultTemplate(strtolower($cat->code)));
-                                    }
-
-                                    $matchedType = !empty($cat->code) ? OfferType::tryFrom(strtolower($cat->code)) : null;
-                                    $set('offer_type', $matchedType?->value ?? OfferType::UNIFIED_CONTRACT->value);
-                                }
-                            }),
+                        ContractCategoryForm::makeQuickManageSelect(),
 
                         Hidden::make('offer_type')
                             ->default(OfferType::QUOTATION->value)
@@ -73,7 +49,19 @@ class OfferForm
                             ->dehydrated()
                             ->hiddenOn('create'),
 
-                        \App\Services\CompanyFormService::makeCompanySelect('company_id', __('offers.fields.company')),
+                        CompanyFormService::makeCompanySelect('company_id', __('offers.fields.company'))
+                            ->afterStateUpdated(function ($state, callable $get, callable $set): void {
+                                $set('branch_id', null);
+                                $set('department_id', null);
+                                $set('job_title_id', null);
+                                $set('invoice_type_id', null);
+                                $set('employee_id', null);
+
+                                $categoryId = $get('contract_category_id');
+                                if (filled($categoryId) && ! ContractCategoryService::isValidSelectionForOffer($categoryId, $state)) {
+                                    ContractCategoryForm::clearSelection($get, $set);
+                                }
+                            }),
 
                         CustomerForm::makeSelect(__('offers.fields.customer'), Offer::class, CustomerType::COMPANY)
                             ->required(),
@@ -183,9 +171,16 @@ class OfferForm
                     ->description(__('offers.sections.terms_desc'))
                     ->icon('heroicon-o-shield-check')
                     ->schema([
+                        Hidden::make('automatic_category_terms')->dehydrated(false),
+
                         RichEditor::make('terms_and_conditions')
                             ->label(__('offers.fields.terms_and_conditions'))
                             ->default(fn ($get) => ContractTemplateService::getDefaultTemplate($get('offer_type') ?? OfferType::QUOTATION))
+                            ->afterStateHydrated(function (callable $set, ?Offer $record, $state): void {
+                                if ($record === null) {
+                                    $set('automatic_category_terms', $state);
+                                }
+                            })
                             ->toolbarButtons([
                                 'bold',
                                 'italic',

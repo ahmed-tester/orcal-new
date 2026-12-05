@@ -4,6 +4,8 @@ namespace App\Filament\Resources\Mail\MailMessages\Schemas;
 
 use App\Enums\Mail\MailMessageStatus;
 use App\Enums\Mail\MailPriority;
+use App\Filament\Resources\Mail\MailCategories\Schemas\MailCategoryForm;
+use App\Models\Mail\MailCategory;
 use App\Models\Mail\MailMessage;
 use App\Models\User;
 use App\Services\Mail\MailAccessService;
@@ -87,45 +89,9 @@ class MailReviewForm
                     ->label(__('mail_inbox.fields.move_destination'))
                     ->options(static::destinationOptions())
                     ->live()
+                    ->suffixAction(static::createCategoryAction(), isInline: true)
                     ->required(),
-                Select::make('category')
-                    ->label(__('mail_inbox.fields.category'))
-                    ->options(function (Get $get): array {
-                        $dest = (string) $get('destination');
-                        $service = app(MailCategoryService::class);
-
-                        return match ($dest) {
-                            MailMessageService::TAB_IMPORTANT,
-                            MailMessageService::TAB_UNDER_REVIEW,
-                            MailMessageService::TAB_NORMAL => $service->nonExcludedActiveOptions(),
-                            MailMessageService::TAB_SPAM_EXCLUDED => $service->excludedActiveOptions(),
-                            default => $service->activeOptions(),
-                        };
-                    })
-                    ->required(function (MailMessage $record, Get $get): bool {
-                        $dest = (string) $get('destination');
-                        if ($dest === MailMessageService::ACTION_CHANGE_CATEGORY) {
-                            return true;
-                        }
-
-                        return in_array($dest, [
-                            MailMessageService::TAB_IMPORTANT,
-                            MailMessageService::TAB_UNDER_REVIEW,
-                            MailMessageService::TAB_NORMAL,
-                        ], true) && app(MailCategoryService::class)->isExcluded($record->category);
-                    })
-                    ->visible(function (MailMessage $record, Get $get): bool {
-                        $dest = (string) $get('destination');
-                        if ($dest === MailMessageService::ACTION_CHANGE_CATEGORY) {
-                            return true;
-                        }
-
-                        return in_array($dest, [
-                            MailMessageService::TAB_IMPORTANT,
-                            MailMessageService::TAB_UNDER_REVIEW,
-                            MailMessageService::TAB_NORMAL,
-                        ], true) && app(MailCategoryService::class)->isExcluded($record->category);
-                    }),
+                static::moveCategorySelect(),
                 Placeholder::make('impact_preview')
                     ->label(__('mail_inbox.fields.move_impact'))
                     ->content(function (MailMessage $record, Get $get): string {
@@ -151,6 +117,66 @@ class MailReviewForm
                     ->success()
                     ->send();
             });
+    }
+
+    private static function createCategoryAction(): Action
+    {
+        $canCreate = fn (?MailMessage $record): bool => $record !== null
+            && Gate::allows('review', $record)
+            && Gate::allows('create', MailCategory::class);
+
+        return Action::make('create_and_apply_mail_category')
+            ->label(__('mail_inbox.modal.create_category_heading'))
+            ->tooltip(__('mail_inbox.modal.create_category_heading'))
+            ->icon('heroicon-o-plus')
+            ->iconButton()
+            ->color('primary')
+            ->visible($canCreate)
+            ->authorize($canCreate)
+            ->modalSubmitActionLabel(__('mail_inbox.actions.create_and_apply_category'))
+            ->schema(MailCategoryForm::quickCreateFields())
+            ->cancelParentActions()
+            ->action(function (array $data, MailMessage $record): void {
+                app(MailMessageService::class)->createAndApplyCategory($record, $data, auth()->user());
+
+                Notification::make()->title(__('mail_inbox.messages.category_created'))->success()->send();
+            });
+    }
+
+    private static function moveCategorySelect(): Select
+    {
+        $requiresCategory = function (MailMessage $record, Get $get): bool {
+            $destination = $get('destination');
+
+            return $destination === MailMessageService::ACTION_CHANGE_CATEGORY
+                || (in_array($destination, [
+                    MailMessageService::TAB_IMPORTANT,
+                    MailMessageService::TAB_UNDER_REVIEW,
+                    MailMessageService::TAB_NORMAL,
+                ], true) && app(MailCategoryService::class)->isExcluded($record->category));
+        };
+
+        $select = Select::make('category')
+            ->label(__('mail_inbox.fields.category'))
+            ->options(function (Get $get): array {
+                $service = app(MailCategoryService::class);
+
+                return match ($get('destination')) {
+                    MailMessageService::TAB_IMPORTANT,
+                    MailMessageService::TAB_UNDER_REVIEW,
+                    MailMessageService::TAB_NORMAL => $service->nonExcludedActiveOptions(),
+                    MailMessageService::TAB_SPAM_EXCLUDED => $service->excludedActiveOptions(),
+                    default => $service->activeOptions(),
+                };
+            })
+            ->searchable()
+            ->live()
+            ->required($requiresCategory)
+            ->visible($requiresCategory);
+
+        return MailCategoryForm::withAppearanceEdit($select, fn (Get $get, ?MailMessage $record): bool => $record !== null
+            && $get('destination') === MailMessageService::ACTION_CHANGE_CATEGORY
+            && Gate::allows('review', $record));
     }
 
     /**
@@ -196,6 +222,7 @@ class MailReviewForm
             MailMessageService::TAB_IMPORTANT => __('mail_inbox.destinations.important'),
             MailMessageService::TAB_UNDER_REVIEW => __('mail_inbox.destinations.under_review'),
             MailMessageService::TAB_SPAM_EXCLUDED => __('mail_inbox.destinations.spam_excluded'),
+            MailMessageService::ACTION_CHANGE_CATEGORY => __('mail_inbox.destinations.change_category'),
         ];
     }
 

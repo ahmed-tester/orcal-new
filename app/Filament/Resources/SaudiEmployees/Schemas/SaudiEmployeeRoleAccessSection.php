@@ -2,8 +2,10 @@
 
 namespace App\Filament\Resources\SaudiEmployees\Schemas;
 
+use App\Filament\Resources\JobTitles\Schemas\JobTitleForm;
 use App\Models\Department;
 use App\Models\JobTitle;
+use App\Models\SaudiEmployee;
 use App\Services\CompanyFormService;
 use App\Services\Employees\SaudiEmployeeRoleAccessService;
 use Filament\Actions\Action;
@@ -194,27 +196,13 @@ class SaudiEmployeeRoleAccessSection
                                 }),
                         ),
 
-                        CompanyFormService::makeJobTitleSelect(label: __('employees.role_access.role_system'))
+                        JobTitleForm::makeQuickManageSelect(
+                            employeeModel: SaudiEmployee::class,
+                            label: __('employees.role_access.role_system'),
+                            extraCanManage: $canManage,
+                        )
                             ->placeholder(__('employees.role_access.role_placeholder'))
-                            ->live()
-                            ->disabled(fn (): bool => ! $canManage())
-                            ->createOptionForm(fn (): array => $canManage() ? [
-                                TextInput::make('name')
-                                    ->label(__('employees.role_access.quick_add_job_title_name'))
-                                    ->required()
-                                    ->maxLength(255),
-                            ] : [])
-                            ->createOptionUsing(function (array $data, callable $get): int {
-                                $companyId = $get('company_id');
-                                $jobTitle = JobTitle::create([
-                                    'name' => trim((string) $data['name']),
-                                    'company_id' => $companyId ?: null,
-                                    'is_global' => empty($companyId),
-                                    'status' => 'active',
-                                ]);
-
-                                return $jobTitle->id;
-                            }),
+                            ->disabled(fn (): bool => ! $canManage()),
 
                         TextInput::make('user_password')
                             ->label(__('employees.fields.password_login'))

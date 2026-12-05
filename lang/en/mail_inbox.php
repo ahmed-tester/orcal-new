@@ -425,6 +425,8 @@ return [
         'exclusion_keyword_placeholder' => 'e.g. newsletter, unsubscribe',
     ],
     'modal' => [
+        'create_category_heading' => 'Add Mail Category',
+        'edit_category_heading' => 'Edit Category Name and Colors',
         'thread_heading' => 'Conversation: :subject',
         'thread_description' => 'Total messages in this conversation: :count',
         'empty_thread' => 'No other messages in this conversation.',
@@ -480,11 +482,14 @@ return [
         'move_to_excluded' => 'Move to Spam & Excluded',
         'move_to_normal' => 'Return to Normal Inbox',
         'change_category' => 'Change Category',
+        'create_and_apply_category' => 'Save and Apply Category',
         'download_file' => 'Download file',
         'open_file' => 'Open file',
         'preview_image' => 'Preview image',
     ],
     'messages' => [
+        'category_created' => 'Category created and applied to the message.',
+        'category_updated' => 'Category name and colors updated.',
         'settings_saved' => 'Mail settings saved.',
         'follow_up_saved' => 'Message follow-up updated.',
         'sync_queued' => 'The first account synchronization has been queued.',
@@ -568,6 +573,7 @@ return [
         'change_category' => 'Change Category Only',
     ],
     'helpers' => [
+        'edit_category_appearance' => 'The new name and colors appear on all messages using this category.',
         'category_slug' => 'Immutable lowercase identifier (letters, numbers, - and _) after creation.',
         'category_excluded' => 'When enabled, messages with this category appear in the Spam & Excluded tab.',
         'category_active' => 'When disabled, the category cannot be assigned to new messages while preserving historical records.',

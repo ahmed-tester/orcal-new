@@ -2,14 +2,17 @@
 
 namespace App\Filament\Resources\JobTitles\Tables;
 
+use App\Enums\GeneralStatus;
 use App\Enums\JobTitleScope;
 use App\Models\JobTitle;
+use App\Services\Employees\JobTitleService;
 use Filament\Actions\BulkActionGroup;
+use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
-use Filament\Actions\EditAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Gate;
 
 class JobTitlesTable
 {
@@ -44,9 +47,13 @@ class JobTitlesTable
                     ->badge(fn (JobTitle $record) => $record->isGlobal())
                     ->color(fn (JobTitle $record) => $record->isGlobal() ? 'success' : null)
                     ->searchable(query: function ($query, string $search) {
+                        $globalDisplay = mb_strtolower(__('organization.job_titles.scope.global_display'));
+                        $globalBadge = mb_strtolower(__('organization.job_titles.scope.global_badge'));
+                        $needle = mb_strtolower(trim($search));
+
                         $query->whereHas('company', fn ($q) => $q->where('trade_name', 'like', "%{$search}%"))
-                            ->orWhere(function ($q) use ($search) {
-                                if (str_contains('عام للمجموعة بالكامل', $search) || str_contains('عام', $search)) {
+                            ->orWhere(function ($q) use ($globalDisplay, $globalBadge, $needle) {
+                                if ($needle !== '' && (str_contains($globalDisplay, $needle) || str_contains($globalBadge, $needle))) {
                                     $q->where('is_global', true)->orWhereNull('company_id');
                                 }
                             });
@@ -63,7 +70,7 @@ class JobTitlesTable
             ])
             ->filters([
                 SelectFilter::make('scope')
-                    ->label('نطاق المسمى')
+                    ->label(__('organization.job_titles.fields.scope'))
                     ->options(JobTitleScope::class)
                     ->query(function ($query, array $data) {
                         if (! empty($data['value'])) {
@@ -85,14 +92,21 @@ class JobTitlesTable
 
                 SelectFilter::make('status')
                     ->label(__('organization.job_titles.fields.status'))
-                    ->options(\App\Enums\GeneralStatus::class),
+                    ->options(GeneralStatus::class),
             ])
             ->recordActions([
-                EditAction::make()->label(__('employees.actions.edit')),
+                // Restore only if the standalone edit route is re-enabled.
+                // \Filament\Actions\EditAction::make()->label(__('employees.actions.edit')),
+                DeleteAction::make()
+                    ->visible(fn (JobTitle $record): bool => JobTitleService::archiveBlockMessage($record) === null),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make()->label(__('employees.actions.delete_selected')),
+                    DeleteBulkAction::make()
+                        ->label(__('employees.actions.delete_selected'))
+                        ->fetchSelectedRecords()
+                        ->authorizeIndividualRecords(fn (JobTitle $record): bool => Gate::allows('delete', $record)
+                            && JobTitleService::archiveBlockMessage($record) === null),
                 ]),
             ]);
     }

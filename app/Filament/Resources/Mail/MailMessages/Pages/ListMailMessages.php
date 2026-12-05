@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Mail\MailMessages\Pages;
 
 use App\Enums\Mail\MailAccountStatus;
+use App\Filament\Resources\Mail\MailCategories\MailCategoryResource;
 use App\Filament\Resources\Mail\MailMessages\MailMessageResource;
 use App\Models\Mail\MailAccount;
 use App\Models\Mail\MailMessage;
@@ -54,6 +55,13 @@ class ListMailMessages extends ListRecords
                 ->outlined()
                 ->tooltip(__('mail_inbox.tooltips.live_status'))
                 ->extraAttributes(['class' => 'cursor-default pointer-events-none opacity-90']),
+
+            Action::make('manageMailCategories')
+                ->label(__('mail_inbox.nav.categories'))
+                ->icon('heroicon-o-tag')
+                ->outlined()
+                ->visible(fn (): bool => MailCategoryResource::canViewAny())
+                ->url(fn (): string => MailCategoryResource::getUrl('index')),
 
             Action::make('syncAll')
                 ->label(__('mail_inbox.actions.sync_all'))

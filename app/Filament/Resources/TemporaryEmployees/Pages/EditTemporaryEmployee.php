@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\TemporaryEmployees\Pages;
 
+use App\Filament\Resources\TemporaryEmployees\Schemas\TemporaryEmployeeForm;
 use App\Filament\Resources\TemporaryEmployees\TemporaryEmployeeResource;
 use App\Models\User;
 use App\Services\Employees\EmployeeAgeService;
@@ -58,42 +59,94 @@ class EditTemporaryEmployee extends EditRecord
     {
         $employee = $this->record;
         $userId = $employee->user_id;
-        EmployeeIdentityService::ensureAvailable('national_id', $this->form->getRawState()['national_id'] ?? null, $employee, $userId);
 
-        $metadata = $employee->metadata ?? [];
-        if (is_string($metadata)) {
-            $metadata = json_decode($metadata, true) ?? [];
+        EmployeeIdentityService::ensureAvailable(
+            'national_id',
+            $this->form->getRawState()['national_id'] ?? null,
+            $employee,
+            $userId,
+        );
+
+        $this->assertUniqueUserContact($data, $userId);
+        $data['metadata'] = $this->mergeMetadata($employee->metadata, $data);
+
+        unset(
+            $data['name_en'],
+            $data['registration_source'],
+            $data['selected_owner_id'],
+            $data['selected_saudi_employee_id'],
+            $data['days_served'],
+            $data['time_since_termination'],
+            $data['user_name'],
+            $data['user_email'],
+            $data['user_phone'],
+            $data['user_password'],
+            $data['roles'],
+        );
+
+        return $data;
+    }
+
+    protected function afterSave(): void
+    {
+        $data = $this->form->getRawState();
+        $employee = $this->record;
+
+        if ($employee->user) {
+            $this->syncLinkedUser($employee->user, $data);
         }
 
-        if (array_key_exists('name_en', $data)) {
-            if (! empty($data['name_en'])) {
-                $metadata['name_en'] = trim($data['name_en']);
-            } else {
-                unset($metadata['name_en']);
+        $detailsMetadata = $employee->details?->metadata ?? [];
+        if (is_string($detailsMetadata)) {
+            $detailsMetadata = json_decode($detailsMetadata, true) ?? [];
+        }
+
+        if (! empty($data['birth_date'])) {
+            $detailsMetadata['age'] = EmployeeAgeService::calculateAge($data['birth_date']);
+        } else {
+            unset($detailsMetadata['age']);
+        }
+
+        $employee->details()->updateOrCreate(
+            ['employee_id' => $employee->id],
+            [
+                'nationality' => 'saudi',
+                'national_id' => $data['national_id'] ?? null,
+                'profession' => $data['profession'] ?? null,
+                'birth_date' => $data['birth_date'] ?? null,
+                'metadata' => $detailsMetadata !== [] ? $detailsMetadata : null,
+                'address' => $data['address'] ?? null,
+            ]
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function mergeMetadata(mixed $existing, array $data): array
+    {
+        $metadata = is_string($existing) ? (json_decode($existing, true) ?? []) : (is_array($existing) ? $existing : []);
+
+        foreach (['name_en', 'termination_reason', 'termination_reason_other'] as $key) {
+            if (! array_key_exists($key, $data)) {
+                continue;
             }
-            unset($data['name_en']);
-        }
 
-        if (array_key_exists('termination_reason', $data)) {
-            if (! empty($data['termination_reason'])) {
-                $metadata['termination_reason'] = $data['termination_reason'];
+            $value = is_string($data[$key]) ? trim($data[$key]) : $data[$key];
+            if (! empty($value)) {
+                $metadata[$key] = $value;
             } else {
-                unset($metadata['termination_reason']);
+                unset($metadata[$key]);
             }
         }
 
-        if (array_key_exists('termination_reason_other', $data)) {
-            if (! empty($data['termination_reason_other'])) {
-                $metadata['termination_reason_other'] = $data['termination_reason_other'];
-            } else {
-                unset($metadata['termination_reason_other']);
-            }
-        }
+        return $metadata;
+    }
 
-        $data['metadata'] = $metadata;
-
+    private function assertUniqueUserContact(array $data, ?int $userId): void
+    {
         if (! empty($data['user_email'])) {
-            $email = trim($data['user_email']);
+            $email = trim((string) $data['user_email']);
             if (User::where('email', $email)->where('id', '!=', $userId)->exists()) {
                 throw ValidationException::withMessages([
                     'user_email' => __('employees.fields.errors.email_exists'),
@@ -109,52 +162,30 @@ class EditTemporaryEmployee extends EditRecord
                 ]);
             }
         }
-
-        unset(
-            $data['registration_source'],
-            $data['selected_owner_id'],
-            $data['selected_saudi_employee_id'],
-            $data['days_served'],
-            $data['time_since_termination']
-        );
-
-        return $data;
     }
 
-    protected function afterSave(): void
+    private function syncLinkedUser(User $user, array $data): void
     {
-        $data = $this->form->getRawState();
-        $employee = $this->record;
+        $canManageRoles = TemporaryEmployeeForm::canManageAccountAccess(auth()->user());
 
-        if ($employee->user) {
-            $userUpdate = [
-                'name' => $data['user_name'] ?? $employee->user->name,
-                'email' => ! empty($data['user_email']) ? $data['user_email'] : $employee->user->email,
-                'phone' => PhoneService::normalize($data['user_phone'] ?? $employee->user->phone),
-            ];
+        $userUpdate = [
+            'name' => $data['user_name'] ?? $user->name,
+            'email' => ! empty($data['user_email']) ? trim((string) $data['user_email']) : $user->email,
+            'phone' => PhoneService::normalize($data['user_phone'] ?? $user->phone),
+        ];
 
-            if (! empty($data['user_password'])) {
-                $userUpdate['password'] = Hash::make($data['user_password']);
-            }
-
-            $employee->user->update($userUpdate);
-
-            if (isset($data['roles'])) {
-                $employee->user->syncRoles($data['roles']);
-            }
+        if ($canManageRoles && ! empty($data['user_password'])) {
+            $userUpdate['password'] = Hash::make((string) $data['user_password']);
         }
 
-        $employee->details()->updateOrCreate(
-            ['employee_id' => $employee->id],
-            [
-                'nationality' => 'saudi',
-                'national_id' => $data['national_id'] ?? null,
-                'profession' => $data['profession'] ?? null,
-                'birth_date' => $data['birth_date'] ?? null,
-                'metadata' => ! empty($data['birth_date']) ? ['age' => EmployeeAgeService::calculateAge($data['birth_date'])] : null,
-                'address' => $data['address'] ?? null,
-            ]
-        );
+        $user->update($userUpdate);
+
+        if ($canManageRoles && is_array($data['roles'] ?? null)) {
+            $roles = TemporaryEmployeeForm::sanitizeEditableRoles($data['roles']);
+            if ($user->hasRole('Super Admin')) {
+                $roles[] = 'Super Admin';
+            }
+            $user->syncRoles(array_values(array_unique($roles)));
+        }
     }
 }
-
