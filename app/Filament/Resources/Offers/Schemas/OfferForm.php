@@ -5,10 +5,11 @@ namespace App\Filament\Resources\Offers\Schemas;
 use App\Enums\CustomerType;
 use App\Enums\OfferStatus;
 use App\Enums\OfferType;
+use App\Filament\Resources\Customers\Schemas\CustomerForm;
 use App\Models\ContractCategory;
 use App\Models\Employee;
+use App\Models\Offer;
 use App\Services\ContractTemplateService;
-use App\Services\PhoneService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
@@ -74,27 +75,7 @@ class OfferForm
 
                         \App\Services\CompanyFormService::makeCompanySelect('company_id', __('offers.fields.company')),
 
-                        Select::make('customer_id')
-                            ->label(__('offers.fields.customer'))
-                            ->relationship('customer', 'name')
-                            ->searchable()
-                            ->preload()
-                            ->createOptionForm([
-                                Select::make('customer_type')
-                                    ->label(__('customers.fields.type') ?? 'Type')
-                                    ->options(CustomerType::class)
-                                    ->default(CustomerType::COMPANY)
-                                    ->required(),
-                                TextInput::make('name')
-                                    ->label(__('customers.fields.name') ?? 'Name')
-                                    ->required(),
-                                TextInput::make('commercial_registration_number')
-                                    ->label(__('customers.fields.commercial_registration_number') ?? 'C.R. / National ID')
-                                    ->maxLength(50),
-                                PhoneService::makeFormField('phone', __('customers.fields.phone') ?? 'Phone'),
-                                TextInput::make('address')
-                                    ->label(__('customers.fields.address') ?? 'Address'),
-                            ])
+                        CustomerForm::makeSelect(__('offers.fields.customer'), Offer::class, CustomerType::COMPANY)
                             ->required(),
 
                         TextInput::make('subject')

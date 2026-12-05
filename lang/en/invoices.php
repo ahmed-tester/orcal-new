@@ -45,6 +45,9 @@ return [
         'general_to_all' => 'General for all entities',
     ],
     'placeholders' => [
+        'auto_generated' => 'Auto-generated',
+        'employee_fallback' => 'Employee #:id',
+        'item_notes' => 'Item note...',
         'general_services' => 'General Services',
         'employee_prefix' => 'Employee: :name',
         'general_to_all' => 'General for all entities',
@@ -89,5 +92,17 @@ return [
         'receipt_confirmed_body' => 'Receipt :receipt for :amount SAR was confirmed on invoice :invoice.',
         'receipt_reversed_title' => 'Invoice Receipt Reversed: :invoice',
         'receipt_reversed_body' => 'Receipt :receipt for :amount SAR on invoice :invoice was reversed. Reason: :reason',
+    ],
+    'type_actions' => [
+        'create_heading' => 'Add Invoice Type',
+        'edit_heading' => 'Edit Invoice Type',
+        'edit_tooltip' => 'Edit selected invoice type',
+        'select_company' => 'Select company',
+        'created_notification' => 'Invoice type created successfully',
+        'updated_notification' => 'Invoice type updated successfully',
+        'not_selectable_for_invoice' => 'The invoice type was saved, but it is inactive or belongs to another company so it is not selected on this invoice.',
+        'invalid_company' => 'The selected company is invalid.',
+        'invalid_type_for_company' => 'The selected invoice type is not valid for the chosen company or is outside your authorized scope.',
+        'company_change_conflicts_with_invoices' => 'Cannot change this invoice type\'s company because existing invoices from another company are linked to it.',
     ],
 ];

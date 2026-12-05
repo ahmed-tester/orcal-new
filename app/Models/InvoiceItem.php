@@ -38,13 +38,24 @@ class InvoiceItem extends Model
     protected static function booted(): void
     {
         static::saving(function (InvoiceItem $item) {
-            $item->quantity = (float)($item->quantity ?: 1);
-            $item->unit_price = (float)($item->unit_price ?? 0);
-            $item->tax_rate = (float)($item->tax_rate ?? 0);
-            $item->subtotal = round($item->quantity * $item->unit_price, 2);
-            $item->tax_amount = round($item->subtotal * ($item->tax_rate / 100), 2);
-            $item->total_amount = round($item->subtotal + $item->tax_amount, 2);
+            $item->quantity = (float) ($item->quantity ?: 1);
+            $item->unit_price = (float) ($item->unit_price ?? 0);
+            $item->tax_rate = (float) ($item->tax_rate ?? 0);
+            $item->fill(static::calculateAmounts($item->quantity, $item->unit_price, $item->tax_rate));
         });
+    }
+
+    /** @return array{subtotal: float, tax_amount: float, total_amount: float} */
+    public static function calculateAmounts(float $quantity, float $unitPrice, float $taxRate): array
+    {
+        $subtotal = round(round($quantity, 2) * round($unitPrice, 2), 2);
+        $taxAmount = round($subtotal * (round($taxRate, 2) / 100), 2);
+
+        return [
+            'subtotal' => $subtotal,
+            'tax_amount' => $taxAmount,
+            'total_amount' => round($subtotal + $taxAmount, 2),
+        ];
     }
 
     public function invoice(): BelongsTo

@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\ContractVouchers\Schemas;
 
+use App\Filament\Resources\Customers\Schemas\CustomerForm;
+use App\Models\ContractVoucher;
 use App\Models\Customer;
 use App\Models\Offer;
 use App\Services\CompanyFormService;
@@ -20,7 +22,6 @@ class ContractVoucherForm
             ->columns(1)
             ->components([
 
-                // ─── 1. البيانات الأساسية ─────────────────────────────────────
                 Section::make(__('contract_vouchers.sections.general_info'))
                     ->description(__('contract_vouchers.sections.general_info_desc'))
                     ->icon('heroicon-o-document-text')
@@ -76,11 +77,7 @@ class ContractVoucherForm
                                 }
                             }),
 
-                        Select::make('customer_id')
-                            ->label(__('contract_vouchers.fields.customer'))
-                            ->relationship('customer', 'name')
-                            ->searchable()
-                            ->preload()
+                        CustomerForm::makeSelect(__('contract_vouchers.fields.customer'), ContractVoucher::class)
                             ->live()
                             ->afterStateUpdated(function ($state, $set) {
                                 if ($state && ($cust = Customer::find($state))) {
@@ -99,7 +96,6 @@ class ContractVoucherForm
                             ->required(),
                     ]),
 
-                // ─── 2. بيانات وطريقة الدفع (للسندات المالية) ────────────────
                 Section::make(__('contract_vouchers.sections.payment_details'))
                     ->description(__('contract_vouchers.sections.payment_details_desc'))
                     ->icon('heroicon-o-banknotes')
@@ -117,7 +113,6 @@ class ContractVoucherForm
                             ->live()
                             ->columnSpan(1),
 
-                        // حقول الدفع النقدي
                         TextInput::make('delivered_by')
                             ->label(__('contract_vouchers.fields.delivered_by'))
                             ->placeholder(__('contract_vouchers.placeholders.delivered_by'))
@@ -130,7 +125,6 @@ class ContractVoucherForm
                             ->visible(fn ($get) => $get('payment_method') === 'cash')
                             ->columnSpan(1),
 
-                        // حقول الشيك
                         TextInput::make('check_number')
                             ->label(__('contract_vouchers.fields.check_number'))
                             ->placeholder(__('contract_vouchers.placeholders.check_number'))
@@ -149,7 +143,6 @@ class ContractVoucherForm
                             ->visible(fn ($get) => $get('payment_method') === 'check')
                             ->columnSpan(1),
 
-                        // حقول الحوالة البنكية
                         TextInput::make('transfer_bank_name')
                             ->label(__('contract_vouchers.fields.transfer_bank_name'))
                             ->placeholder(__('contract_vouchers.placeholders.bank_name'))
@@ -169,7 +162,6 @@ class ContractVoucherForm
                             ->columnSpan(1),
                     ]),
 
-                // ─── 3. بيانات التعاقد وطلب الدفعة (خانات مرنة) ──────────────
                 Section::make(__('contract_vouchers.sections.contract_details'))
                     ->description(__('contract_vouchers.sections.contract_details_desc'))
                     ->icon('heroicon-o-clipboard-document-check')
@@ -204,7 +196,6 @@ class ContractVoucherForm
                             ->columnSpanFull(),
                     ]),
 
-                // ─── 4. ملاحظات إضافية ─────────────────────────────────────────
                 Section::make(__('contract_vouchers.sections.notes_section'))
                     ->icon('heroicon-o-chat-bubble-bottom-center-text')
                     ->collapsed()

@@ -3,6 +3,13 @@
 return [
     'single' => 'Customer',
     'plural' => 'Customers',
+    'actions' => [
+        'create' => 'Add Customer',
+        'created' => 'Customer added successfully',
+        'edit' => 'Edit Customer',
+        'edit_shared_description' => 'Note: Updating these details modifies the main customer profile across the system and will appear on all linked invoices, offers, and vouchers when viewed or reprinted.',
+        'updated' => 'Customer updated successfully',
+    ],
     'sections' => [
         'basic_info' => 'Basic Customer Information',
         'basic_info_desc' => 'Define customer type (individual/company), name and identification data',

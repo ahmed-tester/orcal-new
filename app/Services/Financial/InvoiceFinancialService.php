@@ -4,7 +4,6 @@ namespace App\Services\Financial;
 
 use App\Enums\FinancialPaymentMethod;
 use App\Enums\PaymentStatus;
-
 use App\Models\FinancialReceipt;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
@@ -122,20 +121,14 @@ class InvoiceFinancialService
                 $grandTotal = 0.0;
 
                 foreach ($locked->items as $item) {
-                    $qty = round(max(0.0, (float) $item->quantity), 2);
-                    $unitPrice = round(max(0.0, (float) $item->unit_price), 2);
-                    $taxRate = round(max(0.0, (float) $item->tax_rate), 2);
-                    $subtotal = round($qty * $unitPrice, 2);
-                    $taxAmount = round($subtotal * ($taxRate / 100), 2);
-                    $itemTotal = round($subtotal + $taxAmount, 2);
+                    $amounts = InvoiceItem::calculateAmounts(
+                        max(0.0, (float) $item->quantity),
+                        max(0.0, (float) $item->unit_price),
+                        max(0.0, (float) $item->tax_rate),
+                    );
 
-                    $item->update([
-                        'subtotal' => $subtotal,
-                        'tax_amount' => $taxAmount,
-                        'total_amount' => $itemTotal,
-                    ]);
-
-                    $grandTotal += $itemTotal;
+                    $item->update($amounts);
+                    $grandTotal += $amounts['total_amount'];
                 }
 
                 $locked->total_amount = round($grandTotal, 2);

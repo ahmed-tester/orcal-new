@@ -45,6 +45,9 @@ return [
         'general_to_all' => 'عام لجميع المنشآت',
     ],
     'placeholders' => [
+        'auto_generated' => 'توليد تلقائي',
+        'employee_fallback' => 'موظف #:id',
+        'item_notes' => 'ملاحظة على البند...',
         'general_services' => 'خدمات عامة',
         'employee_prefix' => 'موظف: :name',
         'general_to_all' => 'عام لجميع المنشآت',
@@ -89,5 +92,17 @@ return [
         'receipt_confirmed_body' => 'تم تأكيد سند القبض :receipt بمبلغ :amount ر.س على الفاتورة :invoice.',
         'receipt_reversed_title' => 'تم عكس سند قبض للفاتورة :invoice',
         'receipt_reversed_body' => 'تم عكس سند القبض :receipt بمبلغ :amount ر.س على الفاتورة :invoice. السبب: :reason',
+    ],
+    'type_actions' => [
+        'create_heading' => 'إضافة نوع فاتورة جديد',
+        'edit_heading' => 'تعديل نوع الفاتورة',
+        'edit_tooltip' => 'تعديل نوع الفاتورة المحدد',
+        'select_company' => 'اختر المنشأة',
+        'created_notification' => 'تمت إضافة نوع الفاتورة بنجاح',
+        'updated_notification' => 'تم تحديث نوع الفاتورة بنجاح',
+        'not_selectable_for_invoice' => 'تم حفظ نوع الفاتورة لكنه غير نشط أو تابع لمنشأة أخرى، لذا لم يبقَ محددًا في هذه الفاتورة.',
+        'invalid_company' => 'المنشأة المختارة غير صالحة.',
+        'invalid_type_for_company' => 'نوع الفاتورة المختار غير صالح للمنشأة المحددة أو خارج نطاقك المصرح به.',
+        'company_change_conflicts_with_invoices' => 'لا يمكن تغيير منشأة هذا النوع لوجود فواتير قائمة مرتبطة به تابعة لمنشأة أخرى.',
     ],
 ];

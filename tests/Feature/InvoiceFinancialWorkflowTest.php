@@ -8,6 +8,7 @@ use App\Enums\FinancialReceiptStatus;
 use App\Enums\PaymentItemCategory;
 use App\Enums\PaymentStatus;
 use App\Filament\Resources\Invoices\Pages\CreateInvoice;
+use App\Filament\Resources\Invoices\Pages\EditInvoice;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Customer;
@@ -25,6 +26,7 @@ use App\Services\Financial\CashHandoverService;
 use App\Services\Financial\FinancialReceiptService;
 use App\Services\Financial\FinancialTreasuryService;
 use App\Services\Financial\InvoiceFinancialService;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -45,20 +47,10 @@ class InvoiceFinancialWorkflowTest extends TestCase
 
     public function createApplication()
     {
-        $database = dirname(__DIR__, 2).'/storage/framework/testing/invoice_financial_workflow.sqlite';
-
-        if (! is_dir(dirname($database))) {
-            mkdir(dirname($database), 0777, true);
-        }
-
-        if (! file_exists($database)) {
-            touch($database);
-        }
-
         $_ENV['DB_CONNECTION'] = 'sqlite';
-        $_ENV['DB_DATABASE'] = $database;
+        $_ENV['DB_DATABASE'] = ':memory:';
         $_SERVER['DB_CONNECTION'] = 'sqlite';
-        $_SERVER['DB_DATABASE'] = $database;
+        $_SERVER['DB_DATABASE'] = ':memory:';
 
         return parent::createApplication();
     }
@@ -452,6 +444,85 @@ class InvoiceFinancialWorkflowTest extends TestCase
         $this->assertSame($this->employee->id, (int) $receipt->collector_employee_id);
     }
 
+    public function test_customer_created_from_invoice_is_selected_and_saved_with_the_invoice(): void
+    {
+        $component = Livewire::test(CreateInvoice::class)
+            ->fillForm([
+                'company_id' => $this->company->id,
+                'issue_date' => '2026-11-23',
+                'notes' => 'Keep this invoice note',
+                'items' => [[
+                    'item_name' => 'Service A',
+                    'quantity' => 1,
+                    'unit_price' => 100,
+                ]],
+            ])
+            ->mountAction(TestAction::make('createOption')->schemaComponent('customer_id'))
+            ->setActionData([
+                'customer_type' => 'company',
+                'name' => 'New invoice customer',
+                'commercial_registration_number' => '1010123456',
+                'tax_number' => '300123456789003',
+                'phone' => '+966501234567',
+                'email' => 'customer@example.test',
+            ])
+            ->callMountedAction()
+            ->assertHasNoActionErrors();
+
+        $customer = Customer::where('name', 'New invoice customer')->firstOrFail();
+        $this->assertSame('1010123456', $customer->commercial_registration_number);
+        $this->assertSame('300123456789003', $customer->tax_number);
+        $this->assertSame('0501234567', $customer->phone);
+
+        $component->assertSet('data.customer_id', $customer->id)
+            ->assertSet('data.notes', 'Keep this invoice note')
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('invoices', ['customer_id' => $customer->id, 'notes' => 'Keep this invoice note']);
+    }
+
+    public function test_customer_quick_add_requires_customer_create_and_the_current_invoice_permission(): void
+    {
+        $staff = User::factory()->create(['user_type' => 'saudi_employee', 'status' => 'active']);
+        Employee::create(['user_id' => $staff->id, 'company_id' => $this->company->id, 'status' => 'active']);
+        $staff->givePermissionTo([
+            Permission::findOrCreate('view_any_invoice', 'web'),
+            Permission::findOrCreate('update_invoice', 'web'),
+        ]);
+        $this->actingAs($staff);
+
+        $invoice = Invoice::create(['company_id' => $this->company->id, 'issue_date' => '2026-11-23']);
+        $action = TestAction::make('createOption')->schemaComponent('customer_id');
+
+        Livewire::test(EditInvoice::class, ['record' => $invoice->getRouteKey()])->assertActionHidden($action);
+
+        $staff->givePermissionTo(Permission::findOrCreate('create_customer', 'web'));
+
+        Livewire::test(CreateInvoice::class)->assertForbidden();
+        $component = Livewire::test(EditInvoice::class, ['record' => $invoice->getRouteKey()])
+            ->mountAction($action)
+            ->setActionData(['name' => 'Customer added during invoice edit'])
+            ->callMountedAction()
+            ->assertHasNoActionErrors()
+            ->assertSet('data.customer_id', Customer::where('name', 'Customer added during invoice edit')->firstOrFail()->id);
+
+        $editAction = TestAction::make('editOption')->schemaComponent('customer_id');
+        $component->assertActionHidden($editAction);
+
+        $staff->givePermissionTo(Permission::findOrCreate('update_customer', 'web'));
+
+        $component->mountAction($editAction)
+            ->setActionData(['tax_number' => '300123456789003'])
+            ->callMountedAction()
+            ->assertHasNoActionErrors();
+
+        $this->assertDatabaseHas('customers', [
+            'name' => 'Customer added during invoice edit',
+            'tax_number' => '300123456789003',
+        ]);
+    }
+
     public function test_create_invoice_form_preserves_manual_partial_amount_when_items_change_and_records_partial_receipt(): void
     {
         $this->actingAs($this->admin);
@@ -503,6 +574,37 @@ class InvoiceFinancialWorkflowTest extends TestCase
 
         $receipt = FinancialReceipt::forSource(FinancialReceipt::SOURCE_INVOICE, $invoice->id)->firstOrFail();
         $this->assertSame(200.0, (float) $receipt->amount);
+    }
+
+    public function test_fractional_item_preview_matches_the_saved_invoice_and_cash_receipt(): void
+    {
+        Livewire::test(CreateInvoice::class)
+            ->fillForm([
+                'company_id' => $this->company->id,
+                'customer_id' => $this->customer->id,
+                'issue_date' => '2026-11-23',
+            ])
+            ->set('data.is_paid_by_applicant', true)
+            ->set('data.items', [
+                'weighted-item' => [
+                    'item_name' => 'Fractional item',
+                    'quantity' => 1.10,
+                    'unit_price' => 1.05,
+                    'tax_rate' => 15,
+                ],
+            ])
+            ->set('data.items.weighted-item.unit_price', 1.06)
+            ->assertSet('data.items.weighted-item.total_amount', 1.35)
+            ->assertSet('data.total_amount', 1.35)
+            ->assertSet('data.creation_received_amount', 1.35)
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $invoice = Invoice::latest('id')->firstOrFail();
+        $this->assertSame(1.35, (float) $invoice->total_amount);
+        $this->assertSame(PaymentStatus::PAID, $invoice->payment_status);
+        $receipt = FinancialReceipt::forSource(FinancialReceipt::SOURCE_INVOICE, $invoice->id)->firstOrFail();
+        $this->assertSame(1.35, (float) $receipt->amount);
     }
 
     public function test_create_invoice_records_pending_pos_and_bank_transfer_receipts_independently(): void
