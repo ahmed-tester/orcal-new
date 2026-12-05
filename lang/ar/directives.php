@@ -78,6 +78,16 @@ return [
     'actions' => [
         'view_recipients' => 'متابعة الموافقات',
         'acknowledge' => 'موافق',
+        'manage_categories' => 'إدارة التصنيفات',
+    ],
+
+    'category_actions' => [
+        'create_heading' => 'إضافة تصنيف توجيهات جديد',
+        'edit_heading' => 'تعديل تصنيف التوجيهات',
+        'edit_tooltip' => 'تعديل التصنيف المحدد',
+        'created_notification' => 'تمت إضافة تصنيف التوجيهات بنجاح',
+        'updated_notification' => 'تم تحديث تصنيف التوجيهات بنجاح',
+        'choose_active_category' => 'تم حفظ التصنيف كغير نشط، يرجى اختيار تصنيف نشط للمتابعة.',
     ],
 
     'popup' => [

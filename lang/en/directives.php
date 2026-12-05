@@ -78,6 +78,16 @@ return [
     'actions' => [
         'view_recipients' => 'Track Acknowledgments',
         'acknowledge' => 'Agree / Acknowledge',
+        'manage_categories' => 'Manage Categories',
+    ],
+
+    'category_actions' => [
+        'create_heading' => 'Add Directive Category',
+        'edit_heading' => 'Edit Directive Category',
+        'edit_tooltip' => 'Edit selected category',
+        'created_notification' => 'Directive category created successfully',
+        'updated_notification' => 'Directive category updated successfully',
+        'choose_active_category' => 'The category was saved as inactive. Please choose an active category to continue.',
     ],
 
     'popup' => [

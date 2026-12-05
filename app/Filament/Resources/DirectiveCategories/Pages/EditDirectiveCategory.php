@@ -7,6 +7,7 @@ use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Support\Facades\Gate;
 
+// Kept for possible reactivation. The standalone route is disabled in DirectiveCategoryResource.
 class EditDirectiveCategory extends EditRecord
 {
     protected static string $resource = DirectiveCategoryResource::class;

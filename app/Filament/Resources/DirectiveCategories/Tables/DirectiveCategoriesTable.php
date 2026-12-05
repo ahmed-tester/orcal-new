@@ -3,11 +3,12 @@
 namespace App\Filament\Resources\DirectiveCategories\Tables;
 
 use App\Models\Directives\DirectiveCategory;
-use Filament\Actions\EditAction;
+use Filament\Actions\DeleteAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Gate;
 
 class DirectiveCategoriesTable
 {
@@ -53,9 +54,13 @@ class DirectiveCategoriesTable
                     ->trueLabel(__('directives.filters.active_only'))
                     ->falseLabel(__('directives.filters.inactive_only')),
             ])
-            ->recordAction('edit')
-            ->actions([
-                EditAction::make(),
+            // Restore the row edit action only if the standalone edit route is re-enabled.
+            // ->recordAction('edit')
+            ->recordActions([
+                // \Filament\Actions\EditAction::make(),
+                DeleteAction::make()
+                    ->authorize(fn (DirectiveCategory $record): bool => Gate::allows('update', $record)
+                        && Gate::allows('delete', $record)),
             ]);
     }
 }

@@ -7,6 +7,7 @@ use App\Enums\GeneralStatus;
 use App\Enums\UserType;
 use App\Filament\Resources\Leaves\Pages\CreateLeave;
 use App\Filament\Resources\Leaves\Pages\LeavesSummary;
+use App\Filament\Resources\Leaves\Pages\ListLeaves;
 use App\Filament\Resources\LeaveTypes\LeaveTypeResource;
 use App\Filament\Resources\LeaveTypes\Pages\EditLeaveType;
 use App\Models\LeaveType;
@@ -39,7 +40,7 @@ class LeaveTypeQuickManageTest extends TestCase
         $this->assertFalse(LeaveTypeResource::shouldRegisterNavigation());
     }
 
-    public function test_leaves_summary_header_shows_manage_leave_types_only_when_authorized(): void
+    public function test_only_the_detailed_leaves_list_shows_manage_leave_types_when_authorized(): void
     {
         Permission::firstOrCreate(['name' => 'view_any_leave', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'view_any_leave_type', 'guard_name' => 'web']);
@@ -48,15 +49,17 @@ class LeaveTypeQuickManageTest extends TestCase
         $staffWithoutTypePerm->givePermissionTo('view_any_leave');
 
         $this->actingAs($staffWithoutTypePerm);
-        Livewire::test(LeavesSummary::class)
+        Livewire::test(ListLeaves::class)
             ->assertActionHidden('manageLeaveTypes');
 
         $staffWithTypePerm = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
         $staffWithTypePerm->givePermissionTo(['view_any_leave', 'view_any_leave_type']);
 
         $this->actingAs($staffWithTypePerm);
-        Livewire::test(LeavesSummary::class)
+        Livewire::test(ListLeaves::class)
             ->assertActionVisible('manageLeaveTypes');
+        Livewire::test(LeavesSummary::class)
+            ->assertActionDoesNotExist('manageLeaveTypes');
     }
 
     public function test_manage_link_is_hidden_when_type_updates_are_allowed_but_the_index_is_forbidden(): void
@@ -73,7 +76,7 @@ class LeaveTypeQuickManageTest extends TestCase
         $this->assertFalse(LeaveTypeService::canManage());
 
         $user->givePermissionTo('view_any_leave');
-        Livewire::test(LeavesSummary::class)->assertActionVisible('manageLeaveTypes');
+        Livewire::test(ListLeaves::class)->assertActionVisible('manageLeaveTypes');
     }
 
     public function test_authorized_user_can_quick_create_and_edit_leave_type_from_create_leave_form(): void

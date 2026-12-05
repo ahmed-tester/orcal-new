@@ -65,10 +65,18 @@ class DirectiveCategory extends Model
     /**
      * @return array<int, string>
      */
-    public static function options(bool $onlyActive = true): array
+    public static function options(bool $onlyActive = true, ?int $includeId = null): array
     {
         return static::query()
-            ->when($onlyActive, fn ($q) => $q->where('is_active', true))
+            ->when($onlyActive, function ($q) use ($includeId): void {
+                $q->where(function ($inner) use ($includeId): void {
+                    $inner->where('is_active', true);
+
+                    if ($includeId !== null) {
+                        $inner->orWhere('id', $includeId);
+                    }
+                });
+            })
             ->orderBy('sort_order')
             ->get()
             ->mapWithKeys(fn (self $category): array => [$category->id => $category->localizedName()])
