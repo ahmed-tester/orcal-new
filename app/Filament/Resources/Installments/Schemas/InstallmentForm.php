@@ -2,13 +2,13 @@
 
 namespace App\Filament\Resources\Installments\Schemas;
 
-use App\Enums\InstallmentCategory;
 use App\Enums\InstallmentStatus;
 use App\Filament\Components\OrgSelect;
+use App\Filament\Resources\InstallmentTypes\Schemas\InstallmentTypeForm;
 use App\Models\Employee;
 use App\Models\Guarantor;
-use App\Models\InstallmentType;
 use App\Services\CompanyFormService;
+use App\Services\Installments\InstallmentTypeService;
 use App\Services\PhoneService;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -53,6 +53,15 @@ class InstallmentForm
                             ->grouped()
                             ->required()
                             ->reactive()
+                            ->afterStateUpdated(function ($state, callable $get, callable $set): void {
+                                $companyId = ($get('beneficiary_type') ?? 'internal') === 'internal'
+                                    ? $get('company_id')
+                                    : null;
+
+                                if (! InstallmentTypeService::isValidSelectionForInstallment($get('installment_type_id'), (string) ($state ?? 'installment'), $companyId)) {
+                                    $set('installment_type_id', null);
+                                }
+                            })
                             ->extraAttributes([
                                 'class' => '!w-full !max-w-full',
                             ]),
@@ -76,6 +85,15 @@ class InstallmentForm
                             ->grouped()
                             ->required()
                             ->reactive()
+                            ->afterStateUpdated(function ($state, callable $get, callable $set): void {
+                                $companyId = ($get('beneficiary_type') ?? 'internal') === 'internal'
+                                    ? $get('company_id')
+                                    : null;
+
+                                if (! InstallmentTypeService::isValidSelectionForInstallment($get('installment_type_id'), (string) ($state ?? 'installment'), $companyId)) {
+                                    $set('installment_type_id', null);
+                                }
+                            })
                             ->extraAttributes([
                                 'class' => '!w-full !max-w-full',
                             ]),
@@ -105,7 +123,14 @@ class InstallmentForm
                     ->columns(3)
                     ->visible(fn (callable $get) => ($get('beneficiary_type') ?? 'internal') === 'internal')
                     ->schema([
-                        OrgSelect::company('company_id', __('finance.installments.fields.company'), 'employee_id'),
+                        OrgSelect::company('company_id', __('finance.installments.fields.company'), 'employee_id')
+                            ->afterStateUpdated(function ($state, callable $get, callable $set): void {
+                                $set('employee_id', null);
+
+                                if (! InstallmentTypeService::isValidSelectionForInstallment($get('installment_type_id'), (string) ($get('transaction_type') ?? 'installment'), $state)) {
+                                    $set('installment_type_id', null);
+                                }
+                            }),
 
                         CompanyFormService::makeEmployeeSelect(
                             label: __('finance.installments.fields.employee'),
@@ -354,72 +379,6 @@ class InstallmentForm
 
     public static function getInstallmentTypeSelect(bool $isRequired = true): Select
     {
-        return Select::make('installment_type_id')
-            ->label(fn (callable $get) => ($get('transaction_type') ?? 'installment') === 'advance'
-                ? __('finance.installments.fields.advance_type')
-                : __('finance.installments.fields.installment_type_only'))
-            ->options(function (callable $get) {
-                $transactionType = $get('transaction_type') ?? 'installment';
-                $companyId = $get('company_id') ?? auth()->user()?->company_id ?? auth()->user()?->employee?->company_id;
-
-                $query = InstallmentType::where('status', 'active')
-                    ->where(function ($q) use ($companyId) {
-                        $q->whereNull('company_id');
-                        if ($companyId) {
-                            $q->orWhere('company_id', $companyId);
-                        }
-                    });
-
-                if ($transactionType === 'advance') {
-                    $query->where('category', 'advances');
-                } else {
-                    $query->whereIn('category', ['debts', 'others']);
-                }
-
-                $items = $query->get();
-
-                if ($items->isEmpty()) {
-                    $items = InstallmentType::where('status', 'active')->get();
-                }
-
-                $grouped = [];
-                foreach ($items as $item) {
-                    $categoryName = $item->category instanceof InstallmentCategory
-                        ? $item->category->getLabel()
-                        : __('finance.payment_collection_items.categories.other');
-                    $grouped[$categoryName][$item->id] = $item->name;
-                }
-
-                return $grouped;
-            })
-            ->searchable()
-            ->preload()
-            ->reactive()
-            ->required($isRequired)
-            ->createOptionAction(fn ($action) => $action->modalWidth('xl'))
-            ->createOptionForm([
-                Grid::make(2)
-                    ->schema([
-                        TextInput::make('name')
-                            ->label(__('finance.installment_types.fields.name'))
-                            ->placeholder(__('finance.installments.placeholders.installment_type_name'))
-                            ->required(),
-                        Select::make('category')
-                            ->label(__('finance.installment_types.fields.category'))
-                            ->options(InstallmentCategory::class)
-                            ->default(fn (callable $get) => ($get('transaction_type') ?? 'installment') === 'advance' ? 'advances' : 'others')
-                            ->required(),
-                    ]),
-            ])
-            ->createOptionUsing(function (array $data, callable $get) {
-                $companyId = $get('company_id') ?? auth()->user()?->company_id;
-
-                return InstallmentType::create([
-                    'name' => $data['name'],
-                    'category' => $data['category'],
-                    'company_id' => $companyId,
-                    'status' => 'active',
-                ])->id;
-            });
+        return InstallmentTypeForm::makeQuickManageSelect($isRequired);
     }
 }

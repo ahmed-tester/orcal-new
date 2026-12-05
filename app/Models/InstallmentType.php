@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Enums\GeneralStatus;
 use App\Enums\InstallmentCategory;
+use App\Services\Installments\InstallmentTypeService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -23,8 +25,15 @@ class InstallmentType extends Model
     {
         return [
             'category' => InstallmentCategory::class,
-            'status'   => \App\Enums\GeneralStatus::class,
+            'status' => GeneralStatus::class,
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::updating(function (self $type): void {
+            InstallmentTypeService::assertCompatibleWithLinkedInstallments($type);
+        });
     }
 
     public function company(): BelongsTo

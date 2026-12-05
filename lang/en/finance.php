@@ -753,6 +753,19 @@ return [
         ],
         'general_to_all' => 'General for all entities',
         'table_heading' => 'Installment Types — :count types',
+        'quick_actions' => [
+            'create_heading' => 'Add Installment / Advance Type',
+            'edit_heading' => 'Edit Installment / Advance Type',
+            'edit_tooltip' => 'Edit selected type',
+            'select_company' => 'Select company',
+            'created_notification' => 'Installment / advance type created successfully',
+            'updated_notification' => 'Installment / advance type updated successfully',
+            'not_selectable_for_record' => 'The type was saved, but it is inactive or does not match the current transaction type or company so it is not selected here.',
+            'invalid_company' => 'The selected company is invalid.',
+            'invalid_type_for_transaction' => 'The selected type is not valid for the current transaction type or company, or is outside your authorized scope.',
+            'company_change_conflicts' => 'Cannot change this type\'s company because existing installments or advances from another company are linked to it.',
+            'category_change_conflicts' => 'Cannot switch this type between advances and installments because existing records of the opposite transaction type are linked to it.',
+        ],
     ],
 
     'installments' => [

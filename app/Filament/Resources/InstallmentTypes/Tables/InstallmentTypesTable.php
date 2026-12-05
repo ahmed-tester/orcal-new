@@ -7,7 +7,6 @@ use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
-use Filament\Actions\EditAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -52,10 +51,11 @@ class InstallmentTypesTable
             ])
             ->recordActions([
                 ActionGroup::make([
-                    EditAction::make(),
+                    // Restore only if the standalone edit route is re-enabled.
+                    // \Filament\Actions\EditAction::make(),
                     DeleteAction::make(),
                 ])
-                ->icon('heroicon-m-ellipsis-vertical'),
+                    ->icon('heroicon-m-ellipsis-vertical'),
             ])
             ->bulkActions([
                 BulkActionGroup::make([
