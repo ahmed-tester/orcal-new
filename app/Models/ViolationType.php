@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Validation\ValidationException;
 
 class ViolationType extends Model
 {
@@ -25,6 +26,17 @@ class ViolationType extends Model
         return [
             'is_active' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::updating(function (ViolationType $type): void {
+            if ($type->isDirty('violation_category_id') && $type->violations()->exists()) {
+                throw ValidationException::withMessages([
+                    'violation_category_id' => __('violations.quick_actions.type_category_in_use'),
+                ]);
+            }
+        });
     }
 
     public function category(): BelongsTo

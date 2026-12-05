@@ -284,4 +284,21 @@ return [
     'import' => [
         'unauthorized_company' => 'لا تملك صلاحية إضافة مخالفات للمؤسسة المختارة.',
     ],
+    'quick_actions' => [
+        'create_category_heading' => 'إضافة قسم مخالفات جديد',
+        'edit_category_heading' => 'تعديل قسم المخالفات',
+        'edit_category_tooltip' => 'تعديل القسم المحدد',
+        'category_created_notification' => 'تمت إضافة قسم المخالفات بنجاح',
+        'category_updated_notification' => 'تم تحديث قسم المخالفات بنجاح',
+        'choose_active_category' => 'تم حفظ القسم كغير نشط، يرجى اختيار قسم نشط للمتابعة.',
+        'create_type_heading' => 'إضافة نوع مخالفة جديد',
+        'edit_type_heading' => 'تعديل نوع المخالفة',
+        'edit_type_tooltip' => 'تعديل النوع المحدد',
+        'type_created_notification' => 'تمت إضافة نوع المخالفة بنجاح',
+        'type_updated_notification' => 'تم تحديث نوع المخالفة بنجاح',
+        'choose_active_type' => 'تم حفظ النوع كغير نشط، يرجى اختيار نوع نشط للمتابعة.',
+        'select_category_first' => 'يرجى اختيار قسم المخالفة أولاً قبل إضافة نوع جديد.',
+        'type_category_mismatch' => 'نوع المخالفة المختار لا يتبع لقسم المخالفة المحدد.',
+        'type_category_in_use' => 'لا يمكن تغيير قسم نوع مرتبط بمخالفات مسجلة.',
+    ],
 ];

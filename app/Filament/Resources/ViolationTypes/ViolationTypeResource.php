@@ -2,8 +2,6 @@
 
 namespace App\Filament\Resources\ViolationTypes;
 
-use App\Filament\Resources\ViolationTypes\Pages\CreateViolationType;
-use App\Filament\Resources\ViolationTypes\Pages\EditViolationType;
 use App\Filament\Resources\ViolationTypes\Pages\ListViolationTypes;
 use App\Filament\Resources\ViolationTypes\Schemas\ViolationTypeForm;
 use App\Filament\Resources\ViolationTypes\Tables\ViolationTypesTable;
@@ -16,6 +14,8 @@ use Filament\Tables\Table;
 class ViolationTypeResource extends Resource
 {
     protected static ?string $model = ViolationType::class;
+
+    protected static bool $shouldRegisterNavigation = false;
 
     protected static ?int $navigationSort = 2;
 
@@ -61,9 +61,10 @@ class ViolationTypeResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index' => ListViolationTypes::route('/'),
-            'create' => CreateViolationType::route('/create'),
-            'edit' => EditViolationType::route('/{record}/edit'),
+            // 'index' => ListViolationTypes::route('/'),
+            // Keep the pages for reactivation. Type writes currently use the violation form.
+            // 'create' => Pages\CreateViolationType::route('/create'),
+            // 'edit' => Pages\EditViolationType::route('/{record}/edit'),
         ];
     }
 }

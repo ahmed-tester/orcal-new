@@ -323,4 +323,21 @@ return [
     'import' => [
         'unauthorized_company' => 'You are not authorized to add violations to the selected company.',
     ],
+    'quick_actions' => [
+        'create_category_heading' => 'Add Violation Category',
+        'edit_category_heading' => 'Edit Violation Category',
+        'edit_category_tooltip' => 'Edit selected category',
+        'category_created_notification' => 'Violation category created successfully',
+        'category_updated_notification' => 'Violation category updated successfully',
+        'choose_active_category' => 'The category was saved as inactive. Please choose an active category to continue.',
+        'create_type_heading' => 'Add Violation Type',
+        'edit_type_heading' => 'Edit Violation Type',
+        'edit_type_tooltip' => 'Edit selected type',
+        'type_created_notification' => 'Violation type created successfully',
+        'type_updated_notification' => 'Violation type updated successfully',
+        'choose_active_type' => 'The type was saved as inactive. Please choose an active type to continue.',
+        'select_category_first' => 'Please select a violation category before adding a new type.',
+        'type_category_mismatch' => 'The selected violation type does not belong to the chosen category.',
+        'type_category_in_use' => 'The category cannot be changed while this type is linked to recorded violations.',
+    ],
 ];

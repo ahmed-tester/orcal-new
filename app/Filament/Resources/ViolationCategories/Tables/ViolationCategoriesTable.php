@@ -5,7 +5,6 @@ namespace App\Filament\Resources\ViolationCategories\Tables;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
-use Filament\Actions\EditAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\TernaryFilter;
@@ -47,7 +46,8 @@ class ViolationCategoriesTable
                     ->label(__('violations.categories.fields.is_active')),
             ])
             ->recordActions([
-                EditAction::make(),
+                // Restore this action with the standalone category edit route if needed.
+                // \Filament\Actions\EditAction::make(),
                 DeleteAction::make(),
             ])
             ->toolbarActions([
