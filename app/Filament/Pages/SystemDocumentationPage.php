@@ -25,6 +25,7 @@ class SystemDocumentationPage extends Page
     }
 
     public string $activeGroup = 'letters';
+
     public ?string $activeSub = null;
 
     protected $queryString = [
@@ -61,6 +62,26 @@ class SystemDocumentationPage extends Page
         $this->activeSub = $sub;
     }
 
+    public function openSearchResult(string $group, ?string $sub = null, ?string $anchor = null): void
+    {
+        if ($group === 'performance') {
+            $group = 'reports';
+            $sub = 'performance';
+        }
+
+        $groups = self::getDocumentationGroups();
+        if (! isset($groups[$group])) {
+            return;
+        }
+
+        $this->activeGroup = $group;
+        $this->activeSub = ($sub !== null && $sub !== '') ? $sub : null;
+
+        if ($anchor !== null && $anchor !== '') {
+            $this->dispatch('doc-scroll-to-anchor', anchor: $anchor);
+        }
+    }
+
     public function getMaxContentWidth(): Width|string|null
     {
         return Width::Full;
@@ -95,6 +116,7 @@ class SystemDocumentationPage extends Page
             'activeGroup' => $this->activeGroup,
             'activeSub' => $this->activeSub,
             'current' => $groups[$this->activeGroup] ?? $groups['letters'],
+            'searchIndexUrl' => route('system-documentation.search-index'),
         ];
     }
 

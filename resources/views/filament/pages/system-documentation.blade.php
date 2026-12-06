@@ -801,6 +801,275 @@
         .doc-screen-link:hover {
             text-decoration: underline;
         }
+
+        /* ==========================================================================
+           7. Global Lazy-Loaded Documentation Search Bar
+           ========================================================================== */
+        .doc-global-search-wrap {
+            position: relative;
+            width: 100%;
+            z-index: 30;
+        }
+
+        .doc-global-search-box {
+            position: relative;
+            display: flex;
+            align-items: center;
+            background: #ffffff;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 14px;
+            padding: 4px 14px;
+            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+            transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .dark .doc-global-search-box {
+            background: #1e293b;
+            border-color: #334155;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+        }
+
+        .doc-global-search-box:focus-within {
+            border-color: #0284c7;
+            box-shadow: 0 0 0 4px rgba(2, 132, 199, 0.14);
+        }
+
+        .doc-global-search-icon {
+            font-size: 17px;
+            color: #64748b;
+            flex-shrink: 0;
+            margin-inline-end: 10px;
+        }
+
+        .doc-global-search-input {
+            width: 100%;
+            border: none !important;
+            outline: none !important;
+            box-shadow: none !important;
+            background: transparent !important;
+            padding: 10px 4px;
+            font-size: 14.5px;
+            font-weight: 600;
+            color: #0f172a;
+        }
+
+        .dark .doc-global-search-input {
+            color: #f8fafc;
+        }
+
+        .doc-global-search-input::placeholder {
+            color: #94a3b8;
+            font-weight: 500;
+        }
+
+        .doc-global-search-clear {
+            background: #f1f5f9;
+            color: #475569;
+            border: none;
+            border-radius: 8px;
+            padding: 4px 9px;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+            margin-inline-start: 8px;
+            transition: background 0.15s ease;
+        }
+
+        .doc-global-search-clear:hover {
+            background: #e2e8f0;
+            color: #0f172a;
+        }
+
+        .dark .doc-global-search-clear {
+            background: #334155;
+            color: #cbd5e1;
+        }
+
+        .doc-global-search-kbd {
+            display: inline-flex;
+            align-items: center;
+            padding: 3px 8px;
+            border-radius: 7px;
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            color: #64748b;
+            font-size: 11px;
+            font-weight: 800;
+            white-space: nowrap;
+            direction: ltr;
+            margin-inline-start: 8px;
+        }
+
+        .dark .doc-global-search-kbd {
+            background: #0f172a;
+            border-color: #334155;
+            color: #94a3b8;
+        }
+
+        .doc-global-search-dropdown {
+            position: absolute;
+            top: calc(100% + 8px);
+            inset-inline: 0;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 14px;
+            box-shadow: 0 20px 40px -10px rgba(15, 23, 42, 0.18);
+            max-height: 440px;
+            overflow-y: auto;
+            z-index: 40;
+            padding: 8px;
+        }
+
+        .dark .doc-global-search-dropdown {
+            background: #1e293b;
+            border-color: #334155;
+            box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.5);
+        }
+
+        .doc-global-search-status {
+            padding: 14px 16px;
+            font-size: 13.5px;
+            font-weight: 600;
+            color: #64748b;
+            text-align: center;
+        }
+
+        .dark .doc-global-search-status {
+            color: #94a3b8;
+        }
+
+        .doc-global-search-meta {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 6px 12px 8px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #64748b;
+            border-bottom: 1px solid #f1f5f9;
+            margin-bottom: 6px;
+        }
+
+        .dark .doc-global-search-meta {
+            color: #94a3b8;
+            border-bottom-color: #334155;
+        }
+
+        .doc-global-search-item {
+            width: 100%;
+            text-align: right;
+            background: transparent;
+            border: 1px solid transparent;
+            border-radius: 10px;
+            padding: 11px 14px;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            transition: background 0.15s ease, border-color 0.15s ease;
+        }
+
+        .doc-global-search-item:hover,
+        .doc-global-search-item.is-selected {
+            background: #f0f9ff;
+            border-color: #bae6fd;
+        }
+
+        .dark .doc-global-search-item:hover,
+        .dark .doc-global-search-item.is-selected {
+            background: #0f172a;
+            border-color: #0369a1;
+        }
+
+        .doc-global-search-item-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .doc-global-search-item-title {
+            font-size: 14px;
+            font-weight: 800;
+            color: #0f172a;
+        }
+
+        .dark .doc-global-search-item-title {
+            color: #f8fafc;
+        }
+
+        .doc-global-search-item-badges {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .doc-global-search-badge {
+            font-size: 11px;
+            font-weight: 800;
+            padding: 2px 8px;
+            border-radius: 6px;
+            background: #e0f2fe;
+            color: #0369a1;
+        }
+
+        .dark .doc-global-search-badge {
+            background: #0c4a6e;
+            color: #bae6fd;
+        }
+
+        .doc-global-search-badge-sub {
+            background: #ede9fe;
+            color: #5b21b6;
+        }
+
+        .dark .doc-global-search-badge-sub {
+            background: #3b0764;
+            color: #ddd6fe;
+        }
+
+        .doc-global-search-badge-here {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .dark .doc-global-search-badge-here {
+            background: #14532d;
+            color: #bbf7d0;
+        }
+
+        .doc-global-search-item-snippet {
+            font-size: 12.5px;
+            font-weight: 500;
+            color: #475569;
+            line-height: 1.65;
+        }
+
+        .dark .doc-global-search-item-snippet {
+            color: #94a3b8;
+        }
+
+        .doc-global-search-item mark {
+            background: #fef08a;
+            color: #713f12;
+            padding: 0 3px;
+            border-radius: 4px;
+            font-weight: 800;
+        }
+
+        .dark .doc-global-search-item mark {
+            background: #854d0e;
+            color: #fef9c3;
+        }
+
+        .doc-anchor-highlight {
+            outline: 3px solid #0284c7 !important;
+            outline-offset: 4px;
+            box-shadow: 0 0 0 8px rgba(2, 132, 199, 0.16) !important;
+            transition: outline-color 0.4s ease, box-shadow 0.4s ease;
+        }
     </style>
 
     <div class="doc-hub-root">
@@ -816,6 +1085,106 @@
             <a href="/" class="doc-hub-back-btn">
                 <span>{{ __('documentation.back_to_dashboard') }} ⇦</span>
             </a>
+        </div>
+
+        <!-- Global Lazy-Loaded Documentation Search -->
+        <div
+            class="doc-global-search-wrap"
+            x-data="docHubGlobalSearch(@js($searchIndexUrl))"
+            @keydown.window.ctrl.k.prevent="focusInput()"
+            @keydown.window.meta.k.prevent="focusInput()"
+            @click.outside="open = false"
+        >
+            <div class="doc-global-search-box">
+                <span class="doc-global-search-icon" aria-hidden="true">🔍</span>
+                <input
+                    x-ref="searchInput"
+                    type="search"
+                    class="doc-global-search-input"
+                    x-model="query"
+                    @focus="openDropdown()"
+                    @input="onInput()"
+                    @keydown.arrow-down.prevent="moveSelection(1)"
+                    @keydown.arrow-up.prevent="moveSelection(-1)"
+                    @keydown.enter.prevent="selectActive()"
+                    @keydown.escape.prevent="open = false; $refs.searchInput.blur()"
+                    placeholder="{{ __('documentation.global_search.placeholder') }}"
+                    autocomplete="off"
+                >
+
+                <button
+                    type="button"
+                    class="doc-global-search-clear"
+                    x-show="query.length > 0"
+                    x-cloak
+                    @click="clearSearch()"
+                >
+                    {{ __('documentation.global_search.clear') }}
+                </button>
+
+                <span class="doc-global-search-kbd" x-show="query.length === 0">
+                    {{ __('documentation.global_search.shortcut') }}
+                </span>
+            </div>
+
+            <div class="doc-global-search-dropdown" x-show="open && (loading || error || query.trim().length > 0)" x-cloak>
+                <div class="doc-global-search-status" x-show="loading">
+                    ⏳ {{ __('documentation.global_search.loading') }}
+                </div>
+
+                <div class="doc-global-search-status" x-show="!loading && error" style="color: #dc2626;">
+                    ⚠️ {{ __('documentation.global_search.error') }}
+                </div>
+
+                <div class="doc-global-search-status" x-show="!loading && !error && query.trim().length < 2">
+                    💡 {{ __('documentation.global_search.hint') }}
+                </div>
+
+                <div class="doc-global-search-status" x-show="!loading && !error && query.trim().length >= 2 && results.length === 0">
+                    {{ __('documentation.global_search.no_results') }} «<span x-text="query.trim()"></span>»
+                </div>
+
+                <template x-if="!loading && !error && results.length > 0">
+                    <div>
+                        <div class="doc-global-search-meta">
+                            <span>
+                                <strong x-text="totalMatches"></strong>
+                                {{ __('documentation.global_search.results_count') }}
+                            </span>
+                            <span>↵</span>
+                        </div>
+
+                        <template x-for="(item, idx) in results" :key="`${item.g}-${item.s || 'root'}-${item.a || idx}-${idx}`">
+                            <button
+                                type="button"
+                                class="doc-global-search-item"
+                                :class="{ 'is-selected': idx === selectedIndex }"
+                                @mouseenter="selectedIndex = idx"
+                                @click="goToResult(item)"
+                            >
+                                <div class="doc-global-search-item-head">
+                                    <span class="doc-global-search-item-title" x-html="highlightText(item.t)"></span>
+                                    <span class="doc-global-search-item-badges">
+                                        <span class="doc-global-search-badge" x-text="item.gt"></span>
+                                        <span class="doc-global-search-badge doc-global-search-badge-sub" x-show="item.st" x-text="item.st"></span>
+                                        <span
+                                            class="doc-global-search-badge doc-global-search-badge-here"
+                                            x-show="isCurrentView(item)"
+                                        >
+                                            {{ __('documentation.global_search.in_current_view') }}
+                                        </span>
+                                    </span>
+                                </div>
+                                <div
+                                    class="doc-global-search-item-snippet"
+                                    x-show="item.snippet"
+                                    x-html="item.snippet"
+                                ></div>
+                            </button>
+                        </template>
+                    </div>
+                </template>
+            </div>
         </div>
 
         <!-- Layout: Horizontal Navigation + Full-Width Content -->
@@ -884,4 +1253,307 @@
         </div>
 
     </div>
+
+    <script>
+        (function () {
+            window.__orcalDocSearchCache = window.__orcalDocSearchCache || {};
+
+            function normalizeArabic(value) {
+                if (!value) {
+                    return '';
+                }
+
+                return String(value)
+                    .toLowerCase()
+                    .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '')
+                    .replace(/[أإآٱ]/g, 'ا')
+                    .replace(/ة/g, 'ه')
+                    .replace(/ى/g, 'ي')
+                    .replace(/ؤ/g, 'و')
+                    .replace(/ئ/g, 'ي')
+                    .replace(/\s+/g, ' ')
+                    .trim();
+            }
+
+            function escapeHtml(text) {
+                return String(text || '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#039;');
+            }
+
+            function scrollToDocAnchor(anchor) {
+                if (!anchor) {
+                    return;
+                }
+
+                let attempts = 0;
+                const tryScroll = () => {
+                    const target = document.getElementById(anchor);
+                    if (target) {
+                        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        target.classList.add('doc-anchor-highlight');
+                        window.setTimeout(() => target.classList.remove('doc-anchor-highlight'), 2200);
+                        return;
+                    }
+
+                    attempts += 1;
+                    if (attempts < 12) {
+                        window.setTimeout(tryScroll, 80);
+                    }
+                };
+
+                window.requestAnimationFrame(tryScroll);
+            }
+
+            if (!window.__orcalDocScrollListenerBound) {
+                window.__orcalDocScrollListenerBound = true;
+                window.addEventListener('doc-scroll-to-anchor', (event) => {
+                    const detail = event.detail || {};
+                    const anchor = Array.isArray(detail) ? detail[0]?.anchor : detail.anchor;
+                    scrollToDocAnchor(anchor);
+                });
+            }
+
+            window.docHubGlobalSearch = function (indexUrl) {
+                return {
+                    indexUrl,
+                    query: '',
+                    open: false,
+                    loading: false,
+                    error: false,
+                    items: window.__orcalDocSearchCache[indexUrl] || null,
+                    results: [],
+                    totalMatches: 0,
+                    selectedIndex: 0,
+                    tokens: [],
+
+                    focusInput() {
+                        this.$refs.searchInput?.focus();
+                        this.openDropdown();
+                    },
+
+                    openDropdown() {
+                        this.open = true;
+                        this.ensureLoaded();
+                        if (this.query.trim().length >= 2) {
+                            this.runSearch();
+                        }
+                    },
+
+                    onInput() {
+                        this.open = true;
+                        this.selectedIndex = 0;
+                        if (!this.items) {
+                            this.ensureLoaded().then(() => this.runSearch());
+                            return;
+                        }
+                        this.runSearch();
+                    },
+
+                    clearSearch() {
+                        this.query = '';
+                        this.results = [];
+                        this.totalMatches = 0;
+                        this.tokens = [];
+                        this.selectedIndex = 0;
+                        this.$refs.searchInput?.focus();
+                    },
+
+                    async ensureLoaded() {
+                        if (this.items) {
+                            return;
+                        }
+                        if (window.__orcalDocSearchCache[this.indexUrl]) {
+                            this.items = window.__orcalDocSearchCache[this.indexUrl];
+                            return;
+                        }
+                        if (this.loading) {
+                            return;
+                        }
+
+                        this.loading = true;
+                        this.error = false;
+
+                        try {
+                            const response = await fetch(this.indexUrl, {
+                                headers: { 'Accept': 'application/json' },
+                                credentials: 'same-origin',
+                            });
+
+                            if (!response.ok) {
+                                throw new Error('Failed to load index');
+                            }
+
+                            const payload = await response.json();
+                            const prepared = (payload.items || []).map((item) => ({
+                                ...item,
+                                _t: normalizeArabic(item.t),
+                                _st: normalizeArabic(item.st),
+                                _gt: normalizeArabic(item.gt),
+                                _b: normalizeArabic(item.b),
+                            }));
+
+                            window.__orcalDocSearchCache[this.indexUrl] = prepared;
+                            this.items = prepared;
+                        } catch (e) {
+                            this.error = true;
+                        } finally {
+                            this.loading = false;
+                        }
+                    },
+
+                    runSearch() {
+                        const normalizedQuery = normalizeArabic(this.query);
+                        if (normalizedQuery.length < 2 || !this.items) {
+                            this.results = [];
+                            this.totalMatches = 0;
+                            this.tokens = [];
+                            return;
+                        }
+
+                        const tokens = normalizedQuery.split(' ').filter((token) => token.length > 0);
+                        this.tokens = tokens;
+
+                        const matched = [];
+                        for (let i = 0; i < this.items.length; i++) {
+                            const item = this.items[i];
+                            const combined = `${item._t} ${item._st} ${item._gt} ${item._b}`;
+                            let allMatch = true;
+
+                            for (let j = 0; j < tokens.length; j++) {
+                                if (!combined.includes(tokens[j])) {
+                                    allMatch = false;
+                                    break;
+                                }
+                            }
+
+                            if (!allMatch) {
+                                continue;
+                            }
+
+                            let score = 0;
+                            if (item._t.includes(normalizedQuery)) {
+                                score += 120;
+                            }
+                            if (item._st && item._st.includes(normalizedQuery)) {
+                                score += 60;
+                            }
+                            if (item._gt.includes(normalizedQuery)) {
+                                score += 40;
+                            }
+                            if (item._b.includes(normalizedQuery)) {
+                                score += 30;
+                            }
+
+                            for (let j = 0; j < tokens.length; j++) {
+                                const token = tokens[j];
+                                if (item._t.includes(token)) score += 25;
+                                if (item._st && item._st.includes(token)) score += 15;
+                                if (item._gt.includes(token)) score += 10;
+                                if (item._b.includes(token)) score += 8;
+                            }
+
+                            matched.push({
+                                ...item,
+                                score,
+                                snippet: this.buildSnippet(item.b, tokens),
+                            });
+                        }
+
+                        matched.sort((a, b) => b.score - a.score);
+                        this.totalMatches = matched.length;
+                        this.results = matched.slice(0, 12);
+                        this.selectedIndex = 0;
+                    },
+
+                    buildSnippet(rawText, tokens) {
+                        if (!rawText) {
+                            return '';
+                        }
+
+                        const normalized = normalizeArabic(rawText);
+                        let matchPos = -1;
+                        for (let i = 0; i < tokens.length; i++) {
+                            const pos = normalized.indexOf(tokens[i]);
+                            if (pos !== -1 && (matchPos === -1 || pos < matchPos)) {
+                                matchPos = pos;
+                            }
+                        }
+
+                        let start = 0;
+                        if (matchPos > 45) {
+                            start = Math.max(0, matchPos - 45);
+                        }
+
+                        let slice = rawText.slice(start, start + 190).trim();
+                        if (start > 0) {
+                            slice = '…' + slice;
+                        }
+                        if (start + 190 < rawText.length) {
+                            slice = slice + '…';
+                        }
+
+                        return this.highlightText(slice);
+                    },
+
+                    highlightText(text) {
+                        const safe = escapeHtml(text);
+                        if (!this.tokens.length) {
+                            return safe;
+                        }
+
+                        const rawTokens = this.query
+                            .trim()
+                            .split(/\s+/)
+                            .filter((t) => t.length >= 2)
+                            .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+
+                        if (!rawTokens.length) {
+                            return safe;
+                        }
+
+                        const regex = new RegExp(`(${rawTokens.join('|')})`, 'gi');
+                        return safe.replace(regex, '<mark>$1</mark>');
+                    },
+
+                    moveSelection(step) {
+                        if (!this.results.length) {
+                            return;
+                        }
+                        this.selectedIndex = (this.selectedIndex + step + this.results.length) % this.results.length;
+                    },
+
+                    selectActive() {
+                        if (!this.results.length) {
+                            return;
+                        }
+                        const item = this.results[this.selectedIndex] || this.results[0];
+                        if (item) {
+                            this.goToResult(item);
+                        }
+                    },
+
+                    isCurrentView(item) {
+                        const currentGroup = this.$wire?.activeGroup || null;
+                        const currentSub = this.$wire?.activeSub || null;
+                        return item.g === currentGroup && (item.s || null) === (currentSub || null);
+                    },
+
+                    goToResult(item) {
+                        this.open = false;
+
+                        if (this.isCurrentView(item) && item.a) {
+                            scrollToDocAnchor(item.a);
+                            return;
+                        }
+
+                        this.$wire.openSearchResult(item.g, item.s || null, item.a || null);
+                    },
+                };
+            };
+        })();
+    </script>
 </x-filament-panels::page>

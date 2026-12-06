@@ -9,6 +9,17 @@ return [
     'detailed_guide' => 'Detailed Guide',
     'sidebar_heading' => 'System Departments',
     'quick_nav' => 'Quick Department Navigation',
+    'global_search' => [
+        'placeholder' => 'Search all system guides (e.g. escalations, treasury, payroll, iqama)...',
+        'shortcut' => 'Ctrl + K',
+        'loading' => 'Preparing search index...',
+        'no_results' => 'No matching results for',
+        'results_count' => 'results',
+        'hint' => 'Type at least 2 characters to search across all guides instantly',
+        'clear' => 'Clear search',
+        'error' => 'Could not load search index. Please try again.',
+        'in_current_view' => 'In current section',
+    ],
 
     // Main Navigation Groups
     'groups' => [

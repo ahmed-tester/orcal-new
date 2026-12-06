@@ -86,7 +86,7 @@
         </a>
         <a href="#sec-five-tabs" class="carnet-tab-link">
             <span>📊</span>
-            <span>التبويبات الخمسة للوحة</span>
+            <span>التبويبات السبعة للوحة</span>
         </a>
         <a href="#sec-faq" class="carnet-tab-link">
             <span>❓</span>
@@ -143,7 +143,7 @@
                 <li class="carnet-index-item">
                     <a href="#sec-five-tabs">
                         <span class="icon">📊</span>
-                        <span>الأبعاد الخمسة (تشغيل، مالية، التزام)</span>
+                        <span>الأبعاد السبعة (ملخص، تشغيل، مالية، تذاكر)</span>
                     </a>
                 </li>
                 <li class="carnet-index-item">
@@ -156,7 +156,7 @@
 
             <div style="margin-top: 18px; padding: 12px; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0; font-size: 12px; line-height: 1.6; color: #64748b;" class="dark:bg-slate-900 dark:border-slate-800 dark:text-slate-400">
                 <strong style="color: #4f46e5; display: block; margin-bottom: 4px;">⚡ ربط مباشر وموحد:</strong>
-                جميع مؤشرات الأداء تُحسب لحظياً من واقع جداول العمليات والتكليفات الفعلية في النظام دون أي إدخال يدوي مكرر.
+                جميع مؤشرات الأداء تُحسب تلقائياً من واقع جداول العمليات والتكليفات الفعلية في النظام (بكاش مؤقت 60 ثانية للبطاقات مع زر «تحديث البيانات»، وقراءة مباشرة للكشوف).
             </div>
         </aside>
 
@@ -219,7 +219,7 @@
                         <span style="font-size: 20px;">🏢</span>
                         <div>
                             <strong style="font-size: 13px; color: #0f172a; display: block;" class="dark:text-white">المحور الثالث: لوحة الأداء العامة</strong>
-                            <span style="font-size: 11.5px; color: #64748b;" class="dark:text-slate-400">درجة المنشأة، مسار صدارة الأقسام، والأبعاد الخمسة</span>
+                            <span style="font-size: 11.5px; color: #64748b;" class="dark:text-slate-400">درجة المنشأة، مسار صدارة الأقسام، والتبويبات السبعة</span>
                         </div>
                     </div>
                 </div>
@@ -235,7 +235,7 @@
                 </div>
 
                 <p class="carnet-card-text" style="font-size: 14.5px; line-height: 1.85; color: #334155;" class="dark:text-slate-300">
-                    تمثل هذه الشاشة غرفة القيادة المركزية للإدارة العليا والملاك والمشرفين. تجمع أداء المنشأة في درجة ذكية واحدة من 100، وتعرض صدارة الأقسام وترتيبها، مع خمسة أبعاد تشغيلية ومالية وتنظيمية شاملة.
+                    تمثل هذه الشاشة غرفة القيادة المركزية للإدارة العليا والملاك والمشرفين (ضمن نطاقاتهم المصرح بها). تبدأ بتبويب «الملخص المبسط» الافتراضي، وتجمع أداء المنشأة في درجة تشغيلية من 100، وتعرض صدارة الأقسام وترتيبها أو عرضها «حسب القسم»، ضمن سبعة تبويبات تشغيلية ومالية وتنظيمية شاملة.
                 </p>
 
                 <!-- بطاقات شرح العناصر الأساسية في اللوحة -->
@@ -274,8 +274,11 @@
                     <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 18px;" class="dark:bg-slate-900 dark:border-slate-800">
                         <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px;">
                             <span style="font-size: 18px;">🎛️</span>
-                            <h3 style="font-size: 15px; font-weight: 800; color: #0f172a; margin: 0;" class="dark:text-white">أوضاع ترتيب الأقسام داخل المنشأة (3 أوضاع رئيسية)</h3>
+                            <h3 style="font-size: 15px; font-weight: 800; color: #0f172a; margin: 0;" class="dark:text-white">أوضاع العرض وترتيب الأقسام (حسب المنشأة أو حسب القسم)</h3>
                         </div>
+                        <p style="font-size: 13px; line-height: 1.75; color: #475569; margin: 0 0 12px 0;" class="dark:text-slate-300">
+                            يدعم تبويب التشغيل وضعين للعرض: <strong>«حسب المنشأة»</strong> (الافتراضي للدخول من المنشأة إلى أقسامها وموظفيها) و<strong>«حسب القسم»</strong> (لاستعراض جميع الأقسام التابعة والمشتركة والعامة المستقلة مرتبة بدرجتها المجمّعة مع إبراز أقل منشأة). وداخل المنشأة المفتوحة تتوفر 3 أوضاع للترتيب:
+                        </p>
                         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px;">
                             <div style="background: #ffffff; padding: 12px; border-radius: 8px; border: 1px solid #cbd5e1;" class="dark:bg-slate-800 dark:border-slate-700">
                                 <strong style="color: #4f46e5; font-size: 13px; display: block; margin-bottom: 4px;">1. وضع «الكل»:</strong>
@@ -319,6 +322,7 @@
                     تتيح هذه الصفحة متابعة أداء الموظف الفردي بدقة وحيادية تامة. تتوفر عبر مدخلين رئيسيين:
                     <br>1. <strong>صفحة «لوحتي»:</strong> يراها الموظف المسجل بنفسه لمتابعة تكليفاته الموكلة إليه ونواقصه.
                     <br>2. <strong>ملف الموظف السعودي والأجنبي:</strong> يفتحها المشرف أو الإدارة عبر زر «الأداء» في جدول الموظفين أو صفحة التعديل.
+                    <br><span style="color: #0369a1; font-size: 13px;"><strong>ملاحظة نطاق المهام:</strong> إسناد المهام والتكليفات وخصوماتها مخصصة <strong>للموظفين السعوديين النشطين غير المؤقتين فقط</strong>، بينما يُعرض للموظف الأجنبي جانب معاملات الخدمات ونواقصها فقط.</span>
                 </p>
 
                 <div class="carnet-tips-box" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 16px;">
@@ -389,13 +393,13 @@
                             <span style="font-size: 24px; font-weight: 900; color: #0284c7; display: block;">50%</span>
                             <strong style="font-size: 13.5px; color: #0f172a; display: block; margin-top: 4px;" class="dark:text-white">أداء المشرف الشخصي</strong>
                             <p style="font-size: 12px; color: #64748b; margin: 4px 0 0 0;" class="dark:text-slate-400">
-                                نسبة إنجاز المشرف نفسه للتكليفات المسندة إليه شخصياً ومعاملات الخدمات المستحقة عليه.
+                                نسبة إنجاز المشرف نفسه لبنود التكليفات المسندة إليه شخصياً في الموعد المحدد خلال الشهر (ولا تدخل معاملات الخدمات في هذه المعادلة).
                             </p>
                         </div>
                     </div>
 
                     <div style="margin-top: 14px; padding-top: 12px; border-top: 1px dashed #86efac; font-size: 13px; color: #166534;" class="dark:border-emerald-800 dark:text-emerald-300">
-                        <strong>الدرجة النهائية = </strong> متوسط النتيجتين من 100. تُعرض في الشهر الجاري بعنوان «التقييم الحالي حتى تاريخ اليوم»، وتتحول تلقائياً إلى «التقييم النهائي» عند إغلاق الشهر.
+                        <strong>الدرجة النهائية = </strong> متوسط النتيجتين من 100. يشترط لاحتسابها تحديد <strong>مشرف واحد ومنشأة واحدة</strong> ووجود بنود مستحقة لكلٍ من الفريق والمشرف. تُعرض في الشهر الجاري بعنوان «التقييم الحالي حتى تاريخ اليوم»، وتتحول تلقائياً إلى «التقييم النهائي» عند إغلاق الشهر.
                     </div>
                 </div>
 
@@ -456,9 +460,9 @@
                     <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 14px; display: flex; align-items: flex-start; gap: 12px;" class="dark:bg-slate-800 dark:border-emerald-800">
                         <span style="background: #16a34a; color: #fff; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; flex-shrink: 0;">🔄</span>
                         <div>
-                            <strong style="color: #14532d; font-size: 14px; display: block;" class="dark:text-emerald-300">مبدأ استرداد النقاط فورياً عند الإنجاز:</strong>
+                            <strong style="color: #14532d; font-size: 14px; display: block;" class="dark:text-emerald-300">مبدأ استرداد النقاط عند الإنجاز (وكاش الـ 60 ثانية):</strong>
                             <p style="font-size: 13px; color: #166534; margin: 3px 0 0 0;" class="dark:text-emerald-200">
-                                الدرجة غير ثابتة ولا تُخزن كأرقام ميتة في قاعدة البيانات؛ بمجرد أن يقوم الموظف بإنجاز المهمة المتأخرة أو إغلاق النقص، <strong>تسترد المنشأة والقسم النقاط المخصومة فوراً</strong> في نفس اللحظة بمجرد تحديث الصفحة!
+                                الدرجة غير ثابتة ولا تُخزن كأرقام ميتة في قاعدة البيانات؛ بمجرد إنجاز المهمة المتأخرة أو إغلاق النقص <strong>تسترد المنشأة والقسم النقاط المخصومة</strong>. ولضمان سرعة اللوحة، تُحفظ مؤشرات البطاقات مؤقتاً لمدة <strong>60 ثانية</strong> ويمكن إعادة احتسابها فوراً عبر زر <strong>«تحديث البيانات»</strong> (بينما الكشوف التفصيلية تُقرأ مباشرة في كل لحظة).
                             </p>
                         </div>
                     </div>
@@ -482,68 +486,82 @@
                     <div style="background: #fff1f2; border: 1px solid #fecdd3; border-radius: 12px; padding: 16px;" class="dark:bg-slate-900 dark:border-rose-950">
                         <strong style="color: #be123c; font-size: 14px; display: block; margin-bottom: 6px;" class="dark:text-rose-400">1. شرط فتح التصعيد (أقل من 65 نقطة):</strong>
                         <p style="font-size: 12.5px; color: #881337; margin: 0; line-height: 1.7;" class="dark:text-rose-300">
-                            عندما تنخفض درجة أي قسم تشغيلي إلى ما دون 65 نقطة، يفتح النظام تلقائياً ملف تصعيد إداري، ويرسل إشعارات فورية (أيقونة الجرس) للمدير العام ومالك المنشأة.
+                            عندما تنخفض درجة أي قسم تشغيلي فعلي إلى ما دون 65 نقطة، يفتح النظام تلقائياً حالة تصعيد، ويرسل إشعارات الجرس للمدير العام ومالك المنشأة وحاملي صلاحية عرض التصعيدات ضمن نطاق المنشأة (مع استبعاد المشرفين والحسابات المقيّدة بفرع، وعدم تصعيد حاوية «غير المسند»).
                         </p>
                     </div>
 
                     <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 16px;" class="dark:bg-slate-900 dark:border-amber-950">
-                        <strong style="color: #b45309; font-size: 14px; display: block; margin-bottom: 6px;" class="dark:text-amber-400">2. تسجيل إجراء الإدارة:</strong>
+                        <strong style="color: #b45309; font-size: 14px; display: block; margin-bottom: 6px;" class="dark:text-amber-400">2. تسجيل إجراء الإدارة (يبقي الحالة مفتوحة):</strong>
                         <p style="font-size: 12.5px; color: #78350f; margin: 0; line-height: 1.7;" class="dark:text-amber-300">
-                            من شاشة «تصعيدات الأداء»، تستطيع الإدارة توثيق الإجراء المتخذ (اجتماع، إعادة توزيع مهام، لفت نظر) ليبقى محفوظاً في السجل الإداري.
+                            من شاشة «تصعيدات الأداء»، تستطيع الإدارة توثيق الإجراء المتخذ (اجتماع، إعادة توزيع مهام، لفت نظر) ليبقى محفوظاً في السجل. <strong>تسجيل إجراء الإدارة لا يغلق التصعيد يدوياً</strong> بل تبقى الحالة مفتوحة حتى تتحسن الدرجة فعلياً.
                         </p>
                     </div>
 
                     <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 16px;" class="dark:bg-slate-900 dark:border-emerald-950">
-                        <strong style="color: #15803d; font-size: 14px; display: block; margin-bottom: 6px;" class="dark:text-emerald-400">3. التعافي والإغلاق التلقائي:</strong>
+                        <strong style="color: #15803d; font-size: 14px; display: block; margin-bottom: 6px;" class="dark:text-emerald-400">3. التعافي والإغلاق التلقائي (65 فأعلى):</strong>
                         <p style="font-size: 12.5px; color: #14532d; margin: 0; line-height: 1.7;" class="dark:text-emerald-300">
-                            عندما يُنهي موظفو القسم المهام المتأخرة وترتفع الدرجة إلى 65 فأعلى، يُغلق النظام ملف التصعيد آلياً بسبب «التعافي وتحسن الأداء» دون الحاجة لتدخل يدوي.
+                            عندما يُنهي موظفو القسم المهام والنواقص المتأخرة وترتفع الدرجة إلى 65 فأعلى، يُغلق النظام حالة التصعيد آلياً في الفحص التالي بسبب «التعافي وتحسن الأداء». وإذا انخفضت الدرجة مجدداً لاحقاً تُفتح حالة جديدة بسجل مستقل.
                         </p>
                     </div>
                 </div>
             </section>
 
             <!-- ==========================================================================
-                 القسم 6: الأبعاد والتبويبات الخمسة للوحة التحكم
+                 القسم 6: الأبعاد والتبويبات السبعة للوحة التحكم
                  ========================================================================== -->
             <section id="sec-five-tabs" class="carnet-card carnet-searchable-perf" style="padding: 24px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px;">
                 <div class="carnet-card-title-group" style="display: flex; align-items: center; gap: 10px; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid #f1f5f9;">
                     <span class="carnet-card-icon-badge" style="width: 34px; height: 34px; border-radius: 8px; background: rgba(124, 58, 237, 0.12); color: #7c3aed; display: flex; align-items: center; justify-content: center; font-size: 18px;">📊</span>
-                    <h2 class="carnet-card-title" style="font-size: 18px; font-weight: 800; margin: 0; color: #0f172a;" class="dark:text-white">الأبعاد والتبويبات الخمسة للوحة تحكم الأداء</h2>
+                    <h2 class="carnet-card-title" style="font-size: 18px; font-weight: 800; margin: 0; color: #0f172a;" class="dark:text-white">الأبعاد والتبويبات السبعة للوحة تحكم الأداء</h2>
                 </div>
 
                 <div style="display: flex; flex-direction: column; gap: 14px;">
-                    <div style="border-right: 4px solid #4f46e5; padding: 12px 16px; background: #f8fafc; border-radius: 0 10px 10px 0;" class="dark:bg-slate-800">
-                        <strong style="color: #4f46e5; font-size: 14px;">1. تبويب التشغيل والعمليات:</strong>
+                    <div style="border-right: 4px solid #6366f1; padding: 12px 16px; background: #f8fafc; border-radius: 0 10px 10px 0;" class="dark:bg-slate-800">
+                        <strong style="color: #4f46e5; font-size: 14px;">1. تبويب الملخص المبسط (التبويب الافتراضي):</strong>
                         <p style="font-size: 13px; color: #64748b; margin: 4px 0 0 0;" class="dark:text-slate-400">
-                            درجة الأداء اللحظية، بطاقة المنشأة، مسار صدارة الأقسام، مؤشرات إنجاز التكليفات في الموعد، وكشوفات الخدمات التفصيلية.
+                            نظرة تنفيذية سريعة تضم حلقة التقييم التشغيلي وست بطاقات رئيسية (المهام والنواقص، تحصيل الموظفين والمديونيات، المخالفات، الرواتب، الامتثال، والإنجاز في الموعد) مع قائمة الأقسام المصرح بها للدخول إلى ملخص كل قسم مباشرة.
+                        </p>
+                    </div>
+
+                    <div style="border-right: 4px solid #4f46e5; padding: 12px 16px; background: #f8fafc; border-radius: 0 10px 10px 0;" class="dark:bg-slate-800">
+                        <strong style="color: #4f46e5; font-size: 14px;">2. تبويب التشغيل والعمليات:</strong>
+                        <p style="font-size: 13px; color: #64748b; margin: 4px 0 0 0;" class="dark:text-slate-400">
+                            درجة الأداء التشغيلية، بطاقة المنشأة، مسار صدارة الأقسام، العرض «حسب المنشأة» أو «حسب القسم»، مؤشرات إنجاز التكليفات في الموعد، وكشوفات الخدمات التفصيلية.
                         </p>
                     </div>
 
                     <div style="border-right: 4px solid #06b6d4; padding: 12px 16px; background: #f8fafc; border-radius: 0 10px 10px 0;" class="dark:bg-slate-800">
-                        <strong style="color: #0891b2; font-size: 14px;">2. تبويب الحضور والانصراف والإجازات:</strong>
+                        <strong style="color: #0891b2; font-size: 14px;">3. تبويب الحضور والانصراف والإجازات:</strong>
                         <p style="font-size: 13px; color: #64748b; margin: 4px 0 0 0;" class="dark:text-slate-400">
                             حلقات نسب الحضور في الموعد والتأخير والغياب، المعاينة الحية لأول 5 سجلات مع كشف وسطي كامل، وإحصائيات الموظفين في إجازة اليوم.
                         </p>
                     </div>
 
                     <div style="border-right: 4px solid #10b981; padding: 12px 16px; background: #f8fafc; border-radius: 0 10px 10px 0;" class="dark:bg-slate-800">
-                        <strong style="color: #059669; font-size: 14px;">3. تبويب المالية والخزنة:</strong>
+                        <strong style="color: #059669; font-size: 14px;">4. تبويب المالية والخزنة:</strong>
                         <p style="font-size: 13px; color: #64748b; margin: 4px 0 0 0;" class="dark:text-slate-400">
                             رصيد الخزنة وحركتها، سندات القبض والتوريد المؤكدة، مطالبات العهد والرسوم، صافي مسيرات الرواتب والتحصيل، ونسب استرداد الديون.
                         </p>
                     </div>
 
                     <div style="border-right: 4px solid #f59e0b; padding: 12px 16px; background: #f8fafc; border-radius: 0 10px 10px 0;" class="dark:bg-slate-800">
-                        <strong style="color: #d97706; font-size: 14px;">4. تبويب الامتثال والتراخيص والوثائق:</strong>
+                        <strong style="color: #d97706; font-size: 14px;">5. تبويب الامتثال والتراخيص والوثائق:</strong>
                         <p style="font-size: 13px; color: #64748b; margin: 4px 0 0 0;" class="dark:text-slate-400">
                             شرائح انتهاء إقامات الموظفين (90، 180، 270 يوماً)، رخص العمل والتأمين الطبي، ومراقبة صلاحية السجلات التجارية وتراخيص البلدية والدفاع المدني.
                         </p>
                     </div>
 
                     <div style="border-right: 4px solid #ef4444; padding: 12px 16px; background: #f8fafc; border-radius: 0 10px 10px 0;" class="dark:bg-slate-800">
-                        <strong style="color: #dc2626; font-size: 14px;">5. تبويب المخالفات والجزاءات:</strong>
+                        <strong style="color: #dc2626; font-size: 14px;">6. تبويب المخالفات والجزاءات:</strong>
                         <p style="font-size: 13px; color: #64748b; margin: 4px 0 0 0;" class="dark:text-slate-400">
                             مراحل معالجة المخالفات، نسب المبالغ المسددة والمتبقية، توزيع المخالفات حسب الجهات الحكومية، وإمكانية فتح كشف مفصل لكل جهة.
+                        </p>
+                    </div>
+
+                    <div style="border-right: 4px solid #8b5cf6; padding: 12px 16px; background: #f8fafc; border-radius: 0 10px 10px 0;" class="dark:bg-slate-800">
+                        <strong style="color: #7c3aed; font-size: 14px;">7. تبويب التذاكر والدعم:</strong>
+                        <p style="font-size: 13px; color: #64748b; margin: 4px 0 0 0;" class="dark:text-slate-400">
+                            متابعة إجمالي التذاكر والمفتوحة وقيد المعالجة وبانتظار الرد والمحلولة والعاجلة، مع توزيعها حسب التصنيف وفتح كشف وسطي مرقّم لكل بطاقة (يظهر وفق صلاحية التذاكر).
                         </p>
                     </div>
                 </div>
@@ -575,7 +593,7 @@
                             <span style="color: #4f46e5;">▼</span>
                         </summary>
                         <div style="font-size: 13px; color: #64748b; margin-top: 8px; line-height: 1.7;" class="dark:text-slate-300">
-                            تسترد المنشأة الـ 4 نقاط المخصومة فوراً في القراءة التالية؛ لأن حساب الدرجة آلي لحظي يعتمد على الحالات المفتوحة في لحظة العرض.
+                            تسترد المنشأة الـ 4 نقاط المخصومة تلقائياً؛ لأن حساب الدرجة يعتمد على الحالات المفتوحة وقت القراءة. تظهر النتيجة في الكشف المباشر فوراً، وفي البطاقات خلال 60 ثانية أو فوراً عند الضغط على زر «تحديث البيانات».
                         </div>
                     </details>
 

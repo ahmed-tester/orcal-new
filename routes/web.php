@@ -8,6 +8,7 @@ use App\Http\Controllers\ContractVoucherPrintController;
 use App\Http\Controllers\DailyJournalSummaryPrintController;
 use App\Http\Controllers\DebtSummaryPrintController;
 use App\Http\Controllers\DocumentationController;
+use App\Http\Controllers\DocumentationSearchIndexController;
 use App\Http\Controllers\ExportPdfController;
 use App\Http\Controllers\InvoicePrintController;
 use App\Http\Controllers\LeavePrintController;
@@ -105,6 +106,10 @@ Route::middleware('auth')->group(function () {
     // User Sidebar Favorites Routes
     Route::post('/favorites/toggle', [UserFavoriteController::class, 'toggle'])->name('favorites.toggle');
     Route::delete('/favorites/{favorite}', [UserFavoriteController::class, 'destroy'])->name('favorites.destroy');
+
+    // System Documentation Lazy Search Index
+    Route::get('/system-documentation/search-index', DocumentationSearchIndexController::class)
+        ->name('system-documentation.search-index');
 });
 
 // ─── ZKTeco Biometric ADMS / Push Protocol Routes ───────────────────────────
