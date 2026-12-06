@@ -18,6 +18,8 @@ class ManageTranslations extends Page
 
     protected static ?int $navigationSort = 3;
 
+    protected static bool $shouldRegisterNavigation = false;
+
     protected string $view = 'filament.pages.manage-translations';
 
     public static function canAccess(): bool

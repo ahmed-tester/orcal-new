@@ -51,6 +51,13 @@ return [
         'escalation_hint' => 'Hours before a high-priority message is escalated as unanswered.',
         'notifications_section' => 'Mail notifications',
         'notifications_description' => 'External email alerts when important messages arrive.',
+        'email_notifications_hint' => 'When enabled, an external email alert is sent to the configured address for important messages.',
+        'keywords_section' => 'Keyword Rules (Importance & Exclusion)',
+        'keywords_description' => 'Manage keywords used to highlight important messages or exclude unwanted ones.',
+        'importance_keywords_desc' => 'Add and edit keywords that automatically mark incoming messages as important.',
+        'open_importance_keywords' => 'Manage Importance Keywords',
+        'exclusion_keywords_desc' => 'Add and edit keywords used to exclude promotional or unwanted messages.',
+        'open_exclusion_keywords' => 'Manage Exclusion Keywords',
     ],
     'account_form' => [
         'basic_section' => 'Basic account information',

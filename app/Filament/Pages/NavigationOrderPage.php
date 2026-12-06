@@ -17,8 +17,8 @@ class NavigationOrderPage extends Page
     protected static ?int $navigationSort = 5;
 
     protected string $view = 'filament.pages.navigation-order';
-    
-    // protected static bool $shouldRegisterNavigation = false;
+
+    protected static bool $shouldRegisterNavigation = false;
 
     /**
      * @var array<int, array{key: string, label: string, items: array<int, array{key: string, label: string, icon: string, url: ?string}>}>

@@ -238,5 +238,25 @@ return [
                 'invalid_month_format' => 'Month format must be YYYY-MM.',
             ],
         ],
+        'system_tools' => [
+            'tab_label' => 'System Tools',
+            'section_title' => 'System Management Tools',
+            'section_desc' => 'Quick access to site translations, sidebar navigation ordering, and the system log viewer.',
+            'translations' => [
+                'title' => 'Site & File Translations',
+                'desc' => 'Manage Arabic and English interface texts and language files.',
+                'button' => 'Open Translations',
+            ],
+            'navigation_order' => [
+                'title' => 'Sidebar Navigation Order',
+                'desc' => 'Reorder navigation groups and items in the admin sidebar.',
+                'button' => 'Open Navigation Order',
+            ],
+            'log_viewer' => [
+                'title' => 'Error & Operations Log (Log Viewer)',
+                'desc' => 'Inspect system logs, technical errors, and operational diagnostics.',
+                'button' => 'Open Log Viewer',
+            ],
+        ],
     ],
 ];

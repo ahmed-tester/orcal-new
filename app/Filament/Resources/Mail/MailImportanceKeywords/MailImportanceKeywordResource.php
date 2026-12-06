@@ -22,6 +22,8 @@ class MailImportanceKeywordResource extends Resource
 
     protected static ?int $navigationSort = 3;
 
+    protected static bool $shouldRegisterNavigation = false;
+
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-bookmark';
 
     public static function getModelLabel(): string

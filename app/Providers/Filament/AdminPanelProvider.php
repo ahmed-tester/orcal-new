@@ -17,7 +17,6 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
-use Filament\Navigation\NavigationItem;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
@@ -28,7 +27,6 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Support\HtmlString;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
@@ -90,15 +88,6 @@ class AdminPanelProvider extends PanelProvider
                 fn () => view('filament.directive-popup-hook')
             )
             ->navigationGroups(NavigationOrderService::navigationGroups())
-            ->navigationItems([
-                NavigationItem::make(fn () => __('navigation.system_logs') ?: 'سجل الأخطاء والعمليات')
-                    ->key('system_logs')
-                    ->url(fn (): string => Route::has('log-viewer.index') ? route('log-viewer.index') : '#')
-                    ->icon('heroicon-o-bug-ant')
-                    ->group(fn () => __('navigation.system_group'))
-                    ->sort(99)
-                    ->visible(fn (): bool => Route::has('log-viewer.index') && (auth()->user()?->isSuperAdminOrOwner() ?? false)),
-            ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([

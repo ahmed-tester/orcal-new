@@ -22,6 +22,8 @@ class MailExclusionKeywordResource extends Resource
 
     protected static ?int $navigationSort = 4;
 
+    protected static bool $shouldRegisterNavigation = false;
+
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-no-symbol';
 
     public static function getModelLabel(): string
