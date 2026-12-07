@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Resources\AttendanceDevices\AttendanceDeviceResource;
 use App\Filament\Resources\Mail\MailExclusionKeywords\MailExclusionKeywordResource;
 use App\Filament\Resources\Mail\MailImportanceKeywords\MailImportanceKeywordResource;
 use App\Filament\Schemas\MailSettingsForm;
@@ -71,7 +72,10 @@ class ManageSettings extends Page implements HasForms
 
     public static function canAccess(): bool
     {
-        return static::canAccessGeneralSettings() || ManageTranslations::canAccess() || static::canAccessMailTab();
+        return static::canAccessGeneralSettings()
+            || ManageTranslations::canAccess()
+            || static::canAccessMailTab()
+            || AttendanceDeviceResource::canViewAny();
     }
 
     public function getMaxContentWidth(): Width|string|null

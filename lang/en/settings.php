@@ -241,7 +241,7 @@ return [
         'system_tools' => [
             'tab_label' => 'System Tools',
             'section_title' => 'System Management Tools',
-            'section_desc' => 'Quick access to site translations, sidebar navigation ordering, and the system log viewer.',
+            'section_desc' => 'Quick access to site translations, sidebar navigation ordering, the system log viewer, and biometric attendance devices.',
             'translations' => [
                 'title' => 'Site & File Translations',
                 'desc' => 'Manage Arabic and English interface texts and language files.',
@@ -256,6 +256,11 @@ return [
                 'title' => 'Error & Operations Log (Log Viewer)',
                 'desc' => 'Inspect system logs, technical errors, and operational diagnostics.',
                 'button' => 'Open Log Viewer',
+            ],
+            'attendance_devices' => [
+                'title' => 'Biometric Devices',
+                'desc' => 'Manage biometric attendance devices (ADMS), branch assignments, and sync settings.',
+                'button' => 'Open Biometric Devices',
             ],
         ],
     ],

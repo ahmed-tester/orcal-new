@@ -6,6 +6,7 @@ use App\Enums\UserType;
 use App\Filament\Pages\ManageSettings;
 use App\Filament\Pages\ManageTranslations;
 use App\Filament\Pages\NavigationOrderPage;
+use App\Filament\Resources\AttendanceDevices\AttendanceDeviceResource;
 use App\Filament\Resources\Mail\MailExclusionKeywords\MailExclusionKeywordResource;
 use App\Filament\Resources\Mail\MailImportanceKeywords\MailImportanceKeywordResource;
 use App\Models\User;
@@ -99,6 +100,7 @@ class SettingsSystemToolsTest extends TestCase
     {
         $this->assertFalse(ManageTranslations::shouldRegisterNavigation());
         $this->assertFalse(NavigationOrderPage::shouldRegisterNavigation());
+        $this->assertFalse(AttendanceDeviceResource::shouldRegisterNavigation());
 
         $navigationItems = Filament::getPanel('admin')->getNavigationItems();
         $keys = array_map(fn ($item) => $item->getKey(), $navigationItems);
@@ -125,8 +127,10 @@ class SettingsSystemToolsTest extends TestCase
             ->assertSee(__('settings.manage.system_tools.tab_label'))
             ->assertSee(__('settings.manage.system_tools.translations.title'))
             ->assertSee(__('settings.manage.system_tools.navigation_order.title'))
+            ->assertSee(__('settings.manage.system_tools.attendance_devices.title'))
             ->assertSee(ManageTranslations::getUrl())
-            ->assertSee(NavigationOrderPage::getUrl());
+            ->assertSee(NavigationOrderPage::getUrl())
+            ->assertSee(AttendanceDeviceResource::getUrl('index'));
 
         if (Route::has('log-viewer.index')) {
             $component
@@ -213,5 +217,32 @@ class SettingsSystemToolsTest extends TestCase
             ->assertSee(MailImportanceKeywordResource::getUrl('index'))
             ->assertSee(MailExclusionKeywordResource::getUrl('index'))
             ->assertDontSee(__('mail_inbox.settings.mail_gemini_model'));
+    }
+
+    public function test_user_with_only_view_any_attendance_device_permission_can_access_attendance_devices_card_only(): void
+    {
+        $permission = Permission::create(['name' => 'view_any_attendance_device', 'guard_name' => 'web']);
+        $user = User::create([
+            'name' => 'Biometric User',
+            'email' => 'biometric@example.test',
+            'password' => bcrypt('password'),
+            'user_type' => UserType::SAUDI_EMPLOYEE,
+            'status' => 'active',
+        ]);
+        $user->givePermissionTo($permission);
+
+        $this->actingAs($user);
+
+        $this->assertTrue(ManageSettings::canAccess());
+        $this->assertFalse(ManageSettings::canAccessGeneralSettings());
+        $this->assertFalse(ManageSettings::canAccessLogViewer());
+
+        Livewire::test(ManageSettings::class)
+            ->assertSuccessful()
+            ->assertSee(__('settings.manage.system_tools.attendance_devices.button'))
+            ->assertSee(AttendanceDeviceResource::getUrl('index'))
+            ->assertDontSee(__('settings.manage.system_tools.translations.button'))
+            ->assertDontSee(__('settings.manage.system_tools.navigation_order.button'))
+            ->assertDontSee(__('settings.manage.system_tools.log_viewer.button'));
     }
 }

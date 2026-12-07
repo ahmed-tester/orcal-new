@@ -5,6 +5,7 @@ namespace App\Filament\Schemas\Settings;
 use App\Filament\Pages\ManageSettings;
 use App\Filament\Pages\ManageTranslations;
 use App\Filament\Pages\NavigationOrderPage;
+use App\Filament\Resources\AttendanceDevices\AttendanceDeviceResource;
 use Filament\Actions\Action;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Grid;
@@ -19,7 +20,7 @@ class SystemToolsTab
         return Tab::make('system_tools')
             ->label(__('settings.manage.system_tools.tab_label'))
             ->icon('heroicon-m-wrench-screwdriver')
-            ->visible(fn (): bool => ManageTranslations::canAccess() || NavigationOrderPage::canAccess() || ManageSettings::canAccessLogViewer())
+            ->visible(fn (): bool => ManageTranslations::canAccess() || NavigationOrderPage::canAccess() || ManageSettings::canAccessLogViewer() || AttendanceDeviceResource::canViewAny())
             ->schema([
                 Section::make(__('settings.manage.system_tools.section_title'))
                     ->description(__('settings.manage.system_tools.section_desc'))
@@ -72,6 +73,20 @@ class SystemToolsTab
                                                 ->color('gray')
                                                 ->url(fn (): string => Route::has('log-viewer.index') ? route('log-viewer.index') : '#')
                                                 ->openUrlInNewTab(),
+                                        ]),
+                                    ]),
+
+                                Section::make(__('settings.manage.system_tools.attendance_devices.title'))
+                                    ->description(__('settings.manage.system_tools.attendance_devices.desc'))
+                                    ->icon('heroicon-o-finger-print')
+                                    ->visible(fn (): bool => AttendanceDeviceResource::canViewAny())
+                                    ->schema([
+                                        Actions::make([
+                                            Action::make('open_attendance_devices')
+                                                ->label(__('settings.manage.system_tools.attendance_devices.button'))
+                                                ->icon('heroicon-o-finger-print')
+                                                ->color('primary')
+                                                ->url(fn (): string => AttendanceDeviceResource::getUrl('index')),
                                         ]),
                                     ]),
                             ]),
