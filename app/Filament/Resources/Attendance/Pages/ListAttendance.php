@@ -3,8 +3,13 @@
 namespace App\Filament\Resources\Attendance\Pages;
 
 use App\Filament\Resources\Attendance\AttendanceResource;
+use App\Models\AttendanceDevice;
+use App\Models\Employee;
+use App\Services\Attendance\BiometricAttendanceService;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TimePicker;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Illuminate\Support\Facades\Artisan;
@@ -33,7 +38,7 @@ class ListAttendance extends ListRecords
                     try {
                         $user = auth()->user();
                         $params = [];
-                        if ($user && $user->branch_id && !$user->hasRole('Super Admin') && $user->user_type !== 'super_admin') {
+                        if ($user && $user->branch_id && ! $user->hasRole('Super Admin') && $user->user_type !== 'super_admin') {
                             $params['--branch_id'] = $user->branch_id;
                         }
 
@@ -55,17 +60,18 @@ class ListAttendance extends ListRecords
                 ->label(__('attendance.actions.simulate_biometric'))
                 ->icon('heroicon-m-finger-print')
                 ->color('success')
+                ->hidden()
                 ->modalHeading(__('attendance.actions.simulate_biometric_heading'))
                 ->modalDescription(__('attendance.actions.simulate_biometric_desc'))
                 ->form([
-                    \Filament\Forms\Components\Select::make('employee_id')
+                    Select::make('employee_id')
                         ->label(__('attendance.fields.employee'))
-                        ->options(\App\Models\Employee::with('user')->get()->mapWithKeys(fn ($emp) => [$emp->id => $emp->user?->name ?? "موظف #{$emp->id}"]))
+                        ->options(fn () => Employee::with('user')->get()->mapWithKeys(fn ($emp) => [$emp->id => $emp->user?->name ?? "موظف #{$emp->id}"]))
                         ->searchable()
                         ->preload()
                         ->required(),
 
-                    \Filament\Forms\Components\Select::make('punch_type')
+                    Select::make('punch_type')
                         ->label(__('attendance.actions.punch_type'))
                         ->options([
                             'check_in' => __('attendance.actions.punch_types.check_in'),
@@ -74,22 +80,22 @@ class ListAttendance extends ListRecords
                         ->default('check_in')
                         ->required(),
 
-                    \Filament\Forms\Components\TimePicker::make('punch_time')
+                    TimePicker::make('punch_time')
                         ->label(__('attendance.actions.punch_time'))
                         ->default(now()->format('H:i:s'))
                         ->required(),
                 ])
                 ->action(function (array $data) {
                     try {
-                        $employee = \App\Models\Employee::find($data['employee_id']);
-                        $pin = $employee?->employee_number ?: (string)$data['employee_id'];
+                        $employee = Employee::find($data['employee_id']);
+                        $pin = $employee?->employee_number ?: (string) $data['employee_id'];
                         $rawStatus = ($data['punch_type'] === 'check_out') ? '1' : '0';
                         $dateStr = now()->format('Y-m-d');
                         $timeStr = "{$dateStr} {$data['punch_time']}";
                         $payload = "{$pin}\t{$timeStr}\t{$rawStatus}\t1\t0\t0";
 
                         // Ensure simulator device exists
-                        \App\Models\AttendanceDevice::firstOrCreate(
+                        AttendanceDevice::firstOrCreate(
                             ['code' => 'ZK-TEST-SIMULATOR'],
                             [
                                 'company_id' => $employee?->company_id ?? 1,
@@ -101,7 +107,7 @@ class ListAttendance extends ListRecords
                             ]
                         );
 
-                        $service = app(\App\Services\Attendance\BiometricAttendanceService::class);
+                        $service = app(BiometricAttendanceService::class);
                         $count = $service->processAttLog('ZK-TEST-SIMULATOR', $payload);
 
                         Notification::make()
