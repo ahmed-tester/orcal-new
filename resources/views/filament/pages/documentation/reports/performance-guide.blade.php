@@ -277,7 +277,7 @@
                             <h3 style="font-size: 15px; font-weight: 800; color: #0f172a; margin: 0;" class="dark:text-white">أوضاع العرض وترتيب الأقسام (حسب المنشأة أو حسب القسم)</h3>
                         </div>
                         <p style="font-size: 13px; line-height: 1.75; color: #475569; margin: 0 0 12px 0;" class="dark:text-slate-300">
-                            يدعم تبويب التشغيل وضعين للعرض: <strong>«حسب المنشأة»</strong> (الافتراضي للدخول من المنشأة إلى أقسامها وموظفيها) و<strong>«حسب القسم»</strong> (لاستعراض جميع الأقسام التابعة والمشتركة والعامة المستقلة مرتبة بدرجتها المجمّعة مع إبراز أقل منشأة). وداخل المنشأة المفتوحة تتوفر 3 أوضاع للترتيب:
+                            من <strong>«ملخص التشغيل»</strong> اختر <strong>«عرض حسب القسم»</strong> لرؤية الأقسام المؤهلة ضمن نطاقك من أقل درجة مجمّعة إلى أعلاها. تعرض بطاقة القسم درجته وأقل منشأة فيه، وتفتح تفاصيلها درجات المنشآت وكشوف البنود التي خُصمت بسببها النقاط. لاختيار ترتيب أقسام منشأة واحدة، افتحها من <strong>«عرض حسب المنشأة»</strong>.
                         </p>
                         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px;">
                             <div style="background: #ffffff; padding: 12px; border-radius: 8px; border: 1px solid #cbd5e1;" class="dark:bg-slate-800 dark:border-slate-700">
@@ -290,7 +290,7 @@
                             </div>
                             <div style="background: #ffffff; padding: 12px; border-radius: 8px; border: 1px solid #cbd5e1;" class="dark:bg-slate-800 dark:border-slate-700">
                                 <strong style="color: #dc2626; font-size: 13px; display: block; margin-bottom: 4px;">3. «القسم الأسوأ»:</strong>
-                                <span style="font-size: 12.5px; color: #64748b;" class="dark:text-slate-400">يظهر الأقسام الأقل أداءً للتدخل الفوري ومعالجة أسباب التأخير.</span>
+                                <span style="font-size: 12.5px; color: #64748b;" class="dark:text-slate-400">يعرض كل الأقسام المؤهلة التي تتساوى في أدنى درجة، حتى لو كانت 100. تشير علامة المراجعة إلى درجة أقل من 65.</span>
                             </div>
                         </div>
                     </div>
@@ -329,7 +329,7 @@
                     <div class="carnet-tip-item" style="border-color: #0284c7; background: #f0f9ff; color: #0369a1; padding: 14px; border-radius: 10px; border-right: 4px solid #0284c7;" class="dark:bg-slate-900 dark:border-sky-800 dark:text-sky-300">
                         <strong>🎯 درجة التكليف الموزونة:</strong>
                         <div style="font-size: 12.5px; margin-top: 4px;">
-                            تحسب المعادلة: <code>مجموع (الدرجة × الوزن) ÷ مجموع الأوزان × 100</code>، لتعكس الأهمية النسبية لكل مهمة دون مساواة المهمة البسيطة بالمعقدة.
+                            تُحسب بقسمة مجموع النقاط المسجلة على مجموع أوزان البنود الداخلة في التقييم، ثم ضرب الناتج في 100. تظهر «—» عند غياب وزن محتسب.
                         </div>
                     </div>
 
@@ -442,7 +442,7 @@
                         <div>
                             <strong style="color: #0f172a; font-size: 14px; display: block;" class="dark:text-white">خصم 4 نقاط عن كل مهمة متأخرة مفتوحة:</strong>
                             <p style="font-size: 13px; color: #64748b; margin: 3px 0 0 0;" class="dark:text-slate-400">
-                                أي مهمة تجاوز تاريخ استحقاقها ولم يتم إكمالها أو تأجيلها تخصم 4 نقاط من رصيد القسم والمنشأة.
+                                يُخصم 4 نقاط من رصيد القسم والمنشأة عن كل تكليف مفتوح مسند إلى موظف سعودي وتجاوز تاريخ استحقاقه.
                             </p>
                         </div>
                     </div>
@@ -486,7 +486,7 @@
                     <div style="background: #fff1f2; border: 1px solid #fecdd3; border-radius: 12px; padding: 16px;" class="dark:bg-slate-900 dark:border-rose-950">
                         <strong style="color: #be123c; font-size: 14px; display: block; margin-bottom: 6px;" class="dark:text-rose-400">1. شرط فتح التصعيد (أقل من 65 نقطة):</strong>
                         <p style="font-size: 12.5px; color: #881337; margin: 0; line-height: 1.7;" class="dark:text-rose-300">
-                            عندما تنخفض درجة أي قسم تشغيلي فعلي إلى ما دون 65 نقطة، يفتح النظام تلقائياً حالة تصعيد، ويرسل إشعارات الجرس للمدير العام ومالك المنشأة وحاملي صلاحية عرض التصعيدات ضمن نطاق المنشأة (مع استبعاد المشرفين والحسابات المقيّدة بفرع، وعدم تصعيد حاوية «غير المسند»).
+                            يفتح الفحص المجدول حالة تصعيد عندما تهبط درجة قسم مؤهل داخل منشأة عن 65 نقطة. تصل إشعارات الجرس إلى المدير العام ومالكي المنشأة والحسابات الأخرى المخوّلة بالتصعيد ضمن نطاق المنشأة. بالنسبة للحسابات الأخرى، يستبعد النظام المشرفين والحسابات المقيّدة بفرع من الشاشة والإشعارات، ويستبعد حاوية «غير المسند» من التصعيد.
                         </p>
                     </div>
 
@@ -613,7 +613,42 @@
                             <span style="color: #4f46e5;">▼</span>
                         </summary>
                         <div style="font-size: 13px; color: #64748b; margin-top: 8px; line-height: 1.7;" class="dark:text-slate-300">
-                            «لوحتي» خاصة بالموظف المسجل الدخول حالياً لمتابعة أعماله فقط، بينما صفحة الأداء في ملف الموظف مخصصة للمدراء والمشرفين لمراجعة وتقييم موظفيهم المصرح لهم بالاطلاع عليهم.
+                            يستخدم الموظف «لوحتي» لمتابعة أعماله الشخصية. في تقرير تقييم المشرفين، يعرض تبويب «أداؤه كموظف» الأداء الشخصي للمشرف المختار حسب المنشأة والشهر وصلاحيات القراءة. لمراجعة أداء أحد أعضاء الفريق، افتح «الأداء» من ملف ذلك الموظف، أو اختر «عرض موظفي القسم» من بطاقة القسم لرؤية مؤشرات أعضائه.
+                        </div>
+                    </details>
+
+                    <details class="carnet-faq-item" style="border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; background: #f8fafc;" class="dark:bg-slate-800 dark:border-slate-700">
+                        <summary style="font-size: 14px; font-weight: 700; color: #0f172a; cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between;" class="dark:text-white">
+                            <span>ما الذي يراه المشرف داخل لوحة الأداء، ولماذا لا يرى باقي أقسام المنشأة أو تصعيدات الأداء؟</span>
+                            <span style="color: #4f46e5;">▼</span>
+                        </summary>
+                        <div style="font-size: 13px; color: #64748b; margin-top: 8px; line-height: 1.7;" class="dark:text-slate-300">
+                            تعرض لوحة الأداء للمشرف بياناته وبيانات الموظفين المدرجين في سجلات إشراف أو مناوبات نشطة أو مكتملة تتقاطع مع الفترة المختارة. يظل العرض مقيّدًا بالمنشآت المصرّح بها والفرع المنطبق. إذا اختفى قسم متوقع، راجع المنشأة والفرع والفترة، ثم تأكد من إسناد أعضاء الفريق للقسم وإدراجهم في سجل الإشراف. تخضع البيانات العامة للمنشأة وتصعيدات الأداء لصلاحياتها الخاصة.
+                        </div>
+                    </details>
+
+                    <details class="carnet-faq-item" style="border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; background: #f8fafc;" class="dark:bg-slate-800 dark:border-slate-700">
+                        <summary style="font-size: 14px; font-weight: 700; color: #0f172a; cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between;" class="dark:text-white">
+                            <span>لماذا تظهر النسبة «— / لا توجد بيانات كافية» أو تبقى الدرجة 100 رغم وجود مدخلات فعلية؟</span>
+                            <span style="color: #4f46e5;">▼</span>
+                        </summary>
+                        <div style="font-size: 13px; color: #64748b; margin-top: 8px; line-height: 1.7;" class="dark:text-slate-300">
+                            لكل مؤشر شروط احتساب محددة:
+                            <br>• <strong>درجة القسم والمنشأة (0–100).</strong> تبدأ من 100 وتخصم 4 نقاط لكل تكليف مفتوح ومتأخر مسند إلى موظف سعودي، ونقطتين لكل نقص خدمة مفتوح ومتأخر. يبدأ الخصم في اليوم التالي للاستحقاق ويشمل المتأخرات السابقة لفترة التقرير إذا بقيت مفتوحة. إغلاق البند يستعيد نقاطه بعد إعادة الاحتساب.
+                            <br>• <strong>نسبة «في الموعد» للخدمات.</strong> تقيس حصة المعاملات المكتملة في موعدها من المعاملات المكتملة داخل الفترة ولها تاريخ استحقاق، ضمن نطاق الشاشة المفتوحة.
+                            <br>• <strong>نسبة «إنجاز المهام».</strong> تقيس حصة البنود المستحقة خلال الفترة التي أُنجزت بنهايتها. تظهر «—» عند غياب البنود القابلة للقياس، ويظهر 0% عند وجود بنود قابلة للقياس وصفر إنجاز منها.
+                            <br>• <strong>درجة الموظف في بطاقة القسم.</strong> تعتمد على نسبة الخدمات المنجزة في الموعد ونسبة إنجاز التكليفات بحسب ما يتوفر منهما، مع خصم تأخر الخدمات والنواقص المفتوحة. قد يزيد عدّاد المنجز بتكليف أُنجز في الفترة وكان مستحقًا قبل بدايتها، وتبقى الدرجة «—» إذا كان هذا هو النشاط الوحيد الذي ظهر للموظف.
+                        </div>
+                    </details>
+
+                    <details class="carnet-faq-item" style="border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; background: #f8fafc;" class="dark:bg-slate-800 dark:border-slate-700">
+                        <summary style="font-size: 14px; font-weight: 700; color: #0f172a; cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between;" class="dark:text-white">
+                            <span>لماذا لا يظهر قسم معين في لوحة الأداء أو لا يظهر التقييم التشغيلي العام؟</span>
+                            <span style="color: #4f46e5;">▼</span>
+                        </summary>
+                        <div style="font-size: 13px; color: #64748b; margin-top: 8px; line-height: 1.7;" class="dark:text-slate-300">
+                            • يظهر القسم في «عرض حسب القسم» و«ملخص الأقسام» عند وجود موظفين غير مؤقتين أو بنود متأخرة مؤهلة للخصم ضمن نطاق المنشأة والفرع والفريق المنطبق. قد يظهر القسم داخل المنشأة في وضع «الكل» من دون درجة، بينما يحتاج «القسم الأسوأ» إلى قسم مؤهل للترتيب.
+                            <br>• تظهر حلقة «التقييم التشغيلي» في «الملخص المبسط» عند توفر صلاحيتَي استعراض <strong>التكليفات ومعاملات الخدمات</strong> مع نشاط تشغيلي قابل للقياس في الفترة أو خصومات متأخرة قائمة ضمن النطاق.
                         </div>
                     </details>
 
