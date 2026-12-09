@@ -493,4 +493,16 @@ return [
         'active' => 'نشط',
         'inactive' => 'غير نشط',
     ],
+    'directory' => [
+        'subheading' => 'نظرة عامة سريعة وإدارة مباشرة للمنشآت والشركات والملاك والشركاء في نطاقك المصرح به.',
+        'stats' => [
+            'total_companies' => 'إجمالي المنشآت',
+            'active_companies' => 'المنشآت النشطة',
+            'total_owners' => 'إجمالي الملاك والشركاء',
+            'active_owners' => 'الملاك النشطون',
+            'branches_total' => ':branches فرع مسجل',
+            'of_total' => 'من أصل :total',
+            'view_all_owners' => 'عرض كافة الملاك',
+        ],
+    ],
 ];
