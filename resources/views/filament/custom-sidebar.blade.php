@@ -251,6 +251,74 @@
     .fi-no-database .fi-no-notification.fi-inline {
         visibility: visible !important;
     }
+
+    /* Unified Page Header Layout: Utility actions (Back & Favorites) at top-end, page actions below starting from inline-start */
+    .fi-page-header-main-ctn > .fi-header {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) auto !important;
+        align-items: start !important;
+        row-gap: 1rem !important;
+        column-gap: 1rem !important;
+    }
+
+    .fi-page-header-main-ctn > .fi-header > div:first-child:not(.fi-header-actions-ctn) {
+        grid-column: 1 !important;
+        grid-row: 1 !important;
+        width: auto !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+    }
+
+    .fi-page-header-main-ctn > .fi-header > .fi-header-actions-ctn {
+        display: contents !important;
+    }
+
+    .fi-page-header-main-ctn > .fi-header > .fi-header-actions-ctn > .fi-header-utility-actions {
+        grid-column: 2 !important;
+        grid-row: 1 !important;
+        justify-self: end !important;
+        align-self: start !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        flex-wrap: nowrap !important;
+        gap: 0.5rem !important;
+        flex-shrink: 0 !important;
+    }
+
+    .fi-page-header-main-ctn > .fi-header > .fi-header-actions-ctn > .fi-ac {
+        grid-column: 1 / -1 !important;
+        grid-row: 2 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        display: flex !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        justify-content: flex-start !important;
+        gap: 0.625rem !important;
+    }
+
+    @media (max-width: 639px) {
+        .fi-page-header-main-ctn > .fi-header {
+            grid-template-columns: minmax(0, 1fr) !important;
+            row-gap: 0.75rem !important;
+        }
+
+        .fi-page-header-main-ctn > .fi-header > .fi-header-actions-ctn > .fi-header-utility-actions {
+            grid-column: 1 !important;
+            grid-row: 1 !important;
+            justify-self: end !important;
+        }
+
+        .fi-page-header-main-ctn > .fi-header > div:first-child:not(.fi-header-actions-ctn) {
+            grid-column: 1 !important;
+            grid-row: 2 !important;
+        }
+
+        .fi-page-header-main-ctn > .fi-header > .fi-header-actions-ctn > .fi-ac {
+            grid-column: 1 !important;
+            grid-row: 3 !important;
+        }
+    }
 </style>
 
 <script>

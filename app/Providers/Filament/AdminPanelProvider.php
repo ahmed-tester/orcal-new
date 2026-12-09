@@ -51,11 +51,7 @@ class AdminPanelProvider extends PanelProvider
             ->databaseNotificationsPolling('30s')
             ->renderHook(
                 PanelsRenderHook::PAGE_HEADER_ACTIONS_BEFORE,
-                fn () => view('filament.back-button')
-            )
-            ->renderHook(
-                PanelsRenderHook::PAGE_HEADER_ACTIONS_BEFORE,
-                fn () => view('filament.favorite-button')
+                fn () => view('filament.page-header-utility-actions')
             )
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
