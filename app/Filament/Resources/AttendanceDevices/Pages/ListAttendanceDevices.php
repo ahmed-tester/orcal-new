@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\AttendanceDevices\Pages;
 
+use App\Filament\Components\SectionSubNavigationActions;
 use App\Filament\Resources\AttendanceDevices\AttendanceDeviceResource;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
@@ -13,6 +14,7 @@ class ListAttendanceDevices extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            ...SectionSubNavigationActions::attendance('devices'),
             CreateAction::make()->label(__('attendance_devices.actions.create')),
         ];
     }

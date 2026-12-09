@@ -39,7 +39,7 @@ class ManageSettings extends Page implements HasForms
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-cog-6-tooth';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 1;
 
     protected string $view = 'filament.pages.manage-settings';
 
@@ -85,12 +85,12 @@ class ManageSettings extends Page implements HasForms
 
     public static function getNavigationGroup(): ?string
     {
-        return __('navigation.system_group');
+        return __('navigation.system_settings_group');
     }
 
     public static function getNavigationLabel(): string
     {
-        return __('navigation.settings');
+        return __('navigation.general_settings');
     }
 
     public function getTitle(): string|Htmlable
@@ -137,6 +137,8 @@ class ManageSettings extends Page implements HasForms
                             fn ($get) => $this->testGeminiConnection($get),
                         ),
                         Tab::make('mail')
+                            ->id('mail')
+                            ->key('mail', isInheritable: false)
                             ->label(__('mail_inbox.actions.settings'))
                             ->icon('heroicon-m-envelope')
                             ->visible(fn (): bool => static::canAccessMailTab())
@@ -145,6 +147,7 @@ class ManageSettings extends Page implements HasForms
                         DatabaseResetTab::make(fn (string $moduleKey) => $this->performModuleReset($moduleKey)),
                     ])
                     ->persistTab()
+                    ->persistTabInQueryString('tab')
                     ->columnSpanFull(),
             ])
             ->statePath('data');

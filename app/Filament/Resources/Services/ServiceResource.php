@@ -7,31 +7,34 @@ use App\Filament\Resources\Services\Pages\EditService;
 use App\Filament\Resources\Services\Pages\ListServices;
 use App\Filament\Resources\Services\Schemas\ServiceForm;
 use App\Filament\Resources\Services\Tables\ServicesTable;
+use App\Filament\Resources\ServiceTransactions\ServiceTransactionResource;
 use App\Filament\Traits\HasCompanyScope;
 use App\Models\Service;
+use App\Services\Panel\SectionNavigationService;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class ServiceResource extends Resource
 {
     use HasCompanyScope;
 
-    public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
+    public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery();
         $user = auth()->user();
 
-        if (!$user || $user->isSuperAdmin()) {
+        if (! $user || $user->isSuperAdmin()) {
             return $query;
         }
 
         $accessibleCompanyIds = $user->getAccessibleCompanyIds();
-        if (!empty($accessibleCompanyIds)) {
+        if (! empty($accessibleCompanyIds)) {
             return $query->where(function ($q) use ($accessibleCompanyIds) {
                 $q->whereIn('services.company_id', $accessibleCompanyIds)
-                  ->orWhereNull('services.company_id');
+                    ->orWhereNull('services.company_id');
             });
         }
 
@@ -43,6 +46,11 @@ class ServiceResource extends Resource
     protected static ?int $navigationSort = 7;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-wrench-screwdriver';
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return SectionNavigationService::shouldRegisterSubResource(ServiceTransactionResource::class, static::class);
+    }
 
     public static function getModelLabel(): string
     {

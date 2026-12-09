@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Debts\Pages;
 
+use App\Filament\Components\SectionSubNavigationActions;
 use App\Filament\Resources\Debts\DebtResource;
 use App\Filament\Traits\HasFilterBarState;
 use App\Models\Debt;
@@ -48,6 +49,7 @@ class DebtsSummary extends Page
     protected function getHeaderActions(): array
     {
         return [
+            ...SectionSubNavigationActions::debts('debts'),
             Action::make('create')
                 ->label(__('debts.summary.create_debt'))
                 ->icon('heroicon-o-plus-circle')

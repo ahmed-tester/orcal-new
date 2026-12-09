@@ -9,6 +9,7 @@ use App\Models\InvoiceType;
 use App\Models\User;
 use App\Services\CompanyFormService;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 
@@ -56,13 +57,8 @@ class InvoiceTypeService
                 $q->where('company_id', $cid)
                     ->orWhereNull('company_id');
             });
-        } elseif (! $user->isSuperAdmin()) {
-            $authorizedIds = CompanyFormService::getAuthorizedCompanyIds($user);
-
-            $query->where(function ($q) use ($authorizedIds): void {
-                $q->whereIn('company_id', ! empty($authorizedIds) ? $authorizedIds : [0])
-                    ->orWhereNull('company_id');
-            });
+        } else {
+            static::visibleTo($query, $user);
         }
 
         $query->when($onlyActive, function ($q) use ($includeId): void {
@@ -76,6 +72,21 @@ class InvoiceTypeService
         });
 
         return $query->orderBy('name')->pluck('name', 'id')->all();
+    }
+
+    public static function visibleTo(Builder $query, ?User $user): Builder
+    {
+        if ($user === null) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        if ($user->isSuperAdmin()) {
+            return $query;
+        }
+
+        $companyIds = CompanyFormService::getAuthorizedCompanyIds($user);
+
+        return $query->where(fn (Builder $scope) => $scope->whereIn('company_id', $companyIds)->orWhereNull('company_id'));
     }
 
     /**
@@ -177,6 +188,15 @@ class InvoiceTypeService
             throw new AuthorizationException;
         }
 
+        return static::createFromCatalog($data);
+    }
+
+    public static function createFromCatalog(array $data): InvoiceType
+    {
+        if (! static::canCreateFromCatalog()) {
+            throw new AuthorizationException;
+        }
+
         $companyId = static::assertCompanyAllowed($data['company_id'] ?? null);
         $invoiceType = InvoiceType::create(static::normalize($data, $companyId));
         static::$cache[$invoiceType->id] = $invoiceType;
@@ -191,6 +211,15 @@ class InvoiceTypeService
     public static function update(InvoiceType $invoiceType, array $data, ?Invoice $invoice = null): InvoiceType
     {
         if (! static::canUpdate($invoiceType, $invoice)) {
+            throw new AuthorizationException;
+        }
+
+        return static::updateFromCatalog($invoiceType, $data);
+    }
+
+    public static function updateFromCatalog(InvoiceType $invoiceType, array $data): InvoiceType
+    {
+        if (! static::canUpdateFromCatalog($invoiceType)) {
             throw new AuthorizationException;
         }
 
@@ -240,7 +269,14 @@ class InvoiceTypeService
     {
         $user = auth()->user();
 
-        if ($user === null || ! static::canUseInvoiceForm($user, $invoice) || ! $user->can('create', InvoiceType::class)) {
+        return $user !== null && static::canUseInvoiceForm($user, $invoice) && static::canCreateFromCatalog();
+    }
+
+    public static function canCreateFromCatalog(): bool
+    {
+        $user = auth()->user();
+
+        if ($user === null || ! $user->can('create', InvoiceType::class)) {
             return false;
         }
 
@@ -251,7 +287,14 @@ class InvoiceTypeService
     {
         $user = auth()->user();
 
-        if ($user === null || ! static::canUseInvoiceForm($user, $invoice) || ! $user->can('update', $invoiceType)) {
+        return $user !== null && static::canUseInvoiceForm($user, $invoice) && static::canUpdateFromCatalog($invoiceType);
+    }
+
+    public static function canUpdateFromCatalog(InvoiceType $invoiceType): bool
+    {
+        $user = auth()->user();
+
+        if ($user === null || ! $user->can('update', $invoiceType)) {
             return false;
         }
 

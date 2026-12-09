@@ -21,7 +21,7 @@ class LeaveResource extends Resource
 
     protected static ?string $model = Leave::class;
 
-    protected static ?int $navigationSort = 6;
+    protected static ?int $navigationSort = 3;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-calendar-days';
 

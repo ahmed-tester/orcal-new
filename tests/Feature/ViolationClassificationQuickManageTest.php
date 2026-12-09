@@ -3,11 +3,13 @@
 namespace Tests\Feature;
 
 use App\Enums\UserType;
+use App\Filament\Resources\ViolationCategories\Pages\ListViolationCategories;
 use App\Filament\Resources\ViolationCategories\ViolationCategoryResource;
 use App\Filament\Resources\Violations\Pages\CreateViolation;
 use App\Filament\Resources\Violations\Pages\EditViolation;
 use App\Filament\Resources\Violations\Pages\ListViolations;
 use App\Filament\Resources\Violations\Pages\ViolationsSummary;
+use App\Filament\Resources\ViolationTypes\Pages\ListViolationTypes;
 use App\Filament\Resources\ViolationTypes\ViolationTypeResource;
 use App\Models\Company;
 use App\Models\User;
@@ -241,10 +243,10 @@ class ViolationClassificationQuickManageTest extends TestCase
         return $user;
     }
 
-    public function test_violation_category_and_type_resources_are_hidden_from_sidebar_and_headers(): void
+    public function test_violation_category_and_type_resources_are_visible_in_sidebar_with_quick_manage_routes_disabled(): void
     {
-        $this->assertFalse(ViolationCategoryResource::shouldRegisterNavigation());
-        $this->assertFalse(ViolationTypeResource::shouldRegisterNavigation());
+        $this->assertTrue(ViolationCategoryResource::shouldRegisterNavigation());
+        $this->assertTrue(ViolationTypeResource::shouldRegisterNavigation());
 
         foreach ([ViolationCategoryResource::class, ViolationTypeResource::class] as $resource) {
             $this->assertSame(['index'], array_keys($resource::getPages()));
@@ -268,6 +270,13 @@ class ViolationClassificationQuickManageTest extends TestCase
         Livewire::test(ListViolations::class)
             ->assertActionDoesNotExist('manageViolationCategories')
             ->assertActionDoesNotExist('manageViolationTypes');
+
+        foreach ([ListViolationCategories::class, ListViolationTypes::class] as $page) {
+            Livewire::test($page)
+                ->assertActionVisible('export_pdf')
+                ->assertTableActionDoesNotExist('delete')
+                ->assertTableBulkActionDoesNotExist('delete');
+        }
     }
 
     public function test_authorized_user_can_quick_create_and_edit_category_and_type_and_save_violation(): void

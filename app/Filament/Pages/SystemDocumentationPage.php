@@ -2,7 +2,10 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Components\SectionSubNavigationActions;
 use App\Filament\Resources\OfficialLetters\OfficialLetterResource;
+use App\Filament\Resources\Tickets\TicketResource;
+use App\Services\Panel\SectionNavigationService;
 use BackedEnum;
 use Filament\Navigation\NavigationItem;
 use Filament\Pages\Page;
@@ -13,7 +16,7 @@ class SystemDocumentationPage extends Page
 {
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-book-open';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 5;
 
     protected string $view = 'filament.pages.system-documentation';
 
@@ -87,9 +90,14 @@ class SystemDocumentationPage extends Page
         return Width::Full;
     }
 
+    public static function shouldRegisterNavigation(): bool
+    {
+        return SectionNavigationService::shouldRegisterSubResource(TicketResource::class, static::class);
+    }
+
     public static function getNavigationGroup(): ?string
     {
-        return __('navigation.support_group');
+        return __('navigation.system_settings_group');
     }
 
     public static function getNavigationLabel(): string
@@ -105,6 +113,11 @@ class SystemDocumentationPage extends Page
     public function getTitle(): string|Htmlable
     {
         return __('navigation.system_documentation');
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return SectionSubNavigationActions::support('documentation');
     }
 
     public function getViewData(): array

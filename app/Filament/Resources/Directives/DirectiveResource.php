@@ -38,12 +38,12 @@ class DirectiveResource extends Resource
 
     public static function getNavigationLabel(): string
     {
-        return __('navigation.directives');
+        return __('navigation.directives_and_policies');
     }
 
     public static function getNavigationGroup(): ?string
     {
-        return __('navigation.reports_group');
+        return __('navigation.system_group');
     }
 
     public static function getEloquentQuery(): Builder

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Attendance\Pages;
 
+use App\Filament\Components\SectionSubNavigationActions;
 use App\Filament\Resources\Attendance\AttendanceResource;
 use App\Filament\Traits\HasFilterBarState;
 use App\Models\Attendance;
@@ -68,6 +69,8 @@ class AttendanceSummary extends Page
     protected function getHeaderActions(): array
     {
         return [
+            ...SectionSubNavigationActions::attendance('manual'),
+
             Action::make('create')
                 ->label(__('attendance.summary.create_record'))
                 ->icon('heroicon-o-plus-circle')

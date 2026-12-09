@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Tickets\Pages;
 
 use App\Enums\TicketStatus;
+use App\Filament\Components\SectionSubNavigationActions;
 use App\Filament\Resources\Tickets\TicketResource;
 use App\Models\Ticket;
 use Filament\Actions\CreateAction;
@@ -17,6 +18,7 @@ class ListTickets extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            ...SectionSubNavigationActions::support('tickets'),
             CreateAction::make()
                 ->label(__('admin.add_new'))
                 ->icon('heroicon-m-plus'),
@@ -36,7 +38,7 @@ class ListTickets extends ListRecords
 
         $tabs = [
             'all' => Tab::make(__('tickets.filters.all')),
-            
+
             'open' => Tab::make(__('tickets.filters.open_tickets'))
                 ->modifyQueryUsing(fn (Builder $query) => $query->whereIn('status', [
                     TicketStatus::OPEN->value,
