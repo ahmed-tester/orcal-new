@@ -485,4 +485,16 @@ return [
         'active' => 'Active',
         'inactive' => 'Inactive',
     ],
+    'directory' => [
+        'subheading' => 'Quick overview and direct access to companies, entities, owners, and partners within your authorized scope.',
+        'stats' => [
+            'total_companies' => 'Total Companies',
+            'active_companies' => 'Active Companies',
+            'total_owners' => 'Total Owners & Partners',
+            'active_owners' => 'Active Owners',
+            'branches_total' => ':branches registered branches',
+            'of_total' => 'of :total total',
+            'view_all_owners' => 'View All Owners',
+        ],
+    ],
 ];

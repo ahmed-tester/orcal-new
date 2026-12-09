@@ -8,7 +8,8 @@
     }
 
     $backUrl = null;
-    $livewire = $this ?? null;
+    $routeController = rescue(fn () => request()->route()?->getController(), null, false);
+    $livewire = isset($this) ? $this : (is_object($routeController) ? $routeController : null);
 
     if ($livewire && method_exists($livewire, 'getResource')) {
         try {
@@ -23,7 +24,7 @@
     }
 @endphp
 
-<div class="fi-header-back-button-wrap no-print" style="display: inline-flex; align-items: center; margin-inline-end: 0.5rem;">
+<div class="fi-header-back-button-wrap no-print" style="display: inline-flex; align-items: center;">
     @if($backUrl)
         <a
             href="{{ $backUrl }}"
