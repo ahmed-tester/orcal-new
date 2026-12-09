@@ -2,49 +2,54 @@
 
 namespace App\Models;
 
+use App\Enums\GeneralStatus;
+use App\Observers\DepartmentObserver;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
+#[ObservedBy([DepartmentObserver::class])]
 class Department extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes;
+
+    /** Final company assignment while the hierarchy service is saving a record. */
+    public ?array $pendingCompanyIds = null;
 
     protected $fillable = [
         'company_id',
         'is_global',
         'parent_id',
+        'manager_id',
         'name',
+        'description',
         'department_code',
         'status',
+        'sort_order',
     ];
 
     protected function casts(): array
     {
         return [
             'is_global' => 'boolean',
-            'status' => \App\Enums\GeneralStatus::class,
+            'status' => GeneralStatus::class,
+            'sort_order' => 'integer',
         ];
     }
 
-    protected static function booted(): void
+    public function scopeOrdered(Builder $query): Builder
     {
-        static::saved(function (Department $department) {
-            if ($department->is_global) {
-                $firstCompanyId = $department->companies()->value('companies.id');
-                if ($firstCompanyId && $department->company_id !== $firstCompanyId) {
-                    $department->withoutEvents(function () use ($department, $firstCompanyId) {
-                        $department->updateQuietly(['company_id' => $firstCompanyId]);
-                    });
-                }
-            } else {
-                if ($department->company_id) {
-                    $department->companies()->syncWithoutDetaching([$department->company_id]);
-                }
-            }
-        });
+        return $query->orderBy('sort_order')->orderBy('id');
+    }
+
+    public function scopeRoots(Builder $query): Builder
+    {
+        return $query->whereNull('parent_id');
     }
 
     public function companies(): BelongsToMany
@@ -59,16 +64,22 @@ class Department extends Model
 
     public function getAssignedCompanyIds(): array
     {
-        if ($this->isGlobal()) {
-            return Company::pluck('id')->toArray();
+        $ids = $this->relationLoaded('companies')
+            ? $this->companies->modelKeys()
+            : $this->companies()->pluck('companies.id')->toArray();
+        if (! empty($ids)) {
+            return $ids;
         }
 
-        $ids = $this->companies()->pluck('companies.id')->toArray();
-        if (empty($ids) && $this->company_id) {
+        if ($this->is_global) {
+            return [];
+        }
+
+        if ($this->company_id) {
             return [$this->company_id];
         }
 
-        return $ids;
+        return [];
     }
 
     public function company(): BelongsTo
@@ -79,6 +90,11 @@ class Department extends Model
     public function parent(): BelongsTo
     {
         return $this->belongsTo(Department::class, 'parent_id');
+    }
+
+    public function manager(): BelongsTo
+    {
+        return $this->belongsTo(Employee::class, 'manager_id');
     }
 
     public function children(): HasMany

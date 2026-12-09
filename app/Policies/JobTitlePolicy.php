@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\JobTitle;
 use App\Models\User;
+use App\Services\Employees\JobTitleService;
 
 class JobTitlePolicy
 {
@@ -31,6 +32,7 @@ class JobTitlePolicy
 
     public function delete(User $user, JobTitle $model): bool
     {
-        return $user->can('delete_job_title');
+        return $user->can('delete_job_title')
+            && JobTitleService::archiveBlockMessage($model) === null;
     }
 }

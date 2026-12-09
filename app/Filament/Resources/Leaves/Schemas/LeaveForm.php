@@ -2,16 +2,21 @@
 
 namespace App\Filament\Resources\Leaves\Schemas;
 
+use App\Enums\GeneralStatus;
 use App\Enums\LeaveStatus;
-use App\Models\LeaveType;
-use App\Services\EmployeeSelectionService;
-use App\Services\LeaveBalanceService;
-use Carbon\Carbon;
+use App\Filament\Resources\LeaveTypes\Schemas\LeaveTypeForm;
+use App\Models\Setting;
+use App\Services\Employees\EmployeeSelectionService;
+use App\Services\Leaves\LeaveBalanceService;
+use App\Services\Leaves\LeaveTypeService;
+use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Support\HtmlString;
@@ -23,29 +28,39 @@ class LeaveForm
         return $schema
             ->columns(1)
             ->components([
-                // 1. تحديد طريقة اختيار الموظف والمصدر
                 EmployeeSelectionService::makeSelectionSection(),
 
-                // 2. بيانات طلب الإجازة
                 Section::make(__('leaves.sections.request_data'))
                     ->columns(3)
                     ->schema([
                         Select::make('leave_type_id')
                             ->label(__('leaves.fields.leave_type'))
-                            ->options(fn () => LeaveBalanceService::getLeaveTypeOptions())
+                            ->options(fn ($record) => LeaveBalanceService::getLeaveTypeOptions(includeId: $record?->leave_type_id))
                             ->default(fn () => LeaveBalanceService::getDedicatedAnnualLeaveTypeId())
                             ->searchable()
                             ->preload()
                             ->required()
                             ->live()
-                            ->afterStateUpdated(function (callable $get, callable $set, $record) {
-                                $empId = $get('employee_id');
-                                $typeId = $get('leave_type_id');
-                                if ($empId) {
-                                    $calc = LeaveBalanceService::calculateBalance($empId, $typeId, $record?->id);
-                                    $set('available_days_display', $calc['available_days']);
-                                }
-                            }),
+                            ->createOptionAction(fn (Action $action): Action => $action
+                                ->visible(fn (): bool => LeaveTypeService::canCreate())
+                                ->authorize(fn (): bool => LeaveTypeService::canCreate())
+                                ->modalHeading(__('leaves.leave_type_actions.create_heading'))
+                                ->modalWidth('2xl'))
+                            ->createOptionForm(fn (): array => LeaveTypeForm::quickManageFields())
+                            ->createOptionUsing(function (array $data): ?int {
+                                $leaveType = LeaveTypeService::create($data);
+                                $isSelectable = $leaveType->status === GeneralStatus::ACTIVE;
+
+                                Notification::make()
+                                    ->title(__('leaves.leave_type_actions.created_notification'))
+                                    ->body($isSelectable ? null : __('leaves.leave_type_actions.choose_active_type'))
+                                    ->success()
+                                    ->send();
+
+                                return $isSelectable ? $leaveType->id : null;
+                            })
+                            ->suffixAction(static::makeEditLeaveTypeAction())
+                            ->afterStateUpdated(fn (callable $get, callable $set, $record) => static::refreshAvailableDays($get, $set, $record)),
 
                         Select::make('status')
                             ->label(__('leaves.fields.status'))
@@ -58,32 +73,17 @@ class LeaveForm
                             ->label(__('leaves.fields.available_days'))
                             ->readOnly()
                             ->dehydrated(false)
-                            ->suffix(' ' . __('leaves.units.day'))
+                            ->suffix(' '.__('leaves.units.day'))
                             ->placeholder(__('leaves.fields.select_employee_first'))
-                            ->formatStateUsing(function ($state, callable $get, $record) {
-                                $empId = $get('employee_id');
-                                $typeId = $get('leave_type_id');
-                                if ($empId) {
-                                    $calc = LeaveBalanceService::calculateBalance($empId, $typeId, $record?->id);
-                                    return $calc['available_days'];
-                                }
-                                return $state;
-                            })
-                            ->afterStateHydrated(function ($component, callable $get, $record) {
-                                $empId = $get('employee_id');
-                                $typeId = $get('leave_type_id');
-                                if ($empId) {
-                                    $calc = LeaveBalanceService::calculateBalance($empId, $typeId, $record?->id);
-                                    $component->state($calc['available_days']);
-                                }
-                            })
+                            ->afterStateHydrated(fn (callable $get, callable $set, $record) => static::refreshAvailableDays($get, $set, $record))
                             ->helperText(function (callable $get, $record) {
                                 $empId = $get('employee_id');
                                 $typeId = $get('leave_type_id');
-                                if (!$empId) {
+                                if (! $empId || ! $typeId) {
                                     return null;
                                 }
                                 $calc = LeaveBalanceService::calculateBalance($empId, $typeId, $record?->id);
+
                                 return $calc['summary_text'];
                             }),
 
@@ -92,36 +92,14 @@ class LeaveForm
                             ->default(now())
                             ->required()
                             ->live()
-                            ->afterStateUpdated(function ($state, callable $get, callable $set) {
-                                $end = $get('end_date');
-                                if ($state && $end) {
-                                    try {
-                                        $s = Carbon::parse($state);
-                                        $e = Carbon::parse($end);
-                                        if ($e->greaterThanOrEqualTo($s)) {
-                                            $set('days', $s->diffInDays($e) + 1);
-                                        }
-                                    } catch (\Exception) {}
-                                }
-                            }),
+                            ->afterStateUpdated(fn (callable $get, callable $set) => static::syncEndDate($get, $set)),
 
                         DatePicker::make('end_date')
                             ->label(__('leaves.fields.end_date'))
                             ->default(now())
                             ->required()
                             ->live()
-                            ->afterStateUpdated(function ($state, callable $get, callable $set) {
-                                $start = $get('start_date');
-                                if ($start && $state) {
-                                    try {
-                                        $s = Carbon::parse($start);
-                                        $e = Carbon::parse($state);
-                                        if ($e->greaterThanOrEqualTo($s)) {
-                                            $set('days', $s->diffInDays($e) + 1);
-                                        }
-                                    } catch (\Exception) {}
-                                }
-                            }),
+                            ->afterStateUpdated(fn (callable $get, callable $set) => static::syncDays($get, $set)),
 
                         TextInput::make('days')
                             ->label(__('leaves.fields.days'))
@@ -129,16 +107,17 @@ class LeaveForm
                             ->minValue(1)
                             ->default(1)
                             ->dehydrateStateUsing(fn ($state) => max(1, (int) ($state ?: 1)))
-                            ->suffix(' ' . __('leaves.units.day'))
+                            ->suffix(' '.__('leaves.units.day'))
                             ->required()
-                            ->live()
+                            ->live(debounce: 500)
+                            ->afterStateUpdated(fn (callable $get, callable $set) => static::syncEndDate($get, $set))
                             ->rules([
                                 fn (callable $get, $record) => function (string $attribute, $value, \Closure $fail) use ($get, $record) {
                                     $empId = $get('employee_id');
                                     $typeId = $get('leave_type_id');
                                     if ($empId && $value) {
                                         $calc = LeaveBalanceService::calculateBalance($empId, $typeId, $record?->id);
-                                        if ($value > $calc['available_days'] && !LeaveBalanceService::canUserOverrideLeaveBalance()) {
+                                        if ($value > $calc['available_days'] && ! LeaveBalanceService::canUserOverrideLeaveBalance()) {
                                             $fail(__('leaves.validation.balance_exceeded_no_override', [
                                                 'days' => $value,
                                                 'available' => $calc['available_days'],
@@ -151,7 +130,7 @@ class LeaveForm
                                 $empId = $get('employee_id');
                                 $typeId = $get('leave_type_id');
                                 $days = (float) ($get('days') ?? 0);
-                                if (!$empId || !$days) {
+                                if (! $empId || ! $days) {
                                     return null;
                                 }
                                 $calc = LeaveBalanceService::calculateBalance($empId, $typeId, $record?->id);
@@ -161,14 +140,17 @@ class LeaveForm
                                             'days' => $days,
                                             'available' => $calc['available_days'],
                                         ]);
+
                                         return new HtmlString("<span style='color: #d97706; font-weight: 700;'>{$msg}</span>");
                                     } else {
                                         $msg = __('leaves.notifications.balance_exceeded_warning', [
                                             'available' => $calc['available_days'],
                                         ]);
+
                                         return new HtmlString("<span style='color: #dc2626; font-weight: 700;'>{$msg}</span>");
                                     }
                                 }
+
                                 return null;
                             }),
 
@@ -181,21 +163,24 @@ class LeaveForm
                         TextInput::make('rejection_reason')
                             ->label(__('leaves.fields.rejection_reason'))
                             ->placeholder(__('leaves.fields.rejection_reason_placeholder'))
-                            ->visible(fn (callable $get) => $get('status') === 'rejected')
+                            ->visible(function (callable $get): bool {
+                                $status = $get('status');
+
+                                return ($status instanceof BackedEnum ? $status->value : $status) === LeaveStatus::REJECTED->value;
+                            })
                             ->columnSpan(1),
 
                         FileUpload::make('attachment_file')
                             ->label(__('leaves.fields.attachments'))
                             ->disk('public')
                             ->directory('leaves')
-                            ->acceptedFileTypes(\App\Models\Setting::getAllowedUploadMimeTypes())
-                            ->maxSize(\App\Models\Setting::getMaxUploadSizeKb())
+                            ->acceptedFileTypes(Setting::getAllowedUploadMimeTypes())
+                            ->maxSize(Setting::getMaxUploadSizeKb())
                             ->openable()
                             ->downloadable()
                             ->columnSpanFull(),
                     ]),
 
-                // 3. بيانات العودة ومباشرة العمل (في وضع التعديل فقط)
                 Section::make(__('leaves.sections.return_data'))
                     ->description(__('leaves.sections.return_data_desc'))
                     ->icon('heroicon-o-arrow-left-on-rectangle')
@@ -212,47 +197,95 @@ class LeaveForm
                             ->label(__('leaves.fields.return_diff_info'))
                             ->disabled()
                             ->dehydrated(false)
-                            ->afterStateHydrated(function (callable $set, $record) {
-                                if ($record && $record->actual_return_date && $record->end_date) {
-                                    $diff = $record->end_date->diffInDays($record->actual_return_date, false);
-                                    $unit = abs($diff) == 1 ? __('leaves.units.day') : __('leaves.units.days');
-                                    if ($diff < 0) {
-                                        $set('return_difference_info', __('leaves.return_statuses.early', ['days' => abs($diff), 'unit' => $unit]) . ' ✓');
-                                    } elseif ($diff === 0) {
-                                        $set('return_difference_info', __('leaves.return_statuses.on_time') . ' ✓');
-                                    } else {
-                                        $set('return_difference_info', __('leaves.return_statuses.late', ['days' => $diff, 'unit' => $unit]) . ' ⚠️');
-                                    }
-                                } elseif ($record && $record->end_date && now()->startOfDay()->greaterThan($record->end_date)) {
-                                    $d = $record->end_date->diffInDays(now()->startOfDay());
-                                    $unit = $d == 1 ? __('leaves.units.day') : __('leaves.units.days');
-                                    $set('return_difference_info', __('leaves.return_statuses.overdue', ['days' => $d, 'unit' => $unit]) . ' ⚠️');
-                                } else {
-                                    $set('return_difference_info', __('leaves.fields.return_diff_pending'));
-                                }
-                            })
+                            ->afterStateHydrated(fn (callable $set, $record) => $set(
+                                'return_difference_info',
+                                LeaveBalanceService::formatReturnDifferenceInfo($record?->end_date, $record?->actual_return_date)
+                            ))
                             ->live()
-                            ->formatStateUsing(function (callable $get) {
-                                $actual = $get('actual_return_date');
-                                $end = $get('end_date');
-                                if ($actual && $end) {
-                                    try {
-                                        $a = Carbon::parse($actual)->startOfDay();
-                                        $e = Carbon::parse($end)->startOfDay();
-                                        $diff = $e->diffInDays($a, false);
-                                        $unit = abs($diff) == 1 ? __('leaves.units.day') : __('leaves.units.days');
-                                        if ($diff < 0) {
-                                            return __('leaves.return_statuses.early', ['days' => abs($diff), 'unit' => $unit]) . ' ✓';
-                                        } elseif ($diff === 0) {
-                                            return __('leaves.return_statuses.on_time') . ' ✓';
-                                        } else {
-                                            return __('leaves.return_statuses.late', ['days' => $diff, 'unit' => $unit]) . ' ⚠️';
-                                        }
-                                    } catch (\Exception) {}
-                                }
-                                return __('leaves.fields.return_diff_pending');
-                            }),
+                            ->formatStateUsing(fn (callable $get): string => LeaveBalanceService::formatReturnDifferenceInfo(
+                                $get('end_date'),
+                                $get('actual_return_date')
+                            )),
                     ]),
             ]);
+    }
+
+    /**
+     * Quick-edit suffix action for the currently selected leave type.
+     */
+    private static function makeEditLeaveTypeAction(): Action
+    {
+        return Action::make('edit_leave_type')
+            ->icon('heroicon-o-pencil-square')
+            ->tooltip(__('leaves.leave_type_actions.edit_tooltip'))
+            ->visible(fn (callable $get): bool => LeaveTypeService::findEditable($get('leave_type_id')) !== null)
+            ->authorize(fn (callable $get): bool => LeaveTypeService::findEditable($get('leave_type_id')) !== null)
+            ->modalHeading(__('leaves.leave_type_actions.edit_heading'))
+            ->modalWidth('2xl')
+            ->fillForm(fn (callable $get): array => LeaveTypeService::formData(
+                LeaveTypeService::findEditableOrFail($get('leave_type_id'))
+            ))
+            ->schema(fn (callable $get): array => LeaveTypeForm::quickManageFields(LeaveTypeService::findEditable($get('leave_type_id'))))
+            ->action(function (array $data, callable $get, callable $set, Select $component, $record): void {
+                $leaveType = LeaveTypeService::update(LeaveTypeService::findEditableOrFail($get('leave_type_id')), $data);
+                $clearSelection = $leaveType->status !== GeneralStatus::ACTIVE
+                    && ! $leaveType->isDedicatedAnnual()
+                    && $leaveType->id !== $record?->leave_type_id;
+
+                if ($clearSelection) {
+                    $set('leave_type_id', null);
+                }
+
+                static::refreshAvailableDays($get, $set, $record);
+                $component->refreshSelectedOptionLabel();
+
+                Notification::make()
+                    ->title(__('leaves.leave_type_actions.updated_notification'))
+                    ->body($clearSelection ? __('leaves.leave_type_actions.choose_active_type') : null)
+                    ->success()
+                    ->send();
+            });
+    }
+
+    /**
+     * Refresh the available balance display for the selected employee and leave type.
+     */
+    private static function refreshAvailableDays(callable $get, callable $set, $record): void
+    {
+        $empId = $get('employee_id');
+        $typeId = $get('leave_type_id');
+
+        if (! $empId || ! $typeId) {
+            $set('available_days_display', null);
+
+            return;
+        }
+
+        $calc = LeaveBalanceService::calculateBalance($empId, $typeId, $record?->id);
+        $set('available_days_display', $calc['available_days']);
+    }
+
+    /**
+     * Synchronize the leave end date based on start date and requested days.
+     */
+    public static function syncEndDate(callable $get, callable $set): void
+    {
+        $endDate = LeaveBalanceService::calculateEndDate($get('start_date'), $get('days'));
+        if ($endDate) {
+            $set('end_date', $endDate);
+        } elseif ($get('start_date') && $get('end_date')) {
+            static::syncDays($get, $set);
+        }
+    }
+
+    /**
+     * Synchronize the requested days count based on start and end dates.
+     */
+    public static function syncDays(callable $get, callable $set): void
+    {
+        $days = LeaveBalanceService::calculateDays($get('start_date'), $get('end_date'));
+        if ($days !== null) {
+            $set('days', $days);
+        }
     }
 }

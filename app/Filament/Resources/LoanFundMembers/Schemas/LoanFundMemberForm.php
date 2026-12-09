@@ -5,6 +5,8 @@ namespace App\Filament\Resources\LoanFundMembers\Schemas;
 use App\Enums\FundPaymentStatus;
 use App\Models\Employee;
 use App\Models\LoanFund;
+use App\Services\CompanyFormService;
+use App\Services\PhoneService;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -49,12 +51,13 @@ class LoanFundMemberForm
                             ->required()
                             ->reactive(),
 
-                        Select::make('employee_id')
-                            ->label(__('funds.loan_fund_members.fields.employee'))
-                            ->relationship('employee', 'id')
-                            ->getOptionLabelFromRecordUsing(fn ($record) => $record->user?->name ?? "Employee #{$record->id}")
-                            ->searchable()
-                            ->preload()
+                        CompanyFormService::makeEmployeeSelect(
+                            name: 'employee_id',
+                            label: __('funds.loan_fund_members.fields.employee'),
+                            required: false,
+                            saudiOnly: true,
+                            ignoreCompanyScope: true,
+                        )
                             ->visible(fn (callable $get) => $get('member_type') === 'employee')
                             ->reactive()
                             ->afterStateUpdated(function ($state, callable $set) {
@@ -63,7 +66,7 @@ class LoanFundMemberForm
                                     if ($employee) {
                                         $set('full_name', $employee->user?->name);
                                         $set('phone', $employee->user?->phone ?? $employee->phone);
-                                        $set('national_id', $employee->saudiDetail?->national_id ?? $employee->foreignDetail?->iqama_number);
+                                        $set('national_id', $employee->details?->national_id ?? $employee->saudiDetail?->national_id);
                                     }
                                 }
                             }),
@@ -75,9 +78,7 @@ class LoanFundMemberForm
                         TextInput::make('national_id')
                             ->label(__('funds.loan_fund_members.fields.national_id')),
 
-                        TextInput::make('phone')
-                            ->label(__('funds.loan_fund_members.fields.phone'))
-                            ->tel(),
+                        PhoneService::makeFormField('phone', __('funds.loan_fund_members.fields.phone')),
 
                         DatePicker::make('joined_date')
                             ->label(__('funds.loan_fund_members.fields.joined_date'))
@@ -86,7 +87,7 @@ class LoanFundMemberForm
                         Select::make('status')
                             ->label(__('funds.loan_fund_members.fields.status'))
                             ->options([
-                                'active'   => __('funds.enums.general_status.active'),
+                                'active' => __('funds.enums.general_status.active'),
                                 'inactive' => __('funds.enums.general_status.inactive'),
                             ])
                             ->default('active')
@@ -107,7 +108,7 @@ class LoanFundMemberForm
                             ->default(12)
                             ->minValue(1)
                             ->required()
-                            ->dehydrateStateUsing(fn ($state) => max(1, (int)($state ?: 12)))
+                            ->dehydrateStateUsing(fn ($state) => max(1, (int) ($state ?: 12)))
                             ->reactive()
                             ->afterStateUpdated(fn (callable $set, callable $get) => static::recalculate($set, $get)),
 
@@ -117,7 +118,7 @@ class LoanFundMemberForm
                             ->prefix('SAR')
                             ->default(0)
                             ->required()
-                            ->dehydrateStateUsing(fn ($state) => (float)($state ?? 0))
+                            ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0))
                             ->reactive()
                             ->afterStateUpdated(fn (callable $set, callable $get) => static::recalculate($set, $get)),
 
@@ -127,7 +128,7 @@ class LoanFundMemberForm
                             ->prefix('SAR')
                             ->disabled()
                             ->dehydrated()
-                            ->dehydrateStateUsing(fn ($state) => (float)($state ?? 0))
+                            ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0))
                             ->helperText(__('funds.loan_fund_members.helpers.total_annual_amount')),
 
                         TextInput::make('paid_amount')
@@ -135,7 +136,7 @@ class LoanFundMemberForm
                             ->numeric()
                             ->prefix('SAR')
                             ->default(0)
-                            ->dehydrateStateUsing(fn ($state) => (float)($state ?? 0))
+                            ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0))
                             ->reactive()
                             ->afterStateUpdated(fn (callable $set, callable $get) => static::recalculate($set, $get)),
 
@@ -145,7 +146,7 @@ class LoanFundMemberForm
                             ->prefix('SAR')
                             ->disabled()
                             ->dehydrated()
-                            ->dehydrateStateUsing(fn ($state) => (float)($state ?? 0))
+                            ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0))
                             ->helperText(__('funds.loan_fund_members.helpers.remaining_amount')),
 
                         Select::make('payment_status')
@@ -164,10 +165,10 @@ class LoanFundMemberForm
 
     public static function recalculate(callable $set, callable $get): void
     {
-        $count = max(1, (int)($get('installments_count') ?? 12));
-        $monthly = (float)($get('monthly_installment') ?? 0);
+        $count = max(1, (int) ($get('installments_count') ?? 12));
+        $monthly = (float) ($get('monthly_installment') ?? 0);
         $total = round($count * $monthly, 2);
-        $paid = (float)($get('paid_amount') ?? 0);
+        $paid = (float) ($get('paid_amount') ?? 0);
         $remaining = max(0, $total - $paid);
 
         $set('total_annual_amount', $total);

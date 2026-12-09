@@ -13,10 +13,14 @@ return [
     'funds_group' => 'Mutual Funds & Societies',
     'support_group' => 'Support & Helpdesk',
     'system_group' => 'Administration & Permissions',
-    'faq_group'    => 'FAQ & Support',
+    'faq_group' => 'FAQ & Support',
+    'mail_messages_group' => 'Mail & Messages',
+    'mail_rules_group' => 'Smart Filtering Rules',
+    'mail_accounts_group' => 'Accounts & Users',
     'tickets' => 'Support Tickets',
     'saudi_employees' => 'Saudi Employees',
     'foreign_employees' => 'Resident Employees (Non-Saudi)',
+    'temporary_employees' => 'Temporary Employment',
     'owners' => 'Owners & Partners',
     'companies' => 'Companies / Entities',
     'branches' => 'Branches',
@@ -28,17 +32,14 @@ return [
     'services_group' => 'Services & Customers',
     'customers' => 'Customers',
     'services' => 'Price List',
-    'invoices_group' => 'Invoices & Billing',
     'invoices' => 'Invoices',
     'invoice_types' => 'Invoice Types',
     'offers' => 'Price Offers',
 
-    'tasks_group' => 'Tasks & Operations',
     'tasks' => 'Tasks Catalog',
     'task_assignments' => 'Task Assignments & Tracking',
     'weekly_notes' => 'Weekly Notes',
 
-    'finance_group' => 'Finance & Accounting',
     'payment_collection_items' => 'Payment & Collection Items',
     'pos_devices' => 'POS Devices & Networks',
     'treasury_transactions' => 'Treasury & Vouchers',
@@ -56,9 +57,9 @@ return [
     'violation_regulations' => 'Violations Regulations',
 
     'manage_translations' => 'Manage Translations',
-    'smart_file_import'  => 'Attachments & AI Import',
-    'settings'           => 'System Settings',
-    'system_logs'        => 'System Logs (Log Viewer)',
+    'smart_file_import' => 'Attachments & AI Import',
+    'settings' => 'System Settings',
+    'system_logs' => 'System Logs (Log Viewer)',
 
     // Group 8: FAQ & Support
     'faqs' => 'Frequently Asked Questions',
@@ -71,6 +72,23 @@ return [
     'rosca_funds' => 'ROSCA Funds',
     'rosca_fund_members' => 'ROSCA Members',
     'rosca_fund_payments' => 'ROSCA Payment Sheet',
-    'rosca_fund_policy' => 'ROSCA Society Policy',
-];
+    // Support & Guide
+    'system_documentation' => 'System & Modules User Guide',
 
+    // Public Finance
+    'public_finance_and_services' => 'Public Finance & Services',
+
+    // Official Letters
+    'letters_group' => 'Official Letters & Correspondence',
+    'official_letters' => 'Official Letters',
+
+    // Performance
+    'company_department_performance' => 'Company & Department Performance',
+
+    // Asset Funds
+    'asset_funds' => 'Asset Funds',
+    'asset_fund_vouchers' => 'Deposit & Withdrawal Vouchers',
+    'asset_fund_statement' => 'Fund Movement Statement',
+    'directives' => 'Directives & Alerts',
+    'directive_categories' => 'Directive Categories',
+];

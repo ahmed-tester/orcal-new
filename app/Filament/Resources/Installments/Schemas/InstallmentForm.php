@@ -4,9 +4,12 @@ namespace App\Filament\Resources\Installments\Schemas;
 
 use App\Enums\InstallmentStatus;
 use App\Filament\Components\OrgSelect;
+use App\Filament\Resources\InstallmentTypes\Schemas\InstallmentTypeForm;
 use App\Models\Employee;
 use App\Models\Guarantor;
-use App\Models\InstallmentType;
+use App\Services\CompanyFormService;
+use App\Services\Installments\InstallmentTypeService;
+use App\Services\PhoneService;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -23,7 +26,6 @@ class InstallmentForm
         return $schema
             ->columns(1)
             ->components([
-                // 1. نوع المعاملة ومصدر المستفيد
                 Section::make(__('finance.installments.sections.type_and_source'))
                     ->description(__('finance.installments.sections.type_and_source_desc'))
                     ->icon('heroicon-o-adjustments-horizontal')
@@ -36,21 +38,30 @@ class InstallmentForm
                             ->label(__('finance.installments.fields.transaction_type'))
                             ->options([
                                 'installment' => __('finance.installments.toggle_options.installment'),
-                                'advance'     => __('finance.installments.toggle_options.advance'),
+                                'advance' => __('finance.installments.toggle_options.advance'),
                             ])
                             ->icons([
                                 'installment' => 'heroicon-m-calendar-days',
-                                'advance'     => 'heroicon-m-banknotes',
+                                'advance' => 'heroicon-m-banknotes',
                             ])
                             ->colors([
                                 'installment' => 'info',
-                                'advance'     => 'success',
+                                'advance' => 'success',
                             ])
                             ->default('installment')
                             ->inline()
                             ->grouped()
                             ->required()
                             ->reactive()
+                            ->afterStateUpdated(function ($state, callable $get, callable $set): void {
+                                $companyId = ($get('beneficiary_type') ?? 'internal') === 'internal'
+                                    ? $get('company_id')
+                                    : null;
+
+                                if (! InstallmentTypeService::isValidSelectionForInstallment($get('installment_type_id'), (string) ($state ?? 'installment'), $companyId)) {
+                                    $set('installment_type_id', null);
+                                }
+                            })
                             ->extraAttributes([
                                 'class' => '!w-full !max-w-full',
                             ]),
@@ -74,6 +85,15 @@ class InstallmentForm
                             ->grouped()
                             ->required()
                             ->reactive()
+                            ->afterStateUpdated(function ($state, callable $get, callable $set): void {
+                                $companyId = ($get('beneficiary_type') ?? 'internal') === 'internal'
+                                    ? $get('company_id')
+                                    : null;
+
+                                if (! InstallmentTypeService::isValidSelectionForInstallment($get('installment_type_id'), (string) ($state ?? 'installment'), $companyId)) {
+                                    $set('installment_type_id', null);
+                                }
+                            })
                             ->extraAttributes([
                                 'class' => '!w-full !max-w-full',
                             ]),
@@ -97,26 +117,26 @@ class InstallmentForm
                             ->columnSpanFull(),
                     ]),
 
-                // 2. في حال كان المستفيد من قائمة المنشآت (خدمات داخلية)
                 Section::make(__('finance.installments.sections.loan_info'))
                     ->description(__('finance.installments.sections.loan_info_desc'))
                     ->icon('heroicon-o-building-office-2')
                     ->columns(3)
                     ->visible(fn (callable $get) => ($get('beneficiary_type') ?? 'internal') === 'internal')
                     ->schema([
-                        OrgSelect::company('company_id', __('finance.installments.fields.company'), 'employee_id'),
+                        OrgSelect::company('company_id', __('finance.installments.fields.company'), 'employee_id')
+                            ->afterStateUpdated(function ($state, callable $get, callable $set): void {
+                                $set('employee_id', null);
 
-                        Select::make('employee_id')
-                            ->label(__('finance.installments.fields.employee'))
-                            ->relationship('employee', 'id', function ($query, callable $get) {
-                                $companyId = $get('company_id') ?? auth()->user()?->company_id ?? auth()->user()?->employee?->company_id;
-                                if ($companyId) {
-                                    $query->where('company_id', $companyId);
+                                if (! InstallmentTypeService::isValidSelectionForInstallment($get('installment_type_id'), (string) ($get('transaction_type') ?? 'installment'), $state)) {
+                                    $set('installment_type_id', null);
                                 }
-                            })
-                            ->getOptionLabelFromRecordUsing(fn ($record) => $record->user?->name ?? "موظف #{$record->id}")
-                            ->searchable()
-                            ->preload()
+                            }),
+
+                        CompanyFormService::makeEmployeeSelect(
+                            label: __('finance.installments.fields.employee'),
+                            required: false,
+                            companyFieldName: 'company_id',
+                        )
                             ->required(fn (callable $get) => ($get('beneficiary_type') ?? 'internal') === 'internal')
                             ->reactive()
                             ->afterStateUpdated(function ($state, callable $set) {
@@ -131,7 +151,6 @@ class InstallmentForm
                         static::getInstallmentTypeSelect(isRequired: true),
                     ]),
 
-                // 3. في حال كان المستفيد من خارج المنشآت (سجل قانوني كامل)
                 Section::make(__('finance.installments.sections.external_legal_info'))
                     ->description(__('finance.installments.sections.external_legal_info_desc'))
                     ->icon('heroicon-o-identification')
@@ -150,12 +169,8 @@ class InstallmentForm
                             ->required(fn (callable $get) => $get('beneficiary_type') === 'external')
                             ->maxLength(50),
 
-                        TextInput::make('external_phone')
-                            ->label(__('finance.installments.fields.external_phone'))
-                            ->placeholder(__('finance.installments.placeholders.external_phone'))
-                            ->tel()
-                            ->required(fn (callable $get) => $get('beneficiary_type') === 'external')
-                            ->maxLength(50),
+                        PhoneService::makeFormField('external_phone', __('finance.installments.fields.external_phone'))
+                            ->required(fn (callable $get) => $get('beneficiary_type') === 'external'),
 
                         TextInput::make('external_email')
                             ->label(__('finance.installments.fields.external_email'))
@@ -169,7 +184,6 @@ class InstallmentForm
                         static::getInstallmentTypeSelect(isRequired: false),
                     ]),
 
-                // 4. قسم الكفيل أو الضامن (مرتبط بجدول guarantors المعتمد في النظام)
                 Section::make(__('guarantors.section_title'))
                     ->description(__('guarantors.section_desc'))
                     ->icon('heroicon-o-user-group')
@@ -180,7 +194,7 @@ class InstallmentForm
                         Select::make('guarantor_id')
                             ->label(__('finance.installments.fields.guarantor'))
                             ->relationship('guarantor', 'name')
-                            ->getOptionLabelFromRecordUsing(fn ($record) => "{$record->name} " . ($record->national_id ? "({$record->national_id})" : '') . ($record->phone ? " - {$record->phone}" : ''))
+                            ->getOptionLabelFromRecordUsing(fn ($record) => "{$record->name} ".($record->national_id ? "({$record->national_id})" : '').($record->phone ? " - {$record->phone}" : ''))
                             ->searchable(['name', 'national_id', 'phone'])
                             ->preload()
                             ->createOptionModalHeading(__('guarantors.actions.create'))
@@ -208,11 +222,7 @@ class InstallmentForm
                                             ->placeholder(__('guarantors.placeholders.national_id'))
                                             ->maxLength(50),
 
-                                        TextInput::make('phone')
-                                            ->label(__('guarantors.fields.phone'))
-                                            ->placeholder(__('finance.installments.placeholders.external_phone'))
-                                            ->tel()
-                                            ->maxLength(50),
+                                        PhoneService::makeFormField('phone', __('guarantors.fields.phone')),
 
                                         TextInput::make('job_title')
                                             ->label(__('guarantors.fields.job_title'))
@@ -232,21 +242,21 @@ class InstallmentForm
                             ])
                             ->createOptionUsing(function (array $data, callable $get) {
                                 $companyId = $get('company_id') ?? auth()->user()?->company_id;
+
                                 return Guarantor::create([
-                                    'type'        => $data['type'] ?? 'external',
-                                    'company_id'  => $companyId,
-                                    'name'        => $data['name'],
+                                    'type' => $data['type'] ?? 'external',
+                                    'company_id' => $companyId,
+                                    'name' => $data['name'],
                                     'national_id' => $data['national_id'] ?? null,
-                                    'phone'       => $data['phone'] ?? null,
-                                    'job_title'   => $data['job_title'] ?? null,
-                                    'address'     => $data['address'] ?? null,
-                                    'notes'       => $data['notes'] ?? null,
-                                    'status'      => 'active',
+                                    'phone' => $data['phone'] ?? null,
+                                    'job_title' => $data['job_title'] ?? null,
+                                    'address' => $data['address'] ?? null,
+                                    'notes' => $data['notes'] ?? null,
+                                    'status' => 'active',
                                 ])->id;
                             }),
                     ]),
 
-                // 5. الخطة المالية والتقسيط
                 Section::make(__('finance.installments.sections.financial'))
                     ->description(__('finance.installments.sections.financial_desc'))
                     ->icon('heroicon-o-calculator')
@@ -258,9 +268,9 @@ class InstallmentForm
                             ->prefix('SAR')
                             ->default(0)
                             ->required()
-                            ->dehydrateStateUsing(fn ($state) => (float)($state ?? 0))
+                            ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0))
                             ->reactive()
-                            ->afterStateUpdated(fn ($state, callable $set, callable $get) => static::recalculateLoan($set, $get, (float)$state)),
+                            ->afterStateUpdated(fn ($state, callable $set, callable $get) => static::recalculateLoan($set, $get, (float) $state)),
 
                         TextInput::make('down_payment')
                             ->label(__('finance.installments.fields.down_payment'))
@@ -269,7 +279,7 @@ class InstallmentForm
                             ->default(0)
                             ->placeholder('0.00')
                             ->minValue(0)
-                            ->dehydrateStateUsing(fn ($state) => (float)($state ?? 0))
+                            ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0))
                             ->reactive()
                             ->afterStateUpdated(fn ($state, callable $set, callable $get) => static::recalculateLoan($set, $get)),
 
@@ -278,7 +288,7 @@ class InstallmentForm
                             ->numeric()
                             ->default(1)
                             ->minValue(1)
-                            ->dehydrateStateUsing(fn ($state) => max(1, (int)($state ?: 1)))
+                            ->dehydrateStateUsing(fn ($state) => max(1, (int) ($state ?: 1)))
                             ->reactive()
                             ->afterStateUpdated(fn ($state, callable $set, callable $get) => static::recalculateLoan($set, $get)),
 
@@ -287,15 +297,15 @@ class InstallmentForm
                             ->numeric()
                             ->prefix('SAR')
                             ->default(0)
-                            ->dehydrateStateUsing(fn ($state) => (float)($state ?? 0))
-                            ->helperText('يُحسب تلقائياً: (الإجمالي − الدفعة) ÷ الشهور'),
+                            ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0))
+                            ->helperText(__('finance.installments.placeholders.monthly_amount_helper')),
 
                         TextInput::make('paid_amount')
                             ->label(__('finance.installments.fields.paid_amount'))
                             ->numeric()
                             ->prefix('SAR')
                             ->default(0)
-                            ->dehydrateStateUsing(fn ($state) => (float)($state ?? 0))
+                            ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0))
                             ->reactive()
                             ->afterStateUpdated(fn ($state, callable $set, callable $get) => static::recalculateLoan($set, $get)),
 
@@ -306,7 +316,7 @@ class InstallmentForm
                             ->disabled()
                             ->dehydrated()
                             ->default(0)
-                            ->dehydrateStateUsing(fn ($state) => (float)($state ?? 0))
+                            ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0))
                             ->extraAttributes(['class' => 'font-bold text-lg text-amber-600']),
 
                         DatePicker::make('start_due_date')
@@ -316,12 +326,12 @@ class InstallmentForm
                         DatePicker::make('final_due_date')
                             ->label(__('finance.installments.fields.final_due_date')),
 
-                        Select::make('executed_by')
-                            ->label(__('finance.installments.fields.executed_by'))
-                            ->relationship('executor', 'id')
-                            ->getOptionLabelFromRecordUsing(fn ($record) => $record->user?->name ?? "موظف #{$record->id}")
-                            ->searchable()
-                            ->preload()
+                        CompanyFormService::makeEmployeeSelect(
+                            name: 'executed_by',
+                            label: __('finance.installments.fields.executed_by'),
+                            required: false,
+                            relationshipName: 'executor',
+                        )
                             ->default(fn () => auth()->user()?->employee?->id)
                             ->disabled(fn () => ! (auth()->user()?->isSuperAdmin() ?? false))
                             ->dehydrated(),
@@ -332,18 +342,17 @@ class InstallmentForm
                             ->columnSpanFull(),
                     ]),
 
-                // 6. التنبيهات والمتابعة
                 Section::make(__('finance.installments.sections.notification'))
                     ->description(__('finance.installments.sections.notification_desc'))
                     ->icon('heroicon-o-bell-alert')
                     ->columns(2)
                     ->schema([
-                        Select::make('notify_employee_id')
-                            ->label(__('finance.installments.fields.notify_employee'))
-                            ->relationship('notifyEmployee', 'id')
-                            ->getOptionLabelFromRecordUsing(fn ($record) => $record->user?->name ?? "موظف #{$record->id}")
-                            ->searchable()
-                            ->preload(),
+                        CompanyFormService::makeEmployeeSelect(
+                            name: 'notify_employee_id',
+                            label: __('finance.installments.fields.notify_employee'),
+                            required: false,
+                            relationshipName: 'notifyEmployee',
+                        ),
 
                         Textarea::make('notification_notes')
                             ->label(__('finance.installments.fields.notification_notes'))
@@ -355,10 +364,10 @@ class InstallmentForm
 
     public static function recalculateLoan(callable $set, callable $get, ?float $totalAmount = null): void
     {
-        $total = $totalAmount !== null ? $totalAmount : (float)($get('total_amount') ?? 0);
-        $down = (float)($get('down_payment') ?? 0);
-        $months = max(1, (int)($get('months_count') ?? 1));
-        $paid = (float)($get('paid_amount') ?? 0);
+        $total = $totalAmount !== null ? $totalAmount : (float) ($get('total_amount') ?? 0);
+        $down = (float) ($get('down_payment') ?? 0);
+        $months = max(1, (int) ($get('months_count') ?? 1));
+        $paid = (float) ($get('paid_amount') ?? 0);
 
         $netToPay = max(0, $total - $down);
         $monthly = round($netToPay / $months, 2);
@@ -368,82 +377,8 @@ class InstallmentForm
         $set('remaining_amount', $remaining);
     }
 
-    /**
-     * قائمة ذكية منسقة لأنواع الأقساط والسلف مجمعة بدون أقواس مشوهة مع فلترة تلقائية وزر إضافة سريع.
-     */
     public static function getInstallmentTypeSelect(bool $isRequired = true): Select
     {
-        return Select::make('installment_type_id')
-            ->label(fn (callable $get) => ($get('transaction_type') ?? 'installment') === 'advance' 
-                ? __('finance.installments.fields.advance_type') 
-                : __('finance.installments.fields.installment_type_only'))
-            ->options(function (callable $get) {
-                $transactionType = $get('transaction_type') ?? 'installment';
-                $companyId = $get('company_id') ?? auth()->user()?->company_id ?? auth()->user()?->employee?->company_id;
-
-                $query = InstallmentType::where('status', 'active')
-                    ->where(function ($q) use ($companyId) {
-                        $q->whereNull('company_id');
-                        if ($companyId) {
-                            $q->orWhere('company_id', $companyId);
-                        }
-                    });
-
-                if ($transactionType === 'advance') {
-                    $query->where(function ($q) {
-                        $q->where('category', 'advances')
-                          ->orWhere('name', 'like', '%سلف%');
-                    });
-                } else {
-                    $query->where(function ($q) {
-                        $q->whereIn('category', ['debts', 'others'])
-                          ->orWhere('name', 'not like', '%سلف%');
-                    });
-                }
-
-                $items = $query->get();
-
-                if ($items->isEmpty()) {
-                    $items = InstallmentType::where('status', 'active')->get();
-                }
-
-                $grouped = [];
-                foreach ($items as $item) {
-                    $categoryName = $item->category instanceof \App\Enums\InstallmentCategory
-                        ? $item->category->getLabel()
-                        : __('finance.payment_collection_items.categories.other');
-                    $grouped[$categoryName][$item->id] = $item->name;
-                }
-
-                return $grouped;
-            })
-            ->searchable()
-            ->preload()
-            ->reactive()
-            ->required($isRequired)
-            ->createOptionAction(fn ($action) => $action->modalWidth('xl'))
-            ->createOptionForm([
-                Grid::make(2)
-                    ->schema([
-                        TextInput::make('name')
-                            ->label(__('finance.installment_types.fields.name'))
-                            ->placeholder(__('finance.installments.placeholders.installment_type_name'))
-                            ->required(),
-                        Select::make('category')
-                            ->label(__('finance.installment_types.fields.category'))
-                            ->options(\App\Enums\InstallmentCategory::class)
-                            ->default(fn (callable $get) => ($get('transaction_type') ?? 'installment') === 'advance' ? 'advances' : 'others')
-                            ->required(),
-                    ]),
-            ])
-            ->createOptionUsing(function (array $data, callable $get) {
-                $companyId = $get('company_id') ?? auth()->user()?->company_id;
-                return InstallmentType::create([
-                    'name'       => $data['name'],
-                    'category'   => $data['category'],
-                    'company_id' => $companyId,
-                    'status'     => 'active',
-                ])->id;
-            });
+        return InstallmentTypeForm::makeQuickManageSelect($isRequired);
     }
 }

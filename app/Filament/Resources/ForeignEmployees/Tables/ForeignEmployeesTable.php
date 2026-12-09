@@ -2,16 +2,23 @@
 
 namespace App\Filament\Resources\ForeignEmployees\Tables;
 
-use App\Services\EmployeeAgeService;
+use App\Filament\Actions\EmployeePerformanceAction;
+use App\Filament\Components\OrgSelect;
+use App\Filament\Resources\ForeignEmployees\ForeignEmployeeResource;
+use App\Models\Guarantor;
+use App\Services\CompanyFormService;
+use App\Services\Employees\EmployeeAgeService;
+use App\Services\Employees\EmployeeServiceDurationService;
 use App\Services\PhoneService;
+use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
-use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Lang;
 
 class ForeignEmployeesTable
 {
@@ -37,16 +44,32 @@ class ForeignEmployeesTable
                     ->label(__('employees.fields.name'))
                     ->searchable()
                     ->sortable()
-                    ->description(fn ($record) => ($record->user?->phone ? '📱 ' . PhoneService::format($record->user->phone) : '') . ($record->user?->email ? ' | ✉️ ' . $record->user->email : '')),
+                    ->description(function ($record) {
+                        $parts = [];
+                        if (! empty($record->metadata['name_en'])) {
+                            $parts[] = '🔤 '.$record->metadata['name_en'];
+                        }
+                        if ($record->user?->phone) {
+                            $parts[] = '📱 '.PhoneService::format($record->user->phone);
+                        }
+                        if ($record->user?->email) {
+                            $parts[] = '✉️ '.$record->user->email;
+                        }
+
+                        return implode(' | ', $parts);
+                    }),
 
                 TextColumn::make('details.nationality')
                     ->label(__('employees.fields.nationality'))
                     ->searchable()
                     ->badge()
                     ->formatStateUsing(function (?string $state): string {
-                        if (!$state) return '—';
-                        return \Illuminate\Support\Facades\Lang::has('employees.nationalities.' . $state)
-                            ? __('employees.nationalities.' . $state)
+                        if (! $state) {
+                            return '—';
+                        }
+
+                        return Lang::has('employees.nationalities.'.$state)
+                            ? __('employees.nationalities.'.$state)
                             : $state;
                     })
                     ->color('info'),
@@ -65,31 +88,40 @@ class ForeignEmployeesTable
                     ->sortable()
                     ->badge()
                     ->color(function ($state) {
-                        if (!$state) return 'gray';
-                        $days = (int) \Carbon\Carbon::today()->diffInDays(\Carbon\Carbon::parse($state), false);
+                        if (! $state) {
+                            return 'gray';
+                        }
+                        $days = (int) Carbon::today()->diffInDays(Carbon::parse($state), false);
+
                         return match (true) {
                             $days < 0 || $days <= 30 => 'danger',
-                            $days <= 90              => 'warning',
-                            default                  => 'success',
+                            $days <= 90 => 'warning',
+                            default => 'success',
                         };
                     })
                     ->icon(function ($state) {
-                        if (!$state) return null;
-                        $days = (int) \Carbon\Carbon::today()->diffInDays(\Carbon\Carbon::parse($state), false);
+                        if (! $state) {
+                            return null;
+                        }
+                        $days = (int) Carbon::today()->diffInDays(Carbon::parse($state), false);
+
                         return match (true) {
-                            $days < 0   => 'heroicon-m-x-circle',
+                            $days < 0 => 'heroicon-m-x-circle',
                             $days <= 30 => 'heroicon-m-exclamation-triangle',
                             $days <= 90 => 'heroicon-m-clock',
-                            default     => 'heroicon-m-check-circle',
+                            default => 'heroicon-m-check-circle',
                         };
                     })
                     ->description(function ($state) {
-                        if (!$state) return null;
-                        $days = (int) \Carbon\Carbon::today()->diffInDays(\Carbon\Carbon::parse($state), false);
+                        if (! $state) {
+                            return null;
+                        }
+                        $days = (int) Carbon::today()->diffInDays(Carbon::parse($state), false);
+
                         return match (true) {
-                            $days < 0  => 'منتهية منذ ' . abs($days) . ' يوم',
+                            $days < 0 => 'منتهية منذ '.abs($days).' يوم',
                             $days == 0 => 'تنتهي اليوم',
-                            default    => 'متبقي ' . $days . ' يوم',
+                            default => 'متبقي '.$days.' يوم',
                         };
                     }),
 
@@ -98,9 +130,13 @@ class ForeignEmployeesTable
                     ->searchable()
                     ->sortable(),
 
-                TextColumn::make('jobTitle.name')
+                TextColumn::make('job_title')
                     ->label(__('employees.fields.job_title'))
-                    ->searchable(),
+                    ->state(fn ($record) => $record->metadata['job_title'] ?? $record->jobTitle?->name ?? '—'),
+
+                TextColumn::make('details.profession')
+                    ->label(__('employees.fields.profession'))
+                    ->placeholder('—'),
 
                 TextColumn::make('details.guarantor.name')
                     ->label(__('guarantors.single'))
@@ -119,6 +155,9 @@ class ForeignEmployeesTable
                     ->money('SAR')
                     ->sortable(),
 
+                EmployeeServiceDurationService::makeDaysServedTableColumn(),
+                EmployeeServiceDurationService::makeTerminationReasonTableColumn(),
+
                 TextColumn::make('status')
                     ->label(__('employees.fields.status'))
                     ->badge(),
@@ -128,7 +167,7 @@ class ForeignEmployeesTable
                     ->label(__('employees.fields.nationality'))
                     ->options(__('employees.nationalities'))
                     ->query(function ($query, array $data) {
-                        if (!empty($data['value'])) {
+                        if (! empty($data['value'])) {
                             $query->whereHas('details', function ($q) use ($data) {
                                 $q->where('nationality', $data['value']);
                             });
@@ -140,15 +179,16 @@ class ForeignEmployeesTable
                 SelectFilter::make('guarantor_id')
                     ->label(__('guarantors.filters.filter_by_guarantor'))
                     ->options(function () {
-                        $companyIds = \App\Services\CompanyFormService::getAuthorizedCompanyIds();
-                        $query = \App\Models\Guarantor::query()->where('status', 'active')->whereNotNull('name');
-                        if (!empty($companyIds)) {
+                        $companyIds = CompanyFormService::getAuthorizedCompanyIds();
+                        $query = Guarantor::query()->where('status', 'active')->whereNotNull('name');
+                        if (! empty($companyIds)) {
                             $query->whereIn('company_id', $companyIds);
                         }
+
                         return $query->pluck('name', 'id');
                     })
                     ->query(function ($query, array $data) {
-                        if (!empty($data['value'])) {
+                        if (! empty($data['value'])) {
                             $query->whereHas('details', function ($q) use ($data) {
                                 $q->where('guarantor_id', $data['value']);
                             });
@@ -157,8 +197,8 @@ class ForeignEmployeesTable
                     ->searchable()
                     ->preload(),
 
-                \App\Filament\Components\OrgSelect::tableFilterCompany('company_id', __('employees.fields.company')),
-                \App\Filament\Components\OrgSelect::tableFilterBranch('branch_id', __('employees.fields.branch')),
+                OrgSelect::tableFilterCompany('company_id', __('employees.fields.company')),
+                OrgSelect::tableFilterBranch('branch_id', __('employees.fields.branch')),
 
                 SelectFilter::make('department_id')
                     ->label(__('employees.fields.department'))
@@ -169,14 +209,23 @@ class ForeignEmployeesTable
                 SelectFilter::make('status')
                     ->label(__('employees.fields.status'))
                     ->options(__('employees.statuses')),
+
+                EmployeeServiceDurationService::makeTerminationReasonTableFilter(),
             ])
             ->recordActions([
                 EditAction::make()->label(__('employees.actions.edit')),
+                Action::make('viewProfile')
+                    ->label(__('employees.actions.view'))
+                    ->icon('heroicon-o-eye')
+                    ->visible(fn ($record) => ForeignEmployeeResource::hasPage('view')
+                        && \App\Filament\Resources\ForeignEmployees\Pages\ViewForeignEmployee::canAccess(['record' => $record]))
+                    ->url(fn ($record) => ForeignEmployeeResource::getUrl('view', ['record' => $record])),
+                EmployeePerformanceAction::make(ForeignEmployeeResource::class)->color('gray'),
                 Action::make('guarantor_report')
                     ->label(__('guarantors.single'))
                     ->icon('heroicon-o-shield-check')
                     ->color('info')
-                    ->visible(fn ($record) => !empty($record->details?->guarantor_id))
+                    ->visible(fn ($record) => ! empty($record->details?->guarantor_id))
                     ->tooltip('عرض تقرير الضامن والمكفولين')
                     ->url(fn ($record) => route('filament.admin.pages.general-reports', [
                         'reportType' => 'guarantors',

@@ -2,10 +2,9 @@
 
 namespace App\Filament\Resources\SaudiEmployees\Pages;
 
-use App\Enums\UserType;
+use App\Filament\Actions\EmployeesStatementAction;
 use App\Filament\Resources\ForeignEmployees\ForeignEmployeeResource;
 use App\Filament\Resources\SaudiEmployees\SaudiEmployeeResource;
-use App\Models\Employee;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
@@ -25,47 +24,47 @@ class ListSaudiEmployees extends ListRecords
     {
         return [
             CreateAction::make('create_saudi')
-                ->label('إضافة موظف سعودي')
+                ->label(__('employees.actions.create_saudi'))
                 ->icon('heroicon-o-user-plus')
                 ->color('success'),
 
             Action::make('create_foreign')
-                ->label('إضافة موظف غير سعودي')
+                ->label(__('employees.actions.create_foreign'))
                 ->icon('heroicon-o-globe-alt')
                 ->color('info')
                 ->url(ForeignEmployeeResource::getUrl('create')),
+
+            EmployeesStatementAction::make('all', 'saudi'),
         ];
+    }
+
+    public function getDefaultActiveTab(): string|int|null
+    {
+        return 'saudi';
     }
 
     public function getTabs(): array
     {
-        $baseQuery = Employee::query();
-        $user = auth()->user();
-        if ($user && ! $user->isSuperAdmin() && ! $user->hasRole('Super Admin')) {
-            $companyIds = \App\Services\CompanyFormService::getAuthorizedCompanyIds($user);
-            if (!empty($companyIds)) {
-                $baseQuery->whereIn('company_id', $companyIds);
-            }
-        }
+        $baseQuery = SaudiEmployeeResource::getEloquentQuery();
 
         $allCount = (clone $baseQuery)->count();
-        $saudiCount = (clone $baseQuery)->whereHas('user', fn ($q) => $q->where('user_type', UserType::SAUDI_EMPLOYEE))->count();
-        $foreignCount = (clone $baseQuery)->whereHas('user', fn ($q) => $q->where('user_type', UserType::FOREIGN_EMPLOYEE))->count();
+        $saudiCount = (clone $baseQuery)->saudi()->count();
+        $foreignCount = (clone $baseQuery)->foreign()->count();
 
         return [
-            'all' => Tab::make(__('employees.tabs.all'))
-                ->badge($allCount)
-                ->badgeColor('gray'),
-
             'saudi' => Tab::make(__('employees.tabs.saudi'))
-                ->modifyQueryUsing(fn (Builder $query) => $query->whereHas('user', fn ($q) => $q->where('user_type', UserType::SAUDI_EMPLOYEE)))
+                ->modifyQueryUsing(fn (Builder $query) => $query->saudi())
                 ->badge($saudiCount)
                 ->badgeColor('success'),
 
             'foreign' => Tab::make(__('employees.tabs.foreign'))
-                ->modifyQueryUsing(fn (Builder $query) => $query->whereHas('user', fn ($q) => $q->where('user_type', UserType::FOREIGN_EMPLOYEE)))
+                ->modifyQueryUsing(fn (Builder $query) => $query->foreign())
                 ->badge($foreignCount)
                 ->badgeColor('info'),
+
+            'all' => Tab::make(__('employees.tabs.all'))
+                ->badge($allCount)
+                ->badgeColor('gray'),
         ];
     }
 }

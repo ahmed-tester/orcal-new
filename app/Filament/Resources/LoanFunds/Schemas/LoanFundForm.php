@@ -3,7 +3,7 @@
 namespace App\Filament\Resources\LoanFunds\Schemas;
 
 use App\Enums\FundGeneralStatus;
-use App\Filament\Components\OrgSelect;
+use App\Services\CompanyFormService;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -32,8 +32,6 @@ class LoanFundForm
                             ->label(__('funds.loan_funds.fields.fund_name'))
                             ->required(),
 
-                        OrgSelect::company('company_id', __('funds.loan_funds.fields.company')),
-
                         TextInput::make('target_amount')
                             ->label(__('funds.loan_funds.fields.target_amount'))
                             ->numeric()
@@ -46,7 +44,7 @@ class LoanFundForm
                             ->label(__('funds.loan_funds.fields.installment_period'))
                             ->options([
                                 'monthly' => __('funds.enums.installment_period.monthly'),
-                                'yearly'  => __('funds.enums.installment_period.yearly'),
+                                'yearly' => __('funds.enums.installment_period.yearly'),
                             ])
                             ->default('monthly')
                             ->required(),
@@ -81,15 +79,14 @@ class LoanFundForm
                             ->default(FundGeneralStatus::ACTIVE->value)
                             ->required(),
 
-                        Select::make('trustee_employee_id')
-                            ->label(__('funds.loan_funds.fields.trustee_employee'))
-                            ->relationship('trusteeEmployee', 'id')
-                            ->getOptionLabelFromRecordUsing(fn ($record) => $record->user?->name ?? "Employee #{$record->id}")
-                            ->searchable()
-                            ->preload(),
-
-                        TextInput::make('trustee_name')
-                            ->label(__('funds.loan_funds.fields.trustee_name')),
+                        CompanyFormService::makeEmployeeSelect(
+                            name: 'trustee_employee_id',
+                            label: __('funds.loan_funds.fields.trustee_employee'),
+                            required: false,
+                            relationshipName: 'trusteeEmployee',
+                            saudiOnly: true,
+                            ignoreCompanyScope: true,
+                        ),
                     ]),
 
                 Section::make(__('funds.loan_funds.sections.rules'))

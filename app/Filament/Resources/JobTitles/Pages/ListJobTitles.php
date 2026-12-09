@@ -3,7 +3,6 @@
 namespace App\Filament\Resources\JobTitles\Pages;
 
 use App\Filament\Resources\JobTitles\JobTitleResource;
-use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
 
 class ListJobTitles extends ListRecords
@@ -13,7 +12,8 @@ class ListJobTitles extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
-            CreateAction::make(),
+            // Re-enable with the standalone create route if that flow is restored.
+            // \Filament\Actions\CreateAction::make(),
         ];
     }
 }

@@ -2,8 +2,6 @@
 
 namespace App\Filament\Resources\JobTitles;
 
-use App\Filament\Resources\JobTitles\Pages\CreateJobTitle;
-use App\Filament\Resources\JobTitles\Pages\EditJobTitle;
 use App\Filament\Resources\JobTitles\Pages\ListJobTitles;
 use App\Filament\Resources\JobTitles\Schemas\JobTitleForm;
 use App\Filament\Resources\JobTitles\Tables\JobTitlesTable;
@@ -19,6 +17,8 @@ class JobTitleResource extends Resource
     use HasCompanyScope;
 
     protected static ?string $model = JobTitle::class;
+
+    protected static bool $shouldRegisterNavigation = false;
 
     protected static ?int $navigationSort = 1;
 
@@ -65,8 +65,9 @@ class JobTitleResource extends Resource
     {
         return [
             'index' => ListJobTitles::route('/'),
-            'create' => CreateJobTitle::route('/create'),
-            'edit' => EditJobTitle::route('/{record}/edit'),
+            // Creation and editing run from the employee forms with both permissions checked.
+            // 'create' => Pages\CreateJobTitle::route('/create'),
+            // 'edit' => Pages\EditJobTitle::route('/{record}/edit'),
         ];
     }
 }

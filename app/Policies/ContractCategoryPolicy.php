@@ -31,6 +31,8 @@ class ContractCategoryPolicy
 
     public function delete(User $user, ContractCategory $model): bool
     {
-        return $user->can('manage_contract_categories');
+        return $user->can('manage_contract_categories')
+            && ! $model->isProtectedQuotation()
+            && $model->offers()->doesntExist();
     }
 }

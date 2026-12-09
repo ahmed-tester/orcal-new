@@ -2,7 +2,13 @@
 
 namespace App\Filament\Resources\ForeignEmployees\Schemas;
 
-use App\Services\EmployeeAgeService;
+use App\Models\Company;
+use App\Models\Employee;
+use App\Models\Setting;
+use App\Models\User;
+use App\Services\CompanyFormService;
+use App\Services\Employees\EmployeeAgeService;
+use App\Services\Employees\EmployeeServiceDurationService;
 use App\Services\PhoneService;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
@@ -12,6 +18,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Spatie\Permission\Models\Role;
 
 class ForeignEmployeeForm
 {
@@ -26,15 +33,29 @@ class ForeignEmployeeForm
                     ->columns(3)
                     ->schema([
                         TextInput::make('user_name')
-                            ->label(__('employees.fields.name_foreign'))
+                            ->label(__('employees.fields.name_ar'))
+                            ->placeholder(__('employees.placeholders.name'))
                             ->required(),
+
+                        TextInput::make('name_en')
+                            ->label(__('employees.fields.name_en'))
+                            ->placeholder(__('employees.placeholders.name_en')),
 
                         TextInput::make('user_email')
                             ->label(__('employees.fields.email'))
                             ->email()
-                            ->required(),
+                            ->required()
+                            ->unique(User::class, 'email', ignoreRecord: false, modifyRuleUsing: function ($rule, $record) {
+                                return $record?->user_id ? $rule->ignore($record->user_id) : $rule;
+                            }),
 
-                        PhoneService::makeFormField('user_phone', __('employees.fields.phone')),
+                        PhoneService::makeFormField('user_phone', __('employees.fields.phone'))
+                            ->nullable()
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(fn ($state, callable $set) => $set('user_phone', PhoneService::normalize($state) ?? $state))
+                            ->unique(User::class, 'phone', ignoreRecord: false, modifyRuleUsing: function ($rule, $record) {
+                                return $record?->user_id ? $rule->ignore($record->user_id) : $rule;
+                            }),
 
                         Select::make('nationality')
                             ->label(__('employees.fields.nationality'))
@@ -84,6 +105,11 @@ class ForeignEmployeeForm
                             ->native(false)
                             ->required(),
 
+                        TextInput::make('profession')
+                            ->label(__('employees.fields.profession'))
+                            ->placeholder(__('employees.placeholders.profession'))
+                            ->maxLength(255),
+
                         TextInput::make('passport_number')
                             ->label(__('employees.fields.passport_number')),
 
@@ -101,9 +127,6 @@ class ForeignEmployeeForm
                         DatePicker::make('work_permit_expiry')
                             ->label(__('employees.fields.work_permit_expiry'))
                             ->native(false),
-
-                        // TextInput::make('sponsor_name')
-                        //     ->label(__('employees.fields.sponsor_name')),
 
                         DatePicker::make('last_leave_return_date')
                             ->label(__('employees.fields.last_leave_return_date'))
@@ -132,11 +155,12 @@ class ForeignEmployeeForm
                             ->label(__('guarantors.fields.guarantor_company'))
                             ->placeholder(__('guarantors.placeholders.guarantor_company'))
                             ->options(function () {
-                                $authorized = \App\Services\CompanyFormService::getAuthorizedCompanyIds();
-                                $query = \App\Models\Company::query();
-                                if (!empty($authorized)) {
+                                $authorized = CompanyFormService::getAuthorizedCompanyIds();
+                                $query = Company::query();
+                                if (! empty($authorized)) {
                                     $query->whereIn('id', $authorized);
                                 }
+
                                 return $query->orderBy('trade_name')->pluck('trade_name', 'id')->toArray();
                             })
                             ->searchable()
@@ -160,7 +184,7 @@ class ForeignEmployeeForm
                             ->placeholder(__('guarantors.placeholders.employee_select'))
                             ->options(function ($get, $record) {
                                 $guarantorCompanyId = $get('guarantor_company_id');
-                                $query = \App\Models\Employee::query()
+                                $query = Employee::query()
                                     ->with(['user', 'details', 'company'])
                                     ->where('status', 'active');
 
@@ -173,8 +197,8 @@ class ForeignEmployeeForm
                                 } else {
                                     $user = auth()->user();
                                     if ($user && ! $user->isSuperAdmin()) {
-                                        $authorized = \App\Services\CompanyFormService::getAuthorizedCompanyIds($user);
-                                        if (!empty($authorized)) {
+                                        $authorized = CompanyFormService::getAuthorizedCompanyIds($user);
+                                        if (! empty($authorized)) {
                                             $query->whereIn('company_id', $authorized);
                                         }
                                     }
@@ -184,7 +208,8 @@ class ForeignEmployeeForm
                                     $name = $emp->user?->name ?? $emp->employee_number ?? "#{$emp->id}";
                                     $idNum = $emp->details?->national_id ?? $emp->details?->iqama_number;
                                     $companyName = (! $guarantorCompanyId && $emp->company) ? " [{$emp->company->trade_name}]" : '';
-                                    $label = $name . ($idNum ? " ({$idNum})" : '') . $companyName;
+                                    $label = $name.($idNum ? " ({$idNum})" : '').$companyName;
+
                                     return [$emp->id => $label];
                                 });
                             })
@@ -200,9 +225,10 @@ class ForeignEmployeeForm
                                     $set('guarantor_nationality', null);
                                     $set('guarantor_job_title', null);
                                     $set('guarantor_address', null);
+
                                     return;
                                 }
-                                $emp = \App\Models\Employee::with(['user', 'details', 'jobTitle', 'company'])->find($state);
+                                $emp = Employee::with(['user', 'details', 'jobTitle', 'company'])->find($state);
                                 if ($emp) {
                                     if ($emp->company_id && ! $get('guarantor_company_id')) {
                                         $set('guarantor_company_id', $emp->company_id);
@@ -270,19 +296,16 @@ class ForeignEmployeeForm
                     ->icon('heroicon-o-briefcase')
                     ->columns(3)
                     ->schema([
-                        \App\Services\CompanyFormService::makeCompanySelect(),
-                        \App\Services\CompanyFormService::makeBranchSelect(),
-                        \App\Services\CompanyFormService::makeDepartmentSelect(),
-                        \App\Services\CompanyFormService::makeJobTitleSelect(),
+                        CompanyFormService::makeCompanySelect(),
+                        CompanyFormService::makeBranchSelect(),
+                        CompanyFormService::makeDepartmentSelect(),
+                        TextInput::make('job_title')
+                            ->label(__('employees.fields.job_title')),
 
                         Select::make('employment_type')
                             ->label(__('employees.fields.employment_type'))
                             ->options(__('employees.employment_types'))
                             ->default('full_time'),
-
-                        DatePicker::make('hire_date')
-                            ->label(__('employees.fields.hire_date'))
-                            ->native(false),
 
                         TextInput::make('annual_leave_days')
                             ->label(__('employees.fields.annual_leave_days'))
@@ -293,10 +316,6 @@ class ForeignEmployeeForm
                             ->helperText(__('employees.fields.annual_leave_days_helper'))
                             ->required(),
 
-                        DatePicker::make('contract_end_date')
-                            ->label(__('employees.fields.contract_end_date'))
-                            ->native(false),
-
                         TextInput::make('contract_duration')
                             ->label(__('employees.fields.contract_duration')),
 
@@ -305,6 +324,8 @@ class ForeignEmployeeForm
                             ->options(__('employees.statuses'))
                             ->default('active')
                             ->required(),
+
+                        ...EmployeeServiceDurationService::makeFormFields(),
                     ]),
 
                 Section::make(__('employees.sections.financial_info'))
@@ -317,7 +338,7 @@ class ForeignEmployeeForm
                             ->numeric()
                             ->prefix(__('employees.fields.currency_sar'))
                             ->default(0)
-                            ->dehydrateStateUsing(fn ($state) => (float)($state ?? 0)),
+                            ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0)),
 
                         TextInput::make('bank_iban')
                             ->label(__('employees.fields.bank_iban')),
@@ -341,24 +362,24 @@ class ForeignEmployeeForm
                         FileUpload::make('iqama_file')
                             ->label(__('employees.fields.iqama_file'))
                             ->directory('employees/iqamas')
-                            ->acceptedFileTypes(\App\Models\Setting::getAllowedUploadMimeTypes())
-                            ->maxSize(\App\Models\Setting::getMaxUploadSizeKb())
+                            ->acceptedFileTypes(Setting::getAllowedUploadMimeTypes())
+                            ->maxSize(Setting::getMaxUploadSizeKb())
                             ->openable()
                             ->downloadable(),
 
                         FileUpload::make('passport_file')
                             ->label(__('employees.fields.passport_file'))
                             ->directory('employees/passports')
-                            ->acceptedFileTypes(\App\Models\Setting::getAllowedUploadMimeTypes())
-                            ->maxSize(\App\Models\Setting::getMaxUploadSizeKb())
+                            ->acceptedFileTypes(Setting::getAllowedUploadMimeTypes())
+                            ->maxSize(Setting::getMaxUploadSizeKb())
                             ->openable()
                             ->downloadable(),
 
                         FileUpload::make('contract_file')
                             ->label(__('employees.fields.contract_file'))
                             ->directory('employees/contracts')
-                            ->acceptedFileTypes(\App\Models\Setting::getAllowedUploadMimeTypes())
-                            ->maxSize(\App\Models\Setting::getMaxUploadSizeKb())
+                            ->acceptedFileTypes(Setting::getAllowedUploadMimeTypes())
+                            ->maxSize(Setting::getMaxUploadSizeKb())
                             ->openable()
                             ->downloadable(),
 
@@ -375,7 +396,7 @@ class ForeignEmployeeForm
                     ->schema([
                         Select::make('roles')
                             ->label(__('employees.fields.role_label'))
-                            ->options(fn () => \Spatie\Permission\Models\Role::where('name', '!=', 'Super Admin')->pluck('name', 'name'))
+                            ->options(fn () => Role::where('name', '!=', 'Super Admin')->pluck('name', 'name'))
                             ->multiple()
                             ->searchable()
                             ->preload()

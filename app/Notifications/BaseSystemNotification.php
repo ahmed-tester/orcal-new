@@ -2,47 +2,141 @@
 
 namespace App\Notifications;
 
-use App\Channels\SmsChannel;
-use App\Channels\TelegramChannel;
+use App\Models\User;
+use App\Notifications\Channels\DeduplicatedDatabaseChannel;
+use App\Services\Notifications\NotificationDispatcher;
+use App\Services\Notifications\NotificationRecipientService;
+use App\Services\Notifications\OperationsNotificationDiagnostics;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Notifications\Notification;
 
-class BaseSystemNotification extends Notification
+class BaseSystemNotification extends Notification implements ShouldQueue
 {
     use Queueable;
 
+    /**
+     * The number of times the job may be attempted.
+     */
+    public int $tries = 3;
+
+    /**
+     * The number of seconds the job can run before timing out.
+     */
+    public int $timeout = 60;
+
+    /**
+     * Backoff delay between retry attempts in seconds.
+     */
+    public int $backoff = 10;
+
+    public string $eventKey;
+
+    public array $placeholders = [];
+
+    public ?string $customMessage = null;
+
+    public ?string $customTitle = null;
+
+    public ?string $actionUrl = null;
+
+    public ?string $recordType = null;
+
+    public int|string|null $recordId = null;
+
+    public ?string $icon = 'heroicon-o-bell';
+
+    public ?string $color = 'primary';
+
+    public array $context = [];
+
     public function __construct(
-        public string $eventKey,
-        public array $placeholders = [],
-        public ?string $customMessage = null,
-        public ?string $customTitle = null,
-        public ?string $actionUrl = null
-    ) {}
+        string $eventKey,
+        array $placeholders = [],
+        ?string $customMessage = null,
+        ?string $customTitle = null,
+        ?string $actionUrl = null,
+        ?string $recordType = null,
+        int|string|null $recordId = null,
+        ?string $icon = 'heroicon-o-bell',
+        ?string $color = 'primary',
+        array $context = [],
+    ) {
+        $this->eventKey = $eventKey;
+        $this->placeholders = $placeholders;
+        $this->customMessage = $customMessage;
+        $this->customTitle = $customTitle;
+        $this->actionUrl = $actionUrl;
+        $this->recordType = $recordType;
+        $this->recordId = $recordId;
+        $this->icon = $icon;
+        $this->color = $color;
+        $this->context = $context;
+        $this->afterCommit = true;
+    }
 
     /**
      * Get the notification's delivery channels.
+     * Centralized guard: Database channel only.
      *
-     * @return array<int, string|class-string>
+     * @return array<int, string>
      */
     public function via(mixed $notifiable): array
     {
-        $configuredChannels = config("notifications.events.{$this->eventKey}.channels")
-            ?? config('notifications.default_channels', ['database']);
+        OperationsNotificationDiagnostics::notification('delivery_channels_resolved', $this, [
+            'recipient_id' => $notifiable instanceof User ? $notifiable->id : null,
+            'active' => $notifiable instanceof User && $notifiable->status === 'active',
+        ]);
 
-        $channels = [];
-
-        foreach ($configuredChannels as $channel) {
-            match ($channel) {
-                'database', 'db' => $channels[] = 'database',
-                'mail', 'email'  => $channels[] = 'mail',
-                'telegram'       => $channels[] = TelegramChannel::class,
-                'sms'            => $channels[] = SmsChannel::class,
-                default          => null,
-            };
+        if (! ($notifiable instanceof User) || $notifiable->status !== 'active') {
+            return [];
         }
 
-        return array_unique($channels);
+        return ! empty($this->context['dedup_key'])
+            ? [DeduplicatedDatabaseChannel::class]
+            : ['database'];
+    }
+
+    public function shouldSend(mixed $notifiable, string $channel): bool
+    {
+        OperationsNotificationDiagnostics::notification('delivery_started', $this, [
+            'recipient_id' => $notifiable instanceof User ? $notifiable->id : null,
+            'channel' => $channel,
+        ]);
+        if (! in_array($channel, ['database', DeduplicatedDatabaseChannel::class], true)
+            || ! $notifiable instanceof User || $notifiable->status !== 'active'
+            || ! $this->recordType || ! is_subclass_of($this->recordType, Model::class)) {
+            OperationsNotificationDiagnostics::notification('delivery_denied', $this, ['reason' => 'invalid_channel_recipient_or_record_type']);
+
+            return false;
+        }
+
+        $record = $this->recordType::query()->find($this->recordId);
+
+        $reason = $record === null ? 'record_missing' : null;
+        $allowed = $record !== null && NotificationRecipientService::isUserEligibleToReceive(
+            $notifiable,
+            $record,
+            NotificationRecipientService::resolveDefaultUpdatePermissions($record),
+            NotificationRecipientService::resolveCompanyId($record),
+            NotificationRecipientService::resolveBranchId($record),
+            $reason,
+            $this->context,
+        );
+        OperationsNotificationDiagnostics::notification($allowed ? 'delivery_allowed' : 'delivery_denied', $this, [
+            'recipient_id' => $notifiable->id,
+            'reason' => $reason,
+        ]);
+
+        return $allowed;
+    }
+
+    public function failed(\Throwable $exception): void
+    {
+        OperationsNotificationDiagnostics::notification('delivery_failed', $this, [
+            'exception_class' => $exception::class,
+        ]);
     }
 
     /**
@@ -50,20 +144,22 @@ class BaseSystemNotification extends Notification
      */
     public function toDatabase(mixed $notifiable): array
     {
-        $titleTemplate = $this->getLocalizedConfig('database.title') ?? 'إشعار جديد في النظام';
+        $titleTemplate = $this->getLocalizedConfig('database.title') ?? __('notifications.general.title');
         $bodyTemplate = $this->customMessage
             ?? $this->getLocalizedConfig('database.body')
-            ?? 'لديك إشعار جديد في النظام.';
+            ?? __('notifications.general.body');
 
         $title = $this->customTitle ?? $this->renderString($titleTemplate, $this->placeholders);
         $body = $this->renderString($bodyTemplate, $this->placeholders);
 
+        $resolvedUrl = NotificationDispatcher::resolveActionUrlForRecipient($this, $notifiable);
+
         $actions = [];
-        if ($this->actionUrl) {
+        if ($resolvedUrl) {
             $actions[] = [
                 'name' => 'view',
-                'label' => 'عرض التفاصيل',
-                'url' => $this->actionUrl,
+                'label' => __('notifications.general.view_details'),
+                'url' => $resolvedUrl,
                 'shouldOpenInNewTab' => false,
                 'shouldMarkAsRead' => true,
             ];
@@ -72,15 +168,18 @@ class BaseSystemNotification extends Notification
         return [
             'title' => $title,
             'body' => $body,
-            'icon' => 'heroicon-o-bell',
-            'iconColor' => 'primary',
-            'color' => 'primary',
-            'duration' => 5000,
+            'icon' => $this->icon ?: 'heroicon-o-bell',
+            'iconColor' => $this->color ?: 'primary',
+            'color' => $this->color ?: 'primary',
+            'duration' => 'persistent',
             'actions' => $actions,
             'format' => 'filament',
             'event_key' => $this->eventKey,
-            'action_url' => $this->actionUrl,
+            'record_type' => $this->recordType,
+            'record_id' => $this->recordId,
+            'action_url' => $resolvedUrl,
             'placeholders' => $this->placeholders,
+            'dedup_key' => $this->context['dedup_key'] ?? null,
             'created_at' => now()->toIso8601String(),
         ];
     }
@@ -91,50 +190,15 @@ class BaseSystemNotification extends Notification
     }
 
     /**
-     * Telegram notification payload.
-     */
-    public function toTelegram(mixed $notifiable): ?string
-    {
-        if ($this->customMessage) {
-            return $this->renderString($this->customMessage, $this->placeholders);
-        }
-
-        $template = $this->getLocalizedConfig('telegram');
-        if (!$template) {
-            return null;
-        }
-
-        return $this->renderString($template, $this->placeholders);
-    }
-
-
-
-    /**
-     * SMS notification payload.
-     */
-    public function toSms(mixed $notifiable): ?string
-    {
-        if ($this->customMessage) {
-            return $this->renderString($this->customMessage, $this->placeholders);
-        }
-
-        $template = $this->getLocalizedConfig('sms');
-        if (!$template) {
-            return null;
-        }
-
-        return $this->renderString($template, $this->placeholders);
-    }
-
-    /**
      * Render template string by substituting placeholders.
      */
     public function renderString(string $template, array $placeholders): string
     {
         $rendered = $template;
         foreach ($placeholders as $key => $value) {
-            $rendered = str_replace('{' . $key . '}', (string) ($value ?? ''), $rendered);
+            $rendered = str_replace('{'.$key.'}', (string) ($value ?? ''), $rendered);
         }
+
         return $rendered;
     }
 
@@ -151,6 +215,6 @@ class BaseSystemNotification extends Notification
             ?? config("{$path}.en")
             ?? config($path);
 
-        return is_string($config) ? $config : null;
+        return is_string($config) ? __($config) : null;
     }
 }

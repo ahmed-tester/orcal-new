@@ -24,6 +24,8 @@ class AttendanceDeviceResource extends Resource
 
     protected static ?int $navigationSort = 5;
 
+    protected static bool $shouldRegisterNavigation = false;
+
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-finger-print';
 
     public static function getModelLabel(): string

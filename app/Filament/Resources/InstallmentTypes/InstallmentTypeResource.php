@@ -2,8 +2,6 @@
 
 namespace App\Filament\Resources\InstallmentTypes;
 
-use App\Filament\Resources\InstallmentTypes\Pages\CreateInstallmentType;
-use App\Filament\Resources\InstallmentTypes\Pages\EditInstallmentType;
 use App\Filament\Resources\InstallmentTypes\Pages\ListInstallmentTypes;
 use App\Filament\Resources\InstallmentTypes\Schemas\InstallmentTypeForm;
 use App\Filament\Resources\InstallmentTypes\Tables\InstallmentTypesTable;
@@ -19,6 +17,8 @@ class InstallmentTypeResource extends Resource
     use HasCompanyScope;
 
     protected static ?string $model = InstallmentType::class;
+
+    protected static bool $shouldRegisterNavigation = false;
 
     protected static ?int $navigationSort = 3;
 
@@ -57,9 +57,10 @@ class InstallmentTypeResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'  => ListInstallmentTypes::route('/'),
-            'create' => CreateInstallmentType::route('/create'),
-            'edit'   => EditInstallmentType::route('/{record}/edit'),
+            'index' => ListInstallmentTypes::route('/'),
+            // Creation and editing run from the installment form with both permissions checked.
+            // 'create' => Pages\CreateInstallmentType::route('/create'),
+            // 'edit' => Pages\EditInstallmentType::route('/{record}/edit'),
         ];
     }
 }

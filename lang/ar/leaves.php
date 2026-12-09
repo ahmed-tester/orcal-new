@@ -7,7 +7,6 @@ return [
     'title' => 'إدارة الإجازات',
     'group' => 'إدارة شؤون الموظفين',
     'breadcrumb' => 'الموارد البشرية',
-
     'sections' => [
         'request_data' => 'بيانات طلب الإجازة',
         'employee_selection' => 'تحديد الموظف ومصدر البيانات',
@@ -21,7 +20,6 @@ return [
         'attachments_desc' => 'رفع التقارير الطبية أو الوثائق والمستندات المؤيدة للإجازة',
         'employee_selection_desc' => 'اختر مصدر جلب بيانات الموظف وفق الخيارات المتاحة',
     ],
-
     'selection' => [
         'mode_label' => 'طريقة جلب واختيار الموظف',
         'description' => 'اختر مصدر جلب بيانات الموظف وفق الخيارات المتاحة',
@@ -43,13 +41,107 @@ return [
         'id_iqama' => ':id',
         'id_national' => ':id',
     ],
-
     'summary' => [
+        'title' => 'ملخص إجازات وأرصدة الموظفين',
+        'create_record' => 'طلب إجازة جديد',
+        'detailed_view' => 'السجل التفصيلي للإجازات',
+        'summary_view' => 'ملخص الموظفين',
+        'manage_leave_types' => 'إدارة أنواع الإجازات',
         'annual_available' => 'رصيد الإجازة السنوية المتاح: :available يوم (مستحق تراكمياً: :accrued يوم عن مدة خدمة :months شهر برصيد :rate يوم/سنة محدد من شاشة الموظف — مستهلك تاريخياً: :used يوم)',
         'other_available' => 'رصيد :name المتاح: :available يوم (الرصيد السنوي: :quota يوم — المستهلك هذا العام: :used يوم)',
         'not_available' => '—',
+        'cards' => [
+            'total_employees' => 'إجمالي الموظفين',
+            'on_leave_today' => 'في إجازة اليوم',
+            'pending_requests' => 'طلبات بانتظار الاعتماد',
+            'total_used_days' => 'أيام مستهلكة (الفترة المختارة)',
+            'total_available_days' => 'إجمالي الرصيد السنوي المتاح',
+            'employees_count_unit' => 'موظف',
+            'days_unit' => 'يوم',
+            'requests_unit' => 'طلب',
+        ],
+        'filters' => [
+            'search' => 'تصفية وبحث في الإجازات والأرصدة',
+            'search_placeholder' => 'ابحث باسم الموظف، الرقم الوظيفي، أو الهوية/الإقامة...',
+            'year' => 'السنة',
+            'all_years' => 'كل السنوات',
+            'employment_status' => 'حالة الموظف',
+            'leave_filter' => 'حالة الإجازة',
+            'leave_filters' => [
+                'all' => 'جميع الحالات',
+                'on_leave' => 'في إجازة حالياً',
+                'has_pending' => 'لديه طلبات معلقة',
+            ],
+            'employment_statuses' => [
+                'active' => 'على رأس العمل (نشط)',
+                'inactive' => 'غير نشط',
+            ],
+            'export_excel' => 'تصدير CSV',
+        ],
+        'columns' => [
+            'number' => '#',
+            'employee' => 'الموظف',
+            'record_number' => 'الرقم الوظيفي',
+            'national_id' => 'الهوية / الإقامة',
+            'company' => 'المنشأة',
+            'branch' => 'الفرع',
+            'job_title' => 'المسمى الوظيفي',
+            'annual_rate' => 'المعدل السنوي',
+            'accrued_days' => 'المستحق تراكمياً',
+            'historical_used_days' => 'المستهلك تاريخياً',
+            'available_days' => 'الرصيد المتاح',
+            'year_used_days' => 'مستهلك الفترة',
+            'pending_leaves' => 'معلقة',
+            'status_today' => 'موقف اليوم',
+            'actions' => 'الإجراءات',
+            'view_details' => 'عرض السجل والتفاصيل',
+        ],
+        'status' => [
+            'working' => 'على رأس العمل',
+            'on_leave' => 'في إجازة',
+            'pending' => 'طلب معلق',
+        ],
+        'modal' => [
+            'title' => 'كشف أرصدة وسجل إجازات الموظف',
+            'hire_date' => 'تاريخ المباشرة:',
+            'service_duration' => 'مدة الخدمة:',
+            'months' => 'شهر',
+            'years' => 'سنة',
+            'annual_balance_card' => 'بيان رصيد الإجازة السنوية',
+            'annual_rate_label' => 'المعدل السنوي',
+            'accrued_label' => 'الرصيد المستحق',
+            'used_label' => 'المستهلك تاريخياً',
+            'available_label' => 'الرصيد المتبقي المتاح',
+            'current_leave' => 'الموظف في إجازة حالياً حتى تاريخ :date',
+            'history_tab' => 'سجل الإجازات المسجلة',
+            'no_leaves' => 'لا توجد إجازات مسجلة لهذا الموظف',
+            'view_attachment' => 'عرض المرفق',
+            'new_request_btn' => 'تقديم طلب إجازة للموظف',
+            'print_statement_btn' => 'طباعة كشف الإجازات',
+            'close' => 'إغلاق',
+            'quick_approve' => 'اعتماد الإجازة',
+            'confirm_rejection' => 'تأكيد الرفض',
+            'cancel_rejection' => 'إلغاء الرفض',
+            'quick_reject' => 'رفض',
+            'rejection_reason_prompt' => 'سبب الرفض (اختياري):',
+        ],
+        'print' => [
+            'summary_action' => 'طباعة الملخص',
+            'summary_title' => 'تقرير ملخص إجازات وأرصدة الموظفين',
+            'statement_title' => 'كشف حساب وأرصدة إجازات موظف',
+            'employee_info' => 'بيانات الموظف',
+            'balance_breakdown' => 'موقف الرصيد السنوي',
+            'leaves_history' => 'سجل حركات وطلبات الإجازات',
+            'print_date' => 'تاريخ الطباعة:',
+            'page' => 'صفحة',
+            'of' => 'من',
+            'signatures' => [
+                'employee' => 'توقيع الموظف',
+                'hr_manager' => 'مدير الموارد البشرية',
+                'general_manager' => 'المدير العام / الاعتماد',
+            ],
+        ],
     ],
-
     'fields' => [
         'record_number' => 'الرقم الوظيفي',
         'employee' => 'اسم الموظف',
@@ -69,6 +161,7 @@ return [
         'rejection_reason_placeholder' => 'أدخل سبب رفض طلب الإجازة...',
         'company' => 'المنشأة',
         'branch' => 'الفرع',
+        'job_title' => 'المسمى الوظيفي',
         'actual_return_date' => 'تاريخ العودة الفعلي',
         'actual_return_date_placeholder' => 'اختر تاريخ عودة الموظف للعمل',
         'return_status' => 'حالة العودة',
@@ -77,12 +170,10 @@ return [
         'attachments' => 'المرفقات والمستندات',
         'attachment_file' => 'ملف المرفق / التقرير الطبي أو الوثيقة المؤيدة',
     ],
-
     'units' => [
         'day' => 'يوم',
         'days' => 'أيام',
     ],
-
     'statuses' => [
         'pending' => 'معلقة قيد المراجعة',
         'pending_short' => 'معلقة',
@@ -91,18 +182,16 @@ return [
         'rejected' => 'مرفوضة',
         'cancelled' => 'ملغاة',
     ],
-
     'return_statuses' => [
-        'pending_approval'  => 'معلقة — بانتظار الموافقة',
-        'rejected'          => 'مرفوضة',
-        'cancelled'         => 'ملغاة',
-        'early'             => 'عاد مبكراً (:days :unit)',
-        'on_time'           => 'مكتملة',
-        'late'              => 'تأخير :days :unit',
-        'overdue'           => 'تأخر عن العودة (:days :unit)',
-        'on_leave'          => 'في إجازة',
+        'pending_approval' => 'معلقة — بانتظار الموافقة',
+        'rejected' => 'مرفوضة',
+        'cancelled' => 'ملغاة',
+        'early' => 'عاد مبكراً (:days :unit)',
+        'on_time' => 'مكتملة',
+        'late' => 'تأخير :days :unit',
+        'overdue' => 'تأخر عن العودة (:days :unit)',
+        'on_leave' => 'في إجازة',
     ],
-
     'actions' => [
         'save' => 'حفظ الإجازة',
         'update' => 'تحديث الإجازة',
@@ -126,8 +215,8 @@ return [
         'all_companies' => 'جميع المنشآت',
         'all_types' => 'جميع الأنواع',
     ],
-
     'notifications' => [
+        'invalid_status' => 'تم اتخاذ قرار بشأن هذا الطلب بالفعل. حدّث التفاصيل وحاول مجددًا.',
         'no_permission' => 'ليس لديك صلاحية تغيير أو اعتماد حالة الإجازة',
         'insufficient_balance' => 'رصيد الإجازات المتاح للموظف (:available يوم) غير كافٍ للموافقة على :days يوم!',
         'balance_exceeded' => 'رصيد الإجازات المتاح للموظف (:available يوم) لا يكفي لطلب :days يوم!',
@@ -147,7 +236,6 @@ return [
         'manager_override_warning' => '⚠️ تنبيه للمدير: الأيام المطلوبة (:days) تتجاوز الرصيد المتاح (:available يوم). مسموح لك بالتجاوز.',
         'balance_exceeded_warning' => '⛔ لا يمكن التجاوز: الرصيد المتاح نظاماً هو :available يوم فقط.',
     ],
-
     'validation' => [
         'employee_required' => 'يرجى اختيار الموظف',
         'leave_type_required' => 'يرجى اختيار نوع الإجازة',
@@ -156,7 +244,6 @@ return [
         'end_date_after_or_equal' => 'تاريخ النهاية يجب أن يكون بعد أو يساوي تاريخ البداية',
         'balance_exceeded_no_override' => 'عدد الأيام المطلوبة (:days يوم) يتجاوز الرصيد المتاح للموظف (:available يوم)، ولا تملك صلاحية تجاوز الرصيد المتاح.',
     ],
-
     'table' => [
         'search_placeholder' => 'بحث سريع باسم الموظف، نوع الإجازة، أو التاريخ...',
         'total_records' => 'إجمالي السجلات:',
@@ -172,5 +259,13 @@ return [
             'reason' => 'السبب',
             'status' => 'الحالة',
         ],
+    ],
+    'leave_type_actions' => [
+        'create_heading' => 'إضافة نوع إجازة جديد',
+        'edit_heading' => 'تعديل نوع الإجازة المختار',
+        'edit_tooltip' => 'تعديل نوع الإجازة المختار',
+        'created_notification' => 'تمت إضافة نوع الإجازة بنجاح',
+        'updated_notification' => 'تم تحديث نوع الإجازة بنجاح',
+        'choose_active_type' => 'اختر نوع إجازة نشطًا لحفظ الطلب.',
     ],
 ];

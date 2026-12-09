@@ -2,12 +2,12 @@
 
 namespace App\Filament\Resources\PayrollRecords\Pages;
 
-use App\Enums\PaymentStatus;
 use App\Filament\Resources\PayrollRecords\PayrollRecordResource;
 use App\Models\Company;
 use App\Models\Employee;
-use App\Models\PayrollRecord;
-use App\Services\PayrollCalculationService;
+use App\Models\Guarantor;
+use App\Services\CompanyFormService;
+use App\Services\Payroll\PayrollSheetService;
 use Carbon\Carbon;
 use Filament\Actions\CreateAction;
 use Filament\Forms\Components\Select;
@@ -15,7 +15,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class ListPayrollRecords extends ListRecords
 {
@@ -37,44 +37,93 @@ class ListPayrollRecords extends ListRecords
 
     // Mode 4: By Guarantor / Sponsor (Guarantor Table)
     public int|string|null $selectedGuarantorId = null;
+
     public ?string $selectedGuarantor = null;
 
     // Operation Type: 'payroll' (رواتب) or 'collection' (تحصيل)
     public string $operationType = 'payroll';
+
+    // Nationality Scope: 'saudi' (سعوديون وملاك) or 'foreign' (أجانب)
+    public string $nationalityScope = 'saudi';
+
+    // Bulk Basic Salary tool
+    public ?float $bulkBasicSalary = null;
+
+    public int|string|null $collectionCollectorEmployeeId = null;
+
     public string $printReportType = 'payroll';
 
     // Employee Scope: 'all' (جميع موظفي المنشأة) or 'specific' (موظف معين)
     public string $employeeScope = 'all';
+
     public int|string|null $selectedEmployeeId = null;
+
+    // Payment Scope: 'all' (الكل) | 'paid' (تم الصرف / التحصيل) | 'unpaid' (لم يتم الصرف / متبقي)
+    public string $paymentScope = 'all';
+
+    public int $countAll = 0;
+
+    public int $countPaid = 0;
+
+    public int $countUnpaid = 0;
 
     // Date & Search Filters
     public string $payrollMonth;
+
     public ?string $dateFrom = null;
+
     public ?string $dateTo = null;
+
     public string $searchQuery = '';
 
     // Sheet Data
     public array $employeeRows = [];
+
     public array $checkedEmployees = []; // [emp_id => bool] - Checkbox (تم التحصيل / الصرف)
+
     public array $notes = [];            // [emp_id => string]
+
+    public array $deletedEmployeeIds = []; // [emp_id] - Employees deleted from this sheet
+
+    public string $sheetAttemptKey = '';
 
     // Summary Statistics
     public int $totalEmployees = 0;
+
+    public float $totalBasicAmount = 0.0;
+
+    public float $totalAdditionalAmount = 0.0;
+
+    public float $totalDeductionAmount = 0.0;
+
     public float $totalNetAmount = 0.0;
+
     public float $totalPaidAmount = 0.0;
+
     public float $totalPendingAmount = 0.0;
 
     // Pagination for Custom Sheet
     public int $sheetPage = 1;
+
     public int|string $sheetPerPage = 25;
+
     public int $totalSheetPages = 1;
+
     public array $paginatedRows = [];
+
+    // Historical Archive Properties
+    public int $archiveYear = 2026;
+
+    public string $archiveViewMode = 'folders'; // 'folders' | 'table'
+
+    public string $archiveOperationType = 'all'; // 'all' | 'payroll' | 'collection'
 
     public function mount(): void
     {
         parent::mount();
 
         $this->payrollMonth = now()->format('Y-m');
+        $this->archiveYear = (int) now()->format('Y');
         $this->dateFrom = now()->startOfMonth()->toDateString();
         $this->dateTo = now()->endOfMonth()->toDateString();
 
@@ -84,25 +133,30 @@ class ListPayrollRecords extends ListRecords
         }
 
         $requestedCompanyId = (int) request()->query('company_id');
-        if ($requestedCompanyId > 0 && Company::where('id', $requestedCompanyId)->exists()) {
+        $user = auth()->user();
+        $authorizedCompanyIds = $user ? CompanyFormService::getAuthorizedCompanyIds($user) : [];
+
+        if ($requestedCompanyId > 0 && (empty($authorizedCompanyIds) || in_array($requestedCompanyId, $authorizedCompanyIds))) {
             $this->selectedCompanyId = $requestedCompanyId;
-            $this->selectedCompanyIds = [$requestedCompanyId];
+            $this->selectedCompanyIds = [(string) $requestedCompanyId];
         } else {
-            $firstCompany = Company::first();
-            if ($firstCompany) {
-                $this->selectedCompanyId = $firstCompany->id;
-                $this->selectedCompanyIds = [$firstCompany->id];
+            $firstCompanyId = ! empty($authorizedCompanyIds) ? reset($authorizedCompanyIds) : Company::value('id');
+            if ($firstCompanyId) {
+                $this->selectedCompanyId = $firstCompanyId;
+                $this->selectedCompanyIds = [(string) $firstCompanyId];
             }
         }
 
-        $firstGuarantor = \App\Models\Guarantor::where('status', 'active')->first();
+        $firstGuarantor = Guarantor::where('status', 'active')->first();
         if ($firstGuarantor) {
             $this->selectedGuarantorId = $firstGuarantor->id;
             $this->selectedGuarantor = $firstGuarantor->name;
         }
 
+        $this->selectedCompanyIds = $this->normalizeSelectedCompanyIds($this->selectedCompanyIds);
+
         $this->form->fill([
-            'selectedCompanyIds' => array_map('intval', (array) $this->selectedCompanyIds),
+            'selectedCompanyIds' => $this->selectedCompanyIds,
         ]);
 
         $this->loadSheet();
@@ -114,14 +168,29 @@ class ListPayrollRecords extends ListRecords
             ->components([
                 Select::make('selectedCompanyIds')
                     ->hiddenLabel()
-                    ->placeholder('ابحث واختر المؤسسات...')
-                    ->options(fn () => Company::orderBy('trade_name')->pluck('trade_name', 'id'))
+                    ->placeholder(__('finance.payroll_records.sheet.search_companies_placeholder'))
+                    ->options(function () {
+                        $user = auth()->user();
+                        $query = Company::orderBy('trade_name');
+                        if ($user && ! $user->isSuperAdmin()) {
+                            $authorized = CompanyFormService::getAuthorizedCompanyIds($user);
+                            $query->whereIn('id', ! empty($authorized) ? $authorized : [0]);
+                        }
+
+                        return $query->pluck('trade_name', 'id');
+                    })
                     ->multiple()
                     ->searchable()
                     ->preload()
                     ->live()
-                    ->afterStateUpdated(function ($state) {
-                        $this->selectedCompanyIds = array_map('intval', (array) $state);
+                    ->afterStateUpdated(function ($state, Select $component) {
+                        $normalized = $this->normalizeSelectedCompanyIds((array) $state);
+                        $this->selectedCompanyIds = $normalized;
+                        if ($normalized !== (array) $state) {
+                            $component->state($normalized);
+                        }
+                        $this->deletedEmployeeIds = [];
+                        $this->sheetPage = 1;
                         $this->loadSheet();
                     }),
             ]);
@@ -129,7 +198,11 @@ class ListPayrollRecords extends ListRecords
 
     public function updatedFilterMode(): void
     {
+        $this->deletedEmployeeIds = [];
         $this->sheetPage = 1;
+        if ($this->filterMode === 'all_companies' && ! (auth()->user()?->canAccessAllCompanies() ?? false)) {
+            $this->filterMode = 'single_company';
+        }
         if ($this->filterMode === 'by_guarantor' && empty($this->selectedGuarantorId)) {
             $firstGuar = $this->guarantors->first();
             $this->selectedGuarantorId = $firstGuar?->id;
@@ -199,6 +272,7 @@ class ListPayrollRecords extends ListRecords
 
     public function updatedSelectedCompanyId(): void
     {
+        $this->deletedEmployeeIds = [];
         if ($this->selectedCompanyId !== null && $this->selectedCompanyId !== '') {
             $this->selectedCompanyId = (int) $this->selectedCompanyId;
         } else {
@@ -210,12 +284,17 @@ class ListPayrollRecords extends ListRecords
 
     public function updatedSelectedCompanyIds(): void
     {
+        $this->selectedCompanyIds = $this->normalizeSelectedCompanyIds($this->selectedCompanyIds);
+        $this->deletedEmployeeIds = [];
+        $this->sheetPage = 1;
         $this->loadSheet();
     }
 
     public function selectAllCompanies(): void
     {
-        $this->selectedCompanyIds = $this->companies->pluck('id')->map(fn($id) => (int) $id)->toArray();
+        $this->selectedCompanyIds = $this->normalizeSelectedCompanyIds(
+            $this->companies->pluck('id')->all()
+        );
         $this->form->fill(['selectedCompanyIds' => $this->selectedCompanyIds]);
         $this->loadSheet();
     }
@@ -229,19 +308,31 @@ class ListPayrollRecords extends ListRecords
 
     public function removeSelectedCompany(int $companyId): void
     {
+        $target = (string) $companyId;
         $this->selectedCompanyIds = array_values(array_filter(
-            array_map('intval', $this->selectedCompanyIds),
-            fn ($id) => $id !== $companyId
+            $this->normalizeSelectedCompanyIds($this->selectedCompanyIds),
+            fn (string $id): bool => $id !== $target
         ));
         $this->form->fill(['selectedCompanyIds' => $this->selectedCompanyIds]);
         $this->loadSheet();
+    }
+
+    /**
+     * Normalize selected company IDs as unique string keys to match Filament Select option values in JS.
+     */
+    private function normalizeSelectedCompanyIds(array $ids): array
+    {
+        return array_values(array_unique(array_filter(
+            array_map('strval', $ids),
+            static fn (string $id): bool => $id !== '' && ctype_digit($id) && (int) $id > 0
+        )));
     }
 
     public function updatedSelectedGuarantorId(): void
     {
         if ($this->selectedGuarantorId !== null && $this->selectedGuarantorId !== '') {
             $this->selectedGuarantorId = (int) $this->selectedGuarantorId;
-            $this->selectedGuarantor = \App\Models\Guarantor::find($this->selectedGuarantorId)?->name;
+            $this->selectedGuarantor = Guarantor::find($this->selectedGuarantorId)?->name;
         } else {
             $this->selectedGuarantorId = null;
             $this->selectedGuarantor = null;
@@ -269,6 +360,24 @@ class ListPayrollRecords extends ListRecords
         $this->loadSheet();
     }
 
+    public function setNationalityScope(string $scope): ?string
+    {
+        if (! in_array($scope, ['saudi', 'foreign'], true)) {
+            return null;
+        }
+
+        $traceId = (string) Str::uuid();
+
+        $this->nationalityScope = $scope;
+        $this->checkedEmployees = [];
+        $this->notes = [];
+        $this->selectedEmployeeId = null;
+        $this->sheetPage = 1;
+        $this->loadSheetWithTrace($traceId);
+
+        return $traceId;
+    }
+
     public function updatedOperationType(): void
     {
         $this->checkedEmployees = [];
@@ -291,13 +400,15 @@ class ListPayrollRecords extends ListRecords
 
     public function updatedPayrollMonth(): void
     {
+        $this->deletedEmployeeIds = [];
         $this->sheetPage = 1;
         if ($this->payrollMonth) {
             try {
                 $c = Carbon::parse($this->payrollMonth);
                 $this->dateFrom = $c->copy()->startOfMonth()->toDateString();
                 $this->dateTo = $c->copy()->endOfMonth()->toDateString();
-            } catch (\Exception) {}
+            } catch (\Exception) {
+            }
         }
         $this->loadSheet();
     }
@@ -315,14 +426,21 @@ class ListPayrollRecords extends ListRecords
 
     public function getCompaniesProperty(): Collection
     {
-        return Company::orderBy('trade_name')->get(['id', 'trade_name']);
+        $user = auth()->user();
+        $query = Company::orderBy('trade_name');
+        if ($user && ! $user->isSuperAdmin()) {
+            $authorized = CompanyFormService::getAuthorizedCompanyIds($user);
+            $query->whereIn('id', ! empty($authorized) ? $authorized : [0]);
+        }
+
+        return $query->get(['id', 'trade_name']);
     }
 
     public function getGuarantorsProperty(): Collection
     {
-        return \App\Models\Guarantor::where(function ($q) {
-                $q->where('status', 'active')->orWhereNull('status');
-            })
+        return Guarantor::where(function ($q) {
+            $q->where('status', 'active')->orWhereNull('status');
+        })
             ->orderBy('name')
             ->get(['id', 'name', 'national_id', 'phone', 'type', 'company_id']);
     }
@@ -331,9 +449,15 @@ class ListPayrollRecords extends ListRecords
     {
         $query = Employee::query()->where('status', 'active')->with('user');
 
+        if ($this->nationalityScope === 'foreign') {
+            $query->foreign();
+        } else {
+            $query->saudi();
+        }
+
         if ($this->filterMode === 'single_company' && $this->selectedCompanyId) {
             $query->where('company_id', $this->selectedCompanyId);
-        } elseif ($this->filterMode === 'multiple_companies' && !empty($this->selectedCompanyIds)) {
+        } elseif ($this->filterMode === 'multiple_companies' && ! empty($this->selectedCompanyIds)) {
             $query->whereIn('company_id', $this->selectedCompanyIds);
         }
 
@@ -342,197 +466,96 @@ class ListPayrollRecords extends ListRecords
 
     public function loadSheet(): void
     {
-        $query = Employee::query()
-            ->where('status', 'active')
-            ->whereHas('company')
-            ->with(['user', 'company', 'branch', 'details.guarantor']);
+        $this->loadSheetWithTrace(null);
+    }
 
-        // 1. Filter by Mode
-        if ($this->filterMode === 'single_company') {
-            if ($this->selectedCompanyId) {
-                $query->where('company_id', $this->selectedCompanyId);
-            }
-            if ($this->employeeScope === 'specific' && $this->selectedEmployeeId) {
-                $query->where('id', $this->selectedEmployeeId);
-            }
-        } elseif ($this->filterMode === 'multiple_companies') {
-            if (!empty($this->selectedCompanyIds)) {
-                $query->whereIn('company_id', $this->selectedCompanyIds);
-            }
-        } elseif ($this->filterMode === 'all_companies') {
-            // All companies
-        } elseif ($this->filterMode === 'by_guarantor') {
-            if ($this->selectedGuarantorId) {
-                $guarId = (int) $this->selectedGuarantorId;
-                $guarObj = \App\Models\Guarantor::find($guarId);
-                $guarName = $guarObj?->name;
+    private function loadSheetWithTrace(?string $traceId): void
+    {
+        $result = PayrollSheetService::buildSheetData(
+            filters: [
+                'filterMode' => $this->filterMode,
+                'selectedCompanyId' => $this->selectedCompanyId,
+                'selectedCompanyIds' => $this->selectedCompanyIds,
+                'selectedGuarantorId' => $this->selectedGuarantorId,
+                'selectedGuarantor' => $this->selectedGuarantor,
+                'operationType' => $this->operationType,
+                'nationalityScope' => $this->nationalityScope,
+                'traceId' => $traceId,
+                'employeeScope' => $this->employeeScope,
+                'selectedEmployeeId' => $this->selectedEmployeeId,
+                'paymentScope' => $this->paymentScope,
+                'payrollMonth' => $this->payrollMonth,
+                'searchQuery' => $this->searchQuery,
+            ],
+            deletedEmployeeIds: $this->deletedEmployeeIds,
+            checkedEmployees: $this->checkedEmployees,
+            notes: $this->notes,
+        );
 
-                $query->whereHas('details', function ($q) use ($guarId, $guarName) {
-                    $q->where('guarantor_id', $guarId);
-                    if ($guarName) {
-                        $q->orWhere('sponsor_name', $guarName);
-                    }
-                });
-            } elseif ($this->selectedGuarantor) {
-                $query->whereHas('details', fn ($q) => $q->where('sponsor_name', $this->selectedGuarantor));
-            } else {
-                $query->whereHas('details', fn ($q) => $q->whereNotNull('guarantor_id')->orWhereNotNull('sponsor_name'));
-            }
+        $this->employeeRows = $result['rows'];
+        $this->checkedEmployees = $result['checkedEmployees'];
+        $this->notes = $result['notes'];
+        $this->countAll = $result['counts']['all'] ?? count($result['rows']);
+        $this->countPaid = $result['counts']['paid'] ?? 0;
+        $this->countUnpaid = $result['counts']['unpaid'] ?? 0;
+        $this->totalEmployees = $result['totals']['totalEmployees'];
+        $this->totalBasicAmount = $result['totals']['totalBasicAmount'];
+        $this->totalAdditionalAmount = $result['totals']['totalAdditionalAmount'];
+        $this->totalDeductionAmount = $result['totals']['totalDeductionAmount'];
+        $this->totalNetAmount = $result['totals']['totalNetAmount'];
+        $this->totalPaidAmount = $result['totals']['totalPaidAmount'];
+        $this->totalPendingAmount = $result['totals']['totalPendingAmount'];
+
+        $skippedEmployees = $result['skippedEmployees'] ?? [];
+        if ($skippedEmployees !== []) {
+            $details = implode(' | ', array_map(
+                fn (array $item): string => trim(($item['name'] ?? '').' ('.($item['employee_number'] ?? '#'.$item['employee_id']).'): '.($item['message'] ?? '')),
+                $skippedEmployees
+            ));
+
+            Notification::make()
+                ->title(__('finance.payroll_records.sheet.skipped_employees_title', ['count' => count($skippedEmployees)]))
+                ->body(__('finance.payroll_records.sheet.skipped_employees_body', ['details' => $details]))
+                ->warning()
+                ->persistent()
+                ->send();
         }
 
-        // 2. Search Query
-        if (!empty($this->searchQuery)) {
-            $search = trim($this->searchQuery);
-            $query->where(function ($q) use ($search) {
-                $q->whereHas('user', fn ($u) => $u->where('name', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%"))
-                  ->orWhere('employee_number', 'like', "%{$search}%")
-                  ->orWhereHas('company', fn ($c) => $c->where('trade_name', 'like', "%{$search}%"))
-                  ->orWhereHas('details', fn ($d) => $d->where('sponsor_name', 'like', "%{$search}%"));
-            });
-        }
-
-        $employees = $query->get();
-
-        $monthDate = Carbon::parse($this->payrollMonth ?: now());
-        $year = $monthDate->year;
-        $month = $monthDate->month;
-
-        $rows = [];
-        $totalNet = 0.0;
-        $totalPaid = 0.0;
-        $totalPending = 0.0;
-
-        foreach ($employees as $emp) {
-            // Safely skip orphaned employees without existing company
-            if (empty($emp->company_id) || empty($emp->company)) {
-                continue;
-            }
-
-            // Check for existing saved record in database
-            $existing = PayrollRecord::where('employee_id', $emp->id)
-                ->where('operation_type', $this->operationType)
-                ->whereYear('payroll_month', $year)
-                ->whereMonth('payroll_month', $month)
-                ->first();
-
-            // في وضع التحصيل: لا نظهر إلا من له سجل تحصيل محفوظ بالفعل (أو تم تحديده بالاسم لإنشاء تحصيل له)
-            if ($this->operationType === 'collection') {
-                if (!$existing && !($this->employeeScope === 'specific' && $this->selectedEmployeeId == $emp->id)) {
-                    continue;
-                }
-            }
-
-            // في وضع الرواتب: إذا كان الموظف مسجل له تحصيل لهذا الشهر وليس له راتب، يُستبعد من كشف الرواتب
-            if ($this->operationType === 'payroll' && !$existing) {
-                $hasCollection = PayrollRecord::where('employee_id', $emp->id)
-                    ->where('operation_type', 'collection')
-                    ->whereYear('payroll_month', $year)
-                    ->whereMonth('payroll_month', $month)
-                    ->exists();
-
-                if ($hasCollection) {
-                    continue;
-                }
-            }
-
-            if ($existing) {
-                $basic = (float) $existing->basic_salary;
-                $additional = (float) $existing->additional_amount;
-                $deductions = (float) $existing->deduction_amount;
-                $net = (float) $existing->net_amount;
-                $isPaid = ($existing->payment_status === PaymentStatus::PAID || (float) $existing->remaining_amount <= 0);
-                $recordNumber = $existing->record_number;
-                $this->notes[$emp->id] = $existing->notes ?? '';
-            } else {
-                $financials = PayrollCalculationService::calculateEmployeeFinancials($emp->id, $this->payrollMonth);
-                $basic = (float) $emp->basic_salary;
-                $additional = (float) ($financials['additional_amount'] ?? 0);
-                $deductions = (float) ($financials['deduction_amount'] ?? 0);
-                $net = max(0.0, (float) ($financials['net_amount'] ?? ($basic + $additional - $deductions)));
-                $isPaid = $this->checkedEmployees[$emp->id] ?? false;
-                $recordNumber = null;
-                if (!isset($this->notes[$emp->id])) {
-                    $this->notes[$emp->id] = '';
-                }
-            }
-
-            // Keep checkbox state synchronized
-            if (!isset($this->checkedEmployees[$emp->id])) {
-                $this->checkedEmployees[$emp->id] = $isPaid;
-            } else {
-                if ($existing && $isPaid) {
-                    $this->checkedEmployees[$emp->id] = true;
-                }
-            }
-
-            $currentChecked = $this->checkedEmployees[$emp->id] ?? false;
-
-            if ($currentChecked) {
-                $totalPaid += $net;
-            } else {
-                $totalPending += $net;
-            }
-            $totalNet += $net;
-
-            $iqamaNumber = $emp->details?->iqama_number ?: $emp->details?->national_id ?: '—';
-            $iqamaExpiryGregorian = $emp->details?->iqama_expiry ? \Carbon\Carbon::parse($emp->details->iqama_expiry)->format('Y/m/d') : '—';
-            $iqamaExpiryHijri = $emp->details?->iqama_expiry ? \App\Services\HijriDateService::toHijriNumeric($emp->details->iqama_expiry) : '—';
-            $phone = $emp->user?->phone ?: ($emp->details?->emergency_contact_phone ?: '—');
-
-            $otherParts = [];
-            if ($additional > 0) {
-                $otherParts[] = '+' . number_format($additional, 2);
-            }
-            if ($deductions > 0) {
-                $otherParts[] = '-' . number_format($deductions, 2);
-            }
-            $otherAmount = !empty($otherParts) ? implode(' / ', $otherParts) : '—';
-
-            $rows[] = [
-                'employee_id'            => $emp->id,
-                'name'                   => $emp->user?->name ?? 'موظف #' . $emp->id,
-                'email'                  => $emp->user?->email,
-                'phone'                  => $phone,
-                'iqama_number'           => $iqamaNumber,
-                'iqama_expiry_gregorian' => $iqamaExpiryGregorian,
-                'iqama_expiry_hijri'     => $iqamaExpiryHijri,
-                'employee_number'        => $emp->employee_number ?? ('EMP-' . $emp->id),
-                'company_name'           => $emp->company?->trade_name ?? '—',
-                'branch_name'            => $emp->branch?->name ?? null,
-                'sponsor_name'           => $emp->details?->guarantor?->name ?? $emp->details?->sponsor_name ?? '—',
-                'basic_salary'           => $basic,
-                'additional_amount'      => $additional,
-                'deduction_amount'       => $deductions,
-                'other_amount'           => $otherAmount,
-                'net_amount'             => $net,
-                'record_number'          => $recordNumber,
-                'existing_id'            => $existing?->id,
-            ];
-        }
-
-        $this->employeeRows = $rows;
-        $this->totalEmployees = count($rows);
-        $this->totalNetAmount = round($totalNet, 2);
-        $this->totalPaidAmount = round($totalPaid, 2);
-        $this->totalPendingAmount = round($totalPending, 2);
-
-        // Recalculate pagination after data changes
         $this->recalculatePagination();
     }
 
-    public function setOperationTypeAndPrint(string $type): void
+    public function setPaymentScope(string $scope): void
     {
-        $this->operationType = in_array($type, ['payroll', 'collection']) ? $type : 'payroll';
+        $this->paymentScope = in_array($scope, ['all', 'paid', 'unpaid']) ? $scope : 'all';
+        $this->sheetPage = 1;
+        $this->loadSheet();
+    }
+
+    public function printWithScope(string $paymentScope = 'all'): void
+    {
+        $this->paymentScope = in_array($paymentScope, ['all', 'paid', 'unpaid']) ? $paymentScope : 'all';
         $this->printReportType = $this->operationType;
         $this->sheetPerPage = 'all';
+        $this->pageViewTab = 'sheet';
+        $this->loadSheet();
+        $this->js('window.print()');
+    }
+
+    public function setOperationTypeAndPrint(string $type, string $paymentScope = 'all'): void
+    {
+        $this->operationType = in_array($type, ['payroll', 'collection']) ? $type : 'payroll';
+        $this->paymentScope = in_array($paymentScope, ['all', 'paid', 'unpaid']) ? $paymentScope : 'all';
+        $this->printReportType = $this->operationType;
+        $this->sheetPerPage = 'all';
+        $this->pageViewTab = 'sheet';
         $this->loadSheet();
         $this->js('window.print()');
     }
 
     public function toggleEmployeeCheck(int $employeeId): void
     {
-        $this->checkedEmployees[$employeeId] = !($this->checkedEmployees[$employeeId] ?? false);
-        $this->recomputeSummaryStats();
+        $this->checkedEmployees[$employeeId] = ! ($this->checkedEmployees[$employeeId] ?? false);
+        $this->loadSheet();
     }
 
     public function toggleCheckAll(bool $checkState): void
@@ -540,24 +563,108 @@ class ListPayrollRecords extends ListRecords
         foreach ($this->employeeRows as $row) {
             $this->checkedEmployees[$row['employee_id']] = $checkState;
         }
-        $this->recomputeSummaryStats();
+        $this->loadSheet();
     }
 
-    protected function recomputeSummaryStats(): void
+    public function applyBulkBasicSalary(): void
     {
+        if ($this->bulkBasicSalary === null || $this->bulkBasicSalary < 0) {
+            Notification::make()
+                ->title(__('finance.payroll_records.sheet.bulk_salary_invalid'))
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        $salary = round((float) $this->bulkBasicSalary, 2);
+
+        foreach ($this->employeeRows as &$row) {
+            $row['basic_salary'] = $salary;
+            $additions = (float) ($row['additional_amount'] ?? 0);
+            $deductions = (float) ($row['deduction_amount'] ?? 0);
+            $net = max(0.0, round($salary + $additions - $deductions, 2));
+            $row['net_amount'] = $net;
+
+            $empId = $row['employee_id'];
+            $isChecked = $this->checkedEmployees[$empId] ?? false;
+
+            if ($isChecked) {
+                $row['paid_amount'] = $net;
+                $row['remaining_amount'] = 0.0;
+            } else {
+                $origPaid = (float) ($row['original_paid_amount'] ?? 0.0);
+                $row['paid_amount'] = min($origPaid, $net);
+                $row['remaining_amount'] = max(0.0, round($net - $row['paid_amount'], 2));
+            }
+        }
+        unset($row);
+
+        $this->recalculateTotalsFromRows();
+        $this->recalculatePagination();
+
+        Notification::make()
+            ->title(__('finance.payroll_records.sheet.bulk_salary_applied_title'))
+            ->body(__('finance.payroll_records.sheet.bulk_salary_applied_body', [
+                'amount' => number_format($salary, 2),
+                'count' => count($this->employeeRows),
+            ]))
+            ->success()
+            ->send();
+    }
+
+    public function updateRowBasicSalary(int $employeeId, mixed $newSalary): void
+    {
+        $salary = max(0.0, round((float) $newSalary, 2));
+
+        foreach ($this->employeeRows as &$row) {
+            if ($row['employee_id'] === $employeeId) {
+                $row['basic_salary'] = $salary;
+                $additions = (float) ($row['additional_amount'] ?? 0);
+                $deductions = (float) ($row['deduction_amount'] ?? 0);
+                $net = max(0.0, round($salary + $additions - $deductions, 2));
+                $row['net_amount'] = $net;
+
+                $isChecked = $this->checkedEmployees[$employeeId] ?? false;
+                if ($isChecked) {
+                    $row['paid_amount'] = $net;
+                    $row['remaining_amount'] = 0.0;
+                } else {
+                    $origPaid = (float) ($row['original_paid_amount'] ?? 0.0);
+                    $row['paid_amount'] = min($origPaid, $net);
+                    $row['remaining_amount'] = max(0.0, round($net - $row['paid_amount'], 2));
+                }
+                break;
+            }
+        }
+        unset($row);
+
+        $this->recalculateTotalsFromRows();
+        $this->recalculatePagination();
+    }
+
+    public function recalculateTotalsFromRows(): void
+    {
+        $totalBasic = 0.0;
+        $totalAdditional = 0.0;
+        $totalDeduction = 0.0;
+        $totalNet = 0.0;
         $totalPaid = 0.0;
         $totalPending = 0.0;
 
-        foreach ($this->employeeRows as $row) {
-            $empId = $row['employee_id'];
-            $isPaid = $this->checkedEmployees[$empId] ?? false;
-            if ($isPaid) {
-                $totalPaid += $row['net_amount'];
-            } else {
-                $totalPending += $row['net_amount'];
-            }
+        foreach ($this->employeeRows as $r) {
+            $totalBasic += (float) ($r['basic_salary'] ?? 0);
+            $totalAdditional += (float) ($r['additional_amount'] ?? 0);
+            $totalDeduction += (float) ($r['deduction_amount'] ?? 0);
+            $totalNet += (float) ($r['net_amount'] ?? 0);
+            $totalPaid += (float) ($r['paid_amount'] ?? 0);
+            $totalPending += (float) ($r['remaining_amount'] ?? 0);
         }
 
+        $this->totalBasicAmount = round($totalBasic, 2);
+        $this->totalAdditionalAmount = round($totalAdditional, 2);
+        $this->totalDeductionAmount = round($totalDeduction, 2);
+        $this->totalNetAmount = round($totalNet, 2);
         $this->totalPaidAmount = round($totalPaid, 2);
         $this->totalPendingAmount = round($totalPending, 2);
     }
@@ -566,92 +673,230 @@ class ListPayrollRecords extends ListRecords
     {
         if (empty($this->employeeRows)) {
             Notification::make()
-                ->title('لا يوجد موظفون في الكشف للحفظ')
+                ->title(__('finance.payroll_records.sheet.empty_save_warning'))
                 ->warning()
                 ->send();
+
             return;
         }
 
-        $savedCount = 0;
-        $monthDate = Carbon::parse($this->payrollMonth)->startOfMonth()->toDateString();
+        if ($this->sheetAttemptKey === '') {
+            $this->sheetAttemptKey = 'sheet:'.Str::uuid()->toString();
+        }
 
-        DB::transaction(function () use ($monthDate, &$savedCount) {
-            foreach ($this->employeeRows as $row) {
-                $empId = $row['employee_id'];
-                $emp = Employee::find($empId);
-                if (!$emp || empty($emp->company_id) || !Company::where('id', $emp->company_id)->exists()) {
-                    continue;
-                }
+        $result = PayrollSheetService::saveSheetDetailed(
+            employeeRows: $this->employeeRows,
+            checkedEmployees: $this->checkedEmployees,
+            notes: $this->notes,
+            operationType: $this->operationType,
+            payrollMonth: $this->payrollMonth,
+            attemptKey: $this->sheetAttemptKey,
+            collectorEmployeeId: $this->operationType === 'collection'
+                && (auth()->user()?->isSuperAdminOrOwner() ?? false)
+                && $this->collectionCollectorEmployeeId
+                ? (int) $this->collectionCollectorEmployeeId
+                : null,
+        );
 
-                $isChecked = $this->checkedEmployees[$empId] ?? false;
-                $netAmount = (float) $row['net_amount'];
+        $opLabel = $this->operationType === 'payroll'
+            ? __('finance.payroll_records.sheet.op_payroll')
+            : __('finance.payroll_records.sheet.op_collection');
 
-                $record = PayrollRecord::firstOrNew([
-                    'company_id'     => $emp->company_id,
-                    'employee_id'    => $emp->id,
-                    'operation_type' => $this->operationType,
-                    'payroll_month'  => $monthDate,
-                ]);
+        $summaryParts = [
+            __('finance.payroll_records.sheet.save_success_body', ['count' => $result['saved_count'], 'month' => $this->payrollMonth]),
+            'منفذ: '.count($result['executed']),
+        ];
 
-                $financials = PayrollCalculationService::calculateEmployeeFinancials($emp->id, $this->payrollMonth);
+        if (! empty($result['approval_request'])) {
+            $summaryParts[] = __('financial.approval.submitted_number', ['number' => $result['approval_request']->request_number]);
+        }
+        if ($result['already_executed'] !== []) {
+            $summaryParts[] = 'سبق تنفيذه: '.count($result['already_executed']);
+        }
+        if ($result['pending'] !== []) {
+            $summaryParts[] = 'معلق للتأكيد: '.count($result['pending']);
+        }
+        $failureReasons = collect([...$result['failed'], ...$result['save_failed']])
+            ->map(fn (array $item): string => trim((string) ($item['reason'] ?? $item['error'] ?? '')))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
 
-                $record->record_date       = now()->toDateString();
-                $record->basic_salary      = (float) $row['basic_salary'];
-                $record->additional_amount = (float) $row['additional_amount'];
-                $record->deduction_amount  = (float) $row['deduction_amount'];
-                $record->overtime_amount   = (float) ($financials['overtime_amount'] ?? 0);
-                $record->rewards_amount    = (float) ($financials['rewards_amount'] ?? 0);
-                $record->advance_deduction = (float) ($financials['advance_deduction'] ?? 0);
-                $record->absence_deduction = (float) ($financials['absence_deduction'] ?? 0);
-                $record->net_amount        = $netAmount;
-                $record->notes             = $this->notes[$empId] ?? null;
-
-                if ($isChecked) {
-                    $record->paid_amount      = $netAmount;
-                    $record->remaining_amount = 0.0;
-                    $record->payment_status   = PaymentStatus::PAID;
-                    $record->save();
-
-                    // If not disbursed yet, create treasury transaction and payment
-                    if ($record->payments()->count() === 0 && $netAmount > 0) {
-                        try {
-                            PayrollCalculationService::disburseSalary(
-                                record: $record,
-                                amount: $netAmount,
-                                paymentDate: now()->toDateString(),
-                                paymentMethod: 'cash',
-                                notes: $record->notes
-                            );
-                        } catch (\Throwable $e) {}
-                    }
-                } else {
-                    if ($record->payments()->count() === 0) {
-                        $record->paid_amount      = 0.0;
-                        $record->remaining_amount = $netAmount;
-                        $record->payment_status   = PaymentStatus::UNPAID;
-                        $record->save();
-                    }
-                }
-
-                $savedCount++;
+        if ($result['failed'] !== [] || $result['save_failed'] !== []) {
+            $summaryParts[] = 'فشل: '.(count($result['failed']) + count($result['save_failed']));
+            if ($failureReasons !== []) {
+                $summaryParts[] = 'السبب: '.implode(' — ', $failureReasons);
             }
-        });
+        } else {
+            // Rotate attempt key only after a clean completion so retries reuse the same key.
+            $this->sheetAttemptKey = 'sheet:'.Str::uuid()->toString();
+        }
 
-        $opLabel = $this->operationType === 'payroll' ? 'الرواتب' : 'التحصيل';
+        $notification = Notification::make()
+            ->title(__('finance.payroll_records.sheet.save_success_title', ['op' => $opLabel]))
+            ->body(implode(' | ', $summaryParts));
+
+        if ($result['failed'] !== [] || $result['save_failed'] !== []) {
+            $notification->warning()->persistent()->send();
+        } else {
+            $notification->success()->send();
+        }
+
+        $this->loadSheet();
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function getCollectionCollectorOptionsProperty(): array
+    {
+        $user = auth()->user();
+        if (! $user || ! $user->isSuperAdminOrOwner()) {
+            return [];
+        }
+
+        $query = Employee::query()
+            ->where('status', 'active')
+            ->with('user');
+
+        if (! $user->isSuperAdmin()) {
+            $authorizedIds = CompanyFormService::getAuthorizedCompanyIds($user);
+            $query->whereIn('company_id', ! empty($authorizedIds) ? $authorizedIds : [0]);
+        }
+
+        if ($this->filterMode === 'single_company' && $this->selectedCompanyId) {
+            $query->where('company_id', (int) $this->selectedCompanyId);
+        } elseif ($this->filterMode === 'multiple_companies' && ! empty($this->selectedCompanyIds)) {
+            $query->whereIn('company_id', array_map('intval', $this->selectedCompanyIds));
+        } elseif ($this->filterMode === 'by_guarantor' && $this->selectedGuarantorId) {
+            $guarId = (int) $this->selectedGuarantorId;
+            $guarName = Guarantor::find($guarId)?->name;
+
+            $query->whereHas('details', function ($q) use ($guarId, $guarName): void {
+                $q->where('guarantor_id', $guarId);
+                if ($guarName) {
+                    $q->orWhere('sponsor_name', $guarName);
+                }
+            });
+        }
+
+        return $query
+            ->get()
+            ->mapWithKeys(fn (Employee $emp) => [$emp->id => $emp->user?->name ?? ('#'.$emp->id)])
+            ->all();
+    }
+
+    public function openEmployeeRecord(int $employeeId)
+    {
+        $record = PayrollSheetService::findOrCreateEmployeeRecord(
+            employeeId: $employeeId,
+            operationType: $this->operationType,
+            payrollMonth: $this->payrollMonth,
+            note: $this->notes[$employeeId] ?? null
+        );
+
+        if (! $record) {
+            return null;
+        }
+
+        return redirect()->to(PayrollRecordResource::getUrl('edit', ['record' => $record]));
+    }
+
+    public function deleteRecord(int $employeeId, ?int $recordId = null): void
+    {
+        PayrollSheetService::deleteEmployeeRecord(
+            employeeId: $employeeId,
+            operationType: $this->operationType,
+            payrollMonth: $this->payrollMonth,
+            recordId: $recordId
+        );
+
+        if (! in_array($employeeId, $this->deletedEmployeeIds)) {
+            $this->deletedEmployeeIds[] = $employeeId;
+        }
+
+        unset($this->checkedEmployees[$employeeId]);
+        unset($this->notes[$employeeId]);
 
         Notification::make()
-            ->title("تم حفظ وتحديث مسير {$opLabel} بنجاح")
-            ->body("تم تحديث وحفظ بيانات {$savedCount} موظف عن شهر {$this->payrollMonth}")
+            ->title(__('finance.payroll_records.sheet.delete_success'))
             ->success()
             ->send();
 
         $this->loadSheet();
     }
 
+    public function setArchiveYear(int $year): void
+    {
+        $this->archiveYear = (int) $year;
+    }
+
+    public function updatedArchiveYear(): void
+    {
+        $this->archiveYear = (int) $this->archiveYear;
+    }
+
+    public function setArchiveOperationType(string $type): void
+    {
+        $this->archiveOperationType = in_array($type, ['all', 'payroll', 'collection']) ? $type : 'all';
+    }
+
+    public function toggleArchiveViewMode(string $mode): void
+    {
+        $this->archiveViewMode = in_array($mode, ['folders', 'table']) ? $mode : 'folders';
+    }
+
+    public function openArchivedMonth(string $month, string $operationType = 'payroll'): void
+    {
+        $this->payrollMonth = $month;
+        $this->operationType = $operationType;
+        $this->paymentScope = 'all';
+        $this->pageViewTab = 'sheet';
+        $this->loadSheet();
+    }
+
+    public function printArchivedMonth(string $month, string $operationType = 'payroll', string $paymentScope = 'all'): void
+    {
+        $this->payrollMonth = $month;
+        $this->operationType = $operationType;
+        $this->paymentScope = $paymentScope;
+        $this->printReportType = $operationType;
+        $this->sheetPerPage = 'all';
+        $this->pageViewTab = 'sheet';
+        $this->loadSheet();
+        $this->js('window.print()');
+    }
+
+    public function getArchiveYearsProperty(): array
+    {
+        return PayrollSheetService::getAvailablePayrollYears($this->selectedCompanyId, $this->selectedCompanyIds);
+    }
+
+    public function getArchivedPayrollMonthsProperty(): array
+    {
+        return PayrollSheetService::getArchivedMonthsSummary(
+            year: $this->archiveYear,
+            operationType: 'payroll',
+            companyId: $this->selectedCompanyId,
+            companyIds: $this->selectedCompanyIds
+        );
+    }
+
+    public function getArchivedCollectionMonthsProperty(): array
+    {
+        return PayrollSheetService::getArchivedMonthsSummary(
+            year: $this->archiveYear,
+            operationType: 'collection',
+            companyId: $this->selectedCompanyId,
+            companyIds: $this->selectedCompanyIds
+        );
+    }
+
     protected function getHeaderActions(): array
     {
         return [
-            CreateAction::make()->label(__('finance.payroll_records.actions.create_single') ?? 'إضافة مسير منفرد'),
+            CreateAction::make()->label(__('finance.payroll_records.actions.create_single')),
         ];
     }
 }

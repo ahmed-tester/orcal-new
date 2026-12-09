@@ -2,6 +2,10 @@
 
 namespace App\Filament\Resources\DebtCollections\Tables;
 
+use App\Enums\ApprovalStatus;
+use App\Filament\Components\ApprovalActions;
+use App\Filament\Resources\DebtCollections\DebtCollectionResource;
+use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -17,7 +21,7 @@ class DebtCollectionsTable
     {
         return $table
             ->heading(fn () => __('debts.collections.table_heading', [
-                'count' => \App\Filament\Resources\DebtCollections\DebtCollectionResource::getEloquentQuery()->count(),
+                'count' => DebtCollectionResource::getEloquentQuery()->count(),
             ]))
             ->columns([
                 TextColumn::make('voucher_number')
@@ -26,6 +30,11 @@ class DebtCollectionsTable
                     ->sortable()
                     ->badge()
                     ->color('primary'),
+
+                TextColumn::make('status')
+                    ->label(__('debts.collections.fields.status'))
+                    ->badge()
+                    ->sortable(query: fn ($query, string $direction) => $query->orderBy('metadata->status', $direction)),
 
                 TextColumn::make('collection_date')
                     ->label(__('debts.collections.fields.collection_date'))
@@ -56,13 +65,13 @@ class DebtCollectionsTable
                     ->badge()
                     ->formatStateUsing(fn ($state) => match ($state) {
                         'bank_transfer' => __('debts.collections.payment_methods.bank_transfer'),
-                        'cheque'        => __('debts.collections.payment_methods.cheque'),
-                        default         => __('debts.collections.payment_methods.cash'),
+                        'cheque' => __('debts.collections.payment_methods.cheque'),
+                        default => __('debts.collections.payment_methods.cash'),
                     })
                     ->color(fn ($state) => match ($state) {
                         'bank_transfer' => 'info',
-                        'cheque'        => 'warning',
-                        default         => 'success',
+                        'cheque' => 'warning',
+                        default => 'success',
                     }),
 
                 TextColumn::make('treasuryTransaction.voucher_number')
@@ -76,19 +85,28 @@ class DebtCollectionsTable
                     ->toggleable(),
             ])
             ->filters([
-                SelectFilter::make('payment_method')
-                    ->label(__('debts.collections.fields.payment_method'))
-                    ->options([
-                        'cash'          => __('debts.collections.payment_methods.cash'),
-                        'bank_transfer' => __('debts.collections.payment_methods.bank_transfer'),
-                        'cheque'        => __('debts.collections.payment_methods.cheque'),
-                    ]),
+                // Handled by top Filter Bar
             ])
-            ->actions([
+            ->recordActions([
+                ...ApprovalActions::make('approve_debt_collection', translationKey: 'debts.collections.actions'),
+
+                Action::make('print_voucher')
+                    ->label(__('debts.collections.actions.print_voucher'))
+                    ->icon('heroicon-o-printer')
+                    ->color('warning')
+                    ->url(fn ($record) => route('system.print', ['type' => 'debt-collection', 'id' => $record->id]))
+                    ->openUrlInNewTab(),
+
                 ActionGroup::make([
+                    Action::make('print_voucher_menu')
+                        ->label(__('debts.collections.actions.print_voucher'))
+                        ->icon('heroicon-o-printer')
+                        ->url(fn ($record) => route('system.print', ['type' => 'debt-collection', 'id' => $record->id]))
+                        ->openUrlInNewTab(),
                     EditAction::make(),
                     DeleteAction::make(),
-                ]),
+                ])
+                    ->icon('heroicon-m-ellipsis-vertical'),
             ])
             ->bulkActions([
                 BulkActionGroup::make([

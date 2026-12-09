@@ -2,7 +2,6 @@
 
 namespace App\Filament\Resources\RoscaFunds\Tables;
 
-use App\Filament\Components\OrgSelect;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -30,8 +29,6 @@ class RoscaFundsTable
                     ->sortable()
                     ->weight('bold'),
 
-                OrgSelect::tableColumnCompany('company.trade_name', __('funds.rosca_funds.fields.company')),
-
                 TextColumn::make('members_count')
                     ->label(__('funds.rosca_funds.fields.members_count'))
                     ->sortable(),
@@ -58,11 +55,17 @@ class RoscaFundsTable
                 TextColumn::make('status')
                     ->label(__('funds.rosca_funds.fields.status'))
                     ->badge()
-                    ->color(fn (string $state): string => match ($state) {
-                        'active'    => 'success',
+                    ->formatStateUsing(fn ($state) => match ($state) {
+                        'active' => __('funds.enums.general_status.active'),
+                        'completed' => __('funds.enums.general_status.completed'),
+                        'closed' => __('funds.enums.general_status.closed'),
+                        default => $state,
+                    })
+                    ->color(fn (?string $state): string => match ($state) {
+                        'active' => 'success',
                         'completed' => 'info',
-                        'closed'    => 'gray',
-                        default     => 'warning',
+                        'closed' => 'gray',
+                        default => 'warning',
                     }),
             ])
             ->actions([

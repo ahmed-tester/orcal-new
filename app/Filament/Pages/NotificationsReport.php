@@ -2,14 +2,32 @@
 
 namespace App\Filament\Pages;
 
-use App\Events\DueDateReminderEvent;
+use App\Models\Company;
+use App\Models\Debt;
+use App\Models\Employee;
+use App\Models\Invoice;
+use App\Models\Leave;
+use App\Models\ServiceTransaction;
+use App\Models\Task;
+use App\Models\TaskAssignment;
+use App\Models\TaskAssignmentItem;
 use App\Models\User;
+use App\Models\Violation;
+use App\Notifications\BaseSystemNotification;
+use App\Services\CompanyFormService;
 use App\Services\Notifications\NotificationAlertsService;
+use App\Services\Notifications\NotificationDispatcher;
+use App\Services\Notifications\NotificationRecipientService;
+use App\Services\Panel\FilterBarService;
+use Carbon\Carbon;
 use Filament\Notifications\Notification as FilamentNotification;
 use Filament\Pages\Page;
 use Filament\Support\Enums\Width;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
 use Livewire\WithPagination;
 
 class NotificationsReport extends Page
@@ -25,6 +43,7 @@ class NotificationsReport extends Page
     public static function canAccess(): bool
     {
         $user = auth()->user();
+
         return $user && ($user->isSuperAdminOrOwner() || $user->can('view_notifications_report'));
     }
 
@@ -40,50 +59,120 @@ class NotificationsReport extends Page
 
     public static function getNavigationLabel(): string
     {
-        return 'تقرير الإشعارات والتنبيهات';
+        return __('notifications.report_label');
     }
 
     public function getTitle(): string|Htmlable
     {
-        return '🔔 تقرير الإشعارات والتنبيهات النشطة';
+        return __('notifications.report_title');
     }
 
-    // Filter states
-    public string $category = 'all'; // all, documents, tasks, invoices
-    public string $urgency = 'all';   // all, urgent, overdue, upcoming
-    public string $search = '';
-    public int $perPage = 15;
+    // Standard FilterBar State
+    public ?string $search = '';
 
-    // Comprehensive Matrix Filters (As in requested document report)
-    public string $entityFilter = 'all'; // all, companies, employees, or specific id
+    public mixed $companyId = [];
+
     public ?string $dateFrom = null;
-    public ?string $dateTo = null;
-    public string $viewMode = 'matrix'; // matrix, list
 
-    // Send Notification Modal State
-    public bool $showSendModal = false;
-    public ?string $selectedAlertId = null;
-    public ?string $modalRecipientName = '';
-    public ?string $modalRecipientPhone = '';
-    public ?string $modalDocumentType = '';
-    public string $modalCustomMessage = '';
-    public string $modalChannel = 'sms'; // sms, database
+    public ?string $dateTo = null;
+
+    public mixed $status = []; // all, overdue, urgent, warning, safe
+
+    public int|string $perPage = 20;
+
+    // Report-Specific Filter States
+    public mixed $targetType = null;   // null/all, employees, companies
+
+    public mixed $documentType = [];    // array of types e.g. ['iqama', 'insurance'], or string/null
+
+    public string $category = 'all';     // all, documents, violations, tasks, invoices
+
+    public string $viewMode = 'matrix';  // matrix, list
 
     protected $queryString = [
-        'category' => ['except' => 'all'],
-        'urgency' => ['except' => 'all'],
         'search' => ['except' => ''],
-        'entityFilter' => ['except' => 'all'],
+        'companyId' => ['except' => []],
         'dateFrom' => ['except' => null],
         'dateTo' => ['except' => null],
+        'status' => ['except' => []],
+        'targetType' => ['except' => null],
+        'documentType' => ['except' => []],
+        'category' => ['except' => 'all'],
         'viewMode' => ['except' => 'matrix'],
     ];
 
+    public function mount(): void
+    {
+        $this->documentType = is_array($this->documentType) ? $this->documentType : ($this->documentType && $this->documentType !== 'all' ? [$this->documentType] : []);
+        $this->status = is_array($this->status) ? $this->status : ($this->status && $this->status !== 'all' ? [$this->status] : []);
+        $this->companyId = is_array($this->companyId) ? $this->companyId : ($this->companyId ? [$this->companyId] : []);
+        $this->targetType = (filled($this->targetType) && $this->targetType !== 'all') ? (string) $this->targetType : null;
+        $this->category = $this->category ?: 'all';
+        $this->viewMode = $this->viewMode ?: 'matrix';
+    }
+
+    public function __get($property): mixed
+    {
+        if ($property === 'documentType') {
+            return $this->documentType ?? [];
+        }
+
+        if ($property === 'targetType') {
+            return $this->targetType;
+        }
+
+        if ($property === 'status') {
+            return $this->status ?? [];
+        }
+
+        return parent::__get($property);
+    }
+
+    public function __set($property, $value): void
+    {
+        if ($property === 'documentType') {
+            $this->documentType = is_array($value) ? $value : (empty($value) || $value === 'all' ? [] : [$value]);
+
+            return;
+        }
+
+        if ($property === 'targetType') {
+            $this->targetType = (filled($value) && $value !== 'all') ? (string) $value : null;
+
+            return;
+        }
+
+        if ($property === 'status') {
+            $this->status = is_array($value) ? $value : (empty($value) || $value === 'all' ? [] : [$value]);
+
+            return;
+        }
+
+        $this->{$property} = $value;
+    }
+
     public function updated($propertyName)
     {
-        if (in_array($propertyName, ['category', 'urgency', 'search', 'perPage'])) {
+        if (in_array($propertyName, [
+            'search',
+            'companyId',
+            'dateFrom',
+            'dateTo',
+            'status',
+            'targetType',
+            'documentType',
+            'category',
+            'perPage',
+            'viewMode',
+        ])) {
             $this->resetPage();
         }
+    }
+
+    public function switchViewMode(string $mode)
+    {
+        $this->viewMode = $mode;
+        $this->resetPage();
     }
 
     public function setCategory(string $category)
@@ -92,28 +181,289 @@ class NotificationsReport extends Page
         $this->resetPage();
     }
 
-    public function setUrgency(string $urgency)
+    public function applyQuickFilter(string $preset): void
     {
-        $this->urgency = $urgency;
+        if ($this->isQuickFilterActive($preset)) {
+            $this->category = 'all';
+            $this->status = [];
+            $this->documentType = [];
+            $this->resetPage();
+
+            return;
+        }
+
+        $this->viewMode = 'list';
+        $this->documentType = [];
+
+        match ($preset) {
+            'overdue' => [
+                $this->category = 'all',
+                $this->status = ['overdue'],
+            ],
+            'urgent' => [
+                $this->category = 'all',
+                $this->status = ['overdue', 'urgent'],
+            ],
+            'documents' => [
+                $this->category = 'documents',
+                $this->status = [],
+            ],
+            'violations' => [
+                $this->category = 'violations',
+                $this->status = [],
+            ],
+            'tasks_invoices' => [
+                $this->category = 'tasks_invoices',
+                $this->status = [],
+            ],
+            default => null,
+        };
+
         $this->resetPage();
     }
 
-    public function resetFilters()
+    public function isQuickFilterActive(string $preset): bool
     {
-        $this->category = 'all';
-        $this->urgency = 'all';
-        $this->search = '';
+        if ($this->viewMode !== 'list') {
+            return false;
+        }
+
+        $statuses = FilterBarService::values($this->status, ['all']);
+        sort($statuses);
+        $docTypes = FilterBarService::values($this->documentType, ['all']);
+
+        if ($docTypes !== []) {
+            return false;
+        }
+
+        return match ($preset) {
+            'overdue' => $this->category === 'all' && $statuses === ['overdue'],
+            'urgent' => $this->category === 'all' && $statuses === ['overdue', 'urgent'],
+            'documents' => $this->category === 'documents' && $statuses === [],
+            'violations' => $this->category === 'violations' && $statuses === [],
+            'tasks_invoices' => $this->category === 'tasks_invoices' && $statuses === [],
+            default => false,
+        };
+    }
+
+    public function setTargetType(?string $target)
+    {
+        $this->targetType = (filled($target) && $target !== 'all') ? $target : null;
+        // Clean incompatible selected document types if any
+        $selected = FilterBarService::values($this->documentType, ['all']);
+        if ($this->targetType === 'employees') {
+            $this->documentType = array_values(array_diff($selected, ['cr', 'municipality', 'civil_defense']));
+        } elseif ($this->targetType === 'companies') {
+            $this->documentType = array_values(array_intersect($selected, ['cr', 'municipality', 'civil_defense']));
+        }
         $this->resetPage();
+    }
+
+    public function setDocumentType(mixed $type)
+    {
+        $this->documentType = is_array($type) ? $type : ($type === 'all' || ! $type ? [] : [$type]);
+        $this->resetPage();
+    }
+
+    public function hasActiveFilters(): bool
+    {
+        if (filled($this->search)) {
+            return true;
+        }
+
+        if (FilterBarService::values($this->companyId) !== []) {
+            return true;
+        }
+
+        if (! empty($this->dateFrom) || ! empty($this->dateTo)) {
+            return true;
+        }
+
+        if (FilterBarService::values($this->status, ['all']) !== []) {
+            return true;
+        }
+
+        if (FilterBarService::values($this->targetType, ['all']) !== []) {
+            return true;
+        }
+
+        if (FilterBarService::values($this->documentType, ['all']) !== []) {
+            return true;
+        }
+
+        if (FilterBarService::values($this->category, ['all']) !== []) {
+            return true;
+        }
+
+        return false;
+    }
+
+    public function resetFilters(): void
+    {
+        $this->search = '';
+        $this->companyId = [];
+        $this->dateFrom = null;
+        $this->dateTo = null;
+        $this->status = [];
+        $this->targetType = null;
+        $this->documentType = [];
+        $this->category = 'all';
+        $this->resetPage();
+    }
+
+    public function getCompaniesProperty()
+    {
+        $query = Company::query()->where('status', 'active');
+        $user = auth()->user();
+
+        if ($user && ! $user->isSuperAdmin()) {
+            $companyIds = CompanyFormService::getAuthorizedCompanyIds($user);
+            $query->whereIn('id', ! empty($companyIds) ? $companyIds : [0]);
+        }
+
+        return $query->orderBy('trade_name')->get();
+    }
+
+    public function getDocumentTypeOptionsProperty(): array
+    {
+        $counts = $this->summaryCounts['types'] ?? [];
+
+        $allOptions = [];
+        foreach (['iqama' => '🪪', 'work_permit' => '💼', 'insurance' => '🏥', 'contract' => '📝', 'passport' => '🛂', 'cr' => '📜', 'municipality' => '🏛️', 'civil_defense' => '🚒'] as $type => $icon) {
+            $document = $type === 'insurance' ? 'health_insurance' : $type;
+            $allOptions[$type] = $icon.' '.__('notifications.documents.'.$document).' ('.($counts[$type] ?? 0).')';
+        }
+        $allOptions['leave_overdue'] = __('notifications.ui.overdue_leaves');
+        foreach (['violations', 'tasks', 'invoices'] as $type) {
+            $key = $type === 'violations' ? 'violations_option' : $type;
+            $allOptions[$type] = __('notifications.ui.'.$key).' ('.($this->summaryCounts[$type] ?? 0).')';
+        }
+
+        if ($this->targetType === 'employees') {
+            unset($allOptions['cr'], $allOptions['municipality'], $allOptions['civil_defense']);
+        } elseif ($this->targetType === 'companies') {
+            unset(
+                $allOptions['iqama'],
+                $allOptions['work_permit'],
+                $allOptions['insurance'],
+                $allOptions['contract'],
+                $allOptions['passport'],
+                $allOptions['leave_overdue']
+            );
+        }
+
+        return $allOptions;
+    }
+
+    /**
+     * Human readable list of the currently applied filters, used by the print header.
+     */
+    public function getPrintFilterTagsProperty(): array
+    {
+        $tags = [];
+
+        if (filled($this->search)) {
+            $tags[] = ['label' => __('reports.filters.search'), 'value' => $this->search];
+        }
+
+        $companyIds = FilterBarService::values($this->companyId);
+        if ($companyIds !== []) {
+            $names = $this->companies
+                ->whereIn('id', $companyIds)
+                ->pluck('trade_name')
+                ->filter()
+                ->implode(', ');
+
+            if ($names !== '') {
+                $tags[] = ['label' => __('reports.filters.company'), 'value' => $names];
+            }
+        }
+
+        if (filled($this->dateFrom) || filled($this->dateTo)) {
+            $tags[] = [
+                'label' => __('reports.period'),
+                'value' => ($this->dateFrom ?: '—').' '.__('reports.to').' '.($this->dateTo ?: '—'),
+            ];
+        }
+
+        if ($this->targetType) {
+            $tags[] = [
+                'label' => __('notifications.ui.scope'),
+                'value' => $this->targetType === 'employees'
+                    ? __('notifications.ui.employees')
+                    : __('notifications.ui.companies'),
+            ];
+        }
+
+        $documentTypes = FilterBarService::values($this->documentType, ['all']);
+        if ($documentTypes !== []) {
+            $documentLabels = $this->printDocumentLabels();
+            $tags[] = [
+                'label' => __('notifications.ui.reason'),
+                'value' => collect($documentTypes)->map(fn ($type) => $documentLabels[$type] ?? $type)->implode(', '),
+            ];
+        }
+
+        $statuses = FilterBarService::values($this->status, ['all']);
+        if ($statuses !== []) {
+            $statusLabels = [
+                'overdue' => __('notifications.ui.expired'),
+                'urgent' => __('notifications.ui.urgent_option'),
+                'warning' => __('notifications.ui.expiring'),
+                'safe' => __('notifications.ui.safe'),
+            ];
+            $tags[] = [
+                'label' => __('notifications.ui.urgency'),
+                'value' => collect($statuses)->map(fn ($status) => $statusLabels[$status] ?? $status)->implode(', '),
+            ];
+        }
+
+        if ($this->category !== 'all') {
+            $categoryLabels = [
+                'documents' => __('notifications.ui.documents_contracts'),
+                'violations' => __('notifications.ui.violations_option'),
+                'tasks' => __('notifications.ui.tasks'),
+                'invoices' => __('notifications.ui.invoices'),
+                'tasks_invoices' => __('notifications.ui.tasks_invoices'),
+            ];
+            $tags[] = [
+                'label' => __('notifications.ui.category'),
+                'value' => $categoryLabels[$this->category] ?? $this->category,
+            ];
+        }
+
+        return $tags;
+    }
+
+    /**
+     * Plain document type labels (without counters) for print summaries.
+     */
+    protected function printDocumentLabels(): array
+    {
+        return [
+            'iqama' => __('notifications.documents.iqama'),
+            'work_permit' => __('notifications.documents.work_permit'),
+            'insurance' => __('notifications.documents.health_insurance'),
+            'contract' => __('notifications.documents.contract'),
+            'passport' => __('notifications.documents.passport'),
+            'cr' => __('notifications.documents.cr'),
+            'municipality' => __('notifications.documents.municipality'),
+            'civil_defense' => __('notifications.documents.civil_defense'),
+            'leave_overdue' => __('notifications.ui.overdue_leaves'),
+            'violations' => __('notifications.ui.violations_option'),
+            'tasks' => __('notifications.ui.tasks'),
+            'invoices' => __('notifications.ui.invoices'),
+        ];
     }
 
     public function formatDocCell(?string $dateString): ?array
     {
-        if (!$dateString) {
+        if (! $dateString) {
             return null;
         }
 
-        $date = \Carbon\Carbon::parse($dateString);
-        $today = \Carbon\Carbon::today();
+        $date = Carbon::parse($dateString);
+        $today = Carbon::today();
         $days = (int) $today->diffInDays($date, false);
 
         $badgeClass = match (true) {
@@ -131,9 +481,9 @@ class NotificationsReport extends Page
         };
 
         $text = match (true) {
-            $days < 0 => 'منتهية منذ ' . abs($days) . ' يوم',
-            $days == 0 => 'تنتهي اليوم',
-            default => $days . ' يوم',
+            $days < 0 => __('notifications.stages.days_overdue', ['days' => abs($days)]),
+            $days == 0 => __('notifications.stages.expires_today'),
+            default => __('notifications.stages.days_remaining', ['days' => $days]),
         };
 
         return [
@@ -145,146 +495,253 @@ class NotificationsReport extends Page
         ];
     }
 
-    public function getEntitiesListProperty(): array
-    {
-        $list = [];
-        try {
-            $companies = \App\Models\Company::where('status', 'active')->get();
-            foreach ($companies as $c) {
-                $list['comp_' . $c->id] = '🏢 ' . $c->trade_name;
-            }
-
-            $employees = \App\Models\Employee::with('user')->where('status', 'active')->get();
-            foreach ($employees as $e) {
-                $name = $e->user?->name ?? ('موظف #' . $e->id);
-                $list['emp_' . $e->id] = '👤 ' . $name;
-            }
-        } catch (\Throwable $e) {
-            // fallback
-        }
-
-        return $list;
-    }
-
     public function getDocumentsMatrixProperty(): Collection
     {
         $matrix = collect();
 
+        // Selected document types (supports multi-select array or single)
+        $selectedDocTypes = FilterBarService::values($this->documentType, ['all']);
+        $employeeTypes = ['iqama', 'work_permit', 'insurance', 'contract', 'passport', 'leave_overdue'];
+        $companyTypes = ['cr', 'municipality', 'civil_defense'];
+
+        // Determine if selected document types include employee or company types
+        $hasEmployeeTypes = empty($selectedDocTypes) || count(array_intersect($selectedDocTypes, $employeeTypes)) > 0;
+        $hasCompanyTypes = empty($selectedDocTypes) || count(array_intersect($selectedDocTypes, $companyTypes)) > 0;
+
+        $showEmployees = (empty($this->targetType) || $this->targetType === 'all' || $this->targetType === 'employees') && $hasEmployeeTypes;
+        $showCompanies = (empty($this->targetType) || $this->targetType === 'all' || $this->targetType === 'companies') && $hasCompanyTypes;
+
+        $companyIds = FilterBarService::values($this->companyId);
+        $selectedStatuses = FilterBarService::values($this->status, ['all']);
+
+        $user = auth()->user();
+        $authorizedCompanyIds = ($user && ! $user->isSuperAdmin())
+            ? array_map('intval', CompanyFormService::getAuthorizedCompanyIds($user))
+            : null;
+
+        // If user is restricted to specific companies, restrict the query
+        $effectiveCompanyIds = $companyIds !== []
+            ? ($authorizedCompanyIds !== null ? array_values(array_intersect($companyIds, $authorizedCompanyIds)) : $companyIds)
+            : ($authorizedCompanyIds ?? []);
+
         try {
             // 1. Employees query
-            $employeesQuery = \App\Models\Employee::with(['user', 'company', 'detail'])
-                ->where('status', 'active');
+            if ($showEmployees) {
+                $employeesQuery = Employee::with(['user', 'company', 'detail'])
+                    ->where('status', 'active');
 
-            if ($this->entityFilter !== 'all') {
-                if (str_starts_with($this->entityFilter, 'comp_')) {
-                    $compId = (int) str_replace('comp_', '', $this->entityFilter);
-                    $employeesQuery->where('company_id', $compId);
-                } elseif (str_starts_with($this->entityFilter, 'emp_')) {
-                    $empId = (int) str_replace('emp_', '', $this->entityFilter);
-                    $employeesQuery->where('id', $empId);
+                if ($authorizedCompanyIds !== null) {
+                    $employeesQuery->whereIn('company_id', ! empty($effectiveCompanyIds) ? $effectiveCompanyIds : [0]);
                 }
-            }
 
-            if (!empty($this->search)) {
-                $s = mb_strtolower($this->search);
-                $employeesQuery->where(function ($q) use ($s) {
-                    $q->whereHas('user', function ($uq) use ($s) {
-                        $uq->where('name', 'like', "%{$s}%")->orWhere('email', 'like', "%{$s}%");
-                    })->orWhereHas('detail', function ($dq) use ($s) {
-                        $dq->where('iqama_number', 'like', "%{$s}%")->orWhere('national_id', 'like', "%{$s}%");
-                    });
-                });
-            }
+                // Apply centralized FilterBarService filters
+                FilterBarService::applyFilters($employeesQuery, [
+                    'search' => $this->search,
+                    'company_id' => $companyIds,
+                ], [
+                    'company' => ! empty($companyIds),
+                    'search_columns' => [
+                        'user.name',
+                        'user.email',
+                        'detail.iqama_number',
+                        'detail.national_id',
+                        'company.trade_name',
+                    ],
+                ]);
 
-            $employees = $employeesQuery->get();
+                $employees = $employeesQuery->get();
+                $matchAllDocs = empty($selectedDocTypes);
 
-            foreach ($employees as $emp) {
-                $detail = $emp->detail;
-                $iqamaCell = $this->formatDocCell($detail?->iqama_expiry);
-                $workPermitCell = $this->formatDocCell($detail?->work_permit_expiry);
-                $insuranceCell = $this->formatDocCell($detail?->insurance_expiry);
-                $contractCell = $this->formatDocCell($emp->contract_end_date);
+                foreach ($employees as $emp) {
+                    $detail = $emp->detail;
 
-                // Apply Date Range Filter if set
-                if ($this->dateFrom || $this->dateTo) {
-                    $hasMatchInDateRange = false;
-                    $allDates = array_filter([
-                        $detail?->iqama_expiry,
-                        $detail?->work_permit_expiry,
-                        $detail?->insurance_expiry,
-                        $emp->contract_end_date,
-                    ]);
+                    $iqamaCell = ($matchAllDocs || in_array('iqama', $selectedDocTypes)) ? $this->formatDocCell($detail?->iqama_expiry) : null;
+                    $workPermitCell = ($matchAllDocs || in_array('work_permit', $selectedDocTypes)) ? $this->formatDocCell($detail?->work_permit_expiry) : null;
+                    $insuranceCell = ($matchAllDocs || in_array('insurance', $selectedDocTypes)) ? $this->formatDocCell($detail?->insurance_expiry) : null;
+                    $contractCell = ($matchAllDocs || in_array('contract', $selectedDocTypes)) ? $this->formatDocCell($emp->contract_end_date) : null;
 
-                    foreach ($allDates as $d) {
-                        $cDate = \Carbon\Carbon::parse($d);
-                        $fromOk = empty($this->dateFrom) || $cDate->greaterThanOrEqualTo(\Carbon\Carbon::parse($this->dateFrom));
-                        $toOk = empty($this->dateTo) || $cDate->lessThanOrEqualTo(\Carbon\Carbon::parse($this->dateTo));
-                        if ($fromOk && $toOk) {
-                            $hasMatchInDateRange = true;
-                            break;
+                    if (! $matchAllDocs) {
+                        if (! $iqamaCell && ! $workPermitCell && ! $insuranceCell && ! $contractCell) {
+                            continue;
                         }
                     }
 
-                    if (!$hasMatchInDateRange) {
-                        continue;
+                    // Apply Date Range Filter if set
+                    if ($this->dateFrom || $this->dateTo) {
+                        $hasMatchInDateRange = false;
+                        $allDates = array_filter([
+                            $detail?->iqama_expiry,
+                            $detail?->work_permit_expiry,
+                            $detail?->insurance_expiry,
+                            $emp->contract_end_date,
+                        ]);
+
+                        foreach ($allDates as $d) {
+                            $cDate = Carbon::parse($d);
+                            $fromOk = empty($this->dateFrom) || $cDate->greaterThanOrEqualTo(Carbon::parse($this->dateFrom));
+                            $toOk = empty($this->dateTo) || $cDate->lessThanOrEqualTo(Carbon::parse($this->dateTo));
+                            if ($fromOk && $toOk) {
+                                $hasMatchInDateRange = true;
+                                break;
+                            }
+                        }
+
+                        if (! $hasMatchInDateRange) {
+                            continue;
+                        }
                     }
-                }
 
-                $iqamaNum = $detail?->iqama_number ?? $detail?->national_id ?? '—';
-                $maskedIqama = strlen($iqamaNum) >= 6
-                    ? (substr($iqamaNum, 0, 2) . '******' . substr($iqamaNum, -4))
-                    : $iqamaNum;
-
-                $matrix->push([
-                    'is_company' => false,
-                    'name' => $emp->user?->name ?? ('موظف #' . $emp->id),
-                    'company_name' => $emp->company?->trade_name,
-                    'iqama_number' => $maskedIqama,
-                    'raw_iqama_number' => $iqamaNum,
-                    'iqama' => $iqamaCell,
-                    'work_permit' => $workPermitCell,
-                    'insurance' => $insuranceCell,
-                    'contract' => $contractCell,
-                    'min_days' => min(array_filter([
+                    $minDays = min(array_filter([
                         $iqamaCell['days'] ?? 9999,
                         $workPermitCell['days'] ?? 9999,
                         $insuranceCell['days'] ?? 9999,
                         $contractCell['days'] ?? 9999,
-                    ]) ?: [9999]),
-                ]);
+                    ]) ?: [9999]);
+
+                    // Apply Status / Urgency filter (multi-select supported)
+                    if (! empty($selectedStatuses)) {
+                        $matchesStatus = false;
+                        foreach ($selectedStatuses as $st) {
+                            $matches = match ($st) {
+                                'overdue' => $minDays < 0,
+                                'urgent' => $minDays >= 0 && $minDays <= 15,
+                                'warning' => $minDays > 15 && $minDays <= 90,
+                                'safe' => $minDays > 90,
+                                default => true,
+                            };
+                            if ($matches) {
+                                $matchesStatus = true;
+                                break;
+                            }
+                        }
+                        if (! $matchesStatus) {
+                            continue;
+                        }
+                    }
+
+                    $iqamaNum = $detail?->iqama_number ?? $detail?->national_id ?? '—';
+                    $maskedIqama = strlen($iqamaNum) >= 6
+                        ? (substr($iqamaNum, 0, 2).'******'.substr($iqamaNum, -4))
+                        : $iqamaNum;
+
+                    $matrix->push([
+                        'is_company' => false,
+                        'name' => $emp->user?->name ?? __('notifications.alerts.employee_fallback', ['id' => $emp->id]),
+                        'company_name' => $emp->company?->trade_name,
+                        'iqama_number' => $maskedIqama,
+                        'raw_iqama_number' => $iqamaNum,
+                        'iqama' => $iqamaCell,
+                        'work_permit' => $workPermitCell,
+                        'insurance' => $insuranceCell,
+                        'contract' => $contractCell,
+                        'min_days' => $minDays,
+                    ]);
+                }
             }
 
             // 2. Company / Establishment Row(s)
-            if ($this->entityFilter === 'all' || str_starts_with($this->entityFilter, 'comp_')) {
-                $compQuery = \App\Models\Company::where('status', 'active');
-                if (str_starts_with($this->entityFilter, 'comp_')) {
-                    $compQuery->where('id', (int) str_replace('comp_', '', $this->entityFilter));
+            if ($showCompanies) {
+                $compQuery = Company::where('status', 'active');
+
+                if ($authorizedCompanyIds !== null) {
+                    $compQuery->whereIn('id', ! empty($effectiveCompanyIds) ? $effectiveCompanyIds : [0]);
                 }
+
+                // Apply centralized FilterBarService filters
+                FilterBarService::applyFilters($compQuery, [
+                    'search' => $this->search,
+                    'company_id' => $companyIds,
+                ], [
+                    'company' => ! empty($companyIds),
+                    'company_column' => 'id',
+                    'search_columns' => [
+                        'trade_name',
+                        'name',
+                        'commercial_registration_number',
+                    ],
+                ]);
+
                 $comps = $compQuery->get();
+                $matchAllDocs = empty($selectedDocTypes);
 
                 foreach ($comps as $c) {
-                    $crCell = $this->formatDocCell($c->commercial_registration_expiry);
-                    $munCell = $this->formatDocCell($c->municipality_license_expiry);
-                    $cdCell = $this->formatDocCell($c->civil_defense_license_expiry);
+                    $crCell = ($matchAllDocs || in_array('cr', $selectedDocTypes)) ? $this->formatDocCell($c->commercial_registration_expiry) : null;
+                    $munCell = ($matchAllDocs || in_array('municipality', $selectedDocTypes)) ? $this->formatDocCell($c->municipality_license_expiry) : null;
+                    $cdCell = ($matchAllDocs || in_array('civil_defense', $selectedDocTypes)) ? $this->formatDocCell($c->civil_defense_license_expiry) : null;
+
+                    if (! $matchAllDocs) {
+                        if (! $crCell && ! $munCell && ! $cdCell) {
+                            continue;
+                        }
+                    }
+
+                    // Apply Date Range Filter if set
+                    if ($this->dateFrom || $this->dateTo) {
+                        $hasMatchInDateRange = false;
+                        $allDates = array_filter([
+                            $c->commercial_registration_expiry,
+                            $c->municipality_license_expiry,
+                            $c->civil_defense_license_expiry,
+                        ]);
+
+                        foreach ($allDates as $d) {
+                            $cDate = Carbon::parse($d);
+                            $fromOk = empty($this->dateFrom) || $cDate->greaterThanOrEqualTo(Carbon::parse($this->dateFrom));
+                            $toOk = empty($this->dateTo) || $cDate->lessThanOrEqualTo(Carbon::parse($this->dateTo));
+                            if ($fromOk && $toOk) {
+                                $hasMatchInDateRange = true;
+                                break;
+                            }
+                        }
+
+                        if (! $hasMatchInDateRange) {
+                            continue;
+                        }
+                    }
+
+                    $minDays = min(array_filter([
+                        $crCell['days'] ?? 9999,
+                        $munCell['days'] ?? 9999,
+                        $cdCell['days'] ?? 9999,
+                    ]) ?: [9999]);
+
+                    // Apply Status / Urgency filter (multi-select supported)
+                    if (! empty($selectedStatuses)) {
+                        $matchesStatus = false;
+                        foreach ($selectedStatuses as $st) {
+                            $matches = match ($st) {
+                                'overdue' => $minDays < 0,
+                                'urgent' => $minDays >= 0 && $minDays <= 15,
+                                'warning' => $minDays > 15 && $minDays <= 90,
+                                'safe' => $minDays > 90,
+                                default => true,
+                            };
+                            if ($matches) {
+                                $matchesStatus = true;
+                                break;
+                            }
+                        }
+                        if (! $matchesStatus) {
+                            continue;
+                        }
+                    }
 
                     $matrix->push([
                         'is_company' => true,
-                        'name' => $c->trade_name . ' (وثائق المؤسسة)',
+                        'name' => $c->trade_name.' ('.__('notifications.documents.company_documents').')',
                         'company_name' => $c->trade_name,
                         'iqama_number' => '—',
                         'cr' => $crCell,
                         'municipality' => $munCell,
                         'civil_defense' => $cdCell,
-                        'min_days' => min(array_filter([
-                            $crCell['days'] ?? 9999,
-                            $munCell['days'] ?? 9999,
-                            $cdCell['days'] ?? 9999,
-                        ]) ?: [9999]),
+                        'min_days' => $minDays,
                     ]);
                 }
             }
         } catch (\Throwable $e) {
-            // graceful
+            Log::error('[NotificationsReport] Error building documents matrix: '.$e->getMessage(), [
+                'trace' => $e->getTraceAsString(),
+            ]);
         }
 
         return $matrix->sortBy('min_days')->values();
@@ -299,20 +756,42 @@ class NotificationsReport extends Page
     {
         return app(NotificationAlertsService::class)->getActiveAlerts(
             category: $this->category,
-            urgency: $this->urgency,
-            search: $this->search
+            urgency: $this->status,
+            search: $this->search,
+            documentType: $this->documentType,
+            targetType: $this->targetType,
+            companyId: $this->companyId,
+            dateFrom: $this->dateFrom,
+            dateTo: $this->dateTo,
+        );
+    }
+
+    public function getPaginatedDocumentsMatrixProperty()
+    {
+        $matrix = $this->documentsMatrix;
+        $total = $matrix->count();
+        $perPage = $this->perPage === 'all' ? ($total ?: 20) : (int) $this->perPage;
+        $page = $this->getPage();
+
+        return new LengthAwarePaginator(
+            $this->perPage === 'all' ? $matrix : $matrix->forPage($page, $perPage),
+            $total,
+            $perPage,
+            $page,
+            ['path' => request()->url(), 'query' => request()->query()]
         );
     }
 
     public function getPaginatedAlertsProperty()
     {
         $alerts = $this->alerts;
+        $total = $alerts->count();
+        $perPage = $this->perPage === 'all' ? ($total ?: 20) : (int) $this->perPage;
         $page = $this->getPage();
-        $perPage = $this->perPage;
 
-        return new \Illuminate\Pagination\LengthAwarePaginator(
-            $alerts->forPage($page, $perPage),
-            $alerts->count(),
+        return new LengthAwarePaginator(
+            $this->perPage === 'all' ? $alerts : $alerts->forPage($page, $perPage),
+            $total,
             $perPage,
             $page,
             ['path' => request()->url(), 'query' => request()->query()]
@@ -320,75 +799,110 @@ class NotificationsReport extends Page
     }
 
     /**
-     * Open Send Notification Modal for a specific alert item.
+     * Dispatch a manual in-app reminder for a specific alert item after verifying server-side update permissions.
      */
-    public function openSendModal(string $alertId)
+    public function sendManualReminder(string $type, int|string $recordId, ?string $documentType = null): void
     {
-        $alert = $this->alerts->firstWhere('id', $alertId);
-        if (!$alert) {
+        $user = auth()->user();
+        if (! $user) {
             return;
         }
 
-        $this->selectedAlertId = $alertId;
-        $this->modalRecipientName = $alert['recipient_name'];
-        $this->modalRecipientPhone = $alert['recipient_phone'] ?? '';
-        $this->modalDocumentType = $alert['type_label'];
+        // 1. Resolve target entity record
+        $record = match ($type) {
+            'employee', 'iqama', 'passport', 'work_permit', 'insurance', 'contract' => Employee::with(['user', 'company', 'detail'])->find($recordId),
+            'company', 'cr', 'municipality', 'civil_defense' => Company::find($recordId),
+            'leave', 'leave_overdue' => Leave::with(['employee.user', 'employee.company'])->find($recordId),
+            'debt', 'debt_due' => Debt::with(['company'])->find($recordId),
+            'violation', 'legal_deadline', 'admin_execution', 'suspended', 'stage_deadline' => Violation::with(['company'])->find($recordId),
+            'task' => Task::find($recordId),
+            'task_assignment_item' => TaskAssignmentItem::find($recordId)?->taskAssignment,
+            'invoice' => Invoice::with(['company'])->find($recordId),
+            'service', 'service_due' => ServiceTransaction::with(['company'])->find($recordId),
+            default => null,
+        };
 
-        // Pre-fill message draft
-        $this->modalCustomMessage = "عزيزنا {$alert['recipient_name']}، نود تذكيركم بأن {$alert['type_label']} ({$alert['title']}) {$alert['status_text']} (بتاريخ {$alert['due_date']}). يرجى المتابعة والإجراء.";
-        $this->modalChannel = 'sms';
-        $this->showSendModal = true;
-    }
-
-    /**
-     * Close Send Notification Modal.
-     */
-    public function closeSendModal()
-    {
-        $this->showSendModal = false;
-        $this->selectedAlertId = null;
-    }
-
-    /**
-     * Dispatch notification to recipient using our notification system.
-     */
-    public function sendNotification()
-    {
-        $alert = $this->alerts->firstWhere('id', $this->selectedAlertId);
-
-        $recipient = $alert['notifiable'] ?? null;
-
-        // Fallback to anonymous notifiable if no model attached
-        if (!$recipient && !empty($this->modalRecipientPhone)) {
-            $recipient = (new \Illuminate\Notifications\AnonymousNotifiable)
-                ->route('sms', $this->modalRecipientPhone);
-        }
-
-        if (!$recipient) {
+        if (! $record) {
             FilamentNotification::make()
-                ->title('تعذر الإرسال')
-                ->body('لم يتم العثور على وسيلة اتصال صالحة للمستلم.')
+                ->title(__('notifications.delivery.missing_record'))
+                ->body(__('notifications.delivery.missing_record_body'))
                 ->danger()
                 ->send();
+
             return;
         }
 
-        // Fire Notification Event!
-        event(new DueDateReminderEvent(
-            recipient: $recipient,
-            customMessage: $this->modalCustomMessage,
-            placeholders: [
-                'employee_name' => $this->modalRecipientName,
-                'type' => $this->modalDocumentType,
-            ]
-        ));
+        // 2. Server-side authorization check: current user MUST have update rights on this record
+        $defaultPerms = NotificationRecipientService::resolveDefaultUpdatePermissions($record);
+        $companyId = NotificationRecipientService::resolveCompanyId($record);
+        $branchId = NotificationRecipientService::resolveBranchId($record);
 
-        $this->closeSendModal();
+        if (! NotificationRecipientService::isUserEligibleToReceive($user, $record, $defaultPerms, $companyId, $branchId)) {
+            FilamentNotification::make()
+                ->title(__('notifications.delivery.forbidden'))
+                ->body(__('notifications.delivery.forbidden_body'))
+                ->danger()
+                ->send();
 
-        FilamentNotification::make()
-            ->title('تم إرسال الإشعار بنجاح 🚀')
-            ->body("تم إرسال التنبيه إلى {$this->modalRecipientName} بنجاح.")
-            ->success()
-            ->send();
+            return;
+        }
+
+        // 4. Dispatch the contextual notification through Laravel Queue
+        try {
+            $notification = $this->buildNotificationForRecord($record, $type, $documentType);
+            $count = NotificationDispatcher::send($record, $notification);
+
+            if ($count === 0) {
+                FilamentNotification::make()->title(__('notifications.delivery.no_recipients'))->warning()->send();
+
+                return;
+            }
+
+            FilamentNotification::make()
+                ->title(__('notifications.delivery.queued'))
+                ->body(__('notifications.delivery.queued_body', ['count' => $count]))
+                ->success()
+                ->send();
+        } catch (\Throwable $e) {
+            Log::error('[NotificationsReport] Error dispatching manual reminder: '.$e->getMessage(), [
+                'trace' => $e->getTraceAsString(),
+            ]);
+
+            FilamentNotification::make()
+                ->title(__('notifications.delivery.failed'))
+                ->body(__('notifications.delivery.failed_body'))
+                ->danger()
+                ->send();
+        }
+    }
+
+    /**
+     * Build contextual BaseSystemNotification for the target entity record.
+     */
+    protected function buildNotificationForRecord(Model $record, string $type, ?string $docType = null): BaseSystemNotification
+    {
+        [$kind, $event, $name, $icon, $color] = match (true) {
+            $record instanceof Employee => ['employee', 'IqamaExpiryAlert', $record->user?->name ?? '#'.$record->id, 'heroicon-o-identification', 'warning'],
+            $record instanceof Company => ['company', 'CompanyLicenseExpiryAlert', $record->trade_name, 'heroicon-o-building-office', 'warning'],
+            $record instanceof Leave => ['leave', 'LeaveOverdueAlert', $record->employee?->user?->name ?? '#'.$record->employee_id, 'heroicon-o-clock', 'danger'],
+            $record instanceof Debt => ['debt', 'DebtDueAlert', $record->debt_number ?? '#'.$record->id, 'heroicon-o-currency-dollar', 'warning'],
+            $record instanceof Violation => ['violation', 'ViolationDeadlineAlert', $record->violation_number ?? '#'.$record->id, 'heroicon-o-scale', 'danger'],
+            $record instanceof TaskAssignment => ['task', 'TaskDueAlert', $record->transaction_number ?? '#'.$record->id, 'heroicon-o-clipboard-document-check', 'info'],
+            $record instanceof Task => ['task', 'TaskDueAlert', $record->title ?? '#'.$record->id, 'heroicon-o-clipboard-document-check', 'info'],
+            $record instanceof Invoice => ['invoice', 'InvoiceDueAlert', $record->invoice_number ?? '#'.$record->id, 'heroicon-o-document-text', 'info'],
+            $record instanceof ServiceTransaction => ['service', 'ServiceDueAlert', $record->transaction_number ?? '#'.$record->id, 'heroicon-o-document-text', 'info'],
+            default => ['generic', 'GenericAlert', '#'.$record->id, 'heroicon-o-bell', 'primary'],
+        };
+
+        $document = $docType ? __('notifications.documents.'.($docType === 'insurance' ? 'health_insurance' : $docType)) : __('notifications.documents.iqama');
+        $parameters = ['name' => $name, 'document' => $document];
+
+        return new BaseSystemNotification(
+            eventKey: $event,
+            customTitle: __("notifications.manual.{$kind}_title", $parameters),
+            customMessage: __("notifications.manual.{$kind}_body", $parameters),
+            icon: $icon,
+            color: $color,
+        );
     }
 }

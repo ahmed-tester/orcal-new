@@ -2,11 +2,17 @@
 
 namespace App\Filament\Resources\ForeignEmployees\Pages;
 
+use App\Filament\Actions\EmployeePerformanceAction;
 use App\Filament\Resources\ForeignEmployees\ForeignEmployeeResource;
+use App\Models\User;
+use App\Services\Employees\EmployeeAgeService;
+use App\Services\Employees\EmployeeIdentityService;
+use App\Services\GuarantorService;
 use App\Services\PhoneService;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 
 class EditForeignEmployee extends EditRecord
 {
@@ -15,6 +21,8 @@ class EditForeignEmployee extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            EmployeePerformanceAction::make(ForeignEmployeeResource::class)->record($this->getRecord())->color('gray'),
+
             DeleteAction::make()->label(__('employees.actions.delete')),
         ];
     }
@@ -36,6 +44,7 @@ class EditForeignEmployee extends EditRecord
             $data['nationality'] = $details->nationality;
             $data['iqama_number'] = $details->iqama_number;
             $data['iqama_expiry'] = $details->iqama_expiry?->format('Y-m-d');
+            $data['profession'] = $details->profession;
             $data['passport_number'] = $details->passport_number;
             $data['passport_expiry'] = $details->passport_expiry?->format('Y-m-d');
             $data['insurance_expiry'] = $details->insurance_expiry?->format('Y-m-d');
@@ -46,7 +55,7 @@ class EditForeignEmployee extends EditRecord
             $data['gender'] = $details->gender;
             $data['marital_status'] = $details->marital_status;
             $data['birth_date'] = $details->birth_date?->format('Y-m-d');
-            $data['age'] = \App\Services\EmployeeAgeService::calculateAge($details->birth_date);
+            $data['age'] = EmployeeAgeService::calculateAge($details->birth_date);
             $data['city'] = $details->city;
             $data['address'] = $details->address;
             $data['iqama_file'] = $details->iqama_file;
@@ -69,6 +78,58 @@ class EditForeignEmployee extends EditRecord
             }
         }
 
+        $data['name_en'] = $employee->metadata['name_en'] ?? null;
+        $data['job_title'] = $employee->metadata['job_title'] ?? $employee->jobTitle?->name;
+
+        return $data;
+    }
+
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        $employee = $this->record;
+        EmployeeIdentityService::ensureAvailable('iqama_number', $this->form->getRawState()['iqama_number'] ?? null, $employee);
+        $userId = $employee->user_id;
+
+        $metadata = $employee->metadata ?? [];
+
+        if (array_key_exists('name_en', $data)) {
+            if (! empty($data['name_en'])) {
+                $metadata['name_en'] = trim($data['name_en']);
+            } else {
+                unset($metadata['name_en']);
+            }
+            unset($data['name_en']);
+        }
+
+        if (array_key_exists('job_title', $data)) {
+            if (filled($data['job_title'])) {
+                $metadata['job_title'] = trim((string) $data['job_title']);
+            } else {
+                unset($metadata['job_title']);
+            }
+            unset($data['job_title']);
+        }
+
+        $data['metadata'] = $metadata;
+
+        if (! empty($data['user_email'])) {
+            $email = trim($data['user_email']);
+            if (User::where('email', $email)->where('id', '!=', $userId)->exists()) {
+                throw ValidationException::withMessages([
+                    'user_email' => __('employees.fields.errors.email_exists'),
+                ]);
+            }
+        }
+
+        if (! empty($data['user_phone'])) {
+            $normalizedPhone = PhoneService::normalize($data['user_phone']);
+            if ($normalizedPhone && User::where('phone', $normalizedPhone)->where('id', '!=', $userId)->exists()) {
+                throw ValidationException::withMessages([
+                    'user_phone' => __('validation.unique', ['attribute' => __('employees.fields.phone')]),
+                ]);
+            }
+        }
+
         return $data;
     }
 
@@ -83,7 +144,7 @@ class EditForeignEmployee extends EditRecord
                 'email' => $data['user_email'] ?? $employee->user->email,
                 'phone' => PhoneService::normalize($data['user_phone'] ?? $employee->user->phone),
             ];
-            if (!empty($data['user_password'])) {
+            if (! empty($data['user_password'])) {
                 $userUpdate['password'] = Hash::make($data['user_password']);
             }
             $employee->user->update($userUpdate);
@@ -93,7 +154,7 @@ class EditForeignEmployee extends EditRecord
             }
         }
 
-        $guarantor = \App\Services\GuarantorService::resolveGuarantor($data, $employee->company_id);
+        $guarantor = GuarantorService::resolveGuarantor($data, $employee->company_id);
 
         $guarantorOption = $data['guarantor_option'] ?? null;
         $guarantorId = match ($guarantorOption) {
@@ -119,13 +180,13 @@ class EditForeignEmployee extends EditRecord
                 'gender' => $data['gender'] ?? 'male',
                 'marital_status' => $data['marital_status'] ?? null,
                 'birth_date' => $data['birth_date'] ?? null,
-                'metadata' => !empty($data['birth_date']) ? ['age' => \App\Services\EmployeeAgeService::calculateAge($data['birth_date'])] : null,
+                'profession' => $data['profession'] ?? null,
                 'city' => $data['city'] ?? null,
                 'address' => $data['address'] ?? null,
-                'iqama_file'            => is_array($data['iqama_file'] ?? null)
+                'iqama_file' => is_array($data['iqama_file'] ?? null)
                                             ? collect($data['iqama_file'])->first()
                                             : ($data['iqama_file'] ?? null),
-                'passport_file'         => is_array($data['passport_file'] ?? null)
+                'passport_file' => is_array($data['passport_file'] ?? null)
                                             ? collect($data['passport_file'])->first()
                                             : ($data['passport_file'] ?? null),
             ]

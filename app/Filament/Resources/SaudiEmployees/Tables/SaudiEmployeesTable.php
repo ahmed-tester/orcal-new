@@ -2,11 +2,15 @@
 
 namespace App\Filament\Resources\SaudiEmployees\Tables;
 
-use App\Enums\UserType;
+use App\Filament\Actions\EmployeePerformanceAction;
+use App\Filament\Components\OrgSelect;
 use App\Filament\Resources\ForeignEmployees\ForeignEmployeeResource;
 use App\Filament\Resources\SaudiEmployees\SaudiEmployeeResource;
-use App\Services\EmployeeAgeService;
+use App\Services\Employees\EmployeeAgeService;
+use App\Services\Employees\EmployeeServiceDurationService;
+use App\Services\PersonCapacityService;
 use App\Services\PhoneService;
+use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
@@ -14,14 +18,16 @@ use Filament\Actions\EditAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Lang;
 
 class SaudiEmployeesTable
 {
     public static function configure(Table $table): Table
     {
         return $table
+            ->defaultSort('id', 'desc')
             ->modifyQueryUsing(fn ($query) => $query->with([
-                'user',
+                'user.owners',
                 'details.guarantor',
                 'company',
                 'jobTitle',
@@ -40,44 +46,60 @@ class SaudiEmployeesTable
                     ->label(__('employees.fields.name'))
                     ->searchable()
                     ->sortable()
-                    ->description(fn ($record) => ($record->user?->phone ? '📱 ' . PhoneService::format($record->user->phone) : '') . ($record->user?->email ? ' | ✉️ ' . $record->user->email : '')),
+                    ->description(function ($record) {
+                        $parts = [];
+                        if (! empty($record->metadata['name_en'])) {
+                            $parts[] = '🔤 '.$record->metadata['name_en'];
+                        }
+                        if ($record->user?->phone) {
+                            $parts[] = '📱 '.PhoneService::format($record->user->phone);
+                        }
+                        if ($record->user?->email) {
+                            $parts[] = '✉️ '.$record->user->email;
+                        }
+
+                        return implode(' | ', $parts);
+                    }),
+
+                PersonCapacityService::makeTableColumn('employee'),
 
                 TextColumn::make('employee_type')
                     ->label(__('employees.fields.employee_type'))
                     ->state(function ($record) {
-                        return $record->user?->user_type === UserType::SAUDI_EMPLOYEE
+                        return $record->isSaudi()
                             ? __('employees.fields.saudi_type')
                             : ($record->details?->nationality
-                                ? (\Illuminate\Support\Facades\Lang::has('employees.nationalities.' . $record->details->nationality)
-                                    ? __('employees.nationalities.' . $record->details->nationality)
+                                ? (Lang::has('employees.nationalities.'.$record->details->nationality)
+                                    ? __('employees.nationalities.'.$record->details->nationality)
                                     : $record->details->nationality)
                                 : __('employees.fields.foreign_type'));
                     })
                     ->badge()
-                    ->color(fn ($record) => $record->user?->user_type === UserType::SAUDI_EMPLOYEE ? 'success' : 'info')
-                    ->icon(fn ($record) => $record->user?->user_type === UserType::SAUDI_EMPLOYEE ? 'heroicon-m-user' : 'heroicon-m-globe-alt'),
+                    ->color(fn ($record) => $record->isSaudi() ? 'success' : 'info')
+                    ->icon(fn ($record) => $record->isSaudi() ? 'heroicon-m-user' : 'heroicon-m-globe-alt'),
 
                 TextColumn::make('id_or_iqama')
-                    ->label(__('employees.fields.national_id') . ' / ' . __('employees.fields.iqama_number'))
+                    ->label(__('employees.fields.national_id').' / '.__('employees.fields.iqama_number'))
                     ->state(fn ($record) => $record->details?->national_id ?? $record->details?->iqama_number ?? '—')
                     ->searchable(query: function ($query, string $search) {
                         $query->whereHas('details', function ($q) use ($search) {
                             $q->where('national_id', 'like', "%{$search}%")
-                              ->orWhere('iqama_number', 'like', "%{$search}%");
+                                ->orWhere('iqama_number', 'like', "%{$search}%");
                         });
                     })
                     ->copyable()
                     ->icon('heroicon-m-identification')
                     ->description(function ($record) {
-                        if ($record->user?->user_type === UserType::SAUDI_EMPLOYEE || empty($record->details?->iqama_expiry)) {
+                        if ($record->isSaudi() || empty($record->details?->iqama_expiry)) {
                             return null;
                         }
                         $expiry = $record->details->iqama_expiry;
-                        $days = (int) \Carbon\Carbon::today()->diffInDays(\Carbon\Carbon::parse($expiry), false);
+                        $days = (int) Carbon::today()->diffInDays(Carbon::parse($expiry), false);
+
                         return match (true) {
-                            $days < 0  => 'منتهية منذ ' . abs($days) . ' يوم',
-                            $days == 0 => 'تنتهي اليوم',
-                            default    => 'متبقي ' . $days . ' يوم',
+                            $days < 0 => __('employees.fields.expiry_status.expired', ['days' => abs($days)]),
+                            $days == 0 => __('employees.fields.expiry_status.today'),
+                            default => __('employees.fields.expiry_status.remaining', ['days' => $days]),
                         };
                     }),
 
@@ -88,11 +110,15 @@ class SaudiEmployeesTable
                     ->searchable()
                     ->sortable(),
 
-                TextColumn::make('jobTitle.name')
+                TextColumn::make('job_title')
                     ->label(__('employees.fields.job_title'))
-                    ->searchable()
+                    ->state(fn ($record) => $record->metadata['job_title'] ?? $record->jobTitle?->name ?? '—')
                     ->badge()
                     ->color('info'),
+
+                TextColumn::make('details.profession')
+                    ->label(__('employees.fields.profession'))
+                    ->placeholder('—'),
 
                 TextColumn::make('details.guarantor.name')
                     ->label(__('guarantors.single'))
@@ -111,13 +137,16 @@ class SaudiEmployeesTable
                     ->money('SAR')
                     ->sortable(),
 
+                EmployeeServiceDurationService::makeDaysServedTableColumn(),
+                EmployeeServiceDurationService::makeTerminationReasonTableColumn(),
+
                 TextColumn::make('status')
                     ->label(__('employees.fields.status'))
                     ->badge(),
             ])
             ->filters([
-                \App\Filament\Components\OrgSelect::tableFilterCompany('company_id', __('employees.fields.company')),
-                \App\Filament\Components\OrgSelect::tableFilterBranch('branch_id', __('employees.fields.branch')),
+                OrgSelect::tableFilterCompany('company_id', __('employees.fields.company')),
+                OrgSelect::tableFilterBranch('branch_id', __('employees.fields.branch')),
 
                 SelectFilter::make('department_id')
                     ->label(__('employees.fields.department'))
@@ -129,7 +158,7 @@ class SaudiEmployeesTable
                     ->label(__('employees.fields.nationality'))
                     ->options(__('employees.nationalities'))
                     ->query(function ($query, array $data) {
-                        if (!empty($data['value'])) {
+                        if (! empty($data['value'])) {
                             $query->whereHas('details', function ($q) use ($data) {
                                 $q->where('nationality', $data['value']);
                             });
@@ -141,21 +170,40 @@ class SaudiEmployeesTable
                 SelectFilter::make('status')
                     ->label(__('employees.fields.status'))
                     ->options(__('employees.statuses')),
+
+                EmployeeServiceDurationService::makeTerminationReasonTableFilter(),
+
+                PersonCapacityService::makeTableFilter('employee'),
             ])
             ->recordActions([
                 EditAction::make()
                     ->label(__('employees.actions.edit'))
-                    ->url(fn ($record) => $record->user?->user_type === UserType::FOREIGN_EMPLOYEE
+                    ->url(fn ($record) => ! $record->isSaudi()
                         ? ForeignEmployeeResource::getUrl('edit', ['record' => $record])
                         : SaudiEmployeeResource::getUrl('edit', ['record' => $record])
                     ),
+
+                Action::make('viewProfile')
+                    ->label(__('employees.actions.view'))
+                    ->icon('heroicon-o-eye')
+                    ->visible(fn ($record) => ! $record->isSaudi()
+                        ? ForeignEmployeeResource::hasPage('view') && \App\Filament\Resources\ForeignEmployees\Pages\ViewForeignEmployee::canAccess(['record' => $record])
+                        : SaudiEmployeeResource::hasPage('view') && \App\Filament\Resources\SaudiEmployees\Pages\ViewSaudiEmployee::canAccess(['record' => $record]))
+                    ->url(fn ($record) => ! $record->isSaudi()
+                        ? ForeignEmployeeResource::getUrl('view', ['record' => $record])
+                        : SaudiEmployeeResource::getUrl('view', ['record' => $record])),
+
+                EmployeePerformanceAction::make(fn ($record) => ! $record->isSaudi()
+                    ? ForeignEmployeeResource::class
+                    : SaudiEmployeeResource::class
+                )->color('gray'),
 
                 Action::make('guarantor_report')
                     ->label(__('guarantors.single'))
                     ->icon('heroicon-o-shield-check')
                     ->color('info')
-                    ->visible(fn ($record) => !empty($record->details?->guarantor_id))
-                    ->tooltip('عرض تقرير الضامن والمكفولين')
+                    ->visible(fn ($record) => ! empty($record->details?->guarantor_id))
+                    ->tooltip(__('guarantors.report.title'))
                     ->url(fn ($record) => route('filament.admin.pages.general-reports', [
                         'reportType' => 'guarantors',
                         'guarantorId' => $record->details?->guarantor_id,

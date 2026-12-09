@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Enums\UserType;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
@@ -14,7 +15,7 @@ use Spatie\Permission\Traits\HasRoles;
 class User extends Authenticatable implements FilamentUser
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable, HasRoles;
+    use HasFactory, HasRoles, Notifiable;
 
     /**
      * The attributes that are mass assignable.
@@ -51,7 +52,7 @@ class User extends Authenticatable implements FilamentUser
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
-            'user_type' => \App\Enums\UserType::class,
+            'user_type' => UserType::class,
         ];
     }
 
@@ -60,7 +61,19 @@ class User extends Authenticatable implements FilamentUser
      */
     public function canAccessPanel(Panel $panel): bool
     {
-        return $this->status === 'active';
+        if ($this->status !== 'active') {
+            return false;
+        }
+
+        if ($this->isSuperAdmin() || $this->user_type === UserType::ADMIN || $this->isOwner()) {
+            return true;
+        }
+
+        if (! $this->employee()->exists() && $this->employee()->withTrashed()->exists()) {
+            return false;
+        }
+
+        return true;
     }
 
     public function owner()
@@ -71,6 +84,11 @@ class User extends Authenticatable implements FilamentUser
     public function owners()
     {
         return $this->hasMany(Owner::class);
+    }
+
+    public function favorites()
+    {
+        return $this->hasMany(UserFavorite::class)->orderBy('sort_order')->orderBy('id');
     }
 
     public function employee()
@@ -95,18 +113,27 @@ class User extends Authenticatable implements FilamentUser
     public function isSuperAdmin(): bool
     {
         return $this->hasRole('Super Admin')
-            || $this->user_type === \App\Enums\UserType::SUPER_ADMIN;
+            || $this->user_type === UserType::SUPER_ADMIN;
     }
 
     public function isOwner(): bool
     {
-        return $this->user_type === \App\Enums\UserType::OWNER
+        return $this->user_type === UserType::OWNER
             || $this->owners()->exists();
     }
 
     public function getOwnedCompanyIds(): array
     {
         return $this->owners()->pluck('company_id')->filter()->unique()->toArray();
+    }
+
+    public function ownsCompany(?int $companyId): bool
+    {
+        if ($companyId === null) {
+            return false;
+        }
+
+        return in_array($companyId, array_map('intval', $this->getOwnedCompanyIds()), true);
     }
 
     public function isSuperAdminOrOwner(): bool
@@ -120,29 +147,28 @@ class User extends Authenticatable implements FilamentUser
             return Company::pluck('id')->toArray();
         }
 
+        $accessibleIds = [];
+
         if ($this->isOwner()) {
-            return $this->getOwnedCompanyIds();
+            $accessibleIds = array_map('intval', $this->getOwnedCompanyIds());
+        } elseif ($this->company_id) {
+            $accessibleIds[] = (int) $this->company_id;
         }
 
-        // الموظف يرث صلاحية الوصول لكافة منشآت قسمه تلقائياً
-        if ($this->employee?->department) {
+        if ($this->employee?->department && ! $this->employee->department->trashed()) {
             $departmentCompanyIds = $this->employee->department->getAssignedCompanyIds();
-            if (!empty($departmentCompanyIds)) {
-                return $departmentCompanyIds;
+            if (! empty($departmentCompanyIds)) {
+                $accessibleIds = array_merge($accessibleIds, array_map('intval', $departmentCompanyIds));
             }
         }
 
-        return $this->company_id ? [$this->company_id] : [];
+        return array_values(array_unique(array_filter($accessibleIds)));
     }
 
     public function hasMultipleCompanies(): bool
     {
         if ($this->isSuperAdmin()) {
             return true;
-        }
-
-        if ($this->isOwner()) {
-            return count($this->getOwnedCompanyIds()) > 1;
         }
 
         return count($this->getAccessibleCompanyIds()) > 1;
@@ -153,5 +179,25 @@ class User extends Authenticatable implements FilamentUser
         return $this->isSuperAdminOrOwner()
             || $this->can('view_any_branch')
             || $this->branch_id === null;
+    }
+
+    public function canAccessAllCompanies(): bool
+    {
+        if ($this->isSuperAdmin() || $this->isOwner()) {
+            return true;
+        }
+
+        if ($this->employee?->department?->isGlobal()) {
+            $totalCount = Company::count();
+            if ($totalCount === 0) {
+                return false;
+            }
+
+            $accessibleCount = count($this->getAccessibleCompanyIds());
+
+            return $accessibleCount >= $totalCount;
+        }
+
+        return false;
     }
 }

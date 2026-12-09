@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Owners\Pages;
 
+use App\Filament\Actions\EmployeesStatementAction;
 use App\Filament\Resources\Owners\OwnerResource;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
@@ -14,6 +15,8 @@ class ListOwners extends ListRecords
     {
         return [
             CreateAction::make(),
+
+            EmployeesStatementAction::make('owners_only', 'all'),
         ];
     }
 }

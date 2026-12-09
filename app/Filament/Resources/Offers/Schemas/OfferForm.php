@@ -5,9 +5,13 @@ namespace App\Filament\Resources\Offers\Schemas;
 use App\Enums\CustomerType;
 use App\Enums\OfferStatus;
 use App\Enums\OfferType;
-use App\Models\ContractCategory;
+use App\Filament\Resources\ContractCategories\Schemas\ContractCategoryForm;
+use App\Filament\Resources\Customers\Schemas\CustomerForm;
 use App\Models\Employee;
+use App\Models\Offer;
+use App\Services\CompanyFormService;
 use App\Services\ContractTemplateService;
+use App\Services\Offers\ContractCategoryService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
@@ -27,40 +31,12 @@ class OfferForm
         return $schema
             ->columns(1)
             ->components([
-
-                // ─── 1. بيانات المستند الأساسية ─────────────────────────────
                 Section::make(__('offers.sections.offer_info'))
                     ->description(__('offers.sections.offer_info_desc'))
                     ->icon('heroicon-o-document-text')
                     ->columns(3)
                     ->schema([
-                        Select::make('contract_category_id')
-                            ->label(__('offers.fields.offer_type'))
-                            ->relationship('contractCategory', 'name')
-                            ->searchable()
-                            ->preload()
-                            ->required()
-                            ->default(fn () => ContractCategory::where('code', 'QUOTATION')->value('id') ?? ContractCategory::first()?->id)
-                            ->createOptionForm([
-                                TextInput::make('name')
-                                    ->label(__('contract_categories.fields.name'))
-                                    ->required(),
-                                RichEditor::make('default_template')
-                                    ->label(__('contract_categories.fields.default_template')),
-                            ])
-                            ->live()
-                            ->afterStateUpdated(function ($state, $set) {
-                                if ($state && ($cat = ContractCategory::find($state))) {
-                                    if (!empty($cat->default_template)) {
-                                        $set('terms_and_conditions', $cat->default_template);
-                                    } elseif (!empty($cat->code)) {
-                                        $set('terms_and_conditions', ContractTemplateService::getDefaultTemplate(strtolower($cat->code)));
-                                    }
-
-                                    $matchedType = !empty($cat->code) ? OfferType::tryFrom(strtolower($cat->code)) : null;
-                                    $set('offer_type', $matchedType?->value ?? OfferType::UNIFIED_CONTRACT->value);
-                                }
-                            }),
+                        ContractCategoryForm::makeQuickManageSelect(),
 
                         Hidden::make('offer_type')
                             ->default(OfferType::QUOTATION->value)
@@ -73,31 +49,21 @@ class OfferForm
                             ->dehydrated()
                             ->hiddenOn('create'),
 
-                        \App\Services\CompanyFormService::makeCompanySelect('company_id', __('offers.fields.company')),
+                        CompanyFormService::makeCompanySelect('company_id', __('offers.fields.company'))
+                            ->afterStateUpdated(function ($state, callable $get, callable $set): void {
+                                $set('branch_id', null);
+                                $set('department_id', null);
+                                $set('job_title_id', null);
+                                $set('invoice_type_id', null);
+                                $set('employee_id', null);
 
-                        Select::make('customer_id')
-                            ->label(__('offers.fields.customer'))
-                            ->relationship('customer', 'name')
-                            ->searchable()
-                            ->preload()
-                            ->createOptionForm([
-                                Select::make('customer_type')
-                                    ->label(__('customers.fields.type') ?? 'Type')
-                                    ->options(CustomerType::class)
-                                    ->default(CustomerType::COMPANY)
-                                    ->required(),
-                                TextInput::make('name')
-                                    ->label(__('customers.fields.name') ?? 'Name')
-                                    ->required(),
-                                TextInput::make('commercial_registration_number')
-                                    ->label(__('customers.fields.commercial_registration_number') ?? 'C.R. / National ID')
-                                    ->maxLength(50),
-                                TextInput::make('phone')
-                                    ->label(__('customers.fields.phone') ?? 'Phone')
-                                    ->tel(),
-                                TextInput::make('address')
-                                    ->label(__('customers.fields.address') ?? 'Address'),
-                            ])
+                                $categoryId = $get('contract_category_id');
+                                if (filled($categoryId) && ! ContractCategoryService::isValidSelectionForOffer($categoryId, $state)) {
+                                    ContractCategoryForm::clearSelection($get, $set);
+                                }
+                            }),
+
+                        CustomerForm::makeSelect(__('offers.fields.customer'), Offer::class, CustomerType::COMPANY)
                             ->required(),
 
                         TextInput::make('subject')
@@ -137,7 +103,6 @@ class OfferForm
                             ->columnSpanFull(),
                     ]),
 
-                // ─── 2. جدول البنود والمواصفات والأسعار التفاعلي ───────────────
                 Section::make(__('offers.sections.items'))
                     ->description(__('offers.sections.items_desc'))
                     ->icon('heroicon-o-table-cells')
@@ -202,14 +167,20 @@ class OfferForm
                             ->columnSpanFull(),
                     ]),
 
-                // ─── 3. محرر بنود وشروط العقد والالتزامات ─────────────────────
                 Section::make(__('offers.sections.terms_section'))
                     ->description(__('offers.sections.terms_desc'))
                     ->icon('heroicon-o-shield-check')
                     ->schema([
+                        Hidden::make('automatic_category_terms')->dehydrated(false),
+
                         RichEditor::make('terms_and_conditions')
                             ->label(__('offers.fields.terms_and_conditions'))
                             ->default(fn ($get) => ContractTemplateService::getDefaultTemplate($get('offer_type') ?? OfferType::QUOTATION))
+                            ->afterStateHydrated(function (callable $set, ?Offer $record, $state): void {
+                                if ($record === null) {
+                                    $set('automatic_category_terms', $state);
+                                }
+                            })
                             ->toolbarButtons([
                                 'bold',
                                 'italic',
@@ -226,7 +197,6 @@ class OfferForm
                             ->columnSpanFull(),
                     ]),
 
-                // ─── 3. المسؤولون والتواقيع والختم ────────────────────────────
                 Section::make(__('offers.sections.responsible'))
                     ->description(__('offers.sections.responsible_desc'))
                     ->icon('heroicon-o-user-group')
@@ -254,22 +224,21 @@ class OfferForm
                                         return new \Illuminate\Support\HtmlString(
                                             '<div style="margin-top: 6px; display: flex; align-items: center; gap: 8px;">' .
                                             '<img src="' . e($stampUrl) . '" style="max-height: 48px; max-width: 90px; border: 1px dashed #2377c3; border-radius: 6px; padding: 2px; background: #fff;" />' .
-                                            '<span style="color: #16a34a; font-weight: 500; font-size: 11px;">✓ سيتم إدراج الختم المرفوع أعلاه في ملف الطباعة</span>' .
+                                            '<span style="color: #16a34a; font-weight: 500; font-size: 11px;">' . e(__('offers.stamp.uploaded_notice')) . '</span>' .
                                             '</div>'
                                         );
                                     }
                                     return new \Illuminate\Support\HtmlString(
-                                        '<span style="color: #d97706; font-size: 11px;">⚠️ لا يوجد ختم رسمي مرفوع لهذه المنشأة (سيظهر ختم إلكتروني بديل)</span>'
+                                        '<span style="color: #d97706; font-size: 11px;">' . e(__('offers.stamp.no_stamp_notice')) . '</span>'
                                     );
                                 }
-                                return 'إظهار الختم الرسمي في ملف الطباعة والـ PDF';
+                                return __('offers.stamp.default_helper');
                             })
                             ->live()
                             ->default(true)
                             ->inline(false),
                     ]),
 
-                // ─── 4. ملاحظات إضافية ─────────────────────────────────────────
                 Section::make(__('offers.sections.notes_section'))
                     ->icon('heroicon-o-chat-bubble-bottom-center-text')
                     ->collapsed()
@@ -282,9 +251,6 @@ class OfferForm
             ]);
     }
 
-    /**
-     * قائمة خيارات الموظفين: اسم الموظف والوظيفة فقط
-     */
     protected static function getEmployeeOptions(mixed $companyId): array
     {
         return Employee::with(['user', 'jobTitle'])

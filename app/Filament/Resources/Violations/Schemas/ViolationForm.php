@@ -4,16 +4,22 @@ namespace App\Filament\Resources\Violations\Schemas;
 
 use App\Enums\ViolationPaymentStatus;
 use App\Enums\ViolationStage;
+use App\Filament\Resources\ViolationCategories\Schemas\ViolationCategoryForm;
+use App\Filament\Resources\ViolationTypes\Schemas\ViolationTypeForm;
 use App\Models\Company;
-use App\Models\ViolationType;
+use App\Models\Violation;
 use App\Services\CompanyFormService;
+use App\Services\Violations\ViolationClassificationService;
 use Carbon\Carbon;
+use Closure;
+use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 
@@ -35,10 +41,11 @@ class ViolationForm
                             ->label(__('violations.violations.fields.commercial_registration'))
                             ->content(function (callable $get) {
                                 $companyId = $get('company_id');
-                                if (!$companyId) {
+                                if (! $companyId) {
                                     return '-';
                                 }
                                 $company = Company::find($companyId);
+
                                 return $company?->commercial_registration_number ?? '-';
                             }),
 
@@ -46,10 +53,11 @@ class ViolationForm
                             ->label(__('violations.violations.fields.company_phone'))
                             ->content(function (callable $get) {
                                 $companyId = $get('company_id');
-                                if (!$companyId) {
+                                if (! $companyId) {
                                     return '-';
                                 }
                                 $company = Company::find($companyId);
+
                                 return $company?->phone ?? '-';
                             }),
 
@@ -57,10 +65,11 @@ class ViolationForm
                             ->label(__('violations.violations.fields.company_address'))
                             ->content(function (callable $get) {
                                 $companyId = $get('company_id');
-                                if (!$companyId) {
+                                if (! $companyId) {
                                     return '-';
                                 }
                                 $company = Company::find($companyId);
+
                                 return $company?->address ?? '-';
                             }),
                     ]),
@@ -72,27 +81,90 @@ class ViolationForm
                     ->schema([
                         Select::make('violation_category_id')
                             ->label(__('violations.violations.fields.category'))
-                            ->relationship('category', 'name')
+                            ->options(fn (?Violation $record): array => ViolationClassificationService::categoryOptions(
+                                onlyActive: true,
+                                includeId: $record?->violation_category_id,
+                            ))
                             ->searchable()
                             ->preload()
                             ->live()
-                            ->afterStateUpdated(fn (callable $set) => $set('violation_type_id', null))
+                            ->afterStateUpdated(function ($state, callable $get, callable $set): void {
+                                if (! ViolationClassificationService::typeBelongsToCategory($get('violation_type_id'), $state)) {
+                                    $set('violation_type_id', null);
+                                }
+                            })
+                            ->createOptionAction(fn (Action $action): Action => $action
+                                ->visible(fn (?Violation $record): bool => ViolationClassificationService::canCreateCategory($record))
+                                ->authorize(fn (?Violation $record): bool => ViolationClassificationService::canCreateCategory($record))
+                                ->modalHeading(__('violations.quick_actions.create_category_heading'))
+                                ->modalWidth('2xl'))
+                            ->createOptionForm(fn (): array => ViolationCategoryForm::quickManageFields())
+                            ->createOptionUsing(function (array $data, callable $set, ?Violation $record): ?int {
+                                $category = ViolationClassificationService::createCategory($data, $record);
+                                $isSelectable = (bool) $category->is_active;
+
+                                if ($isSelectable) {
+                                    $set('violation_type_id', null);
+                                }
+
+                                Notification::make()
+                                    ->title(__('violations.quick_actions.category_created_notification'))
+                                    ->body($isSelectable ? null : __('violations.quick_actions.choose_active_category'))
+                                    ->success()
+                                    ->send();
+
+                                return $isSelectable ? $category->id : null;
+                            })
+                            ->suffixAction(static::makeEditCategoryAction())
                             ->required(),
 
                         Select::make('violation_type_id')
                             ->label(__('violations.violations.fields.type'))
-                            ->options(function (callable $get) {
+                            ->options(function (callable $get, ?Violation $record): array {
                                 $categoryId = $get('violation_category_id');
-                                if (!$categoryId) {
-                                    return [];
-                                }
-                                return ViolationType::query()
-                                    ->where('violation_category_id', $categoryId)
-                                    ->where('is_active', true)
-                                    ->pluck('name', 'id');
+                                $includeTypeId = ($record !== null && (int) $categoryId === (int) $record->violation_category_id)
+                                    ? $record->violation_type_id
+                                    : null;
+
+                                return ViolationClassificationService::typeOptions(
+                                    categoryId: $categoryId,
+                                    onlyActive: true,
+                                    includeId: $includeTypeId,
+                                );
                             })
                             ->searchable()
                             ->preload()
+                            ->live()
+                            ->rules([
+                                fn (callable $get): Closure => function (string $attribute, $value, Closure $fail) use ($get): void {
+                                    if (blank($value)) {
+                                        return;
+                                    }
+
+                                    if (! ViolationClassificationService::typeBelongsToCategory($value, $get('violation_category_id'))) {
+                                        $fail(__('violations.quick_actions.type_category_mismatch'));
+                                    }
+                                },
+                            ])
+                            ->createOptionAction(fn (Action $action): Action => $action
+                                ->visible(fn (callable $get, ?Violation $record): bool => ViolationClassificationService::canCreateTypeForCategory($get('violation_category_id'), $record))
+                                ->authorize(fn (callable $get, ?Violation $record): bool => ViolationClassificationService::canCreateTypeForCategory($get('violation_category_id'), $record))
+                                ->modalHeading(__('violations.quick_actions.create_type_heading'))
+                                ->modalWidth('2xl'))
+                            ->createOptionForm(fn (): array => ViolationTypeForm::quickManageFields())
+                            ->createOptionUsing(function (array $data, callable $get, ?Violation $record): ?int {
+                                $type = ViolationClassificationService::createType($get('violation_category_id'), $data, $record);
+                                $isSelectable = (bool) $type->is_active;
+
+                                Notification::make()
+                                    ->title(__('violations.quick_actions.type_created_notification'))
+                                    ->body($isSelectable ? null : __('violations.quick_actions.choose_active_type'))
+                                    ->success()
+                                    ->send();
+
+                                return $isSelectable ? $type->id : null;
+                            })
+                            ->suffixAction(static::makeEditTypeAction())
                             ->required(),
 
                         TextInput::make('external_violation_number')
@@ -230,5 +302,98 @@ class ViolationForm
                             ->rows(2),
                     ]),
             ]);
+    }
+
+    /**
+     * Quick-edit suffix action for the currently selected violation category.
+     */
+    private static function makeEditCategoryAction(): Action
+    {
+        return Action::make('edit_violation_category')
+            ->icon('heroicon-o-pencil-square')
+            ->tooltip(__('violations.quick_actions.edit_category_tooltip'))
+            ->visible(fn (callable $get, ?Violation $record): bool => ViolationClassificationService::findEditableCategory($get('violation_category_id'), $record) !== null)
+            ->authorize(fn (callable $get, ?Violation $record): bool => ViolationClassificationService::findEditableCategory($get('violation_category_id'), $record) !== null)
+            ->modalHeading(__('violations.quick_actions.edit_category_heading'))
+            ->modalWidth('2xl')
+            ->fillForm(fn (callable $get, ?Violation $record): array => ViolationClassificationService::categoryFormData(
+                ViolationClassificationService::findEditableCategoryOrFail($get('violation_category_id'), $record)
+            ))
+            ->schema(fn (): array => ViolationCategoryForm::quickManageFields())
+            ->action(function (array $data, callable $get, callable $set, Select $component, ?Violation $record): void {
+                $category = ViolationClassificationService::updateCategory(
+                    ViolationClassificationService::findEditableCategoryOrFail($get('violation_category_id'), $record),
+                    $data,
+                    $record,
+                );
+                $clearSelection = ! $category->is_active && $category->id !== $record?->violation_category_id;
+
+                if ($clearSelection) {
+                    $set('violation_category_id', null);
+                    $set('violation_type_id', null);
+                }
+
+                $component->refreshSelectedOptionLabel();
+
+                Notification::make()
+                    ->title(__('violations.quick_actions.category_updated_notification'))
+                    ->body($clearSelection ? __('violations.quick_actions.choose_active_category') : null)
+                    ->success()
+                    ->send();
+            });
+    }
+
+    /**
+     * Quick-edit suffix action for the currently selected violation type.
+     */
+    private static function makeEditTypeAction(): Action
+    {
+        return Action::make('edit_violation_type')
+            ->icon('heroicon-o-pencil-square')
+            ->tooltip(__('violations.quick_actions.edit_type_tooltip'))
+            ->visible(fn (callable $get, ?Violation $record): bool => ViolationClassificationService::findEditableType(
+                $get('violation_type_id'),
+                $get('violation_category_id'),
+                $record,
+            ) !== null)
+            ->authorize(fn (callable $get, ?Violation $record): bool => ViolationClassificationService::findEditableType(
+                $get('violation_type_id'),
+                $get('violation_category_id'),
+                $record,
+            ) !== null)
+            ->modalHeading(__('violations.quick_actions.edit_type_heading'))
+            ->modalWidth('2xl')
+            ->fillForm(fn (callable $get, ?Violation $record): array => ViolationClassificationService::typeFormData(
+                ViolationClassificationService::findEditableTypeOrFail(
+                    $get('violation_type_id'),
+                    $get('violation_category_id'),
+                    $record,
+                )
+            ))
+            ->schema(fn (): array => ViolationTypeForm::quickManageFields())
+            ->action(function (array $data, callable $get, callable $set, Select $component, ?Violation $record): void {
+                $type = ViolationClassificationService::updateType(
+                    ViolationClassificationService::findEditableTypeOrFail(
+                        $get('violation_type_id'),
+                        $get('violation_category_id'),
+                        $record,
+                    ),
+                    $data,
+                    $record,
+                );
+                $clearSelection = ! $type->is_active && $type->id !== $record?->violation_type_id;
+
+                if ($clearSelection) {
+                    $set('violation_type_id', null);
+                }
+
+                $component->refreshSelectedOptionLabel();
+
+                Notification::make()
+                    ->title(__('violations.quick_actions.type_updated_notification'))
+                    ->body($clearSelection ? __('violations.quick_actions.choose_active_type') : null)
+                    ->success()
+                    ->send();
+            });
     }
 }

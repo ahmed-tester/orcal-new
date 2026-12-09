@@ -5,9 +5,7 @@ namespace App\Filament\Resources\ViolationTransactions\Tables;
 use App\Enums\ViolationTransactionType;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\EditAction;
-use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
 class ViolationTransactionsTable
@@ -35,11 +33,31 @@ class ViolationTransactionsTable
                     ->sortable()
                     ->weight('bold'),
 
-                TextColumn::make('violation.violation_number')
+                TextColumn::make('violation_link')
                     ->label(__('violations.transactions.fields.violation'))
-                    ->searchable()
+                    ->state(function ($record) {
+                        if ($record->link_type === 'unlinked' || (empty($record->violation_id) && empty($record->metadata['selected_violation_ids']))) {
+                            return \App\Services\Violations\ViolationTransactionFormService::getUnlinkedLabel($record->transaction_type);
+                        }
+                        if ($record->link_type === 'multiple' || (! empty($record->metadata['selected_violation_ids']))) {
+                            $count = count($record->metadata['selected_violation_ids'] ?? []);
+                            return __('violations.transactions.fields.multiple_badge', ['count' => $count]);
+                        }
+                        return $record->violation?->violation_number ?? '—';
+                    })
                     ->badge()
-                    ->color('primary'),
+                    ->color(function ($record) {
+                        if ($record->link_type === 'unlinked' || (empty($record->violation_id) && empty($record->metadata['selected_violation_ids']))) {
+                            return $record->transaction_type === ViolationTransactionType::OUTGOING ? 'warning' : 'success';
+                        }
+                        if ($record->link_type === 'multiple' || (! empty($record->metadata['selected_violation_ids']))) {
+                            return 'info';
+                        }
+                        return 'primary';
+                    })
+                    ->searchable(query: function ($query, string $search) {
+                        $query->whereHas('violation', fn ($q) => $q->where('violation_number', 'like', "%{$search}%"));
+                    }),
 
                 TextColumn::make('transaction_type')
                     ->label(__('violations.transactions.fields.transaction_type'))
@@ -71,19 +89,11 @@ class ViolationTransactionsTable
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                SelectFilter::make('company_id')
-                    ->label(__('violations.transactions.fields.company'))
-                    ->relationship('company', 'trade_name')
-                    ->searchable()
-                    ->preload(),
-
-                SelectFilter::make('transaction_type')
-                    ->label(__('violations.transactions.fields.transaction_type'))
-                    ->options(ViolationTransactionType::class),
+                // Handled by top Filter Bar
             ])
             ->recordActions([
                 \Filament\Actions\Action::make('print_voucher')
-                    ->label('طباعة السند PDF')
+                    ->label(__('violations.transactions.actions.print_voucher'))
                     ->icon('heroicon-o-printer')
                     ->color('warning')
                     ->url(fn ($record) => route('exports.violation-voucher', $record))
@@ -94,6 +104,7 @@ class ViolationTransactionsTable
                 BulkActionGroup::make([
                     // Deletion prevented
                 ]),
-            ]);
+            ])
+            ->defaultSort('id', 'desc');
     }
 }

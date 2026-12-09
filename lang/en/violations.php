@@ -2,6 +2,52 @@
 
 return [
     // ====================================================
+    // Violations and Payments Summary
+    // ====================================================
+    'summary' => [
+        'title' => 'Violations and Payments Summary',
+        'create_violation' => 'Register Violation',
+        'detailed' => 'Detailed Violations Register',
+        'companies' => 'Registered Companies',
+        'companies_unit' => 'company',
+        'company' => 'Company',
+        'commercial_registration' => 'Commercial Registration',
+        'violation_count' => 'Violations Count',
+        'violations_unit' => 'violations registered',
+        'total_sum' => 'Total Violations',
+        'paid_sum' => 'Recorded Payments',
+        'remaining_sum' => 'Outstanding Balance',
+        'overdue_sum' => 'Overdue / Execution',
+        'currency' => 'SAR',
+        'currency_sar' => 'SAR',
+        'no_company' => 'No company',
+        'filter_title' => 'Filter and search violations',
+        'search_placeholder' => 'Search by violation number, external ref, authority, or company...',
+        'date_from' => 'Violation date from',
+        'date_to' => 'Violation date to',
+        'open' => 'Outstanding',
+        'empty' => 'No violations match the filters.',
+        'statement' => 'Company Violations Statement',
+        'no_transactions' => 'No payment transactions recorded for this violation.',
+        'pay_violation' => 'Record Payment',
+        'print_summary' => 'Print Summary',
+        'print_statement' => 'Print Company Statement',
+        'export' => 'Export CSV',
+        'export_excel' => 'Export Excel',
+        'print' => 'Print',
+        'close' => 'Close',
+        'print_date' => 'Print Date',
+        'total' => 'Total',
+        'violations_records' => 'Violations Register',
+        'transactions_records' => 'Payment Transactions',
+        'category' => 'Category',
+        'type' => 'Type',
+        'all_categories' => 'All Categories',
+        'all_types' => 'All Types',
+        'all_stages' => 'All Stages',
+    ],
+
+    // ====================================================
     // Violation Categories
     // ====================================================
     'categories' => [
@@ -104,6 +150,12 @@ return [
             'description' => 'Violation details and description...',
             'notes' => 'Additional notes...',
         ],
+        'filters' => [
+            'search_placeholder' => 'Search by violation number, external number, issuing authority, company, or description...',
+            'all_categories' => 'All Categories',
+            'all_types' => 'All Types',
+            'all_payment_statuses' => 'All Payment Statuses',
+        ],
         'helpers' => [
             'correction_deadline' => 'Auto-calculated = Violation date + 14 days',
             'objection_deadline' => 'Auto-calculated = Violation date + 60 days',
@@ -112,6 +164,9 @@ return [
             'remaining_amount' => 'Remaining = Total Amount − Paid Amount',
         ],
         'table_heading' => 'Violations Register — :count violations',
+        'actions' => [
+            'export_pdf' => 'Export Violations PDF 🖨️',
+        ],
     ],
 
     // ====================================================
@@ -130,6 +185,7 @@ return [
     // Payment Statuses
     // ====================================================
     'payment_statuses' => [
+        'unpaid' => 'Unpaid',
         'pending' => 'Active — Pending Payment',
         'partial' => 'Active — Partial Payment',
         'paid' => 'Closed — Fully Paid',
@@ -149,6 +205,27 @@ return [
             'voucher_number' => 'Voucher No. (Auto)',
             'transaction_date' => 'Transaction Date',
             'company' => 'Company / Entity',
+            'link_type' => 'Violation Linkage',
+            'link_types' => [
+                'single' => 'Link to Specific Violation',
+                'multiple' => 'Select Multiple Violations',
+                'unlinked' => 'Free (Fund Reserve)',
+                'unlinked_outgoing' => 'Free (Unlinked)',
+            ],
+            'selected_violations' => 'Violations to Pay / Link',
+            'select_company_first' => 'Please select a company first to view its violations.',
+            'unlinked_note' => 'Free receipt voucher not linked to any specific violation — the amount will be recorded as a reserve balance for the company\'s violations fund.',
+            'unlinked_outgoing_note' => 'Free disbursement voucher not linked to any specific violation — the amount will be deducted from the company\'s violations fund balance.',
+            'multiple_amount_hint' => 'Amount is calculated automatically from total selected violations',
+            'remaining_badge' => 'Remaining: :amount SAR',
+            'multiple_badge' => 'Multiple Violations (:count)',
+            'unlinked_section_title' => 'Free Vouchers (Unlinked)',
+            'reserve_deposit' => 'Reserve deposit',
+            'reserve_fund' => 'Violations fund reserve',
+            'errors' => [
+                'multiple_amount_mismatch' => 'Voucher amount does not match the actual remaining total of selected violations (:expected SAR). Please refresh the selection and try again.',
+                'legacy_multiple_edit_blocked' => 'Cannot modify the amount or linked violations of this legacy multiple-violation voucher because per-violation payment distribution is unavailable; only description or date can be edited.',
+            ],
             'violation' => 'Linked Violation',
             'transaction_type' => 'Voucher Type',
             'amount' => 'Amount (SAR)',
@@ -177,6 +254,23 @@ return [
             'all' => 'All',
             'by_company' => 'By Company',
             'by_period' => 'By Period',
+        ],
+        'actions' => [
+            'print_voucher' => 'Print Voucher PDF',
+        ],
+        'export_statement_modal' => [
+            'btn_label' => 'Export Fund Statement PDF 📑',
+            'heading' => 'Export Violation Fund Statement',
+            'description' => 'Select company, statement type, and date range to export the statement as PDF.',
+            'submit_label' => 'Generate Statement',
+            'company_label' => 'Company / Entity',
+            'all_companies' => 'All Companies (All)',
+            'type_label' => 'Statement Type',
+            'type_all' => 'All (Receipts & Disbursements)',
+            'type_incoming' => 'Collections Only (Receipts)',
+            'type_outgoing' => 'Fund Disbursements Only',
+            'from_date' => 'From Date',
+            'to_date' => 'To Date',
         ],
     ],
 
@@ -225,5 +319,25 @@ return [
         'suspended_body' => 'Violation :number for :company is now payment due',
         'stage_expiring_title' => 'Alert: Stage Expiring Soon',
         'stage_expiring_body' => 'Violation :number — :stage expires in :days days',
+    ],
+    'import' => [
+        'unauthorized_company' => 'You are not authorized to add violations to the selected company.',
+    ],
+    'quick_actions' => [
+        'create_category_heading' => 'Add Violation Category',
+        'edit_category_heading' => 'Edit Violation Category',
+        'edit_category_tooltip' => 'Edit selected category',
+        'category_created_notification' => 'Violation category created successfully',
+        'category_updated_notification' => 'Violation category updated successfully',
+        'choose_active_category' => 'The category was saved as inactive. Please choose an active category to continue.',
+        'create_type_heading' => 'Add Violation Type',
+        'edit_type_heading' => 'Edit Violation Type',
+        'edit_type_tooltip' => 'Edit selected type',
+        'type_created_notification' => 'Violation type created successfully',
+        'type_updated_notification' => 'Violation type updated successfully',
+        'choose_active_type' => 'The type was saved as inactive. Please choose an active type to continue.',
+        'select_category_first' => 'Please select a violation category before adding a new type.',
+        'type_category_mismatch' => 'The selected violation type does not belong to the chosen category.',
+        'type_category_in_use' => 'The category cannot be changed while this type is linked to recorded violations.',
     ],
 ];

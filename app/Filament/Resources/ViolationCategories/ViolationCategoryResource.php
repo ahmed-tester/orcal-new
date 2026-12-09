@@ -2,8 +2,6 @@
 
 namespace App\Filament\Resources\ViolationCategories;
 
-use App\Filament\Resources\ViolationCategories\Pages\CreateViolationCategory;
-use App\Filament\Resources\ViolationCategories\Pages\EditViolationCategory;
 use App\Filament\Resources\ViolationCategories\Pages\ListViolationCategories;
 use App\Filament\Resources\ViolationCategories\Schemas\ViolationCategoryForm;
 use App\Filament\Resources\ViolationCategories\Tables\ViolationCategoriesTable;
@@ -16,6 +14,8 @@ use Filament\Tables\Table;
 class ViolationCategoryResource extends Resource
 {
     protected static ?string $model = ViolationCategory::class;
+
+    protected static bool $shouldRegisterNavigation = false;
 
     protected static ?int $navigationSort = 1;
 
@@ -61,9 +61,10 @@ class ViolationCategoryResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index' => ListViolationCategories::route('/'),
-            'create' => CreateViolationCategory::route('/create'),
-            'edit' => EditViolationCategory::route('/{record}/edit'),
+            // 'index' => ListViolationCategories::route('/'),
+            // Keep the pages for reactivation. Category writes currently use the violation form.
+            // 'create' => Pages\CreateViolationCategory::route('/create'),
+            // 'edit' => Pages\EditViolationCategory::route('/{record}/edit'),
         ];
     }
 }

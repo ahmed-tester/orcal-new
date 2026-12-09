@@ -2,12 +2,10 @@
 
 namespace App\Filament\Resources\Owners\Pages;
 
-use App\Enums\UserType;
 use App\Filament\Resources\Owners\OwnerResource;
-use App\Models\User;
-use App\Services\PhoneService;
+use App\Services\Owners\OwnerFormService;
+use App\Services\PersonCapacityService;
 use Filament\Resources\Pages\CreateRecord;
-use Illuminate\Support\Facades\Hash;
 
 class CreateOwner extends CreateRecord
 {
@@ -15,17 +13,13 @@ class CreateOwner extends CreateRecord
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {
-        $user = User::create([
-            'name' => $data['user_name'] ?? 'Owner',
-            'email' => $data['user_email'] ?? ('owner_' . uniqid() . '@company.com'),
-            'phone' => PhoneService::normalize($data['user_phone'] ?? null),
-            'password' => !empty($data['user_password']) ? Hash::make($data['user_password']) : Hash::make('password'),
-            'user_type' => UserType::OWNER,
-            'status' => 'active',
-        ]);
+        $rawState = $this->form->getRawState();
+        $data = OwnerFormService::resolveOwnerUserData($data, $rawState);
 
-        $data['user_id'] = $user->id;
+        $capacity = $data['person_capacity'] ?? $rawState['person_capacity'] ?? null;
+        $metadata = PersonCapacityService::mergeIntoMetadata($data['metadata'] ?? [], $capacity, 'owner');
+        unset($data['person_capacity']);
 
-        return $data;
+        return ['metadata' => $metadata] + $data;
     }
 }

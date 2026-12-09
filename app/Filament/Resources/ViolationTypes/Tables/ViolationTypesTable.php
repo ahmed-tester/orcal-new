@@ -5,7 +5,6 @@ namespace App\Filament\Resources\ViolationTypes\Tables;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
-use Filament\Actions\EditAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -55,7 +54,8 @@ class ViolationTypesTable
                     ->label(__('violations.types.fields.is_active')),
             ])
             ->recordActions([
-                EditAction::make(),
+                // Restore this action with the standalone type edit route if needed.
+                // \Filament\Actions\EditAction::make(),
                 DeleteAction::make(),
             ])
             ->toolbarActions([

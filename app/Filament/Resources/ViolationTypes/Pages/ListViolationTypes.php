@@ -4,7 +4,6 @@ namespace App\Filament\Resources\ViolationTypes\Pages;
 
 use App\Filament\Resources\ViolationTypes\ViolationTypeResource;
 use Filament\Actions\Action;
-use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
 
 class ListViolationTypes extends ListRecords
@@ -14,7 +13,8 @@ class ListViolationTypes extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
-            CreateAction::make(),
+            // Restore this action with the standalone type create route if needed.
+            // \Filament\Actions\CreateAction::make(),
             Action::make('export_pdf')
                 ->label('تصدير كشف PDF / طباعة 🖨️')
                 ->icon('heroicon-o-printer')

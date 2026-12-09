@@ -2,9 +2,6 @@
 
 namespace App\Filament\Resources\InvoiceTypes;
 
-use App\Filament\Resources\InvoiceTypes\Pages\CreateInvoiceType;
-use App\Filament\Resources\InvoiceTypes\Pages\EditInvoiceType;
-use App\Filament\Resources\InvoiceTypes\Pages\ListInvoiceTypes;
 use App\Filament\Resources\InvoiceTypes\Schemas\InvoiceTypeForm;
 use App\Filament\Resources\InvoiceTypes\Tables\InvoiceTypesTable;
 use App\Filament\Traits\HasCompanyScope;
@@ -19,6 +16,8 @@ class InvoiceTypeResource extends Resource
     use HasCompanyScope;
 
     protected static ?string $model = InvoiceType::class;
+
+    protected static bool $shouldRegisterNavigation = false;
 
     protected static ?int $navigationSort = 4;
 
@@ -64,9 +63,10 @@ class InvoiceTypeResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index' => ListInvoiceTypes::route('/'),
-            'create' => CreateInvoiceType::route('/create'),
-            'edit' => EditInvoiceType::route('/{record}/edit'),
+            // Standalone management is disabled. Keep these pages for possible reactivation.
+            // 'index' => Pages\ListInvoiceTypes::route('/'),
+            // 'create' => Pages\CreateInvoiceType::route('/create'),
+            // 'edit' => Pages\EditInvoiceType::route('/{record}/edit'),
         ];
     }
 }

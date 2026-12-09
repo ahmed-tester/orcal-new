@@ -59,6 +59,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 'create_saudi_employee' => 'إضافة موظف سعودي',
                 'update_saudi_employee' => 'تعديل موظف سعودي',
                 'delete_saudi_employee' => 'حذف موظف سعودي',
+                'manage_employee_compensation' => 'إدارة أهلية تعويض الموظفين',
                 'view_any_foreign_employee' => 'استعراض الموظفين المقيمين',
                 'create_foreign_employee' => 'إضافة موظف مقيم',
                 'update_foreign_employee' => 'تعديل موظف مقيم',
@@ -121,6 +122,9 @@ class RolesAndPermissionsSeeder extends Seeder
                 'create_task_assignment' => 'تكليف موظف بمهمة',
                 'update_task_assignment' => 'تعديل تكليف مهمة',
                 'delete_task_assignment' => 'حذف تكليف مهمة',
+                'review_task_assignment' => 'مراجعة واعتماد بنود التكليف',
+                'extend_task_assignment_due_date' => 'تمديد موعد استحقاق بنود التكليف',
+                'supervise_task_team' => 'الإشراف على فريق المهام',
                 'view_any_weekly_note' => 'استعراض الملاحظات الأسبوعية',
                 'create_weekly_note' => 'إضافة ملاحظة أسبوعية',
                 'update_weekly_note' => 'تعديل ملاحظة أسبوعية',
@@ -134,9 +138,9 @@ class RolesAndPermissionsSeeder extends Seeder
             ],
             'الأسئلة الشائعة' => [
                 'view_any_faq' => 'استعراض الأسئلة الشائعة',
-                'create_faq'   => 'إضافة سؤال شائع جديد',
-                'update_faq'   => 'تعديل سؤال شائع',
-                'delete_faq'   => 'حذف سؤال شائع',
+                'create_faq' => 'إضافة سؤال شائع جديد',
+                'update_faq' => 'تعديل سؤال شائع',
+                'delete_faq' => 'حذف سؤال شائع',
             ],
             'المالية والمحاسبة والخزينة' => [
                 'view_any_payment_collection_item' => 'استعراض بنود الدفع والتحصيل',
@@ -171,10 +175,40 @@ class RolesAndPermissionsSeeder extends Seeder
                 'create_installment_payment' => 'تسجيل سند تسديد قسط',
                 'update_installment_payment' => 'تعديل سند تسديد قسط',
                 'delete_installment_payment' => 'حذف سند تسديد قسط',
+                'approve_installment_payment' => 'اعتماد سندات تسديد الأقساط',
                 'view_any_installment_type' => 'استعراض أنواع الأقساط',
                 'create_installment_type' => 'إضافة نوع قسط',
                 'update_installment_type' => 'تعديل نوع قسط',
                 'delete_installment_type' => 'حذف نوع قسط',
+                'view_any_debt' => 'استعراض سجل الديون العامة',
+                'create_debt' => 'تسجيل دين عام جديد',
+                'update_debt' => 'تعديل دين عام',
+                'delete_debt' => 'حذف دين عام',
+                'view_any_debt_collection' => 'استعراض سندات تحصيل الديون',
+                'create_debt_collection' => 'تسجيل سند تحصيل دين',
+                'update_debt_collection' => 'تعديل سند تحصيل دين',
+                'delete_debt_collection' => 'حذف سند تحصيل دين',
+                'approve_debt_collection' => 'اعتماد سندات تحصيل الديون',
+                'view_any_service_transaction' => 'استعراض معاملات الخدمات والمتابعة',
+                'create_service_transaction' => 'تسجيل معاملة خدمة جديدة',
+                'update_service_transaction' => 'تعديل معاملة خدمة',
+                'delete_service_transaction' => 'حذف معاملة خدمة',
+                'approve_service_transaction' => 'اعتماد معاملات الخدمات',
+                'escalate_service_transaction' => 'تصعيد معاملة الخدمة للإدارة',
+                'resolve_service_escalation' => 'حل وفك تصعيد معاملات الخدمات',
+                'manage_batch_deposits' => 'إجراء وإدارة الإيداعات البنكية المجمعة',
+                'manage_suspense_amounts' => 'إدارة وربط المبالغ والحوالات المعلقة',
+                'resolve_deficiency_task' => 'معالجة وإغلاق مهام النواقص الرقابية',
+                'view_operational_dashboard' => 'استعراض لوحة المسار والرقابة التشغيلية',
+                'view_any_asset_fund' => 'استعراض صناديق الأصول',
+                'create_asset_fund' => 'إنشاء صندوق أصول',
+                'update_asset_fund' => 'تعديل صندوق أصول',
+                'delete_asset_fund' => 'حذف صندوق أصول',
+                'view_any_asset_fund_voucher' => 'استعراض سندات صندوق الأصول',
+                'create_asset_fund_voucher' => 'تسجيل سند إيداع / سحب',
+                'update_asset_fund_voucher' => 'تعديل سند صندوق أصول',
+                'delete_asset_fund_voucher' => 'حذف سند صندوق أصول',
+                'view_asset_fund_statement' => 'استعراض كشف حركة صندوق الأصول',
             ],
             'تذاكر الدعم الفني والمساعدة' => [
                 'view_any_ticket' => 'استعراض تذاكر الدعم',
@@ -237,11 +271,20 @@ class RolesAndPermissionsSeeder extends Seeder
             ],
             'التقارير وأدوات النظام' => [
                 'view_general_reports' => 'استعراض الشاشة المركزية للتقارير',
+                'view_supervisor_performance_report' => 'استعراض تقرير تقييم أداء المشرفين',
                 'view_notifications_report' => 'استعراض تقرير التنبيهات والوثائق',
                 'manage_translations' => 'الوصول لإدارة الترجمات',
                 'manage_smart_import' => 'الوصول للاستيراد الذكي (AI)',
                 'view_loan_fund_policy' => 'استعراض وتعديل لائحة صندوق سلفني',
                 'view_rosca_fund_policy' => 'استعراض وتعديل لائحة صندوق الجمعية',
+                'view_any_directive' => 'استعراض التوجيهات والتنبيهات',
+                'create_directive' => 'إرسال توجيه أو تنبيه جديد',
+                'update_directive' => 'تعديل التوجيهات والتنبيهات',
+                'delete_directive' => 'حذف التوجيهات والتنبيهات',
+                'view_any_directive_category' => 'استعراض تصنيفات التوجيهات',
+                'create_directive_category' => 'إضافة تصنيف توجيهات',
+                'update_directive_category' => 'تعديل تصنيف توجيهات',
+                'delete_directive_category' => 'حذف تصنيف توجيهات',
             ],
         ];
 
@@ -256,14 +299,43 @@ class RolesAndPermissionsSeeder extends Seeder
             }
         }
 
+        // Performance escalation permissions are granted to Super Admin only;
+        // other roles receive them manually from the roles screen.
+        $performanceEscalationPermissions = [
+            'view_any_performance_escalation',
+            'resolve_performance_escalation',
+        ];
+
+        foreach ($performanceEscalationPermissions as $permissionName) {
+            Permission::firstOrCreate(
+                ['name' => $permissionName, 'guard_name' => 'web']
+            );
+        }
+
+        $mailInboxPermissions = [
+            'view_mail_inbox',
+            'reply_mail',
+            'manage_mail_rules',
+            'manage_mail_accounts',
+            'run_mail_sync',
+            'review_mail',
+            'delete_mail',
+        ];
+
+        foreach ($mailInboxPermissions as $permissionName) {
+            Permission::firstOrCreate(
+                ['name' => $permissionName, 'guard_name' => 'web']
+            );
+        }
+
         // 1. Super Admin & General Manager Roles
         $superAdminRole = Role::firstOrCreate(['name' => 'Super Admin', 'guard_name' => 'web']);
-        $superAdminRole->syncPermissions($allPermissionNames);
+        $superAdminRole->syncPermissions(array_merge($allPermissionNames, $performanceEscalationPermissions, $mailInboxPermissions));
 
         $generalManagerRole = Role::firstOrCreate(['name' => 'مدير عام', 'guard_name' => 'web']);
         $generalManagerRole->syncPermissions($allPermissionNames);
 
-        // 2. HR Manager Role (مدير موارد بشرية)
+        // 2. HR Manager Role
         $hrManagerRole = Role::firstOrCreate(['name' => 'مدير موارد بشرية', 'guard_name' => 'web']);
         $hrManagerRole->syncPermissions([
             'view_any_company', 'view_any_branch', 'view_any_department', 'view_any_job_title',
@@ -277,7 +349,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'view_any_installment', 'create_installment', 'update_installment',
         ]);
 
-        // 3. Attendance Officer Role (مسؤول حضور وانصراف)
+        // 3. Attendance Officer Role
         $attendanceOfficerRole = Role::firstOrCreate(['name' => 'مسؤول حضور وانصراف', 'guard_name' => 'web']);
         $attendanceOfficerRole->syncPermissions([
             'view_any_attendance', 'create_attendance', 'update_attendance', 'check_attendance_absent',
@@ -285,7 +357,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'view_any_saudi_employee', 'view_any_foreign_employee',
         ]);
 
-        // 4. Branch Manager Role (مدير فرع)
+        // 4. Branch Manager Role
         $branchManagerRole = Role::firstOrCreate(['name' => 'مدير فرع', 'guard_name' => 'web']);
         $branchManagerRole->syncPermissions([
             'view_any_branch', 'view_any_department', 'view_any_job_title',
@@ -299,7 +371,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'view_any_weekly_note', 'create_weekly_note', 'update_weekly_note',
         ]);
 
-        // 5. Accountant / Financial Manager Role (مدير مالي ومحاسب)
+        // 5. Accountant / Financial Manager Role
         $accountantRole = Role::firstOrCreate(['name' => 'مدير مالي ومحاسب', 'guard_name' => 'web']);
         $accountantRole->syncPermissions([
             'view_any_payment_collection_item',
@@ -332,16 +404,52 @@ class RolesAndPermissionsSeeder extends Seeder
             'view_any_installment_payment',
             'create_installment_payment',
             'update_installment_payment',
+            'approve_installment_payment',
             'view_any_installment_type',
             'create_installment_type',
             'update_installment_type',
+            'view_any_debt',
+            'create_debt',
+            'update_debt',
+            'view_any_debt_collection',
+            'create_debt_collection',
+            'update_debt_collection',
+            'approve_debt_collection',
+            'view_any_service_transaction',
+            'create_service_transaction',
+            'update_service_transaction',
+            'approve_service_transaction',
+            'manage_batch_deposits',
+            'manage_suspense_amounts',
+            'view_operational_dashboard',
         ]);
 
-        // Also alias 'محاسب مالي'
+        // Also alias financial accountant role
         $finAccountantRole = Role::firstOrCreate(['name' => 'محاسب مالي', 'guard_name' => 'web']);
-        $finAccountantRole->syncPermissions($accountantRole->permissions);
+        $finAccountantRole->syncPermissions([
+            'view_any_payment_collection_item',
+            'create_payment_collection_item',
+            'update_payment_collection_item',
+            'view_any_pos_device',
+            'create_pos_device',
+            'update_pos_device',
+            'view_any_treasury_transaction',
+            'create_treasury_transaction',
+            'update_treasury_transaction',
+            'view_any_invoice',
+            'create_invoice',
+            'update_invoice',
+            'view_any_daily_journal',
+            'create_daily_journal',
+            'update_daily_journal',
+            'view_any_service_transaction',
+            'manage_batch_deposits',
+            'manage_suspense_amounts',
+            'view_operational_dashboard',
+            'view_any_faq',
+        ]);
 
-        // دور مسؤول المقاولات والعقود والفوترة
+        // 6. Contracting and Invoicing Manager Role
         $contractingRole = Role::firstOrCreate(['name' => 'مسؤول المقاولات والعقود', 'guard_name' => 'web']);
         $contractingRole->syncPermissions([
             'view_any_customer', 'create_customer', 'update_customer',
@@ -350,13 +458,9 @@ class RolesAndPermissionsSeeder extends Seeder
             'manage_contract_categories',
         ]);
 
-        // 6. Operations Manager Role (مدير عمليات / مشرف عمليات)
+        // 7. Operations Manager Role
         $operationsRole = Role::firstOrCreate(['name' => 'مدير عمليات', 'guard_name' => 'web']);
         $operationsRole->syncPermissions([
-            'view_any_admin',
-            'create_admin',
-            'update_admin',
-            'view_any_role',
             'view_any_company',
             'view_any_branch',
             'view_any_department',
@@ -366,18 +470,68 @@ class RolesAndPermissionsSeeder extends Seeder
             'view_any_leave',
             'view_any_task',
             'view_any_task_assignment',
+            'create_task_assignment',
+            'update_task_assignment',
+            'review_task_assignment',
+            'extend_task_assignment_due_date',
             'view_any_weekly_note',
+            'create_weekly_note',
+            'update_weekly_note',
+            'view_any_customer',
+            'create_customer',
+            'update_customer',
+            'view_any_service',
+            'create_service',
+            'update_service',
+            'view_any_service_transaction',
+            'create_service_transaction',
+            'update_service_transaction',
+            'approve_service_transaction',
+            'escalate_service_transaction',
+            'resolve_service_escalation',
+            'resolve_deficiency_task',
+            'view_operational_dashboard',
+            'manage_batch_deposits',
+            'manage_suspense_amounts',
+            'view_any_faq',
         ]);
 
         $opsSupervisorRole = Role::firstOrCreate(['name' => 'مشرف عمليات', 'guard_name' => 'web']);
-        $opsSupervisorRole->syncPermissions($operationsRole->permissions);
+        $opsSupervisorRole->syncPermissions([
+            'view_any_service_transaction',
+            'create_service_transaction',
+            'update_service_transaction',
+            'escalate_service_transaction',
+            'resolve_service_escalation',
+            'resolve_deficiency_task',
+            'view_operational_dashboard',
+            'view_any_customer',
+            'view_any_service',
+            'view_any_task',
+            'create_task',
+            'update_task',
+            'view_any_weekly_note',
+            'create_weekly_note',
+            'update_weekly_note',
+            'view_any_faq',
+            'view_any_leave',
+            'create_leave',
+        ]);
 
-        // 7. Regular Employee Role (موظف)
+        // 8. Regular Employee Role
         $employeeRole = Role::firstOrCreate(['name' => 'موظف', 'guard_name' => 'web']);
         $employeeRole->syncPermissions([
-            'view_any_leave', 'create_leave',
+            'view_any_service_transaction',
+            'create_service_transaction',
+            'update_service_transaction',
+            'escalate_service_transaction',
+            'view_operational_dashboard',
+            'view_any_customer',
+            'view_any_service',
             'view_any_task',
             'view_any_faq',
+            'view_any_leave',
+            'create_leave',
         ]);
 
         // ── FAQ permissions for other roles ────────────────────────────────────

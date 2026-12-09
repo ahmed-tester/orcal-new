@@ -22,6 +22,10 @@
             transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
             position: relative;
             overflow: hidden;
+            width: 100%;
+            text-align: start;
+            font: inherit;
+            cursor: pointer;
         }
         .dark .fi-stat-card {
             background-color: #111827;
@@ -34,6 +38,16 @@
         }
         .dark .fi-stat-card:hover {
             border-color: rgba(255, 255, 255, 0.18);
+        }
+        .fi-stat-card.is-active {
+            border-width: 2px;
+            border-color: var(--stat-accent, #2563eb);
+            background-color: var(--stat-bg, #eff6ff);
+            box-shadow: 0 4px 12px -2px rgba(15, 23, 42, 0.08);
+        }
+        .dark .fi-stat-card.is-active {
+            border-color: var(--stat-accent, #60a5fa);
+            background-color: rgba(255, 255, 255, 0.06);
         }
         .fi-stat-icon {
             width: 38px;
@@ -382,46 +396,353 @@
         .dark .fi-tr-company {
             background-color: rgba(255, 255, 255, 0.02);
         }
+
+        /* Constrain pagination SVGs */
+        nav svg, .pagination svg, [role="navigation"] svg {
+            width: 1.25rem !important;
+            height: 1.25rem !important;
+            max-width: 1.25rem !important;
+            max-height: 1.25rem !important;
+            flex-shrink: 0 !important;
+            display: inline-block !important;
+        }
+
+        /* ----------------------------------------------------
+           Print Styles (filter-aware report)
+        ---------------------------------------------------- */
+        @media print {
+            @page {
+                size: A4 {{ $viewMode === 'matrix' ? 'landscape' : 'portrait' }};
+                margin: 8mm;
+            }
+
+            *, *::before, *::after {
+                background: transparent !important;
+                color: #000000 !important;
+                box-shadow: none !important;
+                text-shadow: none !important;
+            }
+
+            html, body {
+                background: #ffffff !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+
+            /* Hide the interactive screen UI and keep only the print wrapper visible */
+            body * { visibility: hidden !important; }
+            .notif-print-wrapper, .notif-print-wrapper * { visibility: visible !important; }
+
+            .notif-screen-ui, .fi-topbar, .fi-sidebar, .fi-breadcrumbs, .fi-header,
+            .fi-main-ctn > nav { display: none !important; }
+
+            a[href]:after, a:after { content: none !important; }
+
+            .notif-print-wrapper {
+                position: absolute !important;
+                inset-inline-start: 0 !important;
+                top: 0 !important;
+                width: 100% !important;
+                direction: rtl !important;
+                background: #ffffff !important;
+            }
+
+            .notif-print-header {
+                border-bottom: 2px solid #000000;
+                padding-bottom: 6px;
+                margin-bottom: 8px;
+            }
+
+            .notif-print-header-top {
+                display: flex;
+                justify-content: space-between;
+                align-items: flex-start;
+                gap: 10px;
+            }
+
+            .notif-print-title {
+                font-size: 15px !important;
+                font-weight: 800 !important;
+                margin: 0 0 2px 0 !important;
+            }
+
+            .notif-print-sub {
+                font-size: 10px !important;
+                color: #333333 !important;
+            }
+
+            .notif-print-meta {
+                text-align: left !important;
+                font-size: 9.5px !important;
+                line-height: 1.4;
+            }
+
+            .notif-print-filters {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 4px;
+                margin-top: 5px;
+                font-size: 9px !important;
+            }
+
+            .notif-print-tag {
+                border: 1px solid #999999;
+                border-radius: 3px;
+                padding: 1px 5px;
+                background-color: #f8f8f8 !important;
+            }
+
+            .notif-print-table {
+                width: 100% !important;
+                border-collapse: collapse !important;
+                font-size: 9.5px !important;
+                margin-top: 6px;
+                table-layout: auto !important;
+            }
+
+            .notif-print-table thead { display: table-header-group !important; }
+
+            .notif-print-table th {
+                border: 1px solid #000000 !important;
+                background-color: #f0f0f0 !important;
+                padding: 4px 5px !important;
+                font-weight: 700 !important;
+                text-align: center !important;
+                word-break: break-word !important;
+            }
+
+            .notif-print-table td {
+                border: 1px solid #666666 !important;
+                padding: 3px 5px !important;
+                text-align: center !important;
+                vertical-align: middle !important;
+                word-break: break-word !important;
+            }
+
+            .notif-print-table td.notif-print-text {
+                text-align: right !important;
+            }
+
+            .notif-print-table tbody tr {
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+            }
+
+            .notif-print-table tbody tr:nth-child(even) td {
+                background-color: #fafafa !important;
+            }
+
+            .notif-print-cell-date {
+                font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+                font-weight: 700 !important;
+                font-size: 9px !important;
+            }
+
+            .notif-print-cell-note {
+                font-size: 8.5px !important;
+                color: #333333 !important;
+            }
+
+            .notif-print-footer {
+                display: flex;
+                justify-content: space-between;
+                margin-top: 8px;
+                padding-top: 4px;
+                border-top: 1px solid #cccccc;
+                font-size: 8.5px !important;
+                color: #555555 !important;
+                page-break-inside: avoid !important;
+            }
+        }
+
+        @media screen {
+            .notif-print-wrapper {
+                display: none !important;
+            }
+        }
     </style>
 
     @php
         $counts = $this->summaryCounts;
-        $matrixData = $this->documentsMatrix;
+        $matrixData = $this->paginatedDocumentsMatrix;
         $paginatedAlerts = $this->paginatedAlerts;
     @endphp
 
-    <div class="notif-page-ctn" dir="rtl">
+    {{-- ==========================================
+         PRINT-ONLY REPORT (ALL FILTERED ROWS)
+         ========================================== --}}
+    <div class="notif-print-wrapper" dir="rtl">
+        @php
+            $printRows = $viewMode === 'matrix' ? $this->documentsMatrix : $this->alerts;
+            $printTags = $this->printFilterTags;
+        @endphp
+
+        <div class="notif-print-header">
+            <div class="notif-print-header-top">
+                <div>
+                    <h1 class="notif-print-title">{{ __('notifications.report_label') }}</h1>
+                    <div class="notif-print-sub">
+                        {{ config('app.name', 'Orcal') }} — {{ $viewMode === 'matrix' ? __('notifications.ui.matrix') : __('notifications.ui.alert_log') }}
+                    </div>
+                </div>
+                <div class="notif-print-meta">
+                    <div><strong>{{ __('reports.printed_at') }}:</strong> {{ now()->format('Y-m-d H:i') }}</div>
+                    <div><strong>{{ __('reports.total_records') }}:</strong> {{ $printRows->count() }}</div>
+                </div>
+            </div>
+
+            @if (! empty($printTags))
+                <div class="notif-print-filters">
+                    @foreach ($printTags as $tag)
+                        <span class="notif-print-tag"><strong>{{ $tag['label'] }}:</strong> {{ $tag['value'] }}</span>
+                    @endforeach
+                </div>
+            @endif
+        </div>
+
+        @if ($viewMode === 'matrix')
+            <table class="notif-print-table">
+                <thead>
+                    <tr>
+                        <th style="width: 30px;">#</th>
+                        <th>{{ __('notifications.ui.beneficiary') }}</th>
+                        <th>{{ __('notifications.ui.identity') }}</th>
+                        <th>{{ __('notifications.ui.iqama_cr') }}</th>
+                        <th>{{ __('notifications.ui.work_municipality') }}</th>
+                        <th>{{ __('notifications.ui.insurance_defense') }}</th>
+                        <th>{{ __('notifications.ui.contract') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($printRows as $index => $row)
+                        @php
+                            $docColumns = $row['is_company']
+                                ? [$row['cr'] ?? null, $row['municipality'] ?? null, $row['civil_defense'] ?? null]
+                                : [$row['iqama'] ?? null, $row['work_permit'] ?? null, $row['insurance'] ?? null];
+                        @endphp
+                        <tr>
+                            <td>{{ $index + 1 }}</td>
+                            <td class="notif-print-text">
+                                <div style="font-weight: 700;">{{ $row['name'] }}</div>
+                                @if (! $row['is_company'] && ! empty($row['company_name']))
+                                    <div class="notif-print-cell-note">{{ $row['company_name'] }}</div>
+                                @endif
+                            </td>
+                            <td>{{ $row['iqama_number'] ?? '—' }}</td>
+                            @foreach ($docColumns as $cell)
+                                <td>
+                                    @if (! empty($cell))
+                                        <div class="notif-print-cell-date">{{ $cell['date'] }}</div>
+                                        <div class="notif-print-cell-note">{{ $cell['text'] }}</div>
+                                    @else
+                                        —
+                                    @endif
+                                </td>
+                            @endforeach
+                            <td>
+                                @if (! $row['is_company'] && ! empty($row['contract']))
+                                    <div class="notif-print-cell-date">{{ $row['contract']['date'] }}</div>
+                                    <div class="notif-print-cell-note">{{ $row['contract']['text'] }}</div>
+                                @else
+                                    —
+                                @endif
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="7">{{ __('notifications.ui.no_matches') }}</td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        @else
+            <table class="notif-print-table">
+                <thead>
+                    <tr>
+                        <th style="width: 30px;">#</th>
+                        <th>{{ __('notifications.ui.alert_type') }}</th>
+                        <th>{{ __('notifications.ui.recipient') }}</th>
+                        <th>{{ __('notifications.ui.details') }}</th>
+                        <th>{{ __('notifications.ui.due_date') }}</th>
+                        <th>{{ __('notifications.ui.remaining') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($printRows as $index => $item)
+                        <tr>
+                            <td>{{ $index + 1 }}</td>
+                            <td>{{ $item['type_label'] }}</td>
+                            <td class="notif-print-text">{{ $item['title'] }}</td>
+                            <td class="notif-print-text">
+                                {{ $item['subtitle'] }}
+                                @if (! empty($item['company_name']))
+                                    <div class="notif-print-cell-note">{{ $item['company_name'] }}</div>
+                                @endif
+                            </td>
+                            <td>{{ $item['due_date'] }}</td>
+                            <td>{{ $item['status_text'] }}</td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="6">{{ __('notifications.ui.no_alerts') }}</td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        @endif
+
+        <div class="notif-print-footer">
+            <span>{{ __('reports.print.footer_generated') }}</span>
+            <span>{{ __('reports.print.footer_summary', ['count' => $printRows->count()]) }}</span>
+        </div>
+    </div>
+
+    <div class="notif-page-ctn notif-screen-ui" dir="rtl">
         
         <!-- Header Bar with View Mode Tabs -->
         <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem;">
             <div>
                 <h1 style="font-size: 1.35rem; font-weight: 800; color: #0f172a; margin: 0; letter-spacing: -0.3px;" class="dark:text-white">
-                    تقرير الإشعارات والتنبيهات
+                    {{ __('notifications.report_label') }}
                 </h1>
                 <p style="font-size: 0.8rem; color: #64748b; margin-top: 0.15rem;" class="dark:text-gray-400">
-                    متابعة مواعيد انتهاء وثائق وتراخيص الموظفين والمنشآت ومراحل المخالفات
+                    {{ __('notifications.ui.subtitle') }}
                 </p>
             </div>
 
-            <!-- View Switcher -->
-            <div class="fi-tabs-segmented">
-                <button wire:click="$set('viewMode', 'matrix')" class="fi-tab-item {{ $viewMode === 'matrix' ? 'active' : '' }}">
-                    <span>📊</span>
-                    <span>مصفوفة الوثائق</span>
-                </button>
-                <button wire:click="$set('viewMode', 'list')" class="fi-tab-item {{ $viewMode === 'list' ? 'active' : '' }}">
-                    <span>🔔</span>
-                    <span>سجل التنبيهات ({{ $counts['total'] }})</span>
-                </button>
+            <!-- Actions & View Switcher -->
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;">
+                <x-filament::button color="gray" size="sm" icon="heroicon-o-printer" onclick="window.print()">
+                    {{ __('notifications.ui.print') }}
+                </x-filament::button>
+
+                <div class="fi-tabs-segmented">
+                    <button wire:click="switchViewMode('matrix')" class="fi-tab-item {{ $viewMode === 'matrix' ? 'active' : '' }}">
+                        <span>📊</span>
+                        <span>{{ __('notifications.ui.matrix') }}</span>
+                    </button>
+                    <button wire:click="switchViewMode('list')" class="fi-tab-item {{ $viewMode === 'list' ? 'active' : '' }}">
+                        <span>🔔</span>
+                        <span>{{ __('notifications.ui.alert_log') }} ({{ $counts['total'] }})</span>
+                    </button>
+                </div>
             </div>
         </div>
 
         <!-- 1. Stats KPI Row -->
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.75rem;">
             <!-- Overdue -->
-            <div class="fi-stat-card">
+            <button
+                type="button"
+                wire:click="applyQuickFilter('overdue')"
+                aria-pressed="{{ $this->isQuickFilterActive('overdue') ? 'true' : 'false' }}"
+                style="--stat-accent: #dc2626; --stat-bg: #fef2f2;"
+                class="fi-stat-card {{ $this->isQuickFilterActive('overdue') ? 'is-active' : '' }}"
+            >
                 <div>
-                    <div style="font-size: 0.75rem; font-weight: 600; color: #64748b;" class="dark:text-gray-400">تنبيهات منتهية</div>
+                    <div style="font-size: 0.75rem; font-weight: 600; color: #64748b;" class="dark:text-gray-400">{{ __('notifications.ui.overdue') }}</div>
                     <div style="font-size: 1.45rem; font-weight: 800; color: #dc2626; margin-top: 0.15rem; font-variant-numeric: tabular-nums;">
                         {{ $counts['overdue'] ?? 0 }}
                     </div>
@@ -429,12 +750,18 @@
                 <div class="fi-stat-icon" style="background-color: #fef2f2; color: #dc2626;" class="dark:bg-red-900/20">
                     🚨
                 </div>
-            </div>
+            </button>
 
             <!-- Urgent -->
-            <div class="fi-stat-card">
+            <button
+                type="button"
+                wire:click="applyQuickFilter('urgent')"
+                aria-pressed="{{ $this->isQuickFilterActive('urgent') ? 'true' : 'false' }}"
+                style="--stat-accent: #d97706; --stat-bg: #fffbeb;"
+                class="fi-stat-card {{ $this->isQuickFilterActive('urgent') ? 'is-active' : '' }}"
+            >
                 <div>
-                    <div style="font-size: 0.75rem; font-weight: 600; color: #64748b;" class="dark:text-gray-400">تنبيهات عاجلة (≤ 15 يوم)</div>
+                    <div style="font-size: 0.75rem; font-weight: 600; color: #64748b;" class="dark:text-gray-400">{{ __('notifications.ui.urgent') }}</div>
                     <div style="font-size: 1.45rem; font-weight: 800; color: #d97706; margin-top: 0.15rem; font-variant-numeric: tabular-nums;">
                         {{ $counts['urgent'] ?? 0 }}
                     </div>
@@ -442,12 +769,18 @@
                 <div class="fi-stat-icon" style="background-color: #fffbeb; color: #d97706;" class="dark:bg-amber-900/20">
                     ⚠️
                 </div>
-            </div>
+            </button>
 
             <!-- Documents -->
-            <div class="fi-stat-card">
+            <button
+                type="button"
+                wire:click="applyQuickFilter('documents')"
+                aria-pressed="{{ $this->isQuickFilterActive('documents') ? 'true' : 'false' }}"
+                style="--stat-accent: #2563eb; --stat-bg: #eff6ff;"
+                class="fi-stat-card {{ $this->isQuickFilterActive('documents') ? 'is-active' : '' }}"
+            >
                 <div>
-                    <div style="font-size: 0.75rem; font-weight: 600; color: #64748b;" class="dark:text-gray-400">وثائق وتراخيص</div>
+                    <div style="font-size: 0.75rem; font-weight: 600; color: #64748b;" class="dark:text-gray-400">{{ __('notifications.ui.documents') }}</div>
                     <div style="font-size: 1.45rem; font-weight: 800; color: #2563eb; margin-top: 0.15rem; font-variant-numeric: tabular-nums;">
                         {{ $counts['documents'] ?? 0 }}
                     </div>
@@ -455,12 +788,18 @@
                 <div class="fi-stat-icon" style="background-color: #eff6ff; color: #2563eb;" class="dark:bg-blue-900/20">
                     📄
                 </div>
-            </div>
+            </button>
 
             <!-- Violations -->
-            <div class="fi-stat-card">
+            <button
+                type="button"
+                wire:click="applyQuickFilter('violations')"
+                aria-pressed="{{ $this->isQuickFilterActive('violations') ? 'true' : 'false' }}"
+                style="--stat-accent: #ea580c; --stat-bg: #fff7ed;"
+                class="fi-stat-card {{ $this->isQuickFilterActive('violations') ? 'is-active' : '' }}"
+            >
                 <div>
-                    <div style="font-size: 0.75rem; font-weight: 600; color: #64748b;" class="dark:text-gray-400">مخالفات وغرامات</div>
+                    <div style="font-size: 0.75rem; font-weight: 600; color: #64748b;" class="dark:text-gray-400">{{ __('notifications.ui.violations') }}</div>
                     <div style="font-size: 1.45rem; font-weight: 800; color: #ea580c; margin-top: 0.15rem; font-variant-numeric: tabular-nums;">
                         {{ $counts['violations'] ?? 0 }}
                     </div>
@@ -468,12 +807,18 @@
                 <div class="fi-stat-icon" style="background-color: #fff7ed; color: #ea580c;" class="dark:bg-orange-900/20">
                     ⚖️
                 </div>
-            </div>
+            </button>
 
             <!-- Tasks & Invoices -->
-            <div class="fi-stat-card">
+            <button
+                type="button"
+                wire:click="applyQuickFilter('tasks_invoices')"
+                aria-pressed="{{ $this->isQuickFilterActive('tasks_invoices') ? 'true' : 'false' }}"
+                style="--stat-accent: #059669; --stat-bg: #ecfdf5;"
+                class="fi-stat-card {{ $this->isQuickFilterActive('tasks_invoices') ? 'is-active' : '' }}"
+            >
                 <div>
-                    <div style="font-size: 0.75rem; font-weight: 600; color: #64748b;" class="dark:text-gray-400">مهام وفواتير</div>
+                    <div style="font-size: 0.75rem; font-weight: 600; color: #64748b;" class="dark:text-gray-400">{{ __('notifications.ui.tasks_invoices') }}</div>
                     <div style="font-size: 1.45rem; font-weight: 800; color: #059669; margin-top: 0.15rem; font-variant-numeric: tabular-nums;">
                         {{ ($counts['tasks'] ?? 0) + ($counts['invoices'] ?? 0) }}
                     </div>
@@ -481,63 +826,66 @@
                 <div class="fi-stat-icon" style="background-color: #ecfdf5; color: #059669;" class="dark:bg-emerald-900/20">
                     📋
                 </div>
-            </div>
+            </button>
         </div>
 
-        <!-- 2. Filter Bar (Horizontal & Compact) -->
-        <div class="fi-filter-bar">
-            <div class="fi-filter-row">
-                <!-- Search (Flex 1.2) -->
-                <div class="fi-filter-col" style="flex: 1.2 1 180px;">
-                    <label class="fi-filter-label">🔍 بحث بالاسم أو الهوية</label>
-                    <input type="text" wire:model.live.debounce.300ms="search" placeholder="اكتب للبحث..." class="fi-custom-input" />
-                </div>
+        <!-- 2. Centralized Filter Bar -->
+        <div style="margin-bottom: 0.25rem;">
+            <x-filter-bar
+                :title="__('reports.filters.title')"
+                :icon="'heroicon-o-funnel'"
+                :show-search="true"
+                :search-placeholder="__('notifications.ui.search')"
+                :show-dates="true"
+                :date-from-label="__('reports.filters.date_from')"
+                :date-to-label="__('reports.filters.date_to')"
+                :show-company="true"
+                :companies="$this->companies"
+                :company-label="__('notifications.ui.company')"
+                :multiple-company="true"
+                :show-status="false"
+                :has-active="$this->hasActiveFilters()"
+                reset-method="resetFilters"
+            >
+                <x-slot name="prepend">
+                    
+                    <x-filter-select
+                        wire:model.live="targetType"
+                        :label="__('notifications.ui.scope')"
+                        :placeholder="__('notifications.ui.all_entities')"
+                        :options="[
+                            'employees' => __('notifications.ui.employees'),
+                            'companies' => __('notifications.ui.companies'),
+                        ]"
+                        :searchable="false"
+                    />
 
-                <!-- Entity (Flex 1.2) -->
-                <div class="fi-filter-col" style="flex: 1.2 1 180px;">
-                    <label class="fi-filter-label">🏢 المنشأة أو الموظف</label>
-                    <select wire:model.live="entityFilter" class="fi-custom-input">
-                        <option value="all">الكل (كافة المنشآت والموظفين)</option>
-                        @php $entities = $this->entitiesList; @endphp
-                        @if(!empty($entities))
-                            <optgroup label="🏢 المنشآت والشركات">
-                                @foreach($entities as $key => $label)
-                                    @if(str_starts_with($key, 'comp_'))
-                                        <option value="{{ $key }}">{{ $label }}</option>
-                                    @endif
-                                @endforeach
-                            </optgroup>
-                            <optgroup label="👤 الموظفون">
-                                @foreach($entities as $key => $label)
-                                    @if(str_starts_with($key, 'emp_'))
-                                        <option value="{{ $key }}">{{ $label }}</option>
-                                    @endif
-                                @endforeach
-                            </optgroup>
-                        @endif
-                    </select>
-                </div>
+                    
+                    <x-filter-select
+                        wire:model.live="documentType"
+                        :label="__('notifications.ui.reason')"
+                        :placeholder="__('notifications.ui.all_reasons')"
+                        :options="$this->documentTypeOptions"
+                        :multiple="true"
+                        :searchable="true"
+                    />
 
-                <!-- Date From (Flex 0.8) -->
-                <div class="fi-filter-col" style="flex: 0.8 1 130px;">
-                    <label class="fi-filter-label">📅 من تاريخ</label>
-                    <input type="date" wire:model.live="dateFrom" class="fi-custom-input" />
-                </div>
-
-                <!-- Date To (Flex 0.8) -->
-                <div class="fi-filter-col" style="flex: 0.8 1 130px;">
-                    <label class="fi-filter-label">📅 إلى تاريخ</label>
-                    <input type="date" wire:model.live="dateTo" class="fi-custom-input" />
-                </div>
-
-                <!-- Reset Filter Action (Flex auto) -->
-                <div class="fi-filter-col" style="flex: 0 0 auto;">
-                    <button wire:click="resetFilters" class="fi-btn-custom fi-btn-secondary-custom" title="إعادة تعيين الفلاتر">
-                        <span>🔄</span>
-                        <span>إعادة تعيين</span>
-                    </button>
-                </div>
-            </div>
+                    
+                    <x-filter-select
+                        wire:model.live="status"
+                        :label="__('notifications.ui.urgency')"
+                        :placeholder="__('notifications.ui.all_statuses')"
+                        :options="[
+                            'overdue' => __('notifications.ui.expired'),
+                            'urgent'  => __('notifications.ui.urgent_option'),
+                            'warning' => __('notifications.ui.expiring'),
+                            'safe'    => __('notifications.ui.safe'),
+                        ]"
+                        :multiple="true"
+                        :searchable="false"
+                    />
+                </x-slot>
+            </x-filter-bar>
         </div>
 
         <!-- 3. VIEW MODE A: Matrix Table (Single Unified Modern Header) -->
@@ -547,12 +895,12 @@
                     <thead>
                         <tr>
                             <th style="width: 44px;">#</th>
-                            <th style="text-align: right; padding-right: 1.1rem; min-width: 180px;">المستفيد / المنشأة</th>
-                            <th style="min-width: 120px;">رقم الهوية / الإقامة</th>
-                            <th style="min-width: 130px;">🪪 الإقامة / السجل التجاري</th>
-                            <th style="min-width: 130px;">💼 رخصة العمل / البلدية</th>
-                            <th style="min-width: 130px;">🏥 التأمين / الدفاع المدني</th>
-                            <th style="min-width: 130px;">📝 عقد العمل</th>
+                            <th style="text-align: right; padding-right: 1.1rem; min-width: 180px;">{{ __('notifications.ui.beneficiary') }}</th>
+                            <th style="min-width: 120px;">{{ __('notifications.ui.identity') }}</th>
+                            <th style="min-width: 130px;">{{ __('notifications.ui.iqama_cr') }}</th>
+                            <th style="min-width: 130px;">{{ __('notifications.ui.work_municipality') }}</th>
+                            <th style="min-width: 130px;">{{ __('notifications.ui.insurance_defense') }}</th>
+                            <th style="min-width: 130px;">{{ __('notifications.ui.contract') }}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -560,7 +908,7 @@
                             @if (!$row['is_company'])
                                 <!-- Employee Row -->
                                 <tr>
-                                    <td style="font-weight: 600; color: #94a3b8;">{{ $index + 1 }}</td>
+                                    <td style="font-weight: 600; color: #94a3b8;">{{ ($matrixData->currentPage() - 1) * $matrixData->perPage() + $loop->iteration }}</td>
                                     
                                     <!-- Name & Company -->
                                     <td style="text-align: right; padding-right: 1.1rem;">
@@ -636,17 +984,17 @@
                             @else
                                 <!-- Company Licenses Row (Structured in the exact 4 columns) -->
                                 <tr class="fi-tr-company">
-                                    <td style="font-weight: 700; color: #2563eb;">{{ $index + 1 }}</td>
+                                    <td style="font-weight: 700; color: #2563eb;">{{ ($matrixData->currentPage() - 1) * $matrixData->perPage() + $loop->iteration }}</td>
                                     <td style="text-align: right; padding-right: 1.1rem;">
                                         <div style="font-weight: 700; color: #0f172a; font-size: 0.85rem; display: flex; align-items: center; gap: 0.35rem;" class="dark:text-white">
                                             <span>🏢</span>
                                             <span>{{ $row['company_name'] }}</span>
-                                            <span style="font-size: 0.68rem; background-color: #eff6ff; color: #2563eb; padding: 0.1rem 0.4rem; border-radius: 0.3rem; font-weight: 600;" class="dark:bg-blue-900/30 dark:text-blue-400">منشأة</span>
+                                            <span style="font-size: 0.68rem; background-color: #eff6ff; color: #2563eb; padding: 0.1rem 0.4rem; border-radius: 0.3rem; font-weight: 600;" class="dark:bg-blue-900/30 dark:text-blue-400">{{ __('notifications.ui.company_badge') }}</span>
                                         </div>
                                     </td>
                                     <td style="color: #94a3b8;">—</td>
 
-                                    <!-- 1. Commercial Registration (السجل التجاري) -->
+                                    
                                     <td>
                                         @if(!empty($row['cr']))
                                             <div class="matrix-doc-cell">
@@ -660,7 +1008,7 @@
                                         @endif
                                     </td>
 
-                                    <!-- 2. Municipality License (رخصة البلدية) -->
+                                    
                                     <td>
                                         @if(!empty($row['municipality']))
                                             <div class="matrix-doc-cell">
@@ -674,7 +1022,7 @@
                                         @endif
                                     </td>
 
-                                    <!-- 3. Civil Defense License (الدفاع المدني) -->
+                                    
                                     <td>
                                         @if(!empty($row['civil_defense']))
                                             <div class="matrix-doc-cell">
@@ -698,13 +1046,19 @@
                             <tr>
                                 <td colspan="7" style="padding: 3rem 1rem; text-align: center; color: #94a3b8;">
                                     <div style="font-size: 2rem; margin-bottom: 0.35rem;">🔍</div>
-                                    <div style="font-size: 0.9rem; font-weight: 600; color: #475569;" class="dark:text-gray-300">لا توجد سجلات مطابقة لمعايير البحث</div>
-                                    <div style="font-size: 0.78rem; margin-top: 0.2rem; color: #94a3b8;">يرجى تجربة تعديل الكيان أو إزالة التواريخ المحددة.</div>
+                                    <div style="font-size: 0.9rem; font-weight: 600; color: #475569;" class="dark:text-gray-300">{{ __('notifications.ui.no_matches') }}</div>
+                                    <div style="font-size: 0.78rem; margin-top: 0.2rem; color: #94a3b8;">{{ __('notifications.ui.adjust_filters') }}</div>
                                 </td>
                             </tr>
                         @endforelse
                     </tbody>
                 </table>
+
+                @if ($matrixData->total() > 0)
+                    <div style="padding: 0.65rem 1rem; border-top: 1px solid #e2e8f0;" class="dark:border-white/10">
+                        <x-filament::pagination :paginator="$matrixData" :page-options="[10, 20, 50, 100]" current-page-option-property="perPage" />
+                    </div>
+                @endif
             </div>
         @endif
 
@@ -714,28 +1068,25 @@
                 <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.6rem;">
                     <div style="display: flex; flex-wrap: wrap; gap: 0.3rem;">
                         <button wire:click="setCategory('all')" class="fi-tab-item {{ $category === 'all' ? 'active' : '' }}" style="{{ $category === 'all' ? 'background-color: #ffffff; color: #0f172a; box-shadow: 0 1px 2px 0 rgba(0,0,0,0.05);' : 'background-color: #f1f5f9; color: #64748b;' }}">
-                            الكل ({{ $counts['total'] }})
+                            {{ __('notifications.ui.all') }} ({{ $counts['total'] }})
                         </button>
                         <button wire:click="setCategory('documents')" class="fi-tab-item {{ $category === 'documents' ? 'active' : '' }}" style="{{ $category === 'documents' ? 'background-color: #ffffff; color: #0f172a; box-shadow: 0 1px 2px 0 rgba(0,0,0,0.05);' : 'background-color: #f1f5f9; color: #64748b;' }}">
-                            🪪 وثائق وعقود ({{ $counts['documents'] }})
+                            {{ __('notifications.ui.documents_contracts') }} ({{ $counts['documents'] }})
                         </button>
                         <button wire:click="setCategory('violations')" class="fi-tab-item {{ $category === 'violations' ? 'active' : '' }}" style="{{ $category === 'violations' ? 'background-color: #ffffff; color: #0f172a; box-shadow: 0 1px 2px 0 rgba(0,0,0,0.05);' : 'background-color: #f1f5f9; color: #64748b;' }}">
-                            ⚖️ مخالفات وغرامات ({{ $counts['violations'] ?? 0 }})
+                            ⚖️ {{ __('notifications.ui.violations') }} ({{ $counts['violations'] ?? 0 }})
                         </button>
                         <button wire:click="setCategory('tasks')" class="fi-tab-item {{ $category === 'tasks' ? 'active' : '' }}" style="{{ $category === 'tasks' ? 'background-color: #ffffff; color: #0f172a; box-shadow: 0 1px 2px 0 rgba(0,0,0,0.05);' : 'background-color: #f1f5f9; color: #64748b;' }}">
-                            📋 مهام عمل ({{ $counts['tasks'] }})
+                            {{ __('notifications.ui.tasks') }} ({{ $counts['tasks'] }})
                         </button>
                         <button wire:click="setCategory('invoices')" class="fi-tab-item {{ $category === 'invoices' ? 'active' : '' }}" style="{{ $category === 'invoices' ? 'background-color: #ffffff; color: #0f172a; box-shadow: 0 1px 2px 0 rgba(0,0,0,0.05);' : 'background-color: #f1f5f9; color: #64748b;' }}">
-                            💰 فواتير واستحقاقات ({{ $counts['invoices'] }})
+                            {{ __('notifications.ui.invoices') }} ({{ $counts['invoices'] }})
                         </button>
                     </div>
 
-                    <select wire:model.live="urgency" class="fi-custom-input" style="width: auto; min-width: 150px; height: 32px; font-size: 0.78rem;">
-                        <option value="all">كل درجات الإلحاح</option>
-                        <option value="urgent">عاجلة فقط (≤ 15 يوم)</option>
-                        <option value="overdue">منتهية بالفعل</option>
-                        <option value="upcoming">قادمة مستقبلاً</option>
-                    </select>
+                    <div style="font-size: 0.8rem; color: #64748b; font-weight: 600;">
+                        {{ __('notifications.ui.total_results') }} <span style="color: #2563eb; font-weight: 800;">{{ $paginatedAlerts->total() }}</span>
+                    </div>
                 </div>
             </div>
 
@@ -743,16 +1094,20 @@
                 <table class="fi-native-table">
                     <thead>
                         <tr>
-                            <th style="min-width: 100px;">نوع التنبيه</th>
-                            <th style="text-align: right; padding-right: 1.1rem; min-width: 150px;">المعني / المستلم</th>
-                            <th style="text-align: right; min-width: 160px;">التفاصيل / الجهة</th>
-                            <th style="min-width: 95px;">تاريخ الاستحقاق</th>
-                            <th style="min-width: 110px;">الحالة والمتبقي</th>
-                            <th style="width: 110px;">إجراء الإرسال</th>
+                            <th style="min-width: 100px;">{{ __('notifications.ui.alert_type') }}</th>
+                            <th style="text-align: right; padding-right: 1.1rem; min-width: 150px;">{{ __('notifications.ui.recipient') }}</th>
+                            <th style="text-align: right; min-width: 160px;">{{ __('notifications.ui.details') }}</th>
+                            <th style="min-width: 95px;">{{ __('notifications.ui.due_date') }}</th>
+                            <th style="min-width: 110px;">{{ __('notifications.ui.remaining') }}</th>
+                            <th style="min-width: 100px; text-align: center;">{{ __('notifications.ui.actions') }}</th>
                         </tr>
                     </thead>
                     <tbody>
                         @forelse ($paginatedAlerts as $item)
+                            @php
+                                $idParts = explode('_', $item['id']);
+                                $rawRecordId = end($idParts);
+                            @endphp
                             <tr>
                                 <td>
                                     <span class="fi-badge-custom {{ $item['category'] === 'documents' ? 'fi-badge-success' : ($item['category'] === 'violations' ? 'fi-badge-danger' : ($item['category'] === 'tasks' ? 'fi-badge-warning' : 'fi-badge-success')) }}">
@@ -776,10 +1131,15 @@
                                         {{ $item['status_text'] }}
                                     </span>
                                 </td>
-                                <td>
-                                    <button wire:click="openSendModal('{{ $item['id'] }}')" class="fi-btn-custom fi-btn-secondary-custom" style="height: 28px; padding: 0 0.65rem; font-size: 0.73rem;">
-                                        <span>💬</span>
-                                        <span>إرسال تنبيه</span>
+                                <td style="text-align: center;">
+                                    <button 
+                                        type="button"
+                                        wire:click="sendManualReminder('{{ $item['type'] }}', '{{ $rawRecordId }}', '{{ $item['type'] }}')"
+                                        wire:loading.attr="disabled"
+                                        class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-md bg-primary-50 text-primary-700 hover:bg-primary-100 dark:bg-primary-950 dark:text-primary-300 transition"
+                                        title="{{ __('notifications.ui.remind_tooltip') }}">
+                                        <span wire:loading.remove wire:target="sendManualReminder('{{ $item['type'] }}', '{{ $rawRecordId }}', '{{ $item['type'] }}')">{{ __('notifications.ui.remind') }}</span>
+                                        <span wire:loading wire:target="sendManualReminder('{{ $item['type'] }}', '{{ $rawRecordId }}', '{{ $item['type'] }}')">{{ __('notifications.ui.queuing') }}</span>
                                     </button>
                                 </td>
                             </tr>
@@ -787,80 +1147,20 @@
                             <tr>
                                 <td colspan="6" style="padding: 3rem 1rem; text-align: center; color: #94a3b8;">
                                     <div style="font-size: 2rem; margin-bottom: 0.35rem;">🎉</div>
-                                    <div style="font-size: 0.9rem; font-weight: 600; color: #475569;" class="dark:text-gray-300">لا توجد تنبيهات نشطة حالياً</div>
+                                    <div style="font-size: 0.9rem; font-weight: 600; color: #475569;" class="dark:text-gray-300">{{ __('notifications.ui.no_alerts') }}</div>
                                 </td>
                             </tr>
                         @endforelse
                     </tbody>
                 </table>
 
-                @if ($paginatedAlerts->hasPages())
+                @if ($paginatedAlerts->total() > 0)
                     <div style="padding: 0.65rem 1rem; border-top: 1px solid #e2e8f0;" class="dark:border-white/10">
-                        {{ $paginatedAlerts->links() }}
+                        <x-filament::pagination :paginator="$paginatedAlerts" :page-options="[10, 20, 50, 100]" current-page-option-property="perPage" />
                     </div>
                 @endif
             </div>
         @endif
     </div>
 
-    <!-- 5. Modal Dialog -->
-    @if ($showSendModal)
-        <div style="position: fixed; inset: 0; z-index: 9999; background-color: rgba(15, 23, 42, 0.6); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 1rem;" dir="rtl">
-            <div style="background-color: #ffffff; border-radius: 0.75rem; width: 100%; max-width: 480px; overflow: hidden; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1); display: flex; flex-direction: column; text-align: right; border: 1px solid #e2e8f0;" class="dark:bg-gray-900 dark:border-white/10">
-                <div style="padding: 0.85rem 1.15rem; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between;" class="dark:border-white/10">
-                    <div style="display: flex; align-items: center; gap: 0.45rem; font-weight: 700; font-size: 0.9rem; color: #0f172a;" class="dark:text-white">
-                        <span>💬</span>
-                        <span>إرسال تنبيه: {{ $modalRecipientName }}</span>
-                    </div>
-                    <button wire:click="closeSendModal" style="background: none; border: none; font-size: 1.15rem; cursor: pointer; color: #94a3b8;">✕</button>
-                </div>
-
-                <div style="padding: 1.1rem; display: flex; flex-direction: column; gap: 0.85rem;">
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; background-color: #f8fafc; padding: 0.65rem 0.85rem; border-radius: 0.45rem; font-size: 0.78rem; border: 1px solid #e2e8f0;" class="dark:bg-gray-800 dark:border-white/10">
-                        <div>
-                            <span style="color: #64748b;">نوع التنبيه:</span>
-                            <strong style="color: #0f172a; margin-right: 0.2rem;" class="dark:text-white">{{ $modalDocumentType }}</strong>
-                        </div>
-                        <div>
-                            <span style="color: #64748b;">رقم التواصل:</span>
-                            <strong style="color: #0f172a; margin-right: 0.2rem;" class="dark:text-white">{{ $modalRecipientPhone ?: 'غير مسجل' }}</strong>
-                        </div>
-                    </div>
-
-                    <div>
-                        <label style="display: block; font-size: 0.78rem; font-weight: 600; margin-bottom: 0.25rem; color: #334155;" class="dark:text-gray-300">
-                            قناة الإرسال
-                        </label>
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem;">
-                            <label style="display: flex; align-items: center; justify-content: center; gap: 0.35rem; border-radius: 0.45rem; border: 1px solid {{ $modalChannel === 'sms' ? '#2563eb' : '#d1d5db' }}; padding: 0.45rem; font-size: 0.78rem; font-weight: 600; cursor: pointer; {{ $modalChannel === 'sms' ? 'background-color: #eff6ff; color: #1d4ed8;' : 'background-color: #ffffff; color: #334155;' }}" class="dark:bg-gray-800 dark:border-white/10">
-                                <input type="radio" wire:model.live="modalChannel" value="sms" style="display: none;" />
-                                <span>📱 رسالة SMS</span>
-                            </label>
-                            <label style="display: flex; align-items: center; justify-content: center; gap: 0.35rem; border-radius: 0.45rem; border: 1px solid {{ $modalChannel === 'database' ? '#2563eb' : '#d1d5db' }}; padding: 0.45rem; font-size: 0.78rem; font-weight: 600; cursor: pointer; {{ $modalChannel === 'database' ? 'background-color: #eff6ff; color: #1d4ed8;' : 'background-color: #ffffff; color: #334155;' }}" class="dark:bg-gray-800 dark:border-white/10">
-                                <input type="radio" wire:model.live="modalChannel" value="database" style="display: none;" />
-                                <span>🔔 إشعار بالنظام</span>
-                            </label>
-                        </div>
-                    </div>
-
-                    <div>
-                        <label style="display: block; font-size: 0.78rem; font-weight: 600; margin-bottom: 0.25rem; color: #334155;" class="dark:text-gray-300">
-                            نص الرسالة والتنبيه
-                        </label>
-                        <textarea wire:model="modalCustomMessage" rows="3" style="width: 100%; border-radius: 0.45rem; border: 1px solid #d1d5db; padding: 0.55rem; font-size: 0.78rem; line-height: 1.45; color: #0f172a; outline: none; box-sizing: border-box;" class="dark:bg-gray-800 dark:text-white dark:border-white/10"></textarea>
-                    </div>
-                </div>
-
-                <div style="padding: 0.75rem 1.15rem; border-top: 1px solid #e2e8f0; background-color: #f8fafc; display: flex; align-items: center; justify-content: flex-end; gap: 0.45rem;" class="dark:bg-gray-800/50 dark:border-white/10">
-                    <button wire:click="closeSendModal" class="fi-btn-custom fi-btn-secondary-custom" style="height: 32px; padding: 0 0.85rem;">
-                        إلغاء
-                    </button>
-                    <button wire:click="sendNotification" class="fi-btn-custom fi-btn-primary-custom" style="height: 32px; padding: 0 1rem;">
-                        <span>🚀</span>
-                        <span>إرسال التنبيه الآن</span>
-                    </button>
-                </div>
-            </div>
-        </div>
-    @endif
 </x-filament-panels::page>
