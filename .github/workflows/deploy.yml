@@ -1,0 +1,113 @@
+name: Deploy to Server (FTP)
+
+on:
+  push:
+    branches:
+      - dev
+      - main
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run only (preview changes without uploading)'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy (${{ github.ref_name == 'main' && 'Production' || 'Staging' }})
+    runs-on: ubuntu-latest
+    if: github.ref_name == 'dev' || github.ref_name == 'main'
+    environment: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Verify required FTP secrets
+        shell: bash
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          missing=0
+          for var in FTP_SERVER FTP_USERNAME FTP_PASSWORD; do
+            if [ -z "${!var}" ]; then
+              echo "::error::Missing required secret: $var in environment ${{ github.ref_name == 'main' && 'production' || 'staging' }}"
+              missing=1
+            fi
+          done
+          exit $missing
+
+      - name: Sync modified files via FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ${{ vars.FTP_PROTOCOL || 'ftp' }}
+          port: ${{ vars.FTP_PORT || '21' }}
+          local-dir: ./
+          server-dir: ${{ vars.FTP_SERVER_DIR || '/public_html/' }}
+          dangerous-clean-slate: false
+          dry-run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+          timeout: 60000
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/.github/**
+            **/.vscode/**
+            **/.idea/**
+            **/.fleet/**
+            **/.nova/**
+            **/.zed/**
+            **/.zcode/**
+            **/.agents/**
+            **/.well-known/**
+            **/cgi-bin/**
+            **/node_modules/**
+            **/error_log
+            **/*.log
+            .env
+            .env.*
+            .htaccess
+            .user.ini
+            php.ini
+            .editorconfig
+            .phpunit.result.cache
+            .phpunit.cache/**
+            auth.json
+            vendor/**
+            vendor.zip
+            storage/**
+            bootstrap/cache/**
+            public/storage
+            public/storage/**
+            public/build/**
+            public/hot
+            public/css/filament/**
+            public/js/filament/**
+            public/fonts/filament/**
+            public/.htaccess
+            tests/**
+            docs/**
+            scripts/**
+            AGENTS.md
+            README.md
+            phpunit.xml
+            vite.config.js
+            package.json
+            package-lock.json
+            DEPLOY_*.md
+
+      - name: Post-deploy reminder
+        run: |
+          echo "### Deployment Complete (${{ github.ref_name == 'main' && 'Production' || 'Staging' }})" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Branch: \`${{ github.ref_name }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Commit: \`${{ github.sha }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Next step on cPanel Terminal: run \`php artisan optimize:clear\` (and \`php artisan migrate --force\` if migrations were added)." >> "$GITHUB_STEP_SUMMARY"

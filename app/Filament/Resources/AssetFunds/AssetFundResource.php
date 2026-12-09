@@ -18,7 +18,7 @@ class AssetFundResource extends Resource
 {
     protected static ?string $model = AssetFund::class;
 
-    protected static ?int $navigationSort = 20;
+    protected static ?int $navigationSort = 4;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-archive-box';
 
@@ -60,10 +60,9 @@ class AssetFundResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'  => ListAssetFunds::route('/'),
+            'index' => ListAssetFunds::route('/'),
             'create' => CreateAssetFund::route('/create'),
-            'edit'   => EditAssetFund::route('/{record}/edit'),
+            'edit' => EditAssetFund::route('/{record}/edit'),
         ];
     }
 }
-

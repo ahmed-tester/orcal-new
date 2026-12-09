@@ -12,6 +12,7 @@ use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 
 class SettingResource extends Resource
 {
@@ -42,10 +43,10 @@ class SettingResource extends Resource
 
     public static function getNavigationGroup(): ?string
     {
-        return __('navigation.system_group');
+        return __('navigation.system_settings_group');
     }
 
-    public static function canDelete(\Illuminate\Database\Eloquent\Model $record): bool
+    public static function canDelete(Model $record): bool
     {
         return false;
     }

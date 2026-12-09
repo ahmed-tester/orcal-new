@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Debts\Pages;
 
+use App\Filament\Components\SectionSubNavigationActions;
 use App\Filament\Resources\Debts\DebtResource;
 use App\Filament\Traits\HasFilterBarState;
 use App\Services\Panel\FilterBarService;
@@ -21,6 +22,7 @@ class ListDebts extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            ...SectionSubNavigationActions::debts('debts'),
             CreateAction::make(),
             Action::make('summary')
                 ->label(__('debts.summary.title'))

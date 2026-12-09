@@ -2,10 +2,13 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Components\SectionSubNavigationActions;
+use App\Filament\Resources\Tasks\TaskResource;
 use App\Models\Employee;
 use App\Models\Invoice;
 use App\Models\UnifiedDeficiencyTask;
 use App\Services\CompanyFormService;
+use App\Services\Panel\SectionNavigationService;
 use App\Services\Tasks\EmployeePerformanceAccessService;
 use App\Services\Tasks\Renewals\DocumentRenewalAccessService;
 use App\Services\Tasks\Renewals\DocumentRenewalApprovalService;
@@ -57,9 +60,19 @@ class DocumentRenewals extends Page implements HasTable
         return __('document_renewals.navigation_label');
     }
 
+    public static function shouldRegisterNavigation(): bool
+    {
+        return SectionNavigationService::shouldRegisterSubResource(TaskResource::class, static::class);
+    }
+
     public function getTitle(): string|Htmlable
     {
         return __('document_renewals.title');
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return SectionSubNavigationActions::tasks('renewals');
     }
 
     public static function canAccess(): bool

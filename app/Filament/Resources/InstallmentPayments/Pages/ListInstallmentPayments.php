@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\InstallmentPayments\Pages;
 
+use App\Filament\Components\SectionSubNavigationActions;
 use App\Filament\Resources\InstallmentPayments\InstallmentPaymentResource;
 use App\Filament\Traits\HasFilterBarState;
 use App\Services\Panel\FilterBarService;
@@ -22,6 +23,7 @@ class ListInstallmentPayments extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            ...SectionSubNavigationActions::installments('payments'),
             CreateAction::make(),
         ];
     }

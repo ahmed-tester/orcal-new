@@ -22,7 +22,7 @@ class ServiceTransactionResource extends Resource
 
     protected static ?string $model = ServiceTransaction::class;
 
-    protected static ?int $navigationSort = 6;
+    protected static ?int $navigationSort = 3;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-briefcase';
 

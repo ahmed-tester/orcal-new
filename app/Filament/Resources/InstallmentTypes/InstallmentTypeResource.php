@@ -2,11 +2,13 @@
 
 namespace App\Filament\Resources\InstallmentTypes;
 
+use App\Filament\Resources\Installments\InstallmentResource;
 use App\Filament\Resources\InstallmentTypes\Pages\ListInstallmentTypes;
 use App\Filament\Resources\InstallmentTypes\Schemas\InstallmentTypeForm;
 use App\Filament\Resources\InstallmentTypes\Tables\InstallmentTypesTable;
 use App\Filament\Traits\HasCompanyScope;
 use App\Models\InstallmentType;
+use App\Services\Panel\SectionNavigationService;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -18,11 +20,14 @@ class InstallmentTypeResource extends Resource
 
     protected static ?string $model = InstallmentType::class;
 
-    protected static bool $shouldRegisterNavigation = false;
-
     protected static ?int $navigationSort = 3;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-tag';
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return SectionNavigationService::shouldRegisterSubResource(InstallmentResource::class, static::class);
+    }
 
     public static function getModelLabel(): string
     {

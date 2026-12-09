@@ -262,6 +262,8 @@ return [
         'delete' => 'Delete',
         'delete_selected' => 'Delete Selected',
         'create_saudi' => 'Add Saudi Employee',
+        'create_saudi_permanent' => 'Add Permanent Saudi Employee',
+        'create_temporary' => 'Add Temporary Employee',
         'create_foreign' => 'Add Foreign Employee',
     ],
 

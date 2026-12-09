@@ -5,8 +5,9 @@ namespace App\Filament\Resources\SaudiEmployees\Pages;
 use App\Filament\Actions\EmployeesStatementAction;
 use App\Filament\Resources\ForeignEmployees\ForeignEmployeeResource;
 use App\Filament\Resources\SaudiEmployees\SaudiEmployeeResource;
+use App\Filament\Resources\TemporaryEmployees\TemporaryEmployeeResource;
 use Filament\Actions\Action;
-use Filament\Actions\CreateAction;
+use Filament\Actions\ActionGroup;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
 use Illuminate\Database\Eloquent\Builder;
@@ -23,16 +24,39 @@ class ListSaudiEmployees extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
-            CreateAction::make('create_saudi')
+            ActionGroup::make([
+                Action::make('create_saudi_permanent')
+                    ->label(__('employees.actions.create_saudi_permanent'))
+                    ->icon('heroicon-o-user-plus')
+                    ->url(fn (): string => SaudiEmployeeResource::getUrl('create'))
+                    ->visible(fn (): bool => SaudiEmployeeResource::canCreate()),
+
+                Action::make('create_temporary')
+                    ->label(__('employees.actions.create_temporary'))
+                    ->icon('heroicon-o-clock')
+                    ->url(fn (): string => TemporaryEmployeeResource::getUrl('create'))
+                    ->visible(fn (): bool => TemporaryEmployeeResource::canCreate()),
+            ])
                 ->label(__('employees.actions.create_saudi'))
                 ->icon('heroicon-o-user-plus')
-                ->color('success'),
+                ->color('success')
+                ->button()
+                ->visible(fn (): bool => SaudiEmployeeResource::canCreate() || TemporaryEmployeeResource::canCreate()),
 
             Action::make('create_foreign')
                 ->label(__('employees.actions.create_foreign'))
                 ->icon('heroicon-o-globe-alt')
                 ->color('info')
-                ->url(ForeignEmployeeResource::getUrl('create')),
+                ->url(fn (): string => ForeignEmployeeResource::getUrl('create'))
+                ->visible(fn (): bool => ForeignEmployeeResource::canCreate()),
+
+            Action::make('navTemporaryEmployees')
+                ->label(__('navigation.temporary_employees'))
+                ->icon('heroicon-o-clock')
+                ->color('gray')
+                ->outlined()
+                ->url(fn (): string => TemporaryEmployeeResource::getUrl('index'))
+                ->visible(fn (): bool => TemporaryEmployeeResource::canViewAny()),
 
             EmployeesStatementAction::make('all', 'saudi'),
         ];

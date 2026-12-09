@@ -28,8 +28,7 @@ class InvoiceTypeForm
                     ->icon('heroicon-o-folder')
                     ->columns(2)
                     ->schema([
-                        CompanyFormService::makeCompanySelect('company_id', __('invoices.fields.company'), false)
-                            ->placeholder(__('invoices.placeholders.general_to_all')),
+                        static::companyField(),
 
                         ...static::detailFields(),
                     ]),
@@ -102,26 +101,32 @@ class InvoiceTypeForm
      */
     public static function quickManageFields(mixed $defaultCompanyId = null): array
     {
-        $canManageGlobal = InvoiceTypeService::canManageGlobal();
         $resolvedDefault = filled($defaultCompanyId) ? (int) $defaultCompanyId : CompanyFormService::getDefaultCompanyId();
 
         return [
             Grid::make(['default' => 1, 'md' => 2])
                 ->schema([
-                    Select::make('company_id')
-                        ->label(__('invoices.fields.company'))
-                        ->options(fn (): array => InvoiceTypeService::companySelectOptions())
-                        ->default($resolvedDefault)
-                        ->searchable()
-                        ->preload()
-                        ->required(! $canManageGlobal)
-                        ->placeholder($canManageGlobal
-                            ? __('invoices.placeholders.general_to_all')
-                            : __('invoices.type_actions.select_company')),
+                    static::companyField()->default($resolvedDefault),
 
                     ...static::detailFields(),
                 ]),
         ];
+    }
+
+    private static function companyField(): Select
+    {
+        $canManageGlobal = InvoiceTypeService::canManageGlobal();
+
+        return Select::make('company_id')
+            ->label(__('invoices.fields.company'))
+            ->options(fn (): array => InvoiceTypeService::companySelectOptions())
+            ->default(fn (): ?int => CompanyFormService::getDefaultCompanyId())
+            ->searchable()
+            ->preload()
+            ->required(! $canManageGlobal)
+            ->placeholder($canManageGlobal
+                ? __('invoices.placeholders.general_to_all')
+                : __('invoices.type_actions.select_company'));
     }
 
     private static function makeEditAction(): Action

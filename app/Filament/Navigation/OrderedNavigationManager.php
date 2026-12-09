@@ -19,6 +19,9 @@ class OrderedNavigationManager extends NavigationManager
         SidebarBadgeService::applyToGroups($groups);
         $itemOrder = NavigationOrderService::itemOrder();
         $groupKeys = NavigationOrderService::getOrderedGroupKeys();
+        $legacyGroups = $itemOrder !== [] && NavigationOrderService::usesLegacyOrder()
+            ? array_slice(NavigationOrderService::DEFAULT_GROUP_KEYS, 0, NavigationOrderService::RESTRUCTURED_GROUP_COUNT)
+            : [];
 
         // Build reverse map from label to group key
         $labelToKey = [];
@@ -35,7 +38,7 @@ class OrderedNavigationManager extends NavigationManager
         foreach ($groups as $group) {
             $items = collect($group->getItems())->values();
 
-            if (! empty($itemOrder)) {
+            if ($itemOrder !== [] && ! in_array($labelToKey[$group->getLabel()] ?? null, $legacyGroups, true)) {
                 $sortedItems = $items->sortBy(function (NavigationItem $item, int $index) use ($itemOrder) {
                     $key = $item->getKey() ?: $item->getUrl() ?: $item->getLabel();
                     $customSort = $itemOrder[$key] ?? null;

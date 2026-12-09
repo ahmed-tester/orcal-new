@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Mail\MailAccounts\Pages;
 
+use App\Filament\Components\SectionSubNavigationActions;
 use App\Filament\Resources\Mail\MailAccounts\MailAccountResource;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
@@ -13,6 +14,7 @@ class ListMailAccounts extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            ...SectionSubNavigationActions::mail('accounts'),
             CreateAction::make(),
         ];
     }

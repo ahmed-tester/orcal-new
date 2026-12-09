@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ServiceTransactions\Pages;
 
+use App\Filament\Components\SectionSubNavigationActions;
 use App\Filament\Resources\ServiceTransactions\ServiceTransactionResource;
 use App\Filament\Traits\HasFilterBarState;
 use App\Services\Panel\FilterBarService;
@@ -25,6 +26,7 @@ class ListServiceTransactions extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            ...SectionSubNavigationActions::services('tracking'),
             CreateAction::make(),
             Action::make('financial_indicators')
                 ->label(__('financial.indicators.title'))

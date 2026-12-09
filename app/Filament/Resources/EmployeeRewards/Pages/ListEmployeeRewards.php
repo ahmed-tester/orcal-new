@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\EmployeeRewards\Pages;
 
+use App\Filament\Components\SectionSubNavigationActions;
 use App\Filament\Resources\EmployeeRewards\EmployeeRewardResource;
 use App\Filament\Traits\HasFilterBarState;
 use App\Services\Panel\FilterBarService;
@@ -19,6 +20,8 @@ class ListEmployeeRewards extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            ...SectionSubNavigationActions::payroll('rewards'),
+
             Action::make('summaryView')
                 ->label(__('finance.employee_rewards.summary.title'))
                 ->icon('heroicon-o-users')

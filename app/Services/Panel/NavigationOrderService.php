@@ -10,23 +10,21 @@ class NavigationOrderService
 {
     public const SETTING_KEY = 'navigation_order';
 
+    public const RESTRUCTURED_GROUP_COUNT = 8;
+
     public const DEFAULT_GROUP_KEYS = [
+        'system_settings_group',
         'system_group',
         'org_group',
         'hr_group',
         'finance_group',
         'public_finance_and_services',
         'tasks_group',
-        'contracts_group',
         'violations_group',
+        'contracts_group',
         'funds_group',
         'letters_group',
         'reports_group',
-        'faq_group',
-        'support_group',
-        'mail_messages_group',
-        'mail_rules_group',
-        'mail_accounts_group',
     ];
 
     /**
@@ -45,11 +43,23 @@ class NavigationOrderService
             // Keep valid saved groups in their saved order
             $ordered = array_values(array_intersect($savedGroups, static::DEFAULT_GROUP_KEYS));
 
+            if (static::usesLegacyOrder()) {
+                $restructured = array_slice(static::DEFAULT_GROUP_KEYS, 0, static::RESTRUCTURED_GROUP_COUNT);
+                $ordered = array_values(array_unique([...$restructured, ...$ordered]));
+            }
+
             // Append any default group that is missing from saved order
             $missing = array_diff(static::DEFAULT_GROUP_KEYS, $ordered);
 
             return array_merge($ordered, array_values($missing));
         }, static::DEFAULT_GROUP_KEYS, false) ?: static::DEFAULT_GROUP_KEYS;
+    }
+
+    public static function usesLegacyOrder(): bool
+    {
+        $groups = static::getStoredConfig()['groups'] ?? [];
+
+        return is_array($groups) && $groups !== [] && ! in_array('system_settings_group', $groups, true);
     }
 
     /**

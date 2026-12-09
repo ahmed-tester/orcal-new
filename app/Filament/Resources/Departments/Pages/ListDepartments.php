@@ -89,7 +89,7 @@ class ListDepartments extends ListRecords
                 ->label(__('organization.departments.deletion.archive.title'))
                 ->icon('heroicon-m-archive-box')
                 ->color('gray')
-                ->visible(fn () => ! app()->isProduction() && (auth()->user()?->isSuperAdmin() ?? false) && $this->resolveCurrentParent() === null)
+                ->hidden()
                 ->url(fn () => DepartmentResource::getUrl('archives')),
 
             CreateAction::make()

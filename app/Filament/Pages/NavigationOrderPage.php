@@ -39,7 +39,7 @@ class NavigationOrderPage extends Page
 
     public static function getNavigationGroup(): ?string
     {
-        return __('navigation.system_group');
+        return __('navigation.system_settings_group');
     }
 
     public static function getNavigationLabel(): string

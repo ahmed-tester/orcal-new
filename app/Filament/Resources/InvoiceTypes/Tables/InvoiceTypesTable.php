@@ -2,8 +2,8 @@
 
 namespace App\Filament\Resources\InvoiceTypes\Tables;
 
-use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteBulkAction;
+use App\Enums\GeneralStatus;
+use App\Services\Invoices\InvoiceTypeService;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -36,6 +36,7 @@ class InvoiceTypesTable
 
                 TextColumn::make('invoices_count')
                     ->counts('invoices')
+                    ->visible(fn (): bool => auth()->user()?->isSuperAdmin() ?? false)
                     ->label(__('invoices.fields.invoices_count'))
                     ->badge()
                     ->color('info'),
@@ -47,19 +48,14 @@ class InvoiceTypesTable
             ->filters([
                 SelectFilter::make('company_id')
                     ->label(__('invoices.fields.company'))
-                    ->relationship('company', 'trade_name'),
+                    ->options(fn (): array => InvoiceTypeService::companySelectOptions()),
 
                 SelectFilter::make('status')
                     ->label(__('invoices.fields.status'))
-                    ->options(\App\Enums\GeneralStatus::class),
+                    ->options(GeneralStatus::class),
             ])
             ->recordActions([
                 EditAction::make()->label(__('employees.actions.edit')),
-            ])
-            ->toolbarActions([
-                BulkActionGroup::make([
-                    DeleteBulkAction::make()->label(__('employees.actions.delete_selected')),
-                ]),
             ]);
     }
 }

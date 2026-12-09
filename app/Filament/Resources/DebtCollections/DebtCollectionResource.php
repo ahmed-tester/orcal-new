@@ -7,8 +7,10 @@ use App\Filament\Resources\DebtCollections\Pages\EditDebtCollection;
 use App\Filament\Resources\DebtCollections\Pages\ListDebtCollections;
 use App\Filament\Resources\DebtCollections\Schemas\DebtCollectionForm;
 use App\Filament\Resources\DebtCollections\Tables\DebtCollectionsTable;
+use App\Filament\Resources\Debts\DebtResource;
 use App\Filament\Traits\HasCompanyScope;
 use App\Models\DebtCollection;
+use App\Services\Panel\SectionNavigationService;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -23,6 +25,11 @@ class DebtCollectionResource extends Resource
     protected static ?int $navigationSort = 5;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-document-currency-dollar';
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return SectionNavigationService::shouldRegisterSubResource(DebtResource::class, static::class);
+    }
 
     public static function getModelLabel(): string
     {
@@ -57,9 +64,9 @@ class DebtCollectionResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'  => ListDebtCollections::route('/'),
+            'index' => ListDebtCollections::route('/'),
             'create' => CreateDebtCollection::route('/create'),
-            'edit'   => EditDebtCollection::route('/{record}/edit'),
+            'edit' => EditDebtCollection::route('/{record}/edit'),
         ];
     }
 }

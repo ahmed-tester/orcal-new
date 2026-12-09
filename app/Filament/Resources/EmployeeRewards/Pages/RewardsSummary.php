@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\EmployeeRewards\Pages;
 
+use App\Filament\Components\SectionSubNavigationActions;
 use App\Filament\Resources\EmployeeRewards\EmployeeRewardResource;
 use App\Filament\Traits\HasFilterBarState;
 use App\Models\Employee;
@@ -74,6 +75,8 @@ class RewardsSummary extends Page
     protected function getHeaderActions(): array
     {
         return [
+            ...SectionSubNavigationActions::payroll('rewards'),
+
             Action::make('create')
                 ->label(__('finance.employee_rewards.summary.create_record'))
                 ->icon('heroicon-o-plus-circle')
@@ -266,4 +269,3 @@ class RewardsSummary extends Page
         ]);
     }
 }
-

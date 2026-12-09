@@ -2,9 +2,6 @@
 
 namespace App\Filament\Resources\ViolationTypes\Tables;
 
-use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteAction;
-use Filament\Actions\DeleteBulkAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -52,16 +49,6 @@ class ViolationTypesTable
 
                 TernaryFilter::make('is_active')
                     ->label(__('violations.types.fields.is_active')),
-            ])
-            ->recordActions([
-                // Restore this action with the standalone type edit route if needed.
-                // \Filament\Actions\EditAction::make(),
-                DeleteAction::make(),
-            ])
-            ->toolbarActions([
-                BulkActionGroup::make([
-                    DeleteBulkAction::make(),
-                ]),
             ]);
     }
 }

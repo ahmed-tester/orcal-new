@@ -16,7 +16,7 @@ class FaqResource extends Resource
 {
     protected static ?string $model = Faq::class;
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 5;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-question-mark-circle';
 
@@ -37,7 +37,7 @@ class FaqResource extends Resource
 
     public static function getNavigationGroup(): ?string
     {
-        return __('navigation.faq_group');
+        return __('navigation.system_settings_group');
     }
 
     public static function form(Schema $schema): Schema
@@ -55,9 +55,9 @@ class FaqResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'  => ListFaqs::route('/'),
+            'index' => ListFaqs::route('/'),
             'create' => CreateFaq::route('/create'),
-            'edit'   => EditFaq::route('/{record}/edit'),
+            'edit' => EditFaq::route('/{record}/edit'),
         ];
     }
 }
