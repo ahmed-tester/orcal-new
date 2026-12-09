@@ -7,8 +7,10 @@ use App\Filament\Resources\InstallmentPayments\Pages\EditInstallmentPayment;
 use App\Filament\Resources\InstallmentPayments\Pages\ListInstallmentPayments;
 use App\Filament\Resources\InstallmentPayments\Schemas\InstallmentPaymentForm;
 use App\Filament\Resources\InstallmentPayments\Tables\InstallmentPaymentsTable;
+use App\Filament\Resources\Installments\InstallmentResource;
 use App\Filament\Traits\HasCompanyScope;
 use App\Models\InstallmentPayment;
+use App\Services\Panel\SectionNavigationService;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -23,6 +25,11 @@ class InstallmentPaymentResource extends Resource
     protected static ?int $navigationSort = 2;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-receipt-percent';
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return SectionNavigationService::shouldRegisterSubResource(InstallmentResource::class, static::class);
+    }
 
     public static function getModelLabel(): string
     {
@@ -57,9 +64,9 @@ class InstallmentPaymentResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'  => ListInstallmentPayments::route('/'),
+            'index' => ListInstallmentPayments::route('/'),
             'create' => CreateInstallmentPayment::route('/create'),
-            'edit'   => EditInstallmentPayment::route('/{record}/edit'),
+            'edit' => EditInstallmentPayment::route('/{record}/edit'),
         ];
     }
 }

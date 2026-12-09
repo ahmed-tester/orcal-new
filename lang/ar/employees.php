@@ -260,6 +260,8 @@ return [
         'delete' => 'حذف',
         'delete_selected' => 'حذف المحدد',
         'create_saudi' => 'إضافة موظف سعودي',
+        'create_saudi_permanent' => 'إضافة موظف سعودي دائم',
+        'create_temporary' => 'إضافة موظف مؤقت',
         'create_foreign' => 'إضافة موظف غير سعودي',
     ],
     'placeholders' => [

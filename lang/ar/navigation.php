@@ -1,9 +1,19 @@
 <?php
 
 return [
+    'system_settings_group' => 'الإعدادات والنظام',
+    'general_settings' => 'الإعدادات العامة',
+    'support_and_help' => 'الدعم والمساعدة',
+    'directives_and_policies' => 'الأنظمة والتوجيهات',
+    'attendance_manual' => 'التحضير اليدوي',
+    'biometric_devices' => 'أجهزة البصمة',
+    'mail_settings' => 'إعدادات البريد',
+    'add_company' => 'إضافة منشأة',
+    'add_owner' => 'إضافة مالك',
     'public_finance_and_services' => 'المالية العامة والخدمات',
     'org_group' => 'المنشآت والملاك',
     'organization_group' => 'المنشآت والملاك',
+    'organization_directory' => 'إدارة المنشآت والملاك',
     'hr_group' => 'الموارد البشرية',
     'finance_group' => 'المحاسبة',
     'tasks_group' => 'إدارة المهام',

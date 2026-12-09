@@ -27,7 +27,7 @@ class SmartFileImport extends Page implements HasForms
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-paper-clip';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 3;
 
     protected string $view = 'filament.pages.smart-file-import';
 
@@ -63,7 +63,7 @@ class SmartFileImport extends Page implements HasForms
 
     public static function getNavigationGroup(): ?string
     {
-        return __('navigation.system_group');
+        return __('navigation.system_settings_group');
     }
 
     public static function getNavigationLabel(): string

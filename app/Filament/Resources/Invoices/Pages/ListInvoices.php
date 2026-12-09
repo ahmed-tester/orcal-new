@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Invoices\Pages;
 
+use App\Filament\Components\SectionSubNavigationActions;
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Traits\HasFilterBarState;
 use App\Services\Panel\FilterBarService;
@@ -23,6 +24,7 @@ class ListInvoices extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            ...SectionSubNavigationActions::invoices('invoices'),
             CreateAction::make(),
             Action::make('print_all')
                 ->label(__('invoices.actions.print_all'))

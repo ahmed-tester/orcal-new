@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Installments\Pages;
 
+use App\Filament\Components\SectionSubNavigationActions;
 use App\Filament\Resources\Installments\InstallmentResource;
 use App\Filament\Traits\HasFilterBarState;
 use App\Services\Panel\FilterBarService;
@@ -23,6 +24,7 @@ class ListInstallments extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            ...SectionSubNavigationActions::installments('installments'),
             Action::make('summaryView')
                 ->label(__('finance.installments.summary.summary_view'))
                 ->icon('heroicon-o-chart-pie')

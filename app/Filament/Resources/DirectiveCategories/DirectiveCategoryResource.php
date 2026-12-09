@@ -38,7 +38,7 @@ class DirectiveCategoryResource extends Resource
 
     public static function getNavigationGroup(): ?string
     {
-        return __('navigation.reports_group');
+        return __('navigation.system_group');
     }
 
     public static function table(Table $table): Table

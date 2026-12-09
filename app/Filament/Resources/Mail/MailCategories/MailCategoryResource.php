@@ -40,7 +40,7 @@ class MailCategoryResource extends Resource
 
     public static function getNavigationGroup(): ?string
     {
-        return __('navigation.mail_rules_group');
+        return __('navigation.system_settings_group');
     }
 
     public static function form(Schema $schema): Schema

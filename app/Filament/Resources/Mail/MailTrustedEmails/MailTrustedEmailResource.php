@@ -10,6 +10,7 @@ use App\Filament\Resources\Mail\MailTrustedEmails\Tables\MailTrustedEmailsTable;
 use App\Models\Mail\MailTrustedEmail;
 use App\Services\CompanyFormService;
 use App\Services\Mail\MailAccessService;
+use App\Services\Panel\SectionNavigationService;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -39,9 +40,14 @@ class MailTrustedEmailResource extends Resource
         return __('mail_inbox.nav.trusted_emails');
     }
 
+    public static function shouldRegisterNavigation(): bool
+    {
+        return SectionNavigationService::shouldRegisterMailSubResource(static::class);
+    }
+
     public static function getNavigationGroup(): ?string
     {
-        return __('navigation.mail_rules_group');
+        return __('navigation.system_settings_group');
     }
 
     public static function getEloquentQuery(): Builder

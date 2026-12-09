@@ -1,8 +1,18 @@
 <?php
 
 return [
+    'system_settings_group' => 'Settings & System',
+    'general_settings' => 'General Settings',
+    'support_and_help' => 'Support & Help',
+    'directives_and_policies' => 'Policies & Directives',
+    'attendance_manual' => 'Manual Attendance',
+    'biometric_devices' => 'Biometric Devices',
+    'mail_settings' => 'Mail Settings',
+    'add_company' => 'Add Company',
+    'add_owner' => 'Add Owner',
     'org_group' => 'Entities & Owners',
     'organization_group' => 'Entities & Owners',
+    'organization_directory' => 'Manage Entities & Owners',
     'hr_group' => 'Human Resources',
     'finance_group' => 'Finance & Accounting',
     'tasks_group' => 'Tasks & Operations',
@@ -18,6 +28,7 @@ return [
     'mail_rules_group' => 'Smart Filtering Rules',
     'mail_accounts_group' => 'Accounts & Users',
     'tickets' => 'Support Tickets',
+    'employees' => 'Employees',
     'saudi_employees' => 'Saudi Employees',
     'foreign_employees' => 'Resident Employees (Non-Saudi)',
     'temporary_employees' => 'Temporary Employment',
@@ -27,6 +38,7 @@ return [
     'departments' => 'Departments',
     'job_titles' => 'Administration & Staff',
     'attendance' => 'Attendance & Departure',
+    'attendance_devices' => 'Biometric Devices (ADMS)',
     'leave_types' => 'Leave Types',
     'leaves' => 'Leaves',
     'services_group' => 'Services & Customers',
@@ -35,9 +47,12 @@ return [
     'invoices' => 'Invoices',
     'invoice_types' => 'Invoice Types',
     'offers' => 'Price Offers',
+    'contract_vouchers' => 'Invoices & Vouchers',
+    'contract_categories' => 'Offers & Contract Categories',
 
     'tasks' => 'Tasks Catalog',
     'task_assignments' => 'Task Assignments & Tracking',
+    'supervision_shifts' => 'Supervision & Shifts',
     'weekly_notes' => 'Weekly Notes',
 
     'payment_collection_items' => 'Payment & Collection Items',
@@ -46,6 +61,9 @@ return [
     'daily_journals' => 'Daily Journals (Sales & Purchases)',
     'employee_rewards' => 'Employee Bonus Register',
     'payroll_records' => 'Payroll & Collection Slips',
+    'debts' => 'Public Debts',
+    'debt_collections' => 'Public Debt Collections',
+    'services_tracking' => 'Services & Follow-up',
     'installments' => 'Installments & Loans',
     'installment_payments' => 'Installment Payments & Vouchers',
     'installment_types' => 'Installment Categories & Types',
@@ -72,6 +90,7 @@ return [
     'rosca_funds' => 'ROSCA Funds',
     'rosca_fund_members' => 'ROSCA Members',
     'rosca_fund_payments' => 'ROSCA Payment Sheet',
+    'rosca_fund_policy' => 'ROSCA Fund Policy',
     // Support & Guide
     'system_documentation' => 'System & Modules User Guide',
 

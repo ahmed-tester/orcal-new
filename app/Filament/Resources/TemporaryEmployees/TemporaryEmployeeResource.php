@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\TemporaryEmployees;
 
+use App\Filament\Resources\SaudiEmployees\SaudiEmployeeResource;
 use App\Filament\Resources\TemporaryEmployees\Pages\CreateTemporaryEmployee;
 use App\Filament\Resources\TemporaryEmployees\Pages\EditTemporaryEmployee;
 use App\Filament\Resources\TemporaryEmployees\Pages\ListTemporaryEmployees;
@@ -9,6 +10,7 @@ use App\Filament\Resources\TemporaryEmployees\Schemas\TemporaryEmployeeForm;
 use App\Filament\Resources\TemporaryEmployees\Tables\TemporaryEmployeesTable;
 use App\Filament\Traits\HasCompanyScope;
 use App\Models\TemporaryEmployee;
+use App\Services\Panel\SectionNavigationService;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -23,6 +25,11 @@ class TemporaryEmployeeResource extends Resource
     protected static ?int $navigationSort = 3;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-clock';
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return SectionNavigationService::shouldRegisterSubResource(SaudiEmployeeResource::class, static::class);
+    }
 
     public static function getModelLabel(): string
     {
@@ -68,4 +75,3 @@ class TemporaryEmployeeResource extends Resource
         ];
     }
 }
-

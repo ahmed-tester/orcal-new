@@ -7,8 +7,10 @@ use App\Filament\Resources\SupervisionShifts\Pages\EditSupervisionShift;
 use App\Filament\Resources\SupervisionShifts\Pages\ListSupervisionShifts;
 use App\Filament\Resources\SupervisionShifts\Schemas\SupervisionShiftForm;
 use App\Filament\Resources\SupervisionShifts\Tables\SupervisionShiftsTable;
+use App\Filament\Resources\Tasks\TaskResource;
 use App\Filament\Traits\HasCompanyScope;
 use App\Models\SupervisionShift;
+use App\Services\Panel\SectionNavigationService;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -23,6 +25,11 @@ class SupervisionShiftResource extends Resource
     protected static ?int $navigationSort = 1;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-user-group';
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return SectionNavigationService::shouldRegisterSubResource(TaskResource::class, static::class);
+    }
 
     public static function getModelLabel(): string
     {

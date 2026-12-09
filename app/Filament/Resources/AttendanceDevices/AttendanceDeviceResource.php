@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\AttendanceDevices;
 
+use App\Filament\Resources\Attendance\AttendanceResource;
 use App\Filament\Resources\AttendanceDevices\Pages\CreateAttendanceDevice;
 use App\Filament\Resources\AttendanceDevices\Pages\EditAttendanceDevice;
 use App\Filament\Resources\AttendanceDevices\Pages\ListAttendanceDevices;
@@ -9,6 +10,7 @@ use App\Filament\Resources\AttendanceDevices\Schemas\AttendanceDeviceForm;
 use App\Filament\Resources\AttendanceDevices\Tables\AttendanceDevicesTable;
 use App\Filament\Traits\HasCompanyScope;
 use App\Models\AttendanceDevice;
+use App\Services\Panel\SectionNavigationService;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -24,9 +26,12 @@ class AttendanceDeviceResource extends Resource
 
     protected static ?int $navigationSort = 5;
 
-    protected static bool $shouldRegisterNavigation = false;
-
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-finger-print';
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return SectionNavigationService::shouldRegisterSubResource(AttendanceResource::class, static::class);
+    }
 
     public static function getModelLabel(): string
     {

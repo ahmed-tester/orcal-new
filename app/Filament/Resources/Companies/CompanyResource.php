@@ -44,6 +44,11 @@ class CompanyResource extends Resource
         return __('navigation.organization_group');
     }
 
+    public static function shouldRegisterNavigation(): bool
+    {
+        return ! static::canCreate();
+    }
+
     public static function form(Schema $schema): Schema
     {
         return CompanyForm::configure($schema);

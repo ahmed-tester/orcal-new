@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Attendance\Pages;
 
+use App\Filament\Components\SectionSubNavigationActions;
 use App\Filament\Resources\Attendance\AttendanceResource;
 use App\Models\AttendanceDevice;
 use App\Models\Employee;
@@ -21,6 +22,8 @@ class ListAttendance extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            ...SectionSubNavigationActions::attendance('manual'),
+
             Action::make('summaryView')
                 ->label(__('attendance.summary.summary_view'))
                 ->icon('heroicon-o-users')

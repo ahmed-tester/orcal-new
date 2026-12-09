@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\PayrollRecords\Pages;
 
+use App\Filament\Components\SectionSubNavigationActions;
 use App\Filament\Resources\PayrollRecords\PayrollRecordResource;
 use App\Models\Company;
 use App\Models\Employee;
@@ -896,6 +897,7 @@ class ListPayrollRecords extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            ...SectionSubNavigationActions::payroll('payroll'),
             CreateAction::make()->label(__('finance.payroll_records.actions.create_single')),
         ];
     }

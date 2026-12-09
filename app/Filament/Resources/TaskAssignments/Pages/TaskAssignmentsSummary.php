@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\TaskAssignments\Pages;
 
+use App\Filament\Components\SectionSubNavigationActions;
 use App\Filament\Resources\TaskAssignments\TaskAssignmentResource;
 use App\Filament\Traits\HasFilterBarState;
 use App\Models\TaskAssignment;
@@ -60,6 +61,8 @@ class TaskAssignmentsSummary extends Page
     protected function getHeaderActions(): array
     {
         return [
+            ...SectionSubNavigationActions::tasks('assignments'),
+
             CreateAction::make()
                 ->label(__('tasks.summary.create_assignment'))
                 ->visible(fn (): bool => TaskAssignmentResource::canCreate()),
@@ -87,11 +90,11 @@ class TaskAssignmentsSummary extends Page
         $selected = $employeeIds ?? $this->selectedEmployees;
 
         $params = array_filter([
-            'date_from'    => $this->dateFrom,
-            'date_to'      => $this->dateTo,
-            'search'       => $this->search ?? null,
-            'company_id'   => $this->companyId ?? null,
-            'branch_id'    => $this->branchId ?? null,
+            'date_from' => $this->dateFrom,
+            'date_to' => $this->dateTo,
+            'search' => $this->search ?? null,
+            'company_id' => $this->companyId ?? null,
+            'branch_id' => $this->branchId ?? null,
             'quick_filter' => $this->quickFilter ?? null,
             'employee_ids' => ! empty($selected) ? array_values(array_map('intval', $selected)) : null,
         ]);
@@ -106,7 +109,7 @@ class TaskAssignmentsSummary extends Page
     {
         $params = array_filter([
             'date_from' => $this->dateFrom,
-            'date_to'   => $this->dateTo,
+            'date_to' => $this->dateTo,
         ]);
 
         return route('task-assignments.statement.print', array_merge(['employee' => $employeeId], $params));

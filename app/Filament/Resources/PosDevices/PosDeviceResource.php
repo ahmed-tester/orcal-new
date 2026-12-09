@@ -20,7 +20,7 @@ class PosDeviceResource extends Resource
 
     protected static ?string $model = PosDevice::class;
 
-    protected static ?int $navigationSort = 6;
+    protected static ?int $navigationSort = 5;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-credit-card';
 
@@ -64,9 +64,9 @@ class PosDeviceResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'  => ListPosDevices::route('/'),
+            'index' => ListPosDevices::route('/'),
             'create' => CreatePosDevice::route('/create'),
-            'edit'   => EditPosDevice::route('/{record}/edit'),
+            'edit' => EditPosDevice::route('/{record}/edit'),
         ];
     }
 }

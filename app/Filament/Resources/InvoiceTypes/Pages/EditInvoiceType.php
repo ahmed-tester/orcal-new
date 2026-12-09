@@ -3,17 +3,16 @@
 namespace App\Filament\Resources\InvoiceTypes\Pages;
 
 use App\Filament\Resources\InvoiceTypes\InvoiceTypeResource;
-use Filament\Actions\DeleteAction;
+use App\Services\Invoices\InvoiceTypeService;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Database\Eloquent\Model;
 
 class EditInvoiceType extends EditRecord
 {
     protected static string $resource = InvoiceTypeResource::class;
 
-    protected function getHeaderActions(): array
+    protected function handleRecordUpdate(Model $record, array $data): Model
     {
-        return [
-            DeleteAction::make(),
-        ];
+        return InvoiceTypeService::updateFromCatalog($record, $data);
     }
 }

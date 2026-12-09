@@ -30,7 +30,7 @@ class SaudiEmployeeResource extends Resource
         return static::getCompanyScopedQuery()->nonTemporary();
     }
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 1;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-user-group';
 

@@ -20,7 +20,7 @@ class TicketResource extends Resource
 {
     protected static ?string $model = Ticket::class;
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 4;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-ticket';
 
@@ -36,12 +36,12 @@ class TicketResource extends Resource
 
     public static function getNavigationLabel(): string
     {
-        return __('tickets.navigation_label');
+        return __('navigation.support_and_help');
     }
 
     public static function getNavigationGroup(): ?string
     {
-        return __('navigation.support_group');
+        return __('navigation.system_settings_group');
     }
 
     public static function canViewAny(): bool
@@ -52,7 +52,9 @@ class TicketResource extends Resource
     public static function getNavigationBadge(): ?string
     {
         $user = auth()->user();
-        if (!$user) return null;
+        if (! $user) {
+            return null;
+        }
 
         $count = Ticket::accessibleBy($user)
             ->whereIn('status', [

@@ -25,13 +25,18 @@ class ManageTranslations extends Page
     public static function canAccess(): bool
     {
         $user = auth()->user();
+
         return $user && ($user->isSuperAdminOrOwner() || $user->can('manage_translations'));
     }
 
     public string $search = '';
+
     public string $selectedLocale = 'ar';
+
     public string $fileFilter = 'all';
+
     public int $perPage = 25;
+
     public int $currentPage = 1;
 
     /**
@@ -50,7 +55,7 @@ class ManageTranslations extends Page
 
     public static function getNavigationGroup(): ?string
     {
-        return __('navigation.system_group');
+        return __('navigation.system_settings_group');
     }
 
     public static function getNavigationLabel(): string
@@ -158,13 +163,14 @@ class ManageTranslations extends Page
     public function getAvailableFilesProperty(): array
     {
         $files = [];
-        $langPath = base_path('lang/' . $this->selectedLocale);
+        $langPath = base_path('lang/'.$this->selectedLocale);
         if (File::isDirectory($langPath)) {
             foreach (File::files($langPath) as $file) {
                 $files[] = $file->getFilename();
             }
         }
         sort($files);
+
         return $files;
     }
 
@@ -187,7 +193,7 @@ class ManageTranslations extends Page
         $locale = $this->selectedLocale;
 
         // Load from PHP Files in lang/{locale}/
-        $langPath = base_path('lang/' . $locale);
+        $langPath = base_path('lang/'.$locale);
         if (File::isDirectory($langPath)) {
             $files = File::files($langPath);
             foreach ($files as $file) {
@@ -201,13 +207,13 @@ class ManageTranslations extends Page
                         $flattened = $this->flattenArray($translations, $baseName);
                         foreach ($flattened as $k => $v) {
                             if (is_string($v) || is_numeric($v)) {
-                                $uniqueKey = md5($fileName . ':::' . $k);
+                                $uniqueKey = md5($fileName.':::'.$k);
                                 $results[] = [
                                     'unique_key' => $uniqueKey,
                                     'source' => $fileName,
                                     'screens' => $screens,
                                     'key' => $k,
-                                    'full_key' => 'file::' . $fileName . '::' . $k,
+                                    'full_key' => 'file::'.$fileName.'::'.$k,
                                     'value' => (string) $v,
                                 ];
                             }
@@ -236,6 +242,7 @@ class ManageTranslations extends Page
                 $result[$newKey] = $value;
             }
         }
+
         return $result;
     }
 
@@ -249,7 +256,7 @@ class ManageTranslations extends Page
         $all = $this->getAllTranslations();
 
         if ($this->fileFilter !== 'all') {
-            $all = array_filter($all, fn($item) => $item['source'] === $this->fileFilter);
+            $all = array_filter($all, fn ($item) => $item['source'] === $this->fileFilter);
         }
 
         if (filled($this->search)) {
@@ -257,6 +264,7 @@ class ManageTranslations extends Page
             $all = array_filter($all, function ($item) use ($s) {
                 $val = mb_strtolower($this->pendingEdits[$item['unique_key']] ?? $this->editedValues[$item['unique_key']] ?? $item['value']);
                 $key = mb_strtolower($item['key']);
+
                 return str_contains($val, $s) || str_contains($key, $s) || str_contains(mb_strtolower($item['source']), $s);
             });
         }
@@ -274,6 +282,7 @@ class ManageTranslations extends Page
     public function getStatsProperty(): array
     {
         $all = $this->getAllTranslations();
+
         return [
             'total' => count($all),
             'files_count' => count($this->availableFiles),
@@ -289,7 +298,7 @@ class ManageTranslations extends Page
 
         // Filter by specific file
         if ($this->fileFilter !== 'all') {
-            $all = array_filter($all, fn($item) => $item['source'] === $this->fileFilter);
+            $all = array_filter($all, fn ($item) => $item['source'] === $this->fileFilter);
         }
 
         if (filled($this->search)) {
@@ -297,6 +306,7 @@ class ManageTranslations extends Page
             $all = array_filter($all, function ($item) use ($s) {
                 $val = mb_strtolower($this->editedValues[$item['unique_key']] ?? $item['value']);
                 $key = mb_strtolower($item['key']);
+
                 return str_contains($val, $s) || str_contains($key, $s) || str_contains(mb_strtolower($item['source']), $s);
             });
         }
@@ -387,6 +397,7 @@ class ManageTranslations extends Page
                     ->title(__('translations.no_changes_to_save'))
                     ->info()
                     ->send();
+
                 return;
             }
 
@@ -395,19 +406,19 @@ class ManageTranslations extends Page
 
             foreach ($all as $item) {
                 $source = $item['source'];
-                if (!isset($modifiedFiles[$source])) {
+                if (! isset($modifiedFiles[$source])) {
                     continue;
                 }
 
                 $uniqueKey = $item['unique_key'];
                 $currentValue = $changedItems[$uniqueKey] ?? $item['value'];
                 $baseName = pathinfo($source, PATHINFO_FILENAME);
-                $keyWithoutFile = preg_replace('/^' . preg_quote($baseName, '/') . '\./', '', $item['key']);
+                $keyWithoutFile = preg_replace('/^'.preg_quote($baseName, '/').'\./', '', $item['key']);
 
-                if (!isset($filesData[$source])) {
-                    $filePath = base_path('lang/' . $locale . '/' . $source);
+                if (! isset($filesData[$source])) {
+                    $filePath = base_path('lang/'.$locale.'/'.$source);
                     $filesData[$source] = File::exists($filePath) ? (include $filePath) : [];
-                    if (!is_array($filesData[$source])) {
+                    if (! is_array($filesData[$source])) {
                         $filesData[$source] = [];
                     }
                 }
@@ -418,8 +429,8 @@ class ManageTranslations extends Page
             // Write back to PHP files
             $failedFiles = [];
             foreach ($filesData as $source => $data) {
-                $filePath = base_path('lang/' . $locale . '/' . $source);
-                $content = "<?php\n\nreturn " . $this->varExportPretty($data) . ";\n";
+                $filePath = base_path('lang/'.$locale.'/'.$source);
+                $content = "<?php\n\nreturn ".$this->varExportPretty($data).";\n";
                 try {
                     File::put($filePath, $content);
                 } catch (\Throwable $writeErr) {
@@ -434,6 +445,7 @@ class ManageTranslations extends Page
                     ->danger()
                     ->persistent()
                     ->send();
+
                 return;
             }
 
@@ -462,10 +474,11 @@ class ManageTranslations extends Page
     protected function varExportPretty(array $expression): string
     {
         $export = var_export($expression, true);
-        $export = preg_replace("/^([ ]*)(.*)/m", '$1$1$2', $export);
+        $export = preg_replace('/^([ ]*)(.*)/m', '$1$1$2', $export);
         $array = preg_split("/\r\n|\n|\r/", $export);
         $array = preg_replace(["/\s*array\s\($/", "/\)(,)?$/", "/\s=>\s$/"], [null, ']$1', ' => ['], $array);
-        $export = join(PHP_EOL, array_filter(["["] + $array));
+        $export = implode(PHP_EOL, array_filter(['['] + $array));
+
         return $export;
     }
 }

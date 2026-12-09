@@ -8,8 +8,10 @@ use App\Filament\Resources\TaskAssignments\Pages\ListTaskAssignments;
 use App\Filament\Resources\TaskAssignments\Pages\TaskAssignmentsSummary;
 use App\Filament\Resources\TaskAssignments\Schemas\TaskAssignmentForm;
 use App\Filament\Resources\TaskAssignments\Tables\TaskAssignmentsTable;
+use App\Filament\Resources\Tasks\TaskResource;
 use App\Filament\Traits\HasCompanyScope;
 use App\Models\TaskAssignment;
+use App\Services\Panel\SectionNavigationService;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -24,6 +26,11 @@ class TaskAssignmentResource extends Resource
     protected static ?int $navigationSort = 3;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-queue-list';
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return SectionNavigationService::shouldRegisterSubResource(TaskResource::class, static::class);
+    }
 
     public static function getModelLabel(): string
     {

@@ -2,12 +2,14 @@
 
 namespace App\Filament\Resources\AssetFundVouchers;
 
+use App\Filament\Resources\AssetFunds\AssetFundResource;
 use App\Filament\Resources\AssetFundVouchers\Pages\CreateAssetFundVoucher;
 use App\Filament\Resources\AssetFundVouchers\Pages\EditAssetFundVoucher;
 use App\Filament\Resources\AssetFundVouchers\Pages\ListAssetFundVouchers;
 use App\Filament\Resources\AssetFundVouchers\Schemas\AssetFundVoucherForm;
 use App\Filament\Resources\AssetFundVouchers\Tables\AssetFundVouchersTable;
 use App\Models\AssetFundVoucher;
+use App\Services\Panel\SectionNavigationService;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -21,6 +23,11 @@ class AssetFundVoucherResource extends Resource
     protected static ?int $navigationSort = 21;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-document-text';
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return SectionNavigationService::shouldRegisterSubResource(AssetFundResource::class, static::class);
+    }
 
     public static function getModelLabel(): string
     {
@@ -67,10 +74,9 @@ class AssetFundVoucherResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'  => ListAssetFundVouchers::route('/'),
+            'index' => ListAssetFundVouchers::route('/'),
             'create' => CreateAssetFundVoucher::route('/create'),
-            'edit'   => EditAssetFundVoucher::route('/{record}/edit'),
+            'edit' => EditAssetFundVoucher::route('/{record}/edit'),
         ];
     }
 }
-

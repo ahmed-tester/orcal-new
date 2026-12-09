@@ -19,7 +19,7 @@ class MailAccountResource extends Resource
 {
     protected static ?string $model = MailAccount::class;
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 2;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-at-symbol';
 
@@ -40,7 +40,7 @@ class MailAccountResource extends Resource
 
     public static function getNavigationGroup(): ?string
     {
-        return __('navigation.system_group');
+        return __('navigation.system_settings_group');
     }
 
     public static function getEloquentQuery(): Builder

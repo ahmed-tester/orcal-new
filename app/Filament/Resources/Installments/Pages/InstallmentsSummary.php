@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Installments\Pages;
 
 use App\Enums\InstallmentStatus;
+use App\Filament\Components\SectionSubNavigationActions;
 use App\Filament\Resources\Installments\InstallmentResource;
 use App\Filament\Traits\HasFilterBarState;
 use App\Models\Installment;
@@ -59,6 +60,8 @@ class InstallmentsSummary extends Page
     protected function getHeaderActions(): array
     {
         return [
+            ...SectionSubNavigationActions::installments('installments'),
+
             Action::make('create')
                 ->label(__('finance.installments.summary.create_installment'))
                 ->icon('heroicon-o-plus-circle')

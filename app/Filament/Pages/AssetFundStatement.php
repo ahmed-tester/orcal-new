@@ -2,9 +2,13 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\AssetFundVoucherType;
+use App\Filament\Components\SectionSubNavigationActions;
+use App\Filament\Resources\AssetFunds\AssetFundResource;
 use App\Models\AssetFund;
 use App\Models\AssetFundVoucher;
 use App\Services\Financial\Funds\AssetFundStatementService;
+use App\Services\Panel\SectionNavigationService;
 use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Support\Enums\Width;
@@ -19,6 +23,11 @@ class AssetFundStatement extends Page
 
     protected string $view = 'filament.pages.asset-fund-statement';
 
+    public static function shouldRegisterNavigation(): bool
+    {
+        return SectionNavigationService::shouldRegisterSubResource(AssetFundResource::class, static::class);
+    }
+
     public static function canAccess(): bool
     {
         $user = auth()->user();
@@ -32,10 +41,13 @@ class AssetFundStatement extends Page
     }
 
     // ─── Filter State ─────────────────────────────────────────────────────
-    public ?int    $fund_id     = null;
-    public ?string $date_from   = null;
-    public ?string $date_to     = null;
-    public string  $filter_type = 'all';
+    public ?int $fund_id = null;
+
+    public ?string $date_from = null;
+
+    public ?string $date_to = null;
+
+    public string $filter_type = 'all';
 
     /**
      * Statement purpose preset: all, tax, deductions, totals, custom.
@@ -103,6 +115,11 @@ class AssetFundStatement extends Page
         return Width::Full;
     }
 
+    protected function getHeaderActions(): array
+    {
+        return SectionSubNavigationActions::assetFunds('statement');
+    }
+
     // ─── Data Getters ──────────────────────────────────────────────────────
 
     public function getFundsProperty(): Collection
@@ -123,7 +140,7 @@ class AssetFundStatement extends Page
             ->where('asset_fund_id', $this->selected_fund->id)
             ->where(function ($q) {
                 $q->where('type', 'deposit')
-                  ->orWhere('type', \App\Enums\AssetFundVoucherType::DEPOSIT->value);
+                    ->orWhere('type', AssetFundVoucherType::DEPOSIT->value);
             });
 
         if ($this->date_from) {
@@ -147,7 +164,7 @@ class AssetFundStatement extends Page
             ->where('asset_fund_id', $this->selected_fund->id)
             ->where(function ($q) {
                 $q->where('type', 'withdrawal')
-                  ->orWhere('type', \App\Enums\AssetFundVoucherType::WITHDRAWAL->value);
+                    ->orWhere('type', AssetFundVoucherType::WITHDRAWAL->value);
             });
 
         if ($this->date_from) {
@@ -164,9 +181,9 @@ class AssetFundStatement extends Page
     public function getVouchersProperty(): Collection
     {
         return match ($this->filter_type) {
-            'deposit'    => $this->deposit_vouchers,
+            'deposit' => $this->deposit_vouchers,
             'withdrawal' => $this->withdrawal_vouchers,
-            default      => $this->deposit_vouchers->concat($this->withdrawal_vouchers)->sortBy('voucher_date')->values(),
+            default => $this->deposit_vouchers->concat($this->withdrawal_vouchers)->sortBy('voucher_date')->values(),
         };
     }
 
@@ -214,10 +231,10 @@ class AssetFundStatement extends Page
     public function getPresetOptionsProperty(): array
     {
         return [
-            'all'        => __('asset_funds.statement.columns_panel.presets.all'),
-            'tax'        => __('asset_funds.statement.columns_panel.presets.tax'),
+            'all' => __('asset_funds.statement.columns_panel.presets.all'),
+            'tax' => __('asset_funds.statement.columns_panel.presets.tax'),
             'deductions' => __('asset_funds.statement.columns_panel.presets.deductions'),
-            'custom'     => __('asset_funds.statement.columns_panel.presets.custom'),
+            'custom' => __('asset_funds.statement.columns_panel.presets.custom'),
         ];
     }
 
@@ -362,16 +379,16 @@ class AssetFundStatement extends Page
         }
 
         $params = http_build_query([
-            'fund_id'         => $this->fund_id,
-            'date_from'       => $this->date_from,
-            'date_to'         => $this->date_to,
-            'filter_type'     => $this->filter_type,
-            'preset'          => $this->preset,
-            'deposit_cols'    => implode(',', $this->selected_deposit_columns),
+            'fund_id' => $this->fund_id,
+            'date_from' => $this->date_from,
+            'date_to' => $this->date_to,
+            'filter_type' => $this->filter_type,
+            'preset' => $this->preset,
+            'deposit_cols' => implode(',', $this->selected_deposit_columns),
             'withdrawal_cols' => implode(',', $this->selected_withdrawal_columns),
-            'cards'           => implode(',', $this->selected_cards),
+            'cards' => implode(',', $this->selected_cards),
         ]);
 
-        $this->js("window.open('/asset-fund-statement/pdf?" . $params . "', '_blank')");
+        $this->js("window.open('/asset-fund-statement/pdf?".$params."', '_blank')");
     }
 }

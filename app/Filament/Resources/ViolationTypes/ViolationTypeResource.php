@@ -15,7 +15,7 @@ class ViolationTypeResource extends Resource
 {
     protected static ?string $model = ViolationType::class;
 
-    protected static bool $shouldRegisterNavigation = false;
+    protected static bool $shouldRegisterNavigation = true;
 
     protected static ?int $navigationSort = 2;
 
@@ -61,7 +61,7 @@ class ViolationTypeResource extends Resource
     public static function getPages(): array
     {
         return [
-            // 'index' => ListViolationTypes::route('/'),
+            'index' => ListViolationTypes::route('/'),
             // Keep the pages for reactivation. Type writes currently use the violation form.
             // 'create' => Pages\CreateViolationType::route('/create'),
             // 'edit' => Pages\EditViolationType::route('/{record}/edit'),

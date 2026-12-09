@@ -8,6 +8,10 @@ use App\Filament\Resources\Invoices\Pages\CreateInvoice;
 use App\Filament\Resources\Invoices\Pages\EditInvoice;
 use App\Filament\Resources\Invoices\Pages\ListInvoices;
 use App\Filament\Resources\InvoiceTypes\InvoiceTypeResource;
+use App\Filament\Resources\InvoiceTypes\Pages\CreateInvoiceType;
+use App\Filament\Resources\InvoiceTypes\Pages\EditInvoiceType;
+use App\Filament\Resources\InvoiceTypes\Pages\ListInvoiceTypes;
+use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\Invoice;
@@ -18,7 +22,6 @@ use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
@@ -92,19 +95,58 @@ class InvoiceTypeQuickManageTest extends TestCase
         return $user;
     }
 
-    public function test_invoice_type_resource_is_hidden_from_sidebar_and_list_invoices_has_no_header_button(): void
+    public function test_invoice_type_resource_is_hidden_from_sidebar_and_list_invoices_has_top_nav_button(): void
     {
         $this->assertFalse(InvoiceTypeResource::shouldRegisterNavigation());
-        $this->assertSame([], InvoiceTypeResource::getPages());
-        foreach (['index', 'create', 'edit'] as $page) {
-            $this->assertFalse(Route::has(InvoiceTypeResource::getRouteBaseName().'.'.$page));
-        }
+        $this->assertSame(['index', 'create', 'edit'], array_keys(InvoiceTypeResource::getPages()));
 
         $admin = $this->createSuperAdmin();
         $this->actingAs($admin);
 
+        $this->assertFalse(InvoiceTypeResource::shouldRegisterNavigation());
+
         Livewire::test(ListInvoices::class)
-            ->assertActionDoesNotExist('manageInvoiceTypes');
+            ->assertActionVisible('navInvoiceTypes')
+            ->assertActionHasUrl('navInvoiceTypes', InvoiceTypeResource::getUrl('index'));
+    }
+
+    public function test_catalog_respects_company_scope_and_keeps_global_types_read_only_for_staff(): void
+    {
+        $branch = Branch::create(['name' => 'Branch A', 'company_id' => $this->companyA->id]);
+        $staff = $this->createStaffForCompany($this->companyA, [
+            'view_any_invoice_type', 'create_invoice_type', 'update_invoice_type', 'delete_invoice_type',
+        ]);
+        $staff->employee()->update(['branch_id' => $branch->id]);
+        $this->actingAs($staff);
+        $this->assertFalse($staff->canAccessAllBranches());
+
+        $global = InvoiceType::create(['name' => 'Global type', 'status' => 'active']);
+        $foreign = InvoiceType::create(['name' => 'Other company type', 'status' => 'active', 'company_id' => $this->companyB->id]);
+
+        Livewire::test(CreateInvoiceType::class)
+            ->fillForm(['name' => 'Company type', 'company_id' => null])
+            ->call('create')
+            ->assertHasFormErrors(['company_id' => 'required'])
+            ->fillForm(['company_id' => $this->companyA->id])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $own = InvoiceType::where('name', 'Company type')->firstOrFail();
+        $this->assertSame($this->companyA->id, (int) $own->company_id);
+        $this->assertFalse(InvoiceTypeResource::canEdit($global));
+        $this->assertFalse(InvoiceTypeResource::canEdit($foreign));
+
+        Livewire::test(ListInvoiceTypes::class)
+            ->assertCanSeeTableRecords([$own, $global])
+            ->assertCanNotSeeTableRecords([$foreign]);
+
+        Livewire::test(EditInvoiceType::class, ['record' => $own->id])
+            ->fillForm(['name' => 'Updated company type'])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame('Updated company type', $own->fresh()->name);
+        $this->assertSame('Global type', $global->fresh()->name);
     }
 
     public function test_super_admin_can_quick_create_and_edit_company_and_global_invoice_types(): void
