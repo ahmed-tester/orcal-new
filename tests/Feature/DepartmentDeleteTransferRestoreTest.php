@@ -17,6 +17,7 @@ use App\Models\Payroll\PayrollRecord;
 use App\Models\User;
 use App\Services\DepartmentDeletionService;
 use App\Services\Departments\DepartmentHierarchyService;
+use App\Services\Mail\MailAccessService;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Schema\Blueprint;
@@ -381,6 +382,9 @@ class DepartmentDeleteTransferRestoreTest extends TestCase
         $this->assertNotSoftDeleted('departments', ['id' => $sub->id]);
         $this->assertNotNull($batch->fresh()->restored_at);
 
+        // Archives header button is hidden even for super admin on ListDepartments
+        Livewire::test(ListDepartments::class)->assertActionHidden('archives');
+
         // Non-super-admin cannot access ListDepartmentArchives
         $staff = User::create(['name' => 'Staff', 'user_type' => UserType::SAUDI_EMPLOYEE, 'status' => 'active']);
         $staff->givePermissionTo(['view_any_department', 'delete_department']);
@@ -545,11 +549,11 @@ class DepartmentDeleteTransferRestoreTest extends TestCase
             'company_id' => $company->id,
         ]);
 
-        $this->assertTrue(\App\Services\Mail\MailAccessService::isAssignedToAccount($dualUser, $accountId, $company->id));
+        $this->assertTrue(MailAccessService::isAssignedToAccount($dualUser, $accountId, $company->id));
 
         DepartmentDeletionService::archiveWithDependents($sub, $sub->name);
 
-        $this->assertFalse(\App\Services\Mail\MailAccessService::isAssignedToAccount($dualUser->fresh(), $accountId, $company->id));
+        $this->assertFalse(MailAccessService::isAssignedToAccount($dualUser->fresh(), $accountId, $company->id));
     }
 
     public function test_archive_blocks_job_titles_with_external_employees_or_external_children(): void
