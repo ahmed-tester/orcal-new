@@ -63,7 +63,7 @@
         ->exists();
 @endphp
 
-<div class="fi-header-favorite-button-wrap no-print" style="display: inline-flex; align-items: center; margin-inline-end: 0.5rem;">
+<div class="fi-header-favorite-button-wrap no-print" style="display: inline-flex; align-items: center;">
     <button
         type="button"
         id="fi-page-favorite-toggle-btn"
