@@ -14,7 +14,7 @@ class DatePickerPaste
     public static function configure(DatePicker $datePicker): void
     {
         $datePicker
-            ->hintAction(fn (DatePicker $component): Action => self::pasteAction($component))
+            ->hintAction(fn (DatePicker $component): ?Action => $component->isNative() ? self::pasteAction($component) : null)
             ->extraAlpineAttributes(
                 fn (DatePicker $component): array => $component->isNative() ? [] : self::pasteAttributes(),
                 merge: true,
