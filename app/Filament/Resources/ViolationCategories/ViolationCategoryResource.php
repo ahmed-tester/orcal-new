@@ -15,7 +15,7 @@ class ViolationCategoryResource extends Resource
 {
     protected static ?string $model = ViolationCategory::class;
 
-    protected static bool $shouldRegisterNavigation = true;
+    protected static bool $shouldRegisterNavigation = false;
 
     protected static ?int $navigationSort = 1;
 
