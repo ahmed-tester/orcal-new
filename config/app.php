@@ -15,6 +15,8 @@ return [
 
     'name' => env('APP_NAME', 'Laravel'),
 
+    'employee_support_enabled' => false,
+
     /*
     |--------------------------------------------------------------------------
     | Application Environment

@@ -7,8 +7,10 @@
 use App\Filament\Pages\CompanyDepartmentPerformance;
 use App\Filament\Pages\SupervisorPerformance;
 use App\Filament\Resources\PerformanceEscalations\PerformanceEscalationResource;
+use App\Models\Employee;
 use App\Models\User;
 use App\Services\Operations\OperationsPermissionService;
+use App\Services\Performance\PerformancePagePreviewService;
 use Database\Seeders\DepartmentPerformanceDemoSeeder;
 use Database\Seeders\OperationsDemoSeeder;
 use Database\Seeders\PerformanceDashboardDemoSeeder;
@@ -538,3 +540,125 @@ Route::prefix('system/cleanup')->group(function () use ($cleanupOrphanApprovalRe
         return response()->json(['status' => 'deleted', 'type' => 'company', 'id' => $id, 'deleted' => $deleted]);
     })->whereNumber('id')->name('system.cleanup.company');
 });
+
+$authorizePerformancePreview = function (Request $request) {
+    if (! $request->user()) {
+        if ($request->expectsJson()) {
+            abort(401);
+        }
+
+        return redirect()->guest(Filament::getPanel('admin')->getLoginUrl());
+    }
+
+    abort_unless($request->user()->isSuperAdmin() && $request->user()->status === 'active', 403);
+
+    return null;
+};
+
+$renderPerformancePreview = function (Request $request, User $targetUser, array $lookupMeta) {
+    $filters = array_filter([
+        'date_from' => $request->query('date_from'),
+        'date_to' => $request->query('date_to'),
+        'company_id' => $request->query('company_id'),
+        'branch_id' => $request->query('branch_id'),
+        'search' => $request->query('search'),
+    ], fn ($value): bool => $value !== null && $value !== '');
+
+    $departmentId = $request->filled('department_id') ? (int) $request->query('department_id') : null;
+    $includeData = $request->has('include_data')
+        ? filter_var($request->query('include_data'), FILTER_VALIDATE_BOOLEAN)
+        : true;
+
+    $preview = PerformancePagePreviewService::inspectForUser(
+        $targetUser,
+        $filters,
+        $departmentId,
+        $includeData,
+    );
+
+    return response()->json(['lookup' => $lookupMeta] + $preview, 200, [], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+};
+
+Route::get('/system/performance-preview/employee/{employeeId}', function (Request $request, int $employeeId) use ($authorizePerformancePreview, $renderPerformancePreview) {
+    if ($redirect = $authorizePerformancePreview($request)) {
+        return $redirect;
+    }
+
+    $employee = Employee::query()
+        ->withTrashed()
+        ->with(['user.roles.permissions', 'user.permissions', 'user.employee.department', 'user.employee.branch', 'user.owners'])
+        ->find($employeeId);
+
+    if (! $employee || ! $employee->user) {
+        return response()->json([
+            'status' => 'error',
+            'message' => 'Employee or linked user not found.',
+            'employee_id' => $employeeId,
+        ], 404, [], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+    }
+
+    return $renderPerformancePreview($request, $employee->user, [
+        'resolved_by' => 'employee_id',
+        'requested_id' => $employeeId,
+        'resolved_user_id' => $employee->user->id,
+        'resolved_employee_id' => $employee->id,
+    ]);
+})->whereNumber('employeeId')->name('system.performance-preview.employee');
+
+Route::get('/system/performance-preview/{userId}', function (Request $request, int $userId) use ($authorizePerformancePreview, $renderPerformancePreview) {
+    if ($redirect = $authorizePerformancePreview($request)) {
+        return $redirect;
+    }
+
+    $targetUser = User::query()
+        ->with(['roles.permissions', 'permissions', 'employee.department', 'employee.branch', 'owners'])
+        ->find($userId);
+
+    if ($targetUser) {
+        $lookup = [
+            'resolved_by' => 'user_id',
+            'requested_id' => $userId,
+            'resolved_user_id' => $targetUser->id,
+            'resolved_employee_id' => $targetUser->employee?->id,
+        ];
+
+        $otherEmployee = Employee::query()
+            ->withTrashed()
+            ->with('user:id,name')
+            ->whereKey($userId)
+            ->where(fn ($query) => $query->whereNull('user_id')->orWhere('user_id', '!=', $targetUser->id))
+            ->first();
+
+        if ($otherEmployee) {
+            $lookup['different_employee_with_same_id'] = [
+                'employee_id' => $otherEmployee->id,
+                'user_id' => $otherEmployee->user_id,
+                'name' => $otherEmployee->user?->name,
+                'employee_preview_url' => route('system.performance-preview.employee', ['employeeId' => $otherEmployee->id]),
+            ];
+        }
+
+        return $renderPerformancePreview($request, $targetUser, $lookup);
+    }
+
+    $fallbackEmployee = Employee::query()
+        ->withTrashed()
+        ->with(['user.roles.permissions', 'user.permissions', 'user.employee.department', 'user.employee.branch', 'user.owners'])
+        ->find($userId);
+
+    if ($fallbackEmployee?->user) {
+        return $renderPerformancePreview($request, $fallbackEmployee->user, [
+            'resolved_by' => 'employee_id_fallback',
+            'requested_id' => $userId,
+            'resolved_user_id' => $fallbackEmployee->user->id,
+            'resolved_employee_id' => $fallbackEmployee->id,
+        ]);
+    }
+
+    return response()->json([
+        'status' => 'error',
+        'message' => 'User or employee not found.',
+        'requested_id' => $userId,
+        'user_id' => $userId,
+    ], 404, [], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+})->whereNumber('userId')->name('system.performance-preview');

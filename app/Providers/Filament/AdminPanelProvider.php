@@ -11,6 +11,7 @@ use App\Filament\Widgets\FinancialStatsOverviewWidget;
 use App\Filament\Widgets\OverviewOperationalStatsWidget;
 use App\Filament\Widgets\StatsOverviewWidget;
 use App\Filament\Widgets\TaskStatsOverviewWidget;
+use App\Http\Middleware\EnsureEmployeeSupportSession;
 use App\Models\Setting;
 use App\Services\Panel\NavigationOrderService;
 use Filament\Http\Middleware\Authenticate;
@@ -49,6 +50,10 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->databaseNotifications()
             ->databaseNotificationsPolling('30s')
+            ->renderHook(
+                PanelsRenderHook::BODY_START,
+                fn () => view('filament.employee-support-banner')
+            )
             ->renderHook(
                 PanelsRenderHook::PAGE_HEADER_ACTIONS_BEFORE,
                 fn () => view('filament.page-header-utility-actions')
@@ -105,6 +110,7 @@ class AdminPanelProvider extends PanelProvider
                 AuthenticateSession::class,
                 ShareErrorsFromSession::class,
                 VerifyCsrfToken::class,
+                EnsureEmployeeSupportSession::class,
                 SubstituteBindings::class,
                 DisableBladeIconComponents::class,
                 DispatchServingFilamentEvent::class,

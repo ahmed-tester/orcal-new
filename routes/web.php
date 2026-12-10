@@ -21,12 +21,17 @@ use App\Http\Controllers\TreasuryVoucherController;
 use App\Http\Controllers\UniversalPrintController;
 use App\Http\Controllers\UserFavoriteController;
 use App\Http\Controllers\ViolationSummaryPrintController;
+use App\Services\Employees\EmployeeSupportSession;
 use Illuminate\Support\Facades\Route;
 
 // ─── System Documentation & User Guide ───────────────────────────────────
 Route::get('/login-redirect', fn () => redirect()->route('filament.admin.auth.login'))->name('login');
 Route::get('/docs', [DocumentationController::class, 'index'])->name('documentation.index');
 Route::get('/documentation', [DocumentationController::class, 'index']);
+
+Route::post('/employee-support/return', fn (EmployeeSupportSession $support) => $support->finish())
+    ->middleware('auth')
+    ->name('employee-support.return');
 
 // ─── Offer PDF & Treasury & Contract Vouchers & Leaves ────────────────────
 Route::middleware('auth')->group(function () {

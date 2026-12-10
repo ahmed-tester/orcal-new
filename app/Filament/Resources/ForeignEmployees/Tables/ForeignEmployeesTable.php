@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\ForeignEmployees\Tables;
 
 use App\Filament\Actions\EmployeePerformanceAction;
+use App\Filament\Actions\EmployeeSupportAction;
 use App\Filament\Components\OrgSelect;
 use App\Filament\Resources\ForeignEmployees\ForeignEmployeeResource;
 use App\Models\Guarantor;
@@ -26,7 +27,7 @@ class ForeignEmployeesTable
     {
         return $table
             ->modifyQueryUsing(fn ($query) => $query->with([
-                'user',
+                'user.roles',
                 'details.guarantor',
                 'company',
                 'jobTitle',
@@ -213,6 +214,7 @@ class ForeignEmployeesTable
                 EmployeeServiceDurationService::makeTerminationReasonTableFilter(),
             ])
             ->recordActions([
+                EmployeeSupportAction::make(ForeignEmployeeResource::class),
                 EditAction::make()->label(__('employees.actions.edit')),
                 Action::make('viewProfile')
                     ->label(__('employees.actions.view'))
