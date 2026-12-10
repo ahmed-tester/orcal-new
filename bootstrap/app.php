@@ -1,9 +1,12 @@
 <?php
 
+use App\Http\Middleware\EnsureEmployeeSupportSession;
 use App\Http\Middleware\MeasurePerformanceDashboard;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -18,6 +21,12 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(MeasurePerformanceDashboard::class);
+        $middleware->web(append: [EnsureEmployeeSupportSession::class]);
+
+        // Validate the request before support can change its authenticated identity.
+        $middleware->appendToPriorityList(StartSession::class, VerifyCsrfToken::class);
+        $middleware->appendToPriorityList(VerifyCsrfToken::class, EnsureEmployeeSupportSession::class);
+
         $middleware->validateCsrfTokens(except: [
             'iclock/*',
         ]);

@@ -2,7 +2,9 @@
 
 namespace App\Filament\Resources\TemporaryEmployees\Tables;
 
+use App\Filament\Actions\EmployeeSupportAction;
 use App\Filament\Components\OrgSelect;
+use App\Filament\Resources\TemporaryEmployees\TemporaryEmployeeResource;
 use App\Models\Employee;
 use App\Services\Employees\EmployeeAgeService;
 use App\Services\Employees\EmployeeServiceDurationService;
@@ -21,7 +23,7 @@ class TemporaryEmployeesTable
         return $table
             ->defaultSort('id', 'desc')
             ->modifyQueryUsing(fn ($query) => $query->with([
-                'user',
+                'user.roles',
                 'details',
                 'company',
                 'jobTitle',
@@ -155,6 +157,7 @@ class TemporaryEmployeesTable
                 EmployeeServiceDurationService::makeTerminationReasonTableFilter(),
             ])
             ->recordActions([
+                EmployeeSupportAction::make(TemporaryEmployeeResource::class),
                 EditAction::make()
                     ->label(__('employees.actions.edit')),
             ])

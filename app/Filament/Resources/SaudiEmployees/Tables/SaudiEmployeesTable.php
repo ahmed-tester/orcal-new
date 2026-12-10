@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\SaudiEmployees\Tables;
 
 use App\Filament\Actions\EmployeePerformanceAction;
+use App\Filament\Actions\EmployeeSupportAction;
 use App\Filament\Components\OrgSelect;
 use App\Filament\Resources\ForeignEmployees\ForeignEmployeeResource;
 use App\Filament\Resources\SaudiEmployees\SaudiEmployeeResource;
@@ -28,6 +29,7 @@ class SaudiEmployeesTable
             ->defaultSort('id', 'desc')
             ->modifyQueryUsing(fn ($query) => $query->with([
                 'user.owners',
+                'user.roles',
                 'details.guarantor',
                 'company',
                 'jobTitle',
@@ -176,6 +178,7 @@ class SaudiEmployeesTable
                 PersonCapacityService::makeTableFilter('employee'),
             ])
             ->recordActions([
+                EmployeeSupportAction::make(SaudiEmployeeResource::class),
                 EditAction::make()
                     ->label(__('employees.actions.edit'))
                     ->url(fn ($record) => ! $record->isSaudi()
