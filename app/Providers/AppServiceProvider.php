@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Enums\Payroll\FinancialApprovalItemStatus;
 use App\Enums\Payroll\FinancialApprovalStatus;
 use App\Filament\Navigation\OrderedNavigationManager;
+use App\Filament\Support\DatePickerPaste;
 use App\Interfaces\SmsServiceInterface;
 use App\Models\Attendance;
 use App\Models\AttendanceDevice;
@@ -342,6 +343,8 @@ class AppServiceProvider extends ServiceProvider
                     return null;
                 }
             })->hintColor('primary');
+
+            DatePickerPaste::configure($datePicker);
         });
 
         // Authorize LogViewer for Super Admins and Owners
