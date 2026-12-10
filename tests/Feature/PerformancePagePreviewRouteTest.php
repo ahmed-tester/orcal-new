@@ -12,6 +12,8 @@ use App\Models\User;
 use App\Services\Tasks\EmployeePerformanceAccessService;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Facades\Route;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -353,5 +355,34 @@ class PerformancePagePreviewRouteTest extends TestCase
                 'lookup.different_employee_with_same_id.employee_preview_url',
                 route('system.performance-preview.employee', ['employeeId' => $collidingEmployee->id])
             );
+    }
+
+    public function test_preview_routes_and_test_route_file_are_disabled_in_production(): void
+    {
+        $admin = $this->createSuperAdmin();
+        $company = Company::create(['trade_name' => 'Production Guard Co']);
+        $employee = Employee::create([
+            'user_id' => $admin->id,
+            'company_id' => $company->id,
+            'status' => 'active',
+        ]);
+
+        $userUrl = route('system.performance-preview', ['userId' => $admin->id]);
+        $employeeUrl = route('system.performance-preview.employee', ['employeeId' => $employee->id]);
+
+        $this->app->instance('env', 'production');
+
+        $this->actingAs($admin)->getJson($userUrl)->assertNotFound();
+        $this->actingAs($admin)->getJson($employeeUrl)->assertNotFound();
+
+        $originalRoutes = Route::getRoutes();
+        Route::setRoutes(new RouteCollection);
+
+        try {
+            require base_path('routes/test.php');
+            $this->assertSame(0, Route::getRoutes()->count());
+        } finally {
+            Route::setRoutes($originalRoutes);
+        }
     }
 }

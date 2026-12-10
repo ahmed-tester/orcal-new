@@ -27,6 +27,10 @@ use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 
+if (app()->isProduction()) {
+    return;
+}
+
 // Operations Demo Seeder Route (for automated browser testing & manual UAT)
 $seedOperationsDemoHandler = function () {
     // 1. Seed all system roles and base permissions
@@ -542,6 +546,8 @@ Route::prefix('system/cleanup')->group(function () use ($cleanupOrphanApprovalRe
 });
 
 $authorizePerformancePreview = function (Request $request) {
+    abort_if(app()->isProduction(), 404);
+
     if (! $request->user()) {
         if ($request->expectsJson()) {
             abort(401);
