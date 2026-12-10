@@ -268,10 +268,8 @@ class DashboardAccessService
     {
         return array_keys(array_filter([
             'treasury' => $this->resolveSourceScope($user, 'view_any_treasury_transaction', false)['allowed'],
-            'revenue' => $this->hasAnyAllowedSource($user, [
-                'view_any_invoice' => true,
-                'view_any_daily_journal' => true,
-            ]),
+            'revenue' => $this->resolveSourceScope($user, 'view_any_invoice', true)['allowed'],
+            'daily_journals' => $this->resolveSourceScope($user, 'view_any_daily_journal', true)['allowed'],
             'payroll' => $this->resolveSourceScope($user, 'view_any_payroll_record', true)['allowed'],
             'installments' => $this->hasAnyAllowedSource($user, [
                 'view_any_installment' => true,
@@ -318,11 +316,15 @@ class DashboardAccessService
             }
         };
 
-        foreach (['treasury', 'revenue', 'workforce', 'companies'] as $priorityKey) {
+        foreach (['treasury', 'revenue', 'daily_journals'] as $priorityKey) {
             $appendIfAvailable($priorityKey);
         }
 
-        foreach ([['my_tasks', 'task_assignments', 'task_bank'], ['asset_funds', 'asset_fund_movement']] as $domainCandidates) {
+        foreach ([
+            ['workforce', 'companies', 'saudi', 'foreign'],
+            ['my_tasks', 'task_assignments', 'task_bank'],
+            ['asset_funds', 'asset_fund_movement'],
+        ] as $domainCandidates) {
             $firstMatch = collect($domainCandidates)->first(fn (string $key): bool => in_array($key, $available, true));
             if ($firstMatch !== null) {
                 $appendIfAvailable($firstMatch);

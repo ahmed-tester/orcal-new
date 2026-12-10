@@ -25,7 +25,7 @@ class Dashboard extends BaseDashboard
 {
     use HasFiltersForm;
 
-    protected const FINANCIAL_CARD_KEYS = ['treasury', 'revenue', 'payroll', 'installments'];
+    protected const FINANCIAL_CARD_KEYS = ['treasury', 'revenue', 'daily_journals', 'payroll', 'installments'];
 
     protected const ASSET_CARD_KEYS = ['asset_funds', 'asset_fund_movement'];
 
