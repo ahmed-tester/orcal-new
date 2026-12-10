@@ -15,7 +15,7 @@ class ViolationTypeResource extends Resource
 {
     protected static ?string $model = ViolationType::class;
 
-    protected static bool $shouldRegisterNavigation = true;
+    protected static bool $shouldRegisterNavigation = false;
 
     protected static ?int $navigationSort = 2;
 
