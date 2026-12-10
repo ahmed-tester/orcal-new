@@ -39,6 +39,10 @@ class DashboardFinancialStatsService
             $data['revenue'] = $revenue;
         }
 
+        if ($wants('daily_journals') && ($dailyJournals = $this->resolveDailyJournalsData($user, $startDate, $endDate))) {
+            $data['daily_journals'] = $dailyJournals;
+        }
+
         if ($wants('payroll') && ($payroll = $this->resolvePayrollData($user, $startDate, $endDate))) {
             $data['payroll'] = $payroll;
         }
@@ -115,46 +119,43 @@ class DashboardFinancialStatsService
     protected function resolveRevenueData(?User $user, ?string $startDate, ?string $endDate): ?array
     {
         $invoiceScope = $this->accessService->resolveSourceScope($user, 'view_any_invoice', true);
-        $journalScope = $this->accessService->resolveSourceScope($user, 'view_any_daily_journal', true);
-
-        if (! $invoiceScope['allowed'] && ! $journalScope['allowed']) {
+        if (! $invoiceScope['allowed']) {
             return null;
         }
 
-        $useCombined = false;
-        if ($invoiceScope['allowed'] && $journalScope['allowed']) {
-            $commonScope = $this->accessService->intersectScopes($invoiceScope, $journalScope);
-            if ($commonScope['allowed']) {
-                $invoiceScope = $commonScope;
-                $journalScope = $commonScope;
-                $useCombined = true;
-            }
-        }
-
-        $invoicesPaid = null;
-        if ($invoiceScope['allowed']) {
-            $invQuery = $this->accessService->applyCompanyAndDirectBranchScope(Invoice::query(), $invoiceScope)
-                ->when($startDate, fn (Builder $q) => $q->whereDate('issue_date', '>=', $startDate))
-                ->when($endDate, fn (Builder $q) => $q->whereDate('issue_date', '<=', $endDate));
-            $invoicesPaid = (float) $invQuery->sum('paid_amount');
-        }
-
-        $dailySales = null;
-        if ($useCombined || ! $invoiceScope['allowed']) {
-            if ($journalScope['allowed']) {
-                $journalQuery = $this->accessService->applyCompanyAndDirectBranchScope(DailyJournal::query(), $journalScope)
-                    ->when($startDate, fn (Builder $q) => $q->whereDate('entry_date', '>=', $startDate))
-                    ->when($endDate, fn (Builder $q) => $q->whereDate('entry_date', '<=', $endDate));
-                $dailySales = (float) $journalQuery->sum('sales');
-            }
-        }
+        $invQuery = $this->accessService->applyCompanyAndDirectBranchScope(Invoice::query(), $invoiceScope)
+            ->excludingRenewalExpenses()
+            ->when($startDate, fn (Builder $q) => $q->whereDate('issue_date', '>=', $startDate))
+            ->when($endDate, fn (Builder $q) => $q->whereDate('issue_date', '<=', $endDate));
+        $invoicesPaid = (float) $invQuery->sum('paid_amount');
 
         return [
-            'has_invoices' => $invoicesPaid !== null,
-            'has_journals' => $dailySales !== null,
-            'invoices_paid' => $invoicesPaid ?? 0.0,
-            'daily_sales' => $dailySales ?? 0.0,
-            'total' => ($invoicesPaid ?? 0.0) + ($dailySales ?? 0.0),
+            'invoices_paid' => $invoicesPaid,
+            'total' => $invoicesPaid,
+            'has_period' => (bool) ($startDate || $endDate),
+        ];
+    }
+
+    /**
+     * @return ?array<string, mixed>
+     */
+    protected function resolveDailyJournalsData(?User $user, ?string $startDate, ?string $endDate): ?array
+    {
+        $journalScope = $this->accessService->resolveSourceScope($user, 'view_any_daily_journal', true);
+        if (! $journalScope['allowed']) {
+            return null;
+        }
+
+        $agg = $this->accessService->applyCompanyAndDirectBranchScope(DailyJournal::query(), $journalScope)
+            ->when($startDate, fn (Builder $q) => $q->whereDate('entry_date', '>=', $startDate))
+            ->when($endDate, fn (Builder $q) => $q->whereDate('entry_date', '<=', $endDate))
+            ->selectRaw('COALESCE(SUM(sales), 0) as total_sales, COALESCE(SUM(purchases), 0) as total_purchases, COALESCE(SUM(net_amount), 0) as total_net')
+            ->first();
+
+        return [
+            'sales' => (float) ($agg?->total_sales ?? 0),
+            'purchases' => (float) ($agg?->total_purchases ?? 0),
+            'net' => (float) ($agg?->total_net ?? 0),
             'has_period' => (bool) ($startDate || $endDate),
         ];
     }

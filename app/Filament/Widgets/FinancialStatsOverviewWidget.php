@@ -63,6 +63,10 @@ class FinancialStatsOverviewWidget extends BaseWidget
             $stats[] = $this->buildRevenueStat($data['revenue'], $currency);
         }
 
+        if (isset($data['daily_journals'])) {
+            $stats[] = $this->buildDailyJournalsStat($data['daily_journals'], $currency);
+        }
+
         if (isset($data['payroll'])) {
             $stats[] = $this->buildPayrollStat($data['payroll'], $currency);
         }
@@ -124,31 +128,12 @@ class FinancialStatsOverviewWidget extends BaseWidget
     protected function buildRevenueStat(array $revenue, string $currency): Stat
     {
         $totalRevenue = $revenue['total'];
-
-        if ($revenue['has_invoices'] && $revenue['has_journals']) {
-            $title = $revenue['has_period']
-                ? __('dashboard.stats.period_revenue')
-                : __('dashboard.stats.total_revenue');
-            $description = $revenue['has_period']
-                ? __('dashboard.stats.period_revenue_desc', [
-                    'inv' => number_format($revenue['invoices_paid'], 2),
-                    'sales' => number_format($revenue['daily_sales'], 2),
-                ])
-                : __('dashboard.stats.total_revenue_desc');
-        } elseif ($revenue['has_invoices']) {
-            $title = $revenue['has_period']
-                ? __('dashboard.stats.period_invoices_revenue')
-                : __('dashboard.stats.invoices_revenue');
-            $description = __('dashboard.stats.invoices_revenue_desc');
-        } else {
-            $title = $revenue['has_period']
-                ? __('dashboard.stats.period_daily_sales')
-                : __('dashboard.stats.daily_sales');
-            $description = __('dashboard.stats.daily_sales_desc');
-        }
+        $title = $revenue['has_period']
+            ? __('dashboard.stats.period_invoices_revenue')
+            : __('dashboard.stats.invoices_revenue');
 
         return Stat::make($title, number_format($totalRevenue, 2).' '.$currency)
-            ->description($description)
+            ->description(__('dashboard.stats.invoices_revenue_desc'))
             ->descriptionIcon('heroicon-m-arrow-trending-up')
             ->color('primary')
             ->chart([
@@ -156,6 +141,32 @@ class FinancialStatsOverviewWidget extends BaseWidget
                 max(0, $totalRevenue * 0.75),
                 max(0, $totalRevenue * 0.9),
                 $totalRevenue,
+            ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $dailyJournals
+     */
+    protected function buildDailyJournalsStat(array $dailyJournals, string $currency): Stat
+    {
+        $sales = $dailyJournals['sales'];
+        $title = $dailyJournals['has_period']
+            ? __('dashboard.stats.period_daily_journals')
+            : __('dashboard.stats.daily_journals');
+
+        return Stat::make($title, number_format($sales, 2).' '.$currency)
+            ->description(__('dashboard.stats.daily_journals_desc', [
+                'purchases' => number_format($dailyJournals['purchases'], 2),
+                'net' => number_format($dailyJournals['net'], 2),
+                'currency' => $currency,
+            ]))
+            ->descriptionIcon('heroicon-m-book-open')
+            ->color($dailyJournals['net'] >= 0 ? 'info' : 'danger')
+            ->chart([
+                max(0, $sales * 0.5),
+                max(0, $sales * 0.75),
+                max(0, $sales * 0.9),
+                $sales,
             ]);
     }
 

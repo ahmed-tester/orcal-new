@@ -240,9 +240,9 @@ class DashboardPermissionWidgetsTest extends TestCase
 
         $fin = app(DashboardFinancialStatsService::class)->getStats($viewer);
         $this->assertArrayNotHasKey('treasury', $fin);
+        $this->assertArrayNotHasKey('daily_journals', $fin);
         $this->assertSame(400.0, $fin['revenue']['total']);
-        $this->assertTrue($fin['revenue']['has_invoices']);
-        $this->assertFalse($fin['revenue']['has_journals']);
+        $this->assertSame(400.0, $fin['revenue']['invoices_paid']);
         $this->assertSame(1200.0, $fin['payroll']['paid']);
         $this->assertSame(1800.0, $fin['payroll']['remaining']);
     }
@@ -347,15 +347,17 @@ class DashboardPermissionWidgetsTest extends TestCase
         $this->actingAs($viewer);
 
         $fin = app(DashboardFinancialStatsService::class)->getStats($viewer);
-        $this->assertFalse($fin['revenue']['has_invoices']);
-        $this->assertTrue($fin['revenue']['has_journals']);
-        $this->assertSame(750.0, $fin['revenue']['total']);
+        $this->assertArrayNotHasKey('revenue', $fin);
+        $this->assertSame(750.0, $fin['daily_journals']['sales']);
+        $this->assertSame(0.0, $fin['daily_journals']['purchases']);
+        $this->assertSame(750.0, $fin['daily_journals']['net']);
         $this->assertSame('payments_only', $fin['installments']['mode']);
         $this->assertSame(250.0, $fin['installments']['collected']);
 
         Livewire::test(FinancialStatsOverviewWidget::class)
-            ->assertSee(__('dashboard.stats.daily_sales'))
+            ->assertSee(__('dashboard.stats.daily_journals'))
             ->assertSee(__('dashboard.stats.installment_payments_total'))
+            ->assertDontSee(__('dashboard.stats.invoices_revenue'))
             ->assertDontSee(__('dashboard.stats.treasury_balance'));
     }
 
@@ -392,7 +394,7 @@ class DashboardPermissionWidgetsTest extends TestCase
         $this->assertSame([], app(DashboardManagementStatsService::class)->getStats($saudiViewer));
     }
 
-    public function test_combined_revenue_for_owner_uses_common_intersected_company_scope(): void
+    public function test_invoices_revenue_and_daily_journals_render_as_separate_cards_with_independent_scopes(): void
     {
         $ownedCompany = $this->createCompany();
         $deptCompany = $this->createCompany();
@@ -413,8 +415,8 @@ class DashboardPermissionWidgetsTest extends TestCase
         $ownerEmp = $this->createEmployee($ownerUser, $ownedCompany);
         $ownerEmp->update(['department_id' => $department->id]);
 
-        // Owner has Spatie permission for invoices (so invoices cover owned + dept),
-        // but NOT for daily journals (so journals cover owned only).
+        // Owner has Spatie permission for invoices (so invoices cover owned + dept = 1400),
+        // but NOT for daily journals (so journals cover owned only = 200 sales, 50 purchases, 150 net).
         $this->givePermissions($ownerUser, ['view_any_invoice']);
 
         $empOwned = $this->createEmployee($this->createUser(UserType::SAUDI_EMPLOYEE, $ownedCompany), $ownedCompany);
@@ -441,6 +443,7 @@ class DashboardPermissionWidgetsTest extends TestCase
             'employee_id' => $empOwned->id,
             'entry_date' => now()->toDateString(),
             'sales' => 200,
+            'purchases' => 50,
         ]);
 
         DailyJournal::create([
@@ -448,21 +451,78 @@ class DashboardPermissionWidgetsTest extends TestCase
             'employee_id' => $empDept->id,
             'entry_date' => now()->toDateString(),
             'sales' => 300,
+            'purchases' => 100,
         ]);
 
         $this->actingAs($ownerUser);
 
         $fin = app(DashboardFinancialStatsService::class)->getStats($ownerUser);
-        $this->assertTrue($fin['revenue']['has_invoices']);
-        $this->assertTrue($fin['revenue']['has_journals']);
-        // Must use common scope ($ownedCompany only): 500 + 200 = 700 (NOT 500+900+200 = 1600)
-        $this->assertSame(500.0, $fin['revenue']['invoices_paid']);
-        $this->assertSame(200.0, $fin['revenue']['daily_sales']);
-        $this->assertSame(700.0, $fin['revenue']['total']);
+        $this->assertSame(1400.0, $fin['revenue']['invoices_paid']);
+        $this->assertSame(1400.0, $fin['revenue']['total']);
+        $this->assertSame(200.0, $fin['daily_journals']['sales']);
+        $this->assertSame(50.0, $fin['daily_journals']['purchases']);
+        $this->assertSame(150.0, $fin['daily_journals']['net']);
+
+        Livewire::test(FinancialStatsOverviewWidget::class)
+            ->assertSee(__('dashboard.stats.invoices_revenue'))
+            ->assertSee('1,400.00')
+            ->assertSee(__('dashboard.stats.daily_journals'))
+            ->assertSee('200.00');
+
+        // Date range filtering updates both cards independently with their period titles
+        $periodFin = app(DashboardFinancialStatsService::class)->getStats(
+            $ownerUser,
+            now()->toDateString(),
+            now()->toDateString(),
+        );
+        $this->assertTrue($periodFin['revenue']['has_period']);
+        $this->assertTrue($periodFin['daily_journals']['has_period']);
+        $this->assertSame(1400.0, $periodFin['revenue']['total']);
+        $this->assertSame(200.0, $periodFin['daily_journals']['sales']);
+
+        Livewire::test(FinancialStatsOverviewWidget::class, [
+            'pageFilters' => [
+                'startDate' => now()->toDateString(),
+                'endDate' => now()->toDateString(),
+            ],
+        ])
+            ->assertSee(__('dashboard.stats.period_invoices_revenue'))
+            ->assertSee(__('dashboard.stats.period_daily_journals'));
 
         // Non-string filter values must not throw TypeError
         $safeFin = app(DashboardFinancialStatsService::class)->getStats($ownerUser, ['invalid'], 12345);
-        $this->assertSame(700.0, $safeFin['revenue']['total']);
+        $this->assertSame(1400.0, $safeFin['revenue']['total']);
+        $this->assertSame(200.0, $safeFin['daily_journals']['sales']);
+    }
+
+    public function test_paid_invoices_card_excludes_document_renewal_expenses(): void
+    {
+        $company = $this->createCompany();
+        $viewer = $this->createUserWithEmployee(UserType::SAUDI_EMPLOYEE, $company);
+        $this->givePermissions($viewer, ['view_any_invoice']);
+        $this->actingAs($viewer);
+
+        Invoice::create([
+            'company_id' => $company->id,
+            'employee_id' => $viewer->employee->id,
+            'issue_date' => today()->toDateString(),
+            'total_amount' => 1000,
+            'paid_amount' => 1000,
+        ]);
+
+        Invoice::create([
+            'company_id' => $company->id,
+            'employee_id' => $viewer->employee->id,
+            'issue_date' => today()->toDateString(),
+            'total_amount' => 300,
+            'paid_amount' => 300,
+            'metadata' => ['document_purpose' => Invoice::PURPOSE_RENEWAL_EXPENSE],
+        ]);
+
+        Livewire::test(FinancialStatsOverviewWidget::class, ['onlyKeys' => ['revenue']])
+            ->assertSee(__('dashboard.stats.invoices_revenue'))
+            ->assertSee('1,000.00')
+            ->assertDontSee('1,300.00');
     }
 
     public function test_dashboard_access_service_is_scoped_and_avoids_duplicate_scope_queries_in_same_request(): void
@@ -826,7 +886,9 @@ class DashboardPermissionWidgetsTest extends TestCase
         $access = app(DashboardAccessService::class);
         $tabs = $access->getAvailableTabs($superAdmin);
         $this->assertSame(['overview', 'employees', 'tasks', 'finance_assets'], $tabs);
-        $this->assertCount(6, $access->getOverviewCardKeys($superAdmin));
+        $overviewCardKeys = $access->getOverviewCardKeys($superAdmin);
+        $this->assertCount(6, $overviewCardKeys);
+        $this->assertContains('daily_journals', $overviewCardKeys);
 
         // Verify polling intervals: only FinancialStatsOverviewWidget has 10s polling
         $this->assertSame('10s', (new \ReflectionProperty(FinancialStatsOverviewWidget::class, 'pollingInterval'))->getValue(new FinancialStatsOverviewWidget));
@@ -889,6 +951,7 @@ class DashboardPermissionWidgetsTest extends TestCase
         DB::disableQueryLog();
         $this->assertStringNotContainsString('asset_fund_vouchers', $tasksQueries);
         $this->assertStringNotContainsString('from "invoices"', $tasksQueries);
+        $this->assertStringNotContainsString('from "daily_journals"', $tasksQueries);
     }
 
     public function test_dashboard_translation_keys_match_between_ar_and_en(): void
