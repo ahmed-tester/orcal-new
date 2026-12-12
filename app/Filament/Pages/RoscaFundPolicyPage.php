@@ -2,7 +2,9 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Components\SectionSubNavigationActions;
 use App\Models\Setting;
+use App\Services\Panel\SectionNavigationService;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\RichEditor;
@@ -28,9 +30,15 @@ class RoscaFundPolicyPage extends Page implements HasForms
 
     public ?array $data = [];
 
+    public static function shouldRegisterNavigation(): bool
+    {
+        return SectionNavigationService::shouldRegisterRoscaFundSubResource(static::class);
+    }
+
     public static function canAccess(): bool
     {
         $user = auth()->user();
+
         return $user && ($user->isSuperAdminOrOwner() || $user->can('view_any_rosca_fund') || $user->can('view_rosca_fund_policy'));
     }
 
@@ -52,6 +60,11 @@ class RoscaFundPolicyPage extends Page implements HasForms
     public function getTitle(): string|Htmlable
     {
         return Setting::get('rosca_policy_title', __('funds.policy_pages.rosca_title'));
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return SectionSubNavigationActions::roscaFunds('policy');
     }
 
     public function mount(): void
@@ -79,18 +92,18 @@ class RoscaFundPolicyPage extends Page implements HasForms
                         TextInput::make('title')
                             ->label(__('funds.policy_pages.field_title'))
                             ->required()
-                            ->disabled(!$canEdit),
+                            ->disabled(! $canEdit),
 
                         TextInput::make('subtitle')
                             ->label(__('funds.policy_pages.field_subtitle'))
                             ->required()
-                            ->disabled(!$canEdit),
+                            ->disabled(! $canEdit),
 
                         RichEditor::make('content')
                             ->label(__('funds.policy_pages.field_content'))
                             ->placeholder(__('funds.policy_pages.field_content_placeholder'))
                             ->required()
-                            ->disabled(!$canEdit)
+                            ->disabled(! $canEdit)
                             ->columnSpanFull(),
                     ]),
             ])
@@ -102,7 +115,7 @@ class RoscaFundPolicyPage extends Page implements HasForms
         $user = auth()->user();
         $canEdit = $user && ($user->isSuperAdminOrOwner() || $user->can('manage_settings') || $user->can('update_setting'));
 
-        if (!$canEdit) {
+        if (! $canEdit) {
             return [];
         }
 

@@ -4,7 +4,9 @@ namespace App\Filament\Components;
 
 use App\Filament\Pages\AssetFundStatement;
 use App\Filament\Pages\DocumentRenewals;
+use App\Filament\Pages\LoanFundPolicyPage;
 use App\Filament\Pages\ManageSettings;
+use App\Filament\Pages\RoscaFundPolicyPage;
 use App\Filament\Pages\SystemDocumentationPage;
 use App\Filament\Resources\AssetFunds\AssetFundResource;
 use App\Filament\Resources\AssetFundVouchers\AssetFundVoucherResource;
@@ -18,6 +20,11 @@ use App\Filament\Resources\Installments\InstallmentResource;
 use App\Filament\Resources\InstallmentTypes\InstallmentTypeResource;
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\InvoiceTypes\InvoiceTypeResource;
+use App\Filament\Resources\LoanFundLoanPayments\LoanFundLoanPaymentResource;
+use App\Filament\Resources\LoanFundLoans\LoanFundLoanResource;
+use App\Filament\Resources\LoanFundMemberPayments\LoanFundMemberPaymentResource;
+use App\Filament\Resources\LoanFundMembers\LoanFundMemberResource;
+use App\Filament\Resources\LoanFunds\LoanFundResource;
 use App\Filament\Resources\Mail\MailAccounts\MailAccountResource;
 use App\Filament\Resources\Mail\MailCategories\MailCategoryResource;
 use App\Filament\Resources\Mail\MailExclusionKeywords\MailExclusionKeywordResource;
@@ -26,6 +33,9 @@ use App\Filament\Resources\Mail\MailMessages\MailMessageResource;
 use App\Filament\Resources\Mail\MailTrustedDomains\MailTrustedDomainResource;
 use App\Filament\Resources\Mail\MailTrustedEmails\MailTrustedEmailResource;
 use App\Filament\Resources\PayrollRecords\PayrollRecordResource;
+use App\Filament\Resources\RoscaFundMembers\RoscaFundMemberResource;
+use App\Filament\Resources\RoscaFundPayments\RoscaFundPaymentResource;
+use App\Filament\Resources\RoscaFunds\RoscaFundResource;
 use App\Filament\Resources\Services\ServiceResource;
 use App\Filament\Resources\ServiceTransactions\ServiceTransactionResource;
 use App\Filament\Resources\SupervisionShifts\SupervisionShiftResource;
@@ -384,6 +394,108 @@ class SectionSubNavigationActions
                 fn (): string => SupervisionShiftResource::getUrl('index'),
                 $active === 'supervision',
                 fn (): bool => SectionNavigationService::canAccessClass(SupervisionShiftResource::class),
+            ),
+        ];
+    }
+
+    /**
+     * Build top navigation actions for Salifni loan funds, members, subscriptions, loans, repayments, and policy.
+     *
+     * @return array<Action>
+     */
+    public static function loanFunds(string $active): array
+    {
+        return [
+            static::makeNavAction(
+                'navLoanFunds',
+                __('navigation.loan_funds'),
+                'heroicon-o-banknotes',
+                fn (): string => LoanFundResource::getUrl('index'),
+                $active === 'funds',
+                fn (): bool => SectionNavigationService::canAccessClass(LoanFundResource::class),
+            ),
+            static::makeNavAction(
+                'navLoanFundMembers',
+                __('navigation.loan_fund_members'),
+                'heroicon-o-user-group',
+                fn (): string => LoanFundMemberResource::getUrl('index'),
+                $active === 'members',
+                fn (): bool => SectionNavigationService::canAccessClass(LoanFundMemberResource::class),
+            ),
+            static::makeNavAction(
+                'navLoanFundMemberPayments',
+                __('funds.loan_fund_member_payments.plural'),
+                'heroicon-o-calendar',
+                fn (): string => LoanFundMemberPaymentResource::getUrl('index'),
+                $active === 'member_payments',
+                fn (): bool => SectionNavigationService::canAccessClass(LoanFundMemberPaymentResource::class),
+            ),
+            static::makeNavAction(
+                'navLoanFundLoans',
+                __('navigation.loan_fund_loans'),
+                'heroicon-o-credit-card',
+                fn (): string => LoanFundLoanResource::getUrl('index'),
+                $active === 'loans',
+                fn (): bool => SectionNavigationService::canAccessClass(LoanFundLoanResource::class),
+            ),
+            static::makeNavAction(
+                'navLoanFundLoanPayments',
+                __('navigation.loan_fund_loan_payments'),
+                'heroicon-o-receipt-percent',
+                fn (): string => LoanFundLoanPaymentResource::getUrl('index'),
+                $active === 'loan_payments',
+                fn (): bool => SectionNavigationService::canAccessClass(LoanFundLoanPaymentResource::class),
+            ),
+            static::makeNavAction(
+                'navLoanFundPolicy',
+                __('navigation.loan_fund_policy'),
+                'heroicon-o-document-text',
+                fn (): string => LoanFundPolicyPage::getUrl(),
+                $active === 'policy',
+                fn (): bool => SectionNavigationService::canAccessClass(LoanFundPolicyPage::class),
+            ),
+        ];
+    }
+
+    /**
+     * Build top navigation actions for ROSCA funds, members, payment sheets, and policy.
+     *
+     * @return array<Action>
+     */
+    public static function roscaFunds(string $active): array
+    {
+        return [
+            static::makeNavAction(
+                'navRoscaFunds',
+                __('navigation.rosca_funds'),
+                'heroicon-o-users',
+                fn (): string => RoscaFundResource::getUrl('index'),
+                $active === 'funds',
+                fn (): bool => SectionNavigationService::canAccessClass(RoscaFundResource::class),
+            ),
+            static::makeNavAction(
+                'navRoscaFundMembers',
+                __('navigation.rosca_fund_members'),
+                'heroicon-o-user-plus',
+                fn (): string => RoscaFundMemberResource::getUrl('index'),
+                $active === 'members',
+                fn (): bool => SectionNavigationService::canAccessClass(RoscaFundMemberResource::class),
+            ),
+            static::makeNavAction(
+                'navRoscaFundPayments',
+                __('navigation.rosca_fund_payments'),
+                'heroicon-o-table-cells',
+                fn (): string => RoscaFundPaymentResource::getUrl('index'),
+                $active === 'payments',
+                fn (): bool => SectionNavigationService::canAccessClass(RoscaFundPaymentResource::class),
+            ),
+            static::makeNavAction(
+                'navRoscaFundPolicy',
+                __('navigation.rosca_fund_policy'),
+                'heroicon-o-scale',
+                fn (): string => RoscaFundPolicyPage::getUrl(),
+                $active === 'policy',
+                fn (): bool => SectionNavigationService::canAccessClass(RoscaFundPolicyPage::class),
             ),
         ];
     }

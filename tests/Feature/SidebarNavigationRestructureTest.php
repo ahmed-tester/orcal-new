@@ -102,7 +102,6 @@ class SidebarNavigationRestructureTest extends TestCase
     public function test_navigation_order_service_uses_consolidated_groups(): void
     {
         $this->assertSame([
-            'system_settings_group',
             'system_group',
             'org_group',
             'hr_group',
@@ -114,6 +113,7 @@ class SidebarNavigationRestructureTest extends TestCase
             'funds_group',
             'letters_group',
             'reports_group',
+            'system_settings_group',
         ], NavigationOrderService::DEFAULT_GROUP_KEYS);
     }
 
@@ -151,9 +151,10 @@ class SidebarNavigationRestructureTest extends TestCase
         ]);
 
         $this->assertSame([
-            'system_settings_group', 'system_group', 'org_group', 'hr_group', 'finance_group',
+            'system_group', 'org_group', 'hr_group', 'finance_group',
             'public_finance_and_services', 'tasks_group', 'violations_group',
             'reports_group', 'contracts_group', 'funds_group', 'letters_group',
+            'system_settings_group',
         ], NavigationOrderService::getOrderedGroupKeys());
 
         Cache::put('navigation_order_config', ['groups' => ['hr_group', 'system_settings_group']]);

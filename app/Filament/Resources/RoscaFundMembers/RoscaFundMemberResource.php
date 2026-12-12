@@ -8,6 +8,7 @@ use App\Filament\Resources\RoscaFundMembers\Pages\ListRoscaFundMembers;
 use App\Filament\Resources\RoscaFundMembers\Schemas\RoscaFundMemberForm;
 use App\Filament\Resources\RoscaFundMembers\Tables\RoscaFundMembersTable;
 use App\Models\RoscaFundMember;
+use App\Services\Panel\SectionNavigationService;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -20,6 +21,11 @@ class RoscaFundMemberResource extends Resource
     protected static ?int $navigationSort = 6;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-user-plus';
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return SectionNavigationService::shouldRegisterRoscaFundSubResource(static::class);
+    }
 
     public static function getModelLabel(): string
     {
@@ -54,9 +60,9 @@ class RoscaFundMemberResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'  => ListRoscaFundMembers::route('/'),
+            'index' => ListRoscaFundMembers::route('/'),
             'create' => CreateRoscaFundMember::route('/create'),
-            'edit'   => EditRoscaFundMember::route('/{record}/edit'),
+            'edit' => EditRoscaFundMember::route('/{record}/edit'),
         ];
     }
 }

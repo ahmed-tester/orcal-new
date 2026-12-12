@@ -10,10 +10,28 @@ class NavigationOrderService
 {
     public const SETTING_KEY = 'navigation_order';
 
+    public const LEADING_RESTRUCTURED_GROUP_KEYS = [
+        'system_group',
+        'org_group',
+        'hr_group',
+        'finance_group',
+        'public_finance_and_services',
+        'tasks_group',
+        'violations_group',
+    ];
+
+    public const TRAILING_RESTRUCTURED_GROUP_KEYS = [
+        'system_settings_group',
+    ];
+
+    public const RESTRUCTURED_GROUP_KEYS = [
+        ...self::LEADING_RESTRUCTURED_GROUP_KEYS,
+        ...self::TRAILING_RESTRUCTURED_GROUP_KEYS,
+    ];
+
     public const RESTRUCTURED_GROUP_COUNT = 8;
 
     public const DEFAULT_GROUP_KEYS = [
-        'system_settings_group',
         'system_group',
         'org_group',
         'hr_group',
@@ -25,6 +43,7 @@ class NavigationOrderService
         'funds_group',
         'letters_group',
         'reports_group',
+        'system_settings_group',
     ];
 
     /**
@@ -44,8 +63,12 @@ class NavigationOrderService
             $ordered = array_values(array_intersect($savedGroups, static::DEFAULT_GROUP_KEYS));
 
             if (static::usesLegacyOrder()) {
-                $restructured = array_slice(static::DEFAULT_GROUP_KEYS, 0, static::RESTRUCTURED_GROUP_COUNT);
-                $ordered = array_values(array_unique([...$restructured, ...$ordered]));
+                $leading = static::LEADING_RESTRUCTURED_GROUP_KEYS;
+                $trailing = static::TRAILING_RESTRUCTURED_GROUP_KEYS;
+                $remainingOrdered = array_values(array_diff($ordered, $leading, $trailing));
+                $missing = array_values(array_diff(static::DEFAULT_GROUP_KEYS, $leading, $remainingOrdered, $trailing));
+
+                return array_merge($leading, $remainingOrdered, $missing, $trailing);
             }
 
             // Append any default group that is missing from saved order
