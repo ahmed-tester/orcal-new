@@ -9,6 +9,7 @@ use App\Http\Controllers\DailyJournalSummaryPrintController;
 use App\Http\Controllers\DebtSummaryPrintController;
 use App\Http\Controllers\DocumentationController;
 use App\Http\Controllers\DocumentationSearchIndexController;
+use App\Http\Controllers\EmployeePortalController;
 use App\Http\Controllers\ExportPdfController;
 use App\Http\Controllers\InvoicePrintController;
 use App\Http\Controllers\LeavePrintController;
@@ -26,6 +27,7 @@ use Illuminate\Support\Facades\Route;
 
 // ─── System Documentation & User Guide ───────────────────────────────────
 Route::get('/login-redirect', fn () => redirect()->route('filament.admin.auth.login'))->name('login');
+Route::post('/portal/login', [EmployeePortalController::class, 'login'])->name('portal.login');
 Route::get('/docs', [DocumentationController::class, 'index'])->name('documentation.index');
 Route::get('/documentation', [DocumentationController::class, 'index']);
 
@@ -111,6 +113,12 @@ Route::middleware('auth')->group(function () {
     // User Sidebar Favorites Routes
     Route::post('/favorites/toggle', [UserFavoriteController::class, 'toggle'])->name('favorites.toggle');
     Route::delete('/favorites/{favorite}', [UserFavoriteController::class, 'destroy'])->name('favorites.destroy');
+
+    // Employee Portal Authenticated Actions
+    Route::post('/portal/logout', [EmployeePortalController::class, 'logout'])->name('portal.logout');
+    Route::post('/portal/tickets', [EmployeePortalController::class, 'storeTicket'])
+        ->middleware('throttle:10,1')
+        ->name('portal.tickets.store');
 
     // System Documentation Lazy Search Index
     Route::get('/system-documentation/search-index', DocumentationSearchIndexController::class)
