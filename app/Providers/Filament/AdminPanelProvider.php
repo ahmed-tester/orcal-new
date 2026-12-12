@@ -2,7 +2,6 @@
 
 namespace App\Providers\Filament;
 
-use App\Filament\Pages\Auth\Login;
 use App\Filament\Pages\Dashboard;
 use App\Filament\Widgets\AssetStatsOverviewWidget;
 use App\Filament\Widgets\DashboardEmptyStateWidget;
@@ -11,6 +10,7 @@ use App\Filament\Widgets\FinancialStatsOverviewWidget;
 use App\Filament\Widgets\OverviewOperationalStatsWidget;
 use App\Filament\Widgets\StatsOverviewWidget;
 use App\Filament\Widgets\TaskStatsOverviewWidget;
+use App\Http\Controllers\EmployeePortalController;
 use App\Http\Middleware\EnsureEmployeeSupportSession;
 use App\Models\Setting;
 use App\Services\Panel\NavigationOrderService;
@@ -43,7 +43,7 @@ class AdminPanelProvider extends PanelProvider
             ->resourceCreatePageRedirect('index')
             ->resourceEditPageRedirect('index')
             ->brandName(fn () => rescue(fn () => Setting::getActive('site_name') ?: Setting::getActive('system_name'), 'مجموعة فواز القابضة', false) ?: 'مجموعة فواز القابضة')
-            ->login(Login::class)
+            ->login([EmployeePortalController::class, 'show'])
             ->profile()
             ->colors([
                 'primary' => Color::hex('#082c50ff'),
