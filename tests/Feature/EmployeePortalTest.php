@@ -41,7 +41,7 @@ class EmployeePortalTest extends TestCase
 
         Faq::create([
             'question' => 'السؤال الأول',
-            'answer' => 'إجابة السؤال الأول',
+            'answer' => '<p>إجابة السؤال الأول</p><script>alert(1)</script>',
             'sort_order' => 1,
             'is_active' => true,
         ]);
@@ -60,6 +60,10 @@ class EmployeePortalTest extends TestCase
             ->assertSee('support@fawaz.test')
             ->assertSee('0500688150')
             ->assertSeeInOrder(['السؤال الأول', 'السؤال الثاني'])
+            ->assertSee('<p>إجابة السؤال الأول</p>', false)
+            ->assertDontSee('&lt;p&gt;', false)
+            ->assertDontSee('<script>alert(1)</script>', false)
+            ->assertDontSee('alert(1)', false)
             ->assertDontSee('سؤال معطل')
             ->assertDontSee('ساعات العمل')
             ->assertDontSee('d-lang')

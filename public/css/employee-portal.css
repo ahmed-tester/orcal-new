@@ -618,6 +618,34 @@ details p {
   margin-top: 8px;
 }
 
+.portal-faq-answer {
+  color: var(--muted);
+  font-size: 14px;
+  margin-top: 8px;
+  line-height: 1.75;
+}
+
+.portal-faq-answer p {
+  margin-top: 0;
+}
+
+.portal-faq-answer p + p,
+.portal-faq-answer ul,
+.portal-faq-answer ol {
+  margin-top: 8px;
+}
+
+.portal-faq-answer ul,
+.portal-faq-answer ol {
+  margin-bottom: 0;
+  padding-inline-start: 20px;
+}
+
+.portal-faq-answer a {
+  color: var(--gold);
+  text-decoration: underline;
+}
+
 .c-row {
   display: flex;
   align-items: center;

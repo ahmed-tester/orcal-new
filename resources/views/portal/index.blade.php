@@ -266,7 +266,7 @@
       @forelse ($faqs as $faq)
         <details>
           <summary><span>{{ $faq->question }}</span></summary>
-          <p>{!! nl2br(e($faq->answer)) !!}</p>
+          <div class="portal-faq-answer">{!! \Illuminate\Support\Str::sanitizeHtml((string) $faq->answer) !!}</div>
         </details>
       @empty
         <div class="portal-empty">{{ __('portal.help.empty') }}</div>
