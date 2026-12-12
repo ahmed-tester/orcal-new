@@ -43,6 +43,7 @@ class AdminPanelProvider extends PanelProvider
             ->resourceCreatePageRedirect('index')
             ->resourceEditPageRedirect('index')
             ->brandName(fn () => rescue(fn () => Setting::getActive('site_name') ?: Setting::getActive('system_name'), 'مجموعة فواز القابضة', false) ?: 'مجموعة فواز القابضة')
+            ->favicon(fn () => asset('favicon.png').'?v='.filemtime(public_path('favicon.png')))
             ->login([EmployeePortalController::class, 'show'])
             ->profile()
             ->colors([

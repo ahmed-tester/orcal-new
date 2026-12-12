@@ -11,6 +11,7 @@ use App\Models\Employee;
 use App\Models\Faq;
 use App\Models\Setting;
 use App\Models\User;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -68,7 +69,10 @@ class EmployeePortalTest extends TestCase
             ->assertDontSee('ساعات العمل')
             ->assertDontSee('d-lang')
             ->assertDontSee('فوزاز')
+            ->assertSee('favicon.png')
             ->assertSee(__('portal.footer_copyright'));
+
+        $this->assertStringContainsString('favicon.png', (string) Filament::getPanel('admin')->getFavicon());
 
         foreach (TicketCategory::cases() as $category) {
             $response->assertSee($category->value);
