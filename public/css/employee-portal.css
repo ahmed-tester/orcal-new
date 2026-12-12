@@ -187,7 +187,7 @@ button:disabled {
   display: block;
   font-family: "Reem Kufi", "IBM Plex Sans Arabic", sans-serif;
   font-weight: 600;
-  font-size: 19px;
+  font-size: 16px;
   line-height: 1.25;
 }
 
@@ -629,7 +629,7 @@ details p {
   margin-top: 0;
 }
 
-.portal-faq-answer p + p,
+.portal-faq-answer p+p,
 .portal-faq-answer ul,
 .portal-faq-answer ol {
   margin-top: 8px;
