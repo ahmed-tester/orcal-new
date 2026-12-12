@@ -8,6 +8,7 @@ use App\Filament\Resources\LoanFundLoanPayments\Pages\ListLoanFundLoanPayments;
 use App\Filament\Resources\LoanFundLoanPayments\Schemas\LoanFundLoanPaymentForm;
 use App\Filament\Resources\LoanFundLoanPayments\Tables\LoanFundLoanPaymentsTable;
 use App\Models\LoanFundLoanPayment;
+use App\Services\Panel\SectionNavigationService;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -20,6 +21,11 @@ class LoanFundLoanPaymentResource extends Resource
     protected static ?int $navigationSort = 4;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-receipt-percent';
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return SectionNavigationService::shouldRegisterLoanFundSubResource(static::class);
+    }
 
     public static function getModelLabel(): string
     {
@@ -54,9 +60,9 @@ class LoanFundLoanPaymentResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'  => ListLoanFundLoanPayments::route('/'),
+            'index' => ListLoanFundLoanPayments::route('/'),
             'create' => CreateLoanFundLoanPayment::route('/create'),
-            'edit'   => EditLoanFundLoanPayment::route('/{record}/edit'),
+            'edit' => EditLoanFundLoanPayment::route('/{record}/edit'),
         ];
     }
 }

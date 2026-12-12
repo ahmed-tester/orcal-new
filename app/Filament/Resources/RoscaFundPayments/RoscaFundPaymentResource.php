@@ -8,6 +8,7 @@ use App\Filament\Resources\RoscaFundPayments\Pages\ListRoscaFundPayments;
 use App\Filament\Resources\RoscaFundPayments\Schemas\RoscaFundPaymentForm;
 use App\Filament\Resources\RoscaFundPayments\Tables\RoscaFundPaymentsTable;
 use App\Models\RoscaFundPayment;
+use App\Services\Panel\SectionNavigationService;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -20,6 +21,11 @@ class RoscaFundPaymentResource extends Resource
     protected static ?int $navigationSort = 7;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-table-cells';
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return SectionNavigationService::shouldRegisterRoscaFundSubResource(static::class);
+    }
 
     public static function getModelLabel(): string
     {
@@ -54,9 +60,9 @@ class RoscaFundPaymentResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'  => ListRoscaFundPayments::route('/'),
+            'index' => ListRoscaFundPayments::route('/'),
             'create' => CreateRoscaFundPayment::route('/create'),
-            'edit'   => EditRoscaFundPayment::route('/{record}/edit'),
+            'edit' => EditRoscaFundPayment::route('/{record}/edit'),
         ];
     }
 }

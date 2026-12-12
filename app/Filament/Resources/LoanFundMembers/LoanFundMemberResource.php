@@ -8,6 +8,7 @@ use App\Filament\Resources\LoanFundMembers\Pages\ListLoanFundMembers;
 use App\Filament\Resources\LoanFundMembers\Schemas\LoanFundMemberForm;
 use App\Filament\Resources\LoanFundMembers\Tables\LoanFundMembersTable;
 use App\Models\LoanFundMember;
+use App\Services\Panel\SectionNavigationService;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -20,6 +21,11 @@ class LoanFundMemberResource extends Resource
     protected static ?int $navigationSort = 2;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-user-group';
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return SectionNavigationService::shouldRegisterLoanFundSubResource(static::class);
+    }
 
     public static function getModelLabel(): string
     {
@@ -54,9 +60,9 @@ class LoanFundMemberResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'  => ListLoanFundMembers::route('/'),
+            'index' => ListLoanFundMembers::route('/'),
             'create' => CreateLoanFundMember::route('/create'),
-            'edit'   => EditLoanFundMember::route('/{record}/edit'),
+            'edit' => EditLoanFundMember::route('/{record}/edit'),
         ];
     }
 }

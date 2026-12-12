@@ -8,6 +8,7 @@ use App\Filament\Resources\LoanFundLoans\Pages\ListLoanFundLoans;
 use App\Filament\Resources\LoanFundLoans\Schemas\LoanFundLoanForm;
 use App\Filament\Resources\LoanFundLoans\Tables\LoanFundLoansTable;
 use App\Models\LoanFundLoan;
+use App\Services\Panel\SectionNavigationService;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -20,6 +21,11 @@ class LoanFundLoanResource extends Resource
     protected static ?int $navigationSort = 3;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-credit-card';
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return SectionNavigationService::shouldRegisterLoanFundSubResource(static::class);
+    }
 
     public static function getModelLabel(): string
     {
@@ -54,9 +60,9 @@ class LoanFundLoanResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'  => ListLoanFundLoans::route('/'),
+            'index' => ListLoanFundLoans::route('/'),
             'create' => CreateLoanFundLoan::route('/create'),
-            'edit'   => EditLoanFundLoan::route('/{record}/edit'),
+            'edit' => EditLoanFundLoan::route('/{record}/edit'),
         ];
     }
 }

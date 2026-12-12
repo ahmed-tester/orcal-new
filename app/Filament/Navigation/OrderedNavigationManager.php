@@ -20,7 +20,7 @@ class OrderedNavigationManager extends NavigationManager
         $itemOrder = NavigationOrderService::itemOrder();
         $groupKeys = NavigationOrderService::getOrderedGroupKeys();
         $legacyGroups = $itemOrder !== [] && NavigationOrderService::usesLegacyOrder()
-            ? array_slice(NavigationOrderService::DEFAULT_GROUP_KEYS, 0, NavigationOrderService::RESTRUCTURED_GROUP_COUNT)
+            ? NavigationOrderService::RESTRUCTURED_GROUP_KEYS
             : [];
 
         // Build reverse map from label to group key
