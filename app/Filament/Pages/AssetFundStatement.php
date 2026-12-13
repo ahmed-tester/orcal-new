@@ -101,7 +101,7 @@ class AssetFundStatement extends Page
         $this->{$property} = AssetFundStatementService::resolveSort($table, match ($this->{$property}) {
             $column.':asc' => $column.':desc',
             $column.':desc' => null,
-            default => $column.':asc',
+            default => $column === 'date' ? 'date:desc' : $column.':asc',
         }, $visible);
     }
 

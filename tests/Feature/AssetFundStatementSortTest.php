@@ -79,10 +79,17 @@ class AssetFundStatementSortTest extends TestCase
 
         $page = Livewire::test(AssetFundStatement::class)->set('fund_id', $fund->id)
             ->assertSeeInOrder(['deposit-note-1', 'deposit-note-2', 'deposit-note-3'])
+            ->call('sortTable', 'deposit', 'date')
+            ->assertSet('depositSort', 'date:desc')
+            ->assertSeeInOrder(['deposit-note-3', 'deposit-note-2', 'deposit-note-1'])
+            ->call('sortTable', 'deposit', 'date')
+            ->assertSeeInOrder(['deposit-note-1', 'deposit-note-2', 'deposit-note-3'])
+            ->call('sortTable', 'deposit', 'date')
+            ->assertSeeInOrder(['deposit-note-3', 'deposit-note-2', 'deposit-note-1'])
             ->call('sortTable', 'deposit', 'gross_amount')
             ->assertSeeInOrder(['deposit-note-2', 'deposit-note-3', 'deposit-note-1'])
             ->call('sortTable', 'withdrawal', 'date')
-            ->call('sortTable', 'withdrawal', 'date')
+            ->assertSet('withdrawalSort', 'date:desc')
             ->assertSeeInOrder(['deposit-note-2', 'deposit-note-3', 'deposit-note-1', 'withdrawal-note-3', 'withdrawal-note-2', 'withdrawal-note-1'])
             ->call('exportPdf');
 
