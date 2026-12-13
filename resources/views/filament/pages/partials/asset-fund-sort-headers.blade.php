@@ -7,7 +7,7 @@
     <th scope="col" wire:key="af-{{ $table }}-{{ $key }}"
         @if ($ascending || $descending) aria-sort="{{ $ascending ? 'ascending' : 'descending' }}" @endif
         @if (! empty($columns[$key]['width'])) style="width:{{ $columns[$key]['width'] }}" @endif>
-        @if ($key === 'serial')
+        @if (! \App\Services\Financial\Funds\AssetFundStatementService::canSort($table, $key))
             {{ $columns[$key]['label'] }}
         @else
             <button type="button" class="af-sort" wire:click="sortTable('{{ $table }}', '{{ $key }}')"

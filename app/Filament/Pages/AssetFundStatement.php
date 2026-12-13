@@ -98,7 +98,7 @@ class AssetFundStatement extends Page
 
         $visible = $table === 'deposit' ? $this->selected_deposit_columns : $this->selected_withdrawal_columns;
         $property = $table.'Sort';
-        $this->{$property} = AssetFundStatementService::resolveSort(match ($this->{$property}) {
+        $this->{$property} = AssetFundStatementService::resolveSort($table, match ($this->{$property}) {
             $column.':asc' => $column.':desc',
             $column.':desc' => null,
             default => $column.':asc',
@@ -107,12 +107,12 @@ class AssetFundStatement extends Page
 
     public function getActiveDepositSortProperty(): ?string
     {
-        return AssetFundStatementService::resolveSort($this->depositSort, $this->selected_deposit_columns);
+        return AssetFundStatementService::resolveSort('deposit', $this->depositSort, $this->selected_deposit_columns);
     }
 
     public function getActiveWithdrawalSortProperty(): ?string
     {
-        return AssetFundStatementService::resolveSort($this->withdrawalSort, $this->selected_withdrawal_columns);
+        return AssetFundStatementService::resolveSort('withdrawal', $this->withdrawalSort, $this->selected_withdrawal_columns);
     }
 
     public function mount(): void
