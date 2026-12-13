@@ -1,8 +1,10 @@
 @foreach ($keys as $key)
     @php
-        $ascending = $sort === $key.':asc';
+        $ascending = ($sort ?? 'date:asc') === $key.':asc';
         $descending = $sort === $key.':desc';
-        $action = $ascending ? 'descending' : ($descending ? 'reset' : 'ascending');
+        $action = $key === 'date'
+            ? ($descending ? 'ascending' : 'descending')
+            : ($ascending ? 'descending' : ($descending ? 'reset' : 'ascending'));
     @endphp
     <th scope="col" wire:key="af-{{ $table }}-{{ $key }}"
         @if ($ascending || $descending) aria-sort="{{ $ascending ? 'ascending' : 'descending' }}" @endif
