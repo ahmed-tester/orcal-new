@@ -6,6 +6,7 @@ use App\Models\AssetFund;
 use App\Models\AssetFundVoucher;
 use App\Services\Financial\Funds\AssetFundStatementService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\File;
 use Mpdf\Config\ConfigVariables;
 use Mpdf\Config\FontVariables;
 use Mpdf\Mpdf;
@@ -122,9 +123,13 @@ class AssetFundStatementController extends Controller
         $defaultConfig = (new ConfigVariables())->getDefaults();
         $defaultFonts  = (new FontVariables())->getDefaults();
 
+        $tempDir = storage_path('app/mpdf');
+        File::ensureDirectoryExists($tempDir);
+
         $mpdf = new Mpdf([
             'mode'             => 'utf-8',
             'format'           => 'A4-L',
+            'tempDir'          => $tempDir,
             'margin_top'       => 10,
             'margin_bottom'    => 10,
             'margin_left'      => 8,

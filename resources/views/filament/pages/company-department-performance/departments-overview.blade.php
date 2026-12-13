@@ -2,7 +2,7 @@
     $overviewDepartments = $this->departmentsOverview;
     $details = $this->detailsDepartment;
     $reviewThreshold = \App\Services\Performance\PerformanceScoreService::REVIEW_THRESHOLD;
-    $scoreColor = fn (int $value): string => $value >= 80 ? '#22c55e' : ($value >= $reviewThreshold ? '#f59e0b' : '#ef4444');
+    $scoreColor = fn (int|float $value): string => $value >= 80 ? '#22c55e' : ($value >= $reviewThreshold ? '#f59e0b' : '#ef4444');
 @endphp
 
 <div class="perf-entity-section">
@@ -17,9 +17,11 @@
         @forelse($overviewDepartments as $row)
             @php
                 $lowest = $row->lowest_company;
-                $lowestValue = (int) $lowest->score->score;
-                $aggregateValue = (int) $row->score->score;
-                $needsReview = $aggregateValue < $reviewThreshold;
+                $lowestAvailable = $lowest->score->available;
+                $lowestValue = $lowestAvailable ? $lowest->score->score : null;
+                $aggregateAvailable = $row->score->available;
+                $aggregateValue = $aggregateAvailable ? $row->score->score : null;
+                $needsReview = $aggregateValue !== null && $aggregateValue < $reviewThreshold;
             @endphp
             <div class="card dept-card dept-overview-card" style="--i: {{ $loop->index }};" wire:key="department-overview-card-{{ $row->department_id }}">
                 <div class="dept-card-header">
@@ -44,26 +46,34 @@
                     </span>
                 </div>
 
-                <div class="dept-card-score-row">
-                    <div class="dept-card-score-badge {{ $needsReview ? 'needs-review' : '' }}">
-                        <span class="dept-card-score-label">{{ __('performance.department_view.aggregate_score') }}:</span>
-                        <strong class="dept-card-score-val" style="color: {{ $scoreColor($aggregateValue) }};">
-                            {{ $aggregateValue }} / 100
-                        </strong>
-                        @if($needsReview)
-                            <span class="dept-card-score-warn" title="{{ __('performance.score.review_status') }}">⚠️</span>
-                        @endif
+                @if($aggregateAvailable)
+                    <div class="dept-card-score-row">
+                        <div class="dept-card-score-badge {{ $needsReview ? 'needs-review' : '' }}">
+                            <span class="dept-card-score-label">{{ __('performance.department_view.aggregate_score') }}:</span>
+                            <strong class="dept-card-score-val" style="color: {{ $scoreColor($aggregateValue) }};">
+                                {{ $aggregateValue }} / 100
+                            </strong>
+                            @if($needsReview)
+                                <span class="dept-card-score-warn" title="{{ __('performance.score.review_status') }}">⚠️</span>
+                            @endif
+                        </div>
                     </div>
-                </div>
 
-                <div class="dept-card-score-row">
-                    <div class="dept-card-score-badge dept-overview-lowest-badge {{ $lowestValue < $reviewThreshold ? 'needs-review' : '' }}">
-                        <span class="dept-card-score-label">{{ __('performance.department_view.lowest_company', ['company' => $lowest->company_name]) }}:</span>
-                        <strong class="dept-card-score-val" style="color: {{ $scoreColor($lowestValue) }};">
-                            {{ $lowestValue }} / 100
-                        </strong>
+                    @if($lowestAvailable)
+                        <div class="dept-card-score-row">
+                            <div class="dept-card-score-badge dept-overview-lowest-badge {{ $lowestValue < $reviewThreshold ? 'needs-review' : '' }}">
+                                <span class="dept-card-score-label">{{ __('performance.department_view.lowest_company', ['company' => $lowest->company_name]) }}:</span>
+                                <strong class="dept-card-score-val" style="color: {{ $scoreColor($lowestValue) }};">
+                                    {{ $lowestValue }} / 100
+                                </strong>
+                            </div>
+                        </div>
+                    @endif
+                @else
+                    <div class="dept-card-score-row">
+                        <span class="dept-card-score-empty">{{ __('performance.score.unavailable') }}</span>
                     </div>
-                </div>
+                @endif
 
                 <x-performance.operational-rates
                     :on-time="$row->on_time_rate"
@@ -118,12 +128,14 @@
                         <th style="text-align: center;">{{ __('performance.department_view.employees') }}</th>
                         <th style="text-align: center;">{{ __('performance.score.deduct_overdue_tasks') }}</th>
                         <th style="text-align: center;">{{ __('performance.score.deduct_overdue_deficiencies') }}</th>
+                        <th style="text-align: center;">{{ __('performance.score.deduct_unpaid_violations') }}</th>
                         <th style="text-align: center;">{{ __('performance.score.total_deduction') }}</th>
                         <th style="text-align: center;">{{ __('performance.department_ranking.score') }}</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach($details->companies as $company)
+                        @php $vioDed = $company->score->deductions->firstWhere('key', 'unpaid_violations'); @endphp
                         <tr wire:key="department-detail-{{ $details->department_id }}-{{ $company->company_id }}">
                             <td>{{ $company->company_name }}</td>
                             <td style="text-align: center;">{{ number_format($company->employees_count) }}</td>
@@ -145,9 +157,24 @@
                                     0
                                 @endif
                             </td>
-                            <td style="text-align: center;">−{{ number_format($company->score->total_deduction) }}</td>
                             <td style="text-align: center;">
-                                <strong style="color: {{ $scoreColor((int) $company->score->score) }};">{{ (int) $company->score->score }} / 100</strong>
+                                @if($vioDed && $vioDed->points > 0)
+                                    <button type="button" wire:click="openDepartmentScoreStatement('violations', {{ $company->company_id }}, {{ $details->department_id }})" title="{{ __('performance.columns.view_statement') }}">
+                                        {{ $vioDed->unpaid_equivalent }} × {{ $vioDed->weight }}
+                                    </button>
+                                @elseif($vioDed)
+                                    0
+                                @else
+                                    —
+                                @endif
+                            </td>
+                            <td style="text-align: center;">{{ $company->score->available ? '−'.$company->score->total_deduction : '—' }}</td>
+                            <td style="text-align: center;">
+                                @if($company->score->available)
+                                    <strong style="color: {{ $scoreColor($company->score->score) }};">{{ $company->score->score }} / 100</strong>
+                                @else
+                                    —
+                                @endif
                             </td>
                         </tr>
                     @endforeach

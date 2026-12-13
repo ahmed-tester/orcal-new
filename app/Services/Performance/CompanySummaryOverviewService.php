@@ -37,10 +37,12 @@ class CompanySummaryOverviewService
         $stats = ($canTasks || $canServices)
             ? CompanyDepartmentPerformanceService::getOverallStats($filters, null, $departmentId)
             : (object) ['employees_count' => 0, 'task_completion_rate' => null, 'on_time_rate' => null];
+        $scope = ViolationScoreScope::load($filters, is_numeric($departmentId));
         $score = ($canTasks || $canDeficiencies)
-            ? PerformanceScoreService::getScore($filters, null, $departmentId, $canTasks, $canDeficiencies)
-            : (object) ['available' => false, 'score' => null, 'total_deduction' => 0, 'deductions' => collect()];
-        $hasOperationalActivity = $canOperationalScore && self::hasOperationalActivity($stats, $score);
+            ? PerformanceScoreService::getScore($filters, null, $departmentId, $canTasks, $canDeficiencies, $scope)
+            : (object) ['available' => false, 'score' => null, 'total_deduction' => 0, 'violations_included' => false, 'violations_excluded_reason' => null, 'deductions' => collect()];
+        $hasViolationsInScope = $scope->hasViolations(null, $departmentId);
+        $hasOperationalActivity = $canOperationalScore && self::hasOperationalActivity($stats, $score, $hasViolationsInScope);
 
         $canPayroll = Gate::allows('viewAny', PayrollRecord::class);
         $canDebts = ! $isSupervisor && Gate::allows('viewAny', Debt::class);
@@ -57,7 +59,11 @@ class CompanySummaryOverviewService
             $companyDebts = CompanyFinancialPerformanceService::debtsOverview($filters, $authorizedCompanies);
         }
 
-        $violations = $canViolations ? CompanyViolationsPerformanceService::getStats($filters) : null;
+        $violationFilters = $filters;
+        if (is_numeric($departmentId)) {
+            $violationFilters['company_id'] = ($scope->companies[(int) $departmentId] ?? []) ?: [0];
+        }
+        $violations = $canViolations ? CompanyViolationsPerformanceService::getStats($violationFilters) : null;
         $compliance = ($canEmployeeCompliance || $canCompanyCompliance)
             ? CompanyCompliancePerformanceService::getStats($filters, null, $departmentId)
             : null;
@@ -109,7 +115,7 @@ class CompanySummaryOverviewService
         ];
     }
 
-    private static function hasOperationalActivity(object $stats, object $score): bool
+    private static function hasOperationalActivity(object $stats, object $score, bool $hasViolations = false): bool
     {
         return ($stats->active_services ?? 0) > 0
             || ($stats->completed_services ?? 0) > 0
@@ -117,6 +123,7 @@ class CompanySummaryOverviewService
             || ($stats->open_deficiencies ?? 0) > 0
             || ($stats->task_due_in_period ?? 0) > 0
             || ($stats->task_completed_in_period ?? 0) > 0
+            || $hasViolations
             || ($score->total_deduction ?? 0) > 0;
     }
 
@@ -201,9 +208,10 @@ class CompanySummaryOverviewService
         $totals = $violations['totals'] ?? [];
         $count = (int) ($totals['count'] ?? 0);
         $fullyPaid = (int) ($totals['fully_paid_count'] ?? 0);
+        $rate = $totals['average_payment_rate'] ?? null;
 
         return [
-            'rate' => $count > 0 ? round(($fullyPaid / $count) * 100, 1) : null,
+            'rate' => $rate !== null ? round((float) $rate, 2) : null,
             'count' => $count,
             'fully_paid_count' => $fullyPaid,
             'amount' => (float) ($totals['amount'] ?? 0),

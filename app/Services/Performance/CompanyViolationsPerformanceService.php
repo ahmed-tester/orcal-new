@@ -3,7 +3,6 @@
 namespace App\Services\Performance;
 
 use App\Enums\ViolationPaymentStatus;
-
 use App\Enums\ViolationStage;
 use App\Models\Violation;
 use App\Services\Violations\ViolationSummaryService;
@@ -52,7 +51,14 @@ class CompanyViolationsPerformanceService
                 SUM(CASE WHEN stage IN (?, ?) THEN 1 ELSE 0 END) as grace_count,
                 COALESCE(SUM(CASE WHEN stage IN (?, ?) THEN violation_amount ELSE 0 END), 0) as grace_amount,
                 SUM(CASE WHEN payment_status = ? THEN 1 ELSE 0 END) as fully_paid_count,
-                SUM(CASE WHEN paid_amount <> 0 THEN 1 ELSE 0 END) as payment_count
+                SUM(CASE WHEN paid_amount <> 0 THEN 1 ELSE 0 END) as payment_count,
+                SUM(CASE WHEN violation_amount > 0 THEN 1 ELSE 0 END) as eligible_rate_count,
+                COALESCE(SUM(CASE
+                    WHEN violation_amount <= 0 OR violation_amount IS NULL THEN 0
+                    WHEN paid_amount >= violation_amount THEN 100
+                    WHEN paid_amount > 0 THEN 100.0000000000 * paid_amount / violation_amount
+                    ELSE 0
+                END), 0) as payment_rate_sum
             ', [
                 ViolationStage::OBJECTION->value,
                 ViolationStage::OBJECTION->value,
@@ -78,6 +84,11 @@ class CompanyViolationsPerformanceService
             ->toBase()
             ->get();
 
+        $eligibleRateCount = (int) ($totals->eligible_rate_count ?? 0);
+        $averagePaymentRate = $eligibleRateCount > 0
+            ? round(((float) ($totals->payment_rate_sum ?? 0)) / $eligibleRateCount, 2)
+            : null;
+
         return [
             'has_data' => true,
             'totals' => [
@@ -87,6 +98,8 @@ class CompanyViolationsPerformanceService
                 'remaining' => (float) ($totals->total_remaining ?? 0),
                 'fully_paid_count' => (int) ($totals->fully_paid_count ?? 0),
                 'payment_count' => (int) ($totals->payment_count ?? 0),
+                'eligible_rate_count' => $eligibleRateCount,
+                'average_payment_rate' => $averagePaymentRate,
             ],
             'stages' => [
                 'objection' => [
@@ -150,7 +163,7 @@ class CompanyViolationsPerformanceService
     {
         return [
             'has_data' => false,
-            'totals' => ['count' => 0, 'amount' => 0, 'paid' => 0, 'remaining' => 0, 'fully_paid_count' => 0, 'payment_count' => 0],
+            'totals' => ['count' => 0, 'amount' => 0, 'paid' => 0, 'remaining' => 0, 'fully_paid_count' => 0, 'payment_count' => 0, 'eligible_rate_count' => 0, 'average_payment_rate' => null],
             'stages' => [
                 'objection' => ['count' => 0, 'amount' => 0],
                 'execution' => ['count' => 0, 'amount' => 0],

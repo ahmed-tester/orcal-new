@@ -19,6 +19,7 @@ use App\Services\Performance\CompanySummaryOverviewService;
 use App\Services\Performance\PerformanceDashboardCacheService;
 use App\Services\Performance\PerformanceDashboardDiagnostics;
 use App\Services\Performance\PerformanceDashboardReadContext;
+use App\Services\Performance\PerformanceScoreService;
 use App\Services\Tasks\EmployeePerformanceAccessService;
 use Filament\Facades\Filament;
 use Illuminate\Database\Schema\Blueprint;
@@ -89,6 +90,7 @@ class CompanySummaryOverviewTest extends TestCase
             $table->string('department_code')->nullable();
             $table->text('description')->nullable();
             $table->unsignedInteger('sort_order')->default(0);
+            $table->string('status')->default('active');
             $table->timestamps();
         });
 
@@ -182,6 +184,7 @@ class CompanySummaryOverviewTest extends TestCase
         });
 
         Schema::table('task_assignment_items', function (Blueprint $table) {
+            $table->foreignId('company_id')->nullable();
             $table->json('metadata')->nullable();
         });
 
@@ -939,5 +942,97 @@ class CompanySummaryOverviewTest extends TestCase
         $this->assertFalse($partialSummary['cards']['tasks_deficiencies']['can_tasks']);
         $this->assertTrue($partialSummary['cards']['tasks_deficiencies']['can_deficiencies']);
         $this->assertSame(1, $partialSummary['cards']['tasks_deficiencies']['overdue_deficiencies']);
+    }
+
+    public function test_violations_summary_ring_and_operational_score_reflect_partial_payments(): void
+    {
+        $user = $this->dashboardAdmin();
+        $company = Company::create(['trade_name' => 'Violations Ring Co']);
+        $dept = Department::create(['company_id' => $company->id, 'name' => 'Ops Dept']);
+        $today = now()->toDateString();
+        $filters = ['company_id' => [$company->id], 'date_from' => $today, 'date_to' => $today];
+
+        // 8 fully paid, 4 half paid, 4 unpaid => average 62.5%, fully_paid_count = 8
+        // Unpaid equivalent = 4*0 + 4*0.5 + 4*1 = 6.0 => violation deduction = 12 => operational score = 88
+        for ($i = 0; $i < 8; $i++) {
+            DB::table('violations')->insert([
+                'company_id' => $company->id,
+                'violation_date' => $today,
+                'payment_status' => 'paid',
+                'violation_amount' => 1000,
+                'paid_amount' => 1000,
+                'remaining_amount' => 0,
+            ]);
+        }
+        for ($i = 0; $i < 4; $i++) {
+            DB::table('violations')->insert([
+                'company_id' => $company->id,
+                'violation_date' => $today,
+                'payment_status' => 'partial',
+                'violation_amount' => 1000,
+                'paid_amount' => 500,
+                'remaining_amount' => 500,
+            ]);
+        }
+        for ($i = 0; $i < 4; $i++) {
+            DB::table('violations')->insert([
+                'company_id' => $company->id,
+                'violation_date' => $today,
+                'payment_status' => 'unpaid',
+                'violation_amount' => 1000,
+                'paid_amount' => 0,
+                'remaining_amount' => 1000,
+            ]);
+        }
+
+        $summary = CompanySummaryOverviewService::build($filters, [$company->id]);
+
+        $this->assertSame(62.5, $summary['cards']['violations']['rate']);
+        $this->assertSame(16, $summary['cards']['violations']['count']);
+        $this->assertSame(8, $summary['cards']['violations']['fully_paid_count']);
+        $this->assertEquals(88, $summary['score']->score);
+        $this->assertSame('operational-v2', PerformanceScoreService::RULES_VERSION);
+
+        $deptSummary = CompanySummaryOverviewService::build($filters, [$company->id], $dept->id);
+        $this->assertTrue($deptSummary['has_operational_activity']);
+        $this->assertSame(62.5, $deptSummary['company_level']['violations']['rate']);
+        $this->assertEquals(88, $deptSummary['score']->score);
+
+        Filament::setCurrentPanel(Filament::getDefaultPanel());
+        Livewire::test(CompanyDepartmentPerformance::class)
+            ->set('companyId', [(string) $company->id])
+            ->set('dateFrom', $today)
+            ->set('dateTo', $today)
+            ->assertSee('62.5%')
+            ->assertSee('88')
+            ->assertSee(__('performance.summary.violations_paid_rate'));
+
+        // Verify 1 fully paid + 55 unpaid => 1.79% ring & floor 0 operational score (55 * 2 = 110 > 100)
+        $companySmall = Company::create(['trade_name' => 'Small Rate Co']);
+        DB::table('violations')->insert([
+            'company_id' => $companySmall->id,
+            'violation_date' => $today,
+            'payment_status' => 'paid',
+            'violation_amount' => 500,
+            'paid_amount' => 500,
+            'remaining_amount' => 0,
+        ]);
+        for ($i = 0; $i < 55; $i++) {
+            DB::table('violations')->insert([
+                'company_id' => $companySmall->id,
+                'violation_date' => $today,
+                'payment_status' => 'unpaid',
+                'violation_amount' => 500,
+                'paid_amount' => 0,
+                'remaining_amount' => 500,
+            ]);
+        }
+
+        $smallSummary = CompanySummaryOverviewService::build(
+            ['company_id' => [$companySmall->id], 'date_from' => $today, 'date_to' => $today],
+            [$companySmall->id]
+        );
+        $this->assertSame(1.79, $smallSummary['cards']['violations']['rate']);
+        $this->assertEquals(0, $smallSummary['score']->score);
     }
 }

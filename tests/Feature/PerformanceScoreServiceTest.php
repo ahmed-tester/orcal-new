@@ -16,6 +16,7 @@ use App\Models\UnifiedDeficiencyTask;
 use App\Models\User;
 use App\Services\Performance\CompanyDepartmentPerformanceService;
 use App\Services\Performance\PerformanceScoreService;
+use App\Services\Performance\ViolationScoreScope;
 use App\Services\Tasks\EmployeePerformanceAccessService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -43,6 +44,8 @@ class PerformanceScoreServiceTest extends TestCase
         foreach (['0001_01_01_000000_create_users_table.php', '2026_09_17_123833_create_permission_tables.php'] as $file) {
             (require database_path('migrations/'.$file))->up();
         }
+
+        (require database_path('migrations/2026_10_01_100000_create_violations_tables.php'))->up();
 
         Schema::create('companies', function (Blueprint $table) {
             $table->id();
@@ -88,6 +91,7 @@ class PerformanceScoreServiceTest extends TestCase
         });
 
         Schema::table('task_assignment_items', function (Blueprint $table) {
+            $table->foreignId('company_id')->nullable();
             $table->json('metadata')->nullable();
         });
 
@@ -512,10 +516,8 @@ class PerformanceScoreServiceTest extends TestCase
         $this->assertSame(2, $rows[$shared->id]->employees_count);
         $this->assertSame(96, $rows[$shared->id]->lowest_company->score->score);
 
-        // Group-wide: derived from employees in any scoped company, no links needed.
-        $this->assertSame(96, $rows[$group->id]->score->score);
-        $this->assertSame(2, $rows[$group->id]->companies->count());
-        $this->assertTrue($rows[$group->id]->affiliated_company_names->isEmpty());
+        // Group-wide without linked companies or descendants: receives no unrestricted company coverage.
+        $this->assertArrayNotHasKey($group->id, $rows->all());
 
         // Single: only its own company.
         $this->assertSame(96, $rows[$single->id]->score->score);
@@ -619,5 +621,193 @@ class PerformanceScoreServiceTest extends TestCase
 
         $this->assertSame(96, $score->score);
         $this->assertSame(1, $score->deductions->firstWhere('key', 'overdue_tasks')->count);
+        $this->assertFalse($score->violations_included);
+        $this->assertSame('supervisor', $score->violations_excluded_reason);
+    }
+
+    private function insertViolationRow(int $companyId, string $date, float $amount, float $paid = 0): int
+    {
+        $catId = DB::table('violation_categories')->value('id')
+            ?? DB::table('violation_categories')->insertGetId(['name' => 'Municipal']);
+        $typeId = DB::table('violation_types')->value('id')
+            ?? DB::table('violation_types')->insertGetId(['violation_category_id' => $catId, 'name' => 'Compliance']);
+
+        return DB::table('violations')->insertGetId([
+            'company_id' => $companyId,
+            'violation_category_id' => $catId,
+            'violation_type_id' => $typeId,
+            'issuing_authority' => 'Municipality',
+            'violation_date' => $date,
+            'violation_amount' => $amount,
+            'paid_amount' => $paid,
+            'remaining_amount' => max(0, $amount - $paid),
+        ]);
+    }
+
+    public function test_unpaid_violations_deduct_per_item_and_recover_immediately_on_partial_and_full_payments(): void
+    {
+        $this->actingSuperAdmin();
+        $company = $this->createCompany('Violations Scoring Co');
+        $today = now()->toDateString();
+        $filters = ['company_id' => [$company->id], 'date_from' => $today, 'date_to' => $today];
+
+        // Zero and negative amount violations are excluded.
+        $this->insertViolationRow($company->id, $today, 0, 0);
+        $this->insertViolationRow($company->id, $today, -100, 0);
+        // Outside period is excluded.
+        $this->insertViolationRow($company->id, now()->subDay()->toDateString(), 1000, 0);
+        $this->assertSame(100, PerformanceScoreService::getScore($filters, $company->id)->score);
+
+        // 1 unpaid violation => 98; partial payments restore points proportionally.
+        $vioId = $this->insertViolationRow($company->id, $today, 1000, 0);
+
+        foreach ([0 => 98, 250 => 98.5, 500 => 99, 1000 => 100, 1500 => 100, -10 => 98] as $paid => $expected) {
+            DB::table('violations')->where('id', $vioId)->update(['paid_amount' => $paid]);
+            $this->assertEquals($expected, PerformanceScoreService::getScore($filters, $company->id)->score);
+        }
+
+        // Equal weight across different amounts: 100 fully paid (0) + 900 half paid (0.5 * 2 = 1) => 99
+        DB::table('violations')->where('id', $vioId)->delete();
+        $this->insertViolationRow($company->id, $today, 100, 100);
+        $this->insertViolationRow($company->id, $today, 900, 450);
+        $score = PerformanceScoreService::getScore($filters, $company->id);
+        $this->assertEquals(99, $score->score);
+        $this->assertEquals(0.5, $score->deductions->firstWhere('key', 'unpaid_violations')->unpaid_equivalent);
+        $this->assertEquals(1, $score->deductions->firstWhere('key', 'unpaid_violations')->points);
+
+        // Escalation remains isolated on operational-v1 (tasks & deficiencies only).
+        for ($i = 0; $i < 5; $i++) {
+            $this->insertViolationRow($company->id, $today, 500, 0);
+        }
+        // Dashboard score drops below 65 with 8 overdue tasks (32) + 5.5 unpaid violations (11) = 57
+        $this->assertEquals(57, PerformanceScoreService::scoreFromCounts(8, 0, 5.5, true, 6)->score);
+        $escalation = PerformanceScoreService::escalationScore(8, 0);
+        $this->assertSame(68, $escalation->score);
+        $this->assertSame('operational-v1', $escalation->rules_version);
+        // Floor at zero.
+        $this->assertSame(0, PerformanceScoreService::scoreFromCounts(0, 0, 60.0, true, 60)->score);
+    }
+
+    public function test_layer1_and_layer2_rollup_in_overview_shared_responsibility_and_layer3_only_in_company(): void
+    {
+        $this->actingSuperAdmin();
+        $companyA = $this->createCompany('Shared Alpha');
+        $companyB = $this->createCompany('Branch Beta');
+        $today = now()->toDateString();
+        $overdue = now()->subDay()->toDateString();
+        $filters = ['date_from' => $today, 'date_to' => $today];
+
+        $layer1 = Department::create(['name' => 'Group Admin', 'is_global' => true, 'department_code' => 'L1']);
+        $layer2 = Department::create(['name' => 'Main Ops', 'parent_id' => $layer1->id, 'is_global' => true, 'department_code' => 'L2']);
+        $layer3SharedA = Department::create(['name' => 'Branch Ops A', 'parent_id' => $layer2->id, 'is_global' => true, 'department_code' => 'L3-A']);
+        $layer3SharedA->companies()->attach([$companyA->id, $companyB->id]);
+        $layer3SingleA = Department::create(['name' => 'Branch Ops B', 'parent_id' => $layer2->id, 'company_id' => $companyA->id, 'department_code' => 'L3-B']);
+
+        $empA = $this->createEmployee($companyA->id, $layer3SharedA->id);
+        $empB = $this->createEmployee($companyB->id, $layer3SharedA->id);
+        $empSingle = $this->createEmployee($companyA->id, $layer3SingleA->id);
+
+        // 1 overdue task in L3-A (companyA) => -4, 1 deficiency in L3-B (companyA) => -2
+        $this->createTaskItem($companyA->id, $empA, $overdue, TaskStatus::PENDING);
+        $this->createDeficiency($companyA->id, $empSingle, $overdue, 'open');
+
+        // Company A: 1 unpaid violation (-2); Company B: 1 half-paid violation (-1)
+        $this->insertViolationRow($companyA->id, $today, 1000, 0);
+        $this->insertViolationRow($companyB->id, $today, 1000, 500);
+
+        // Inside Company A: ONLY Layer 3 departments appear (no Layer 1 or Layer 2 rows).
+        $companySummary = CompanyDepartmentPerformanceService::getDepartmentsSummary($companyA->id, $filters)->keyBy('department_id');
+        $this->assertArrayNotHasKey($layer1->id, $companySummary->all());
+        $this->assertArrayNotHasKey($layer2->id, $companySummary->all());
+        $this->assertEquals(94, $companySummary[$layer3SharedA->id]->score->score); // 100 - 4(task) - 2(vio A)
+        $this->assertEquals(96, $companySummary[$layer3SingleA->id]->score->score); // 100 - 2(def) - 2(vio A)
+
+        // Company score counts company A's violation once: 100 - 4(task) - 2(def) - 2(vio A) = 92
+        $this->assertEquals(92, PerformanceScoreService::getScore($filters, $companyA->id)->score);
+
+        // Overview: Layer 1 & Layer 2 roll up tasks, deficiencies, employees, and deduplicated violations (A+B = -3)
+        $overview = CompanyDepartmentPerformanceService::getDepartmentsOverview($filters)->keyBy('department_id');
+        $this->assertEquals(93, $overview[$layer3SharedA->id]->score->score); // 100 - 4(task) - 3(vio A+B)
+        $this->assertEquals(96, $overview[$layer3SingleA->id]->score->score); // 100 - 2(def) - 2(vio A)
+        $this->assertEquals(91, $overview[$layer2->id]->score->score); // 100 - 4(task) - 2(def) - 3(vio A+B, deduplicated)
+        $this->assertEquals(91, $overview[$layer1->id]->score->score);
+        $this->assertSame(3, $overview[$layer1->id]->employees_count);
+    }
+
+    public function test_branch_filter_keeps_tasks_and_deficiencies_score_while_hiding_requires_violation_permission(): void
+    {
+        $company = $this->createCompany('Branch & Perm Co');
+        $branchId = DB::table('branches')->insertGetId(['company_id' => $company->id, 'name' => 'Main Branch']);
+        $dept = $this->createDepartment('Ops', $company->id);
+        $emp = $this->createEmployee($company->id, $dept->id);
+        DB::table('employees')->where('id', $emp->id)->update(['branch_id' => $branchId]);
+        $today = now()->toDateString();
+        $overdue = now()->subDay()->toDateString();
+
+        $this->createTaskItem($company->id, $emp, $overdue, TaskStatus::PENDING);
+        $this->insertViolationRow($company->id, $today, 1000, 0);
+
+        // Super admin with branch filter: score stays available (96) with tasks+deficiencies only.
+        $this->actingSuperAdmin();
+        $branchScore = PerformanceScoreService::getScore(['branch_id' => $branchId, 'date_from' => $today, 'date_to' => $today]);
+        $this->assertTrue($branchScore->available);
+        $this->assertSame(96, $branchScore->score);
+        $this->assertFalse($branchScore->violations_included);
+        $this->assertSame('branch', $branchScore->violations_excluded_reason);
+
+        // Staff user without view_any_violation in full scope: score stays unavailable (never treats hidden violations as zero).
+        $limited = User::create([
+            'name' => 'No Vio User',
+            'email' => 'novio@test.local',
+            'password' => bcrypt('password'),
+            'user_type' => UserType::SAUDI_EMPLOYEE->value,
+        ]);
+        Employee::create([
+            'user_id' => $limited->id,
+            'company_id' => $company->id,
+            'department_id' => $dept->id,
+            'employee_number' => 'NV-1',
+            'employment_type' => 'full_time',
+            'hire_date' => '2026-01-01',
+        ]);
+        Permission::findOrCreate('view_any_task_assignment', 'web');
+        Permission::findOrCreate('view_any_service_transaction', 'web');
+        $limited->givePermissionTo(['view_any_task_assignment', 'view_any_service_transaction']);
+        $this->actingAs($limited);
+
+        $limitedScore = PerformanceScoreService::getScore(['date_from' => $today, 'date_to' => $today]);
+        $this->assertFalse($limitedScore->available);
+        $this->assertNull($limitedScore->score);
+        $this->assertSame('permission', $limitedScore->violations_excluded_reason);
+    }
+
+    public function test_violation_score_query_count_does_not_grow_per_department(): void
+    {
+        $this->actingSuperAdmin();
+        $company = $this->createCompany('Query Scale Co');
+        $today = now()->toDateString();
+        $this->insertViolationRow($company->id, $today, 1000, 500);
+
+        $measure = function (int $count) use ($company, $today): int {
+            DB::table('departments')->insert(array_fill(0, $count, [
+                'name' => 'Batch Dept',
+                'company_id' => $company->id,
+                'status' => 'active',
+            ]));
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $scope = ViolationScoreScope::load(['date_from' => $today, 'date_to' => $today], true);
+            foreach ($scope->companies as $deptId => $companies) {
+                $this->assertEquals(99, $scope->score(0, 0, null, $deptId)->score);
+            }
+            $queries = DB::getQueryLog();
+            DB::disableQueryLog();
+            $this->assertCount(1, array_filter($queries, fn ($q) => str_contains($q['query'], 'unpaid_equivalent')));
+
+            return count($queries);
+        };
+
+        $one = $measure(1);
+        $this->assertLessThanOrEqual($one, $measure(20));
     }
 }

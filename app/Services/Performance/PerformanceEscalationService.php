@@ -3,7 +3,6 @@
 namespace App\Services\Performance;
 
 use App\Enums\PerformanceEscalationClosureReason;
-
 use App\Enums\PerformanceEscalationStatus;
 use App\Models\Branch;
 use App\Models\Company;
@@ -74,7 +73,7 @@ class PerformanceEscalationService
         foreach ($this->companyDepartmentPairs($companyIds) as [$companyId, $departmentId]) {
             $summary['departments']++;
 
-            $score = PerformanceScoreService::scoreFromCounts(
+            $score = PerformanceScoreService::escalationScore(
                 $taskCounts[$companyId][$departmentId] ?? 0,
                 $deficiencyCounts[$companyId][$departmentId] ?? 0,
             );
