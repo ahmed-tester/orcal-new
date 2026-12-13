@@ -66,11 +66,11 @@ class AssetFundStatementController extends Controller
 
         $depositVouchers = AssetFundStatementService::sortVouchers(
             $depositVouchers, 'deposit',
-            AssetFundStatementService::resolveSort($request->query('deposit_sort'), $depositColumns),
+            AssetFundStatementService::resolveSort('deposit', $request->query('deposit_sort'), $depositColumns),
         );
         $withdrawalVouchers = AssetFundStatementService::sortVouchers(
             $withdrawalVouchers, 'withdrawal',
-            AssetFundStatementService::resolveSort($request->query('withdrawal_sort'), $withdrawalColumns),
+            AssetFundStatementService::resolveSort('withdrawal', $request->query('withdrawal_sort'), $withdrawalColumns),
         );
 
         $vouchers = match ($filterType) {
