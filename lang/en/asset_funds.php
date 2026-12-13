@@ -155,6 +155,11 @@ return [
             'date_to'     => 'To Date',
             'filter_type' => 'Operation Type',
         ],
+        'sort' => [
+            'ascending' => 'Sort ascending',
+            'descending' => 'Sort descending',
+            'reset' => 'Restore default order',
+        ],
         'cols' => [
             'serial'               => '#',
             'contractor'           => 'Contractor Name',

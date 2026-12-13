@@ -11,6 +11,55 @@ use Illuminate\Support\Collection;
  */
 class AssetFundStatementService
 {
+    public static function resolveSort(mixed $sort, array $visible): ?string
+    {
+        if (! is_string($sort)) {
+            return null;
+        }
+
+        [$column, $direction] = array_pad(explode(':', $sort, 2), 2, null);
+
+        return $column !== 'serial' && in_array($column, $visible, true)
+            && in_array($direction, ['asc', 'desc'], true) ? $sort : null;
+    }
+
+    public static function sortVouchers(Collection $rows, string $table, ?string $sort): Collection
+    {
+        [$column, $direction] = explode(':', $sort ?? 'date:asc');
+        $collator = null;
+        if (in_array($column, ['contractor', 'company_name', 'invoice_no', 'notes', 'payee', 'reason', 'voucher_no', 'linked_deposit'], true)) {
+            $collator = new \Collator('ar');
+            $collator->setAttribute(\Collator::NUMERIC_COLLATION, \Collator::ON);
+        }
+
+        return $rows->sortBy(function (AssetFundVoucher $row) use ($column, $table, $collator) {
+            $value = match ($column) {
+                'contractor' => $row->contractor_name,
+                'company_name' => $row->party_name ?: ($row->company?->trade_name ?? $row->company?->name),
+                'gross_amount' => $table === 'deposit' ? $row->gross_amount : $row->total_amount,
+                'tax_amount' => $row->tax_amount ?? 0,
+                'net_after_tax' => $row->net_after_tax,
+                'retention_pct' => $row->retention_amount,
+                'fund_share_pct' => $row->fund_share_amount,
+                'net_after_deductions' => $row->total_amount,
+                'invoice_no' => $row->tax_invoice_number,
+                'notes' => $row->notes,
+                'payee' => $row->party_name,
+                'reason' => $row->expense_reason,
+                'amount_without_tax' => $row->amount_without_tax,
+                'voucher_no' => $row->voucher_number,
+                'linked_deposit' => $row->linkedDepositVoucher?->voucher_number,
+                default => $row->voucher_date?->getTimestamp(),
+            };
+
+            if ($collator !== null) {
+                $value = blank($value) ? null : $collator->getSortKey(trim((string) $value));
+            }
+
+            return [$value !== null, $value, $row->getKey()];
+        }, SORT_REGULAR, $direction === 'desc')->values();
+    }
+
     /**
      * All selectable columns of the deposit table, in display order.
      *
