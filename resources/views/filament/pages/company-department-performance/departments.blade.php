@@ -23,7 +23,7 @@
 
     // Score calculations for the Company Hero Card
     $available = $companyScore !== null && $companyScore->available;
-    $scoreValue = $available ? (int) $companyScore->score : null;
+    $scoreValue = $available ? $companyScore->score : null;
     $needsReview = $scoreValue !== null && $scoreValue < \App\Services\Performance\PerformanceScoreService::REVIEW_THRESHOLD;
     $scoreColor = $scoreValue !== null
         ? ($scoreValue >= 80 ? '#22c55e' : ($scoreValue >= \App\Services\Performance\PerformanceScoreService::REVIEW_THRESHOLD ? '#f59e0b' : '#ef4444'))
@@ -31,11 +31,13 @@
     $cid = (int) $this->selectedCompanyId;
 
     $statementActions = [
+        'unpaid_violations' => "openStatement('violations', 'unpaid', {$cid})",
         'overdue_tasks' => "openStatement('tasks', 'score_overdue', {$cid}, null)",
         'overdue_deficiencies' => "openStatement('deficiencies', 'score_overdue', {$cid}, null)",
     ];
 
     $deductionLabels = [
+        'unpaid_violations' => __('performance.score.deduct_unpaid_violations'),
         'overdue_tasks' => __('performance.score.deduct_overdue_tasks'),
         'overdue_deficiencies' => __('performance.score.deduct_overdue_deficiencies'),
     ];
@@ -76,7 +78,7 @@
             <!-- Score Ring Side -->
             <div class="perf-hero-score-side">
                 <x-performance.rate-ring
-                    :rate="$scoreValue"
+                    :rate="$scoreValue" precision="2"
                     :label="__('performance.score.title')"
                     :sublabel="$companyName"
                     :color="$scoreColor"
@@ -108,21 +110,25 @@
                             >
                                 <span class="perf-hero-deduction-name">{{ $deductionLabels[$d->key] ?? $d->key }}</span>
                                 <span class="perf-hero-deduction-math">
-                                    <bdi>{{ number_format($d->count) }}</bdi> × {{ $d->weight }}
+                                    @if($d->key === 'unpaid_violations')
+                                        <bdi>{{ $d->unpaid_equivalent }}</bdi> × {{ $d->weight }}
+                                    @else
+                                        <bdi>{{ number_format($d->count) }}</bdi> × {{ $d->weight }}
+                                    @endif
                                     <strong @class(['perf-hero-deduction-points', 'active' => $d->points > 0])>
-                                        −{{ number_format($d->points) }}
+                                        −{{ $d->points }}
                                     </strong>
                                 </span>
                             </button>
                         @endforeach
                     </div>
-                    @if($companyScore->deductions->every(fn ($d) => $d->points === 0))
+                    @if($companyScore->deductions->every(fn ($d) => $d->points == 0))
                         <div class="perf-hero-no-deductions">{{ __('performance.score.no_deductions') }}</div>
                     @endif
                     <div class="perf-hero-total-deduction">
                         <span>{{ __('performance.score.total_deduction') }}</span>
                         <strong @class(['perf-hero-deduction-points', 'active' => $companyScore->total_deduction > 0])>
-                            −{{ number_format($companyScore->total_deduction) }}
+                            −{{ $companyScore->total_deduction }}
                         </strong>
                     </div>
                 @endif
@@ -130,12 +136,19 @@
                     <x-heroicon-o-information-circle style="width: 14px; height: 14px; flex-shrink: 0;" />
                     <span>{{ __('performance.score.partial_note') }}</span>
                 </div>
+                @if(in_array($companyScore->violations_excluded_reason ?? null, ['branch', 'supervisor'], true))
+                    <div class="perf-hero-note">
+                        <x-heroicon-o-information-circle style="width: 14px; height: 14px; flex-shrink: 0;" />
+                        <span>{{ __('performance.score.violations_excluded_'.$companyScore->violations_excluded_reason) }}</span>
+                    </div>
+                @endif
                 <details class="perf-hero-score-rules">
                     <summary>{{ __('performance.hero.score_rules_toggle') }}</summary>
                     <ul>
                         <li>{{ __('performance.score.rules_start') }}</li>
                         <li>{{ __('performance.score.rules_task') }}</li>
                         <li>{{ __('performance.score.rules_deficiency') }}</li>
+                        <li>{{ __('performance.score.rules_violations') }}</li>
                         <li>{{ __('performance.score.rules_timing') }}</li>
                         <li>{{ __('performance.score.rules_recovery') }}</li>
                     </ul>
@@ -303,7 +316,7 @@
                 <div class="dept-card-score-row">
                     @if($row->score !== null && $row->score->available)
                         @php
-                            $deptScoreVal = (int) $row->score->score;
+                            $deptScoreVal = $row->score->score;
                             $deptNeedsReview = $deptScoreVal < \App\Services\Performance\PerformanceScoreService::REVIEW_THRESHOLD;
                             $deptScoreCol = $deptScoreVal >= 80 ? '#22c55e' : ($deptNeedsReview ? '#ef4444' : '#f59e0b');
                         @endphp

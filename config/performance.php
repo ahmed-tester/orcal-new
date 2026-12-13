@@ -2,7 +2,7 @@
 
 return [
     'diagnostics_enabled' => env('PERFORMANCE_DIAGNOSTICS_ENABLED', true),
-    'cache_enabled' => env('PERFORMANCE_CACHE_ENABLED', true),
+    'cache_enabled' => false,
     'cache_store' => env('PERFORMANCE_CACHE_STORE'),
     'cache_ttl_seconds' => 60,
     'cache_refresh_cooldown_seconds' => 5,

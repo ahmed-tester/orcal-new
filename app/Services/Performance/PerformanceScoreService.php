@@ -34,8 +34,12 @@ class PerformanceScoreService
 
     public const OVERDUE_DEFICIENCY_WEIGHT = 2;
 
+    public const UNPAID_VIOLATION_WEIGHT = 2;
+
     /** Version of the calculation rules, stored on every escalation open snapshot. */
-    public const RULES_VERSION = 'operational-v1';
+    public const ESCALATION_VERSION = 'operational-v1';
+
+    public const RULES_VERSION = 'operational-v2';
 
     /**
      * Score for the requested scope: the whole authorized report scope, one
@@ -48,7 +52,8 @@ class PerformanceScoreService
         ?int $companyId = null,
         int|string|null $departmentId = null,
         bool $includeTasks = true,
-        bool $includeDeficiencies = true
+        bool $includeDeficiencies = true,
+        ?ViolationScoreScope $scope = null
     ): object {
         $user = auth()->user();
         $authorizedCompanyIds = CompanyDepartmentPerformanceService::getAuthorizedCompanyIds($user);
@@ -58,6 +63,8 @@ class PerformanceScoreService
                 'available' => false,
                 'score' => null,
                 'total_deduction' => 0,
+                'violations_included' => false,
+                'violations_excluded_reason' => null,
                 'is_partial' => true,
                 'rules_version' => self::RULES_VERSION,
                 'deductions' => collect(),
@@ -72,11 +79,22 @@ class PerformanceScoreService
             $scopedCompanyIds = array_values(array_intersect($scopedCompanyIds, [$companyId]));
         }
 
+        $scope ??= ViolationScoreScope::load($filters, is_numeric($departmentId));
+        if (is_numeric($departmentId)) {
+            $departmentScope = $scope->subtreeIds((int) $departmentId);
+            $coveredIds = $scope->companies[(int) $departmentId] ?? [];
+            $scopedCompanyIds = array_values(array_intersect($scopedCompanyIds, $coveredIds));
+        } else {
+            $departmentScope = $departmentId;
+        }
+
         if ($scopedCompanyIds === []) {
             return (object) [
                 'available' => false,
                 'score' => null,
                 'total_deduction' => 0,
+                'violations_included' => false,
+                'violations_excluded_reason' => null,
                 'is_partial' => true,
                 'rules_version' => self::RULES_VERSION,
                 'deductions' => collect(),
@@ -92,13 +110,13 @@ class PerformanceScoreService
             : null;
 
         $taskCount = $includeTasks
-            ? self::scopeCount(self::overdueTasksByScope($scopedCompanyIds, $branchId, $teamIds), $companyId, $departmentId)
+            ? self::scopeCount(self::overdueTasksByScope($scopedCompanyIds, $branchId, $teamIds), $companyId, $departmentScope)
             : 0;
         $deficiencyCount = $includeDeficiencies
-            ? self::scopeCount(self::overdueDeficienciesByScope($scopedCompanyIds, $branchId, $teamIds), $companyId, $departmentId)
+            ? self::scopeCount(self::overdueDeficienciesByScope($scopedCompanyIds, $branchId, $teamIds), $companyId, $departmentScope)
             : 0;
 
-        $result = self::scoreFromCounts($taskCount, $deficiencyCount);
+        $result = $scope->score($taskCount, $deficiencyCount, $companyId, $departmentId);
 
         if (! ($includeTasks && $includeDeficiencies)) {
             $result->available = false;
@@ -109,10 +127,27 @@ class PerformanceScoreService
     }
 
     /**
-     * Build the score object from the aggregated overdue counts.
+     * Operational score snapshot used exclusively for automatic escalation (tasks & deficiencies only).
      */
-    public static function scoreFromCounts(int $taskCount, int $deficiencyCount): object
+    public static function escalationScore(int $taskCount, int $deficiencyCount): object
     {
+        $score = self::scoreFromCounts($taskCount, $deficiencyCount, null, true);
+        $score->rules_version = self::ESCALATION_VERSION;
+
+        return $score;
+    }
+
+    /**
+     * Build the score object from the aggregated overdue counts and optional unpaid violations.
+     */
+    public static function scoreFromCounts(
+        int $taskCount,
+        int $deficiencyCount,
+        ?float $violationUnpaidEquivalent = null,
+        bool $available = true,
+        ?int $unpaidViolationCount = null,
+        ?string $violationsExcludedReason = null
+    ): object {
         $deductions = collect([
             (object) [
                 'key' => 'overdue_tasks',
@@ -128,12 +163,30 @@ class PerformanceScoreService
             ],
         ]);
 
-        $totalDeduction = (int) $deductions->sum('points');
+        $violationsIncluded = $violationUnpaidEquivalent !== null && $available;
+        if ($violationsIncluded) {
+            $unpaidEquivalent = round($violationUnpaidEquivalent, 2);
+            $violationPoints = round($violationUnpaidEquivalent * self::UNPAID_VIOLATION_WEIGHT, 2);
+            $deductions->push((object) [
+                'key' => 'unpaid_violations',
+                'count' => $unpaidViolationCount ?? 0,
+                'unpaid_equivalent' => $unpaidEquivalent == (int) $unpaidEquivalent ? (int) $unpaidEquivalent : $unpaidEquivalent,
+                'weight' => self::UNPAID_VIOLATION_WEIGHT,
+                'points' => $violationPoints == (int) $violationPoints ? (int) $violationPoints : $violationPoints,
+            ]);
+        }
+
+        $totalDeduction = round((float) $deductions->sum('points'), 2);
+        $normalizedTotal = $totalDeduction == (int) $totalDeduction ? (int) $totalDeduction : $totalDeduction;
+        $value = max(0.0, round(self::FULL_SCORE - $totalDeduction, 2));
+        $normalizedScore = $value == (int) $value ? (int) $value : $value;
 
         return (object) [
-            'available' => true,
-            'score' => max(0, self::FULL_SCORE - $totalDeduction),
-            'total_deduction' => $totalDeduction,
+            'available' => $available,
+            'score' => $available ? $normalizedScore : null,
+            'total_deduction' => $normalizedTotal,
+            'violations_included' => $violationsIncluded,
+            'violations_excluded_reason' => $violationsExcludedReason,
             'is_partial' => true,
             'rules_version' => self::RULES_VERSION,
             'deductions' => $deductions,
@@ -236,13 +289,16 @@ class PerformanceScoreService
      * aggregated queries use 0 as the department bucket for records without
      * a department, which maps to the "unassigned" pseudo department.
      */
-    private static function scopeCount(Collection $rows, ?int $companyId, int|string|null $departmentId): int
+    private static function scopeCount(Collection $rows, ?int $companyId, int|string|array|null $departmentId): int
     {
         $rows = $companyId !== null
             ? $rows->where('company_id', $companyId)
             : $rows;
 
-        if ($departmentId !== null) {
+        if (is_array($departmentId)) {
+            $buckets = array_values(array_unique(array_map('intval', $departmentId)));
+            $rows = $rows->whereIn('department_id', $buckets);
+        } elseif ($departmentId !== null) {
             $bucket = $departmentId === 'unassigned' ? 0 : (int) $departmentId;
             $rows = $rows->where('department_id', $bucket);
         }

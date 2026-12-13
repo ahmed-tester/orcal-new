@@ -30,6 +30,7 @@ use App\Services\Performance\PerformanceDashboardCacheService;
 use App\Services\Performance\PerformanceDashboardDiagnostics;
 use App\Services\Performance\PerformanceDashboardReadContext;
 use App\Services\Performance\PerformanceScoreService;
+use App\Services\Performance\ViolationScoreScope;
 use Carbon\Carbon;
 use Closure;
 use Filament\Notifications\Notification;
@@ -964,16 +965,19 @@ class CompanyDepartmentPerformance extends Page
         $sorted = $rankable->sortByDesc(fn (object $row) => $row->score->score)->values();
 
         $highestScore = $sorted->first()->score->score;
-        $sharedLeaderCount = $sorted->filter(fn (object $row) => $row->score->score === $highestScore)->count();
+        $sharedLeaderCount = $sorted->filter(fn (object $row) => abs($row->score->score - $highestScore) < 0.0001)->count();
         $isSharedLead = $sharedLeaderCount > 1;
 
         $top5 = $sorted->take(5)->values();
 
         return $top5->map(function (object $dept, int $index) use ($top5, $isSharedLead) {
-            $score = (int) $dept->score->score;
-            $prevScore = $index > 0 ? (int) $top5[$index - 1]->score->score : null;
-            $pointsBehind = $prevScore !== null ? $prevScore - $score : 0;
-            $isTiedWithPrev = $index > 0 && $pointsBehind === 0;
+            $score = $dept->score->score;
+            $prevScore = $index > 0 ? $top5[$index - 1]->score->score : null;
+            $pointsBehind = $prevScore !== null ? round($prevScore - $score, 2) : 0;
+            if ($pointsBehind == (int) $pointsBehind) {
+                $pointsBehind = (int) $pointsBehind;
+            }
+            $isTiedWithPrev = $index > 0 && abs($pointsBehind) < 0.0001;
 
             return (object) [
                 'department_id' => $dept->department_id,
@@ -1216,7 +1220,7 @@ class CompanyDepartmentPerformance extends Page
                 $this->statementDepartmentId
             )->paginate(15, ['*'], 'statementPage'),
             'violations' => CompanyViolationsPerformanceService::getStatementQuery(
-                $this->filters(),
+                $this->violationStatementFilters(),
                 $this->statementType,
                 $this->statementCompanyId
             )->paginate(15, ['*'], 'statementPage'),
@@ -1321,10 +1325,29 @@ class CompanyDepartmentPerformance extends Page
     public function openDepartmentScoreStatement(string $domain, int $companyId, int $departmentId): void
     {
         abort_unless($this->operationsViewMode === self::OPERATIONS_VIEW_DEPARTMENT, 404);
-        abort_unless(in_array($domain, ['tasks', 'deficiencies'], true), 404);
+        abort_unless(in_array($domain, ['tasks', 'deficiencies', 'violations'], true), 404);
+
+        if ($domain === 'violations') {
+            abort_unless($this->departmentOverviewIncludesCompany($companyId, $departmentId), 404);
+            $this->closeDepartmentDetails();
+            $this->openStatement('violations', 'unpaid', $companyId, null);
+
+            return;
+        }
 
         $this->closeDepartmentDetails();
         $this->openStatement($domain, 'score_overdue', $companyId, $departmentId);
+    }
+
+    private function violationStatementFilters(): array
+    {
+        $filters = $this->filters();
+        if ($this->activeOverviewTab === 'summary' && is_numeric($this->summaryDepartmentId)) {
+            $scope = ViolationScoreScope::load($filters, true);
+            $filters['company_id'] = ($scope->companies[(int) $this->summaryDepartmentId] ?? []) ?: [0];
+        }
+
+        return $filters;
     }
 
     private function isDepartmentOverviewScoreStatement(string $domain, string $type, mixed $departmentId): bool

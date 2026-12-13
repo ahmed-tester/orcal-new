@@ -276,6 +276,11 @@
         .af-table-wrapper { overflow-x: auto; margin-bottom: 1.5rem; border-radius: 0.5rem; border: 1px solid #cbd5e1; }
         .af-table { width: 100%; border-collapse: collapse; font-size: .8125rem; }
         .af-table th { background: #e2e8f0; padding: .6rem .65rem; font-size: .75rem; font-weight: 800; color: #1e293b; border: 1px solid #cbd5e1; text-align: center; white-space: normal; }
+        .af-table .af-sort { display: flex; align-items: center; justify-content: center; gap: .25rem; width: 100%; cursor: pointer; font: inherit; color: inherit; text-align: center; }
+        .af-table .af-sort svg { flex: none; width: .95rem; height: .95rem; opacity: .42; }
+        .af-table .af-sort:hover svg, .af-table .af-sort:focus-visible svg, .af-table th[aria-sort] svg { opacity: 1; }
+        .af-table th[aria-sort] svg { color: #0369a1; }
+        .dark .af-table th[aria-sort] svg { color: #7dd3fc; }
         .dark .af-table th { background: #334155; color: #f8fafc; border-color: #475569; }
         .af-table td { padding: .55rem .65rem; border: 1px solid #e2e8f0; text-align: center; color: #0f172a; }
         .dark .af-table td { border-color: #334155; color: #e2e8f0; }
@@ -610,9 +615,10 @@
                         <table class="af-table">
                             <thead>
                                 <tr>
-                                    @foreach ($depKeys as $key)
-                                        <th @if (! empty($depCols[$key]['width'])) style="width:{{ $depCols[$key]['width'] }}" @endif>{{ $depCols[$key]['label'] }}</th>
-                                    @endforeach
+                                    @include('filament.pages.partials.asset-fund-sort-headers', [
+                                        'table' => 'deposit', 'keys' => $depKeys, 'columns' => $depCols,
+                                        'sort' => $this->active_deposit_sort,
+                                    ])
                                 </tr>
                             </thead>
                             <tbody>
@@ -662,9 +668,10 @@
                         <table class="af-table">
                             <thead>
                                 <tr>
-                                    @foreach ($wthKeys as $key)
-                                        <th @if (! empty($wthCols[$key]['width'])) style="width:{{ $wthCols[$key]['width'] }}" @endif>{{ $wthCols[$key]['label'] }}</th>
-                                    @endforeach
+                                    @include('filament.pages.partials.asset-fund-sort-headers', [
+                                        'table' => 'withdrawal', 'keys' => $wthKeys, 'columns' => $wthCols,
+                                        'sort' => $this->active_withdrawal_sort,
+                                    ])
                                 </tr>
                             </thead>
                             <tbody>

@@ -288,6 +288,8 @@ class CompanyComplianceAndViolationsPerformanceTest extends TestCase
         $this->assertEquals(4000.0, $stats['totals']['remaining']);
         $this->assertSame(1, $stats['totals']['payment_count']);
         $this->assertSame(0, $stats['totals']['fully_paid_count']);
+        $this->assertSame(2, $stats['totals']['eligible_rate_count']);
+        $this->assertEquals(20.0, $stats['totals']['average_payment_rate']);
 
         // Stages
         $this->assertSame(1, $stats['stages']['objection']['count']);
@@ -377,6 +379,109 @@ class CompanyComplianceAndViolationsPerformanceTest extends TestCase
         $this->assertSame([$company->id], CompanyViolationsPerformanceService::getStatementQuery([])->pluck('company_id')->all());
         $this->assertSame(0, CompanyViolationsPerformanceService::getStatementQuery([], 'all', $otherCompany->id)->count());
         $this->assertSame(0, CompanyViolationsPerformanceService::getStats(['company_id' => [$otherCompany->id]])['totals']['count']);
+    }
+
+    public function test_violations_average_payment_rate_drops_with_unpaid_and_rises_with_partial_payments(): void
+    {
+        $super = $this->createUser(UserType::SUPER_ADMIN);
+        $this->actingAs($super);
+
+        $company = $this->createCompany();
+        $cat = ViolationCategory::create(['name' => 'Municipal']);
+        $type = ViolationType::create(['violation_category_id' => $cat->id, 'name' => 'Compliance']);
+        $today = Carbon::today()->toDateString();
+
+        $createViolation = fn (float $amount, float $paid, ViolationPaymentStatus $status): Violation => Violation::create([
+            'company_id' => $company->id,
+            'violation_category_id' => $cat->id,
+            'violation_type_id' => $type->id,
+            'issuing_authority' => 'Municipality',
+            'violation_amount' => $amount,
+            'paid_amount' => $paid,
+            'remaining_amount' => max(0, $amount - $paid),
+            'stage' => ViolationStage::GRACE->value,
+            'payment_status' => $status->value,
+            'violation_date' => $today,
+        ]);
+
+        // Zero/negative amount violations are excluded from both numerator and denominator.
+        $createViolation(0, 0, ViolationPaymentStatus::UNPAID);
+        $createViolation(-50, 0, ViolationPaymentStatus::UNPAID);
+        $emptyRate = CompanyViolationsPerformanceService::getStats(['company_id' => [$company->id]]);
+        $this->assertSame(0, $emptyRate['totals']['eligible_rate_count']);
+        $this->assertNull($emptyRate['totals']['average_payment_rate']);
+
+        // 8 fully paid + 2 unpaid = 80.0%
+        for ($i = 0; $i < 8; $i++) {
+            $createViolation(1000, 1000, ViolationPaymentStatus::PAID);
+        }
+        $initialUnpaid = [];
+        for ($i = 0; $i < 2; $i++) {
+            $initialUnpaid[] = $createViolation(1000, 0, ViolationPaymentStatus::UNPAID);
+        }
+        $stats = CompanyViolationsPerformanceService::getStats(['company_id' => [$company->id]]);
+        $this->assertSame(10, $stats['totals']['eligible_rate_count']);
+        $this->assertEquals(80.0, $stats['totals']['average_payment_rate']);
+
+        // Adding 6 unpaid violations (8 of 16) drops rate to 50.0%
+        $extra = [];
+        for ($i = 0; $i < 6; $i++) {
+            $extra[] = $createViolation(1000, 0, ViolationPaymentStatus::UNPAID);
+        }
+        $stats = CompanyViolationsPerformanceService::getStats(['company_id' => [$company->id]]);
+        $this->assertEquals(50.0, $stats['totals']['average_payment_rate']);
+
+        // Paying half of 4 of those unpaid violations raises rate to 62.5%
+        foreach (array_slice($extra, 0, 4) as $violation) {
+            $violation->update(['paid_amount' => 500, 'remaining_amount' => 500, 'payment_status' => ViolationPaymentStatus::PARTIAL->value]);
+        }
+        $stats = CompanyViolationsPerformanceService::getStats(['company_id' => [$company->id]]);
+        $this->assertEquals(62.5, $stats['totals']['average_payment_rate']);
+
+        // Completing those 4 raises rate to 75.0%
+        foreach (array_slice($extra, 0, 4) as $violation) {
+            $violation->update(['paid_amount' => 1000, 'remaining_amount' => 0, 'payment_status' => ViolationPaymentStatus::PAID->value]);
+        }
+        $stats = CompanyViolationsPerformanceService::getStats(['company_id' => [$company->id]]);
+        $this->assertEquals(75.0, $stats['totals']['average_payment_rate']);
+
+        // Completing all remaining unpaid violations raises rate to 100.0%
+        foreach (array_merge($initialUnpaid, array_slice($extra, 4, 2)) as $violation) {
+            $violation->update(['paid_amount' => 1000, 'remaining_amount' => 0, 'payment_status' => ViolationPaymentStatus::PAID->value]);
+        }
+        $stats = CompanyViolationsPerformanceService::getStats(['company_id' => [$company->id]]);
+        $this->assertEquals(100.0, $stats['totals']['average_payment_rate']);
+
+        // Equal weight across different amounts, overpayment capped at 100%, negative paid clamped at 0%
+        $companyB = $this->createCompany();
+        Violation::create([
+            'company_id' => $companyB->id,
+            'violation_category_id' => $cat->id,
+            'violation_type_id' => $type->id,
+            'issuing_authority' => 'Municipality',
+            'violation_amount' => 100,
+            'paid_amount' => 150,
+            'remaining_amount' => 0,
+            'stage' => ViolationStage::GRACE->value,
+            'payment_status' => ViolationPaymentStatus::PAID->value,
+            'violation_date' => $today,
+        ]);
+        $second = Violation::create([
+            'company_id' => $companyB->id,
+            'violation_category_id' => $cat->id,
+            'violation_type_id' => $type->id,
+            'issuing_authority' => 'Municipality',
+            'violation_amount' => 900,
+            'paid_amount' => 450,
+            'remaining_amount' => 450,
+            'stage' => ViolationStage::GRACE->value,
+            'payment_status' => ViolationPaymentStatus::PARTIAL->value,
+            'violation_date' => $today,
+        ]);
+        $this->assertEquals(75.0, CompanyViolationsPerformanceService::getStats(['company_id' => [$companyB->id]])['totals']['average_payment_rate']);
+
+        $second->update(['paid_amount' => -25, 'remaining_amount' => 925, 'payment_status' => ViolationPaymentStatus::UNPAID->value]);
+        $this->assertEquals(50.0, CompanyViolationsPerformanceService::getStats(['company_id' => [$companyB->id]])['totals']['average_payment_rate']);
     }
 
     private function createUser(UserType $type = UserType::SAUDI_EMPLOYEE): User

@@ -4,7 +4,6 @@ namespace App\Services\Performance;
 
 use App\Enums\TaskStatus;
 use App\Filament\Resources\ForeignEmployees\ForeignEmployeeResource;
-
 use App\Filament\Resources\SaudiEmployees\SaudiEmployeeResource;
 use App\Models\Company;
 use App\Models\Department;
@@ -174,7 +173,7 @@ class CompanyDepartmentPerformanceService
         if ($departmentId === 'unassigned' || $departmentId === 0) {
             $employeesCountQuery->whereNull('department_id');
         } elseif ($departmentId !== null) {
-            $employeesCountQuery->where('department_id', (int) $departmentId);
+            $employeesCountQuery->whereIn('department_id', ViolationScoreScope::subtreeDepartmentIdsFor((int) $departmentId));
         }
 
         return (object) [
@@ -193,7 +192,8 @@ class CompanyDepartmentPerformanceService
                     ->orWhereHas('executor', fn (Builder $e) => $e->whereNull('employees.department_id'));
             });
         } elseif ($departmentId !== null) {
-            $query->whereHas('executor', fn (Builder $e) => $e->where('employees.department_id', (int) $departmentId));
+            $ids = ViolationScoreScope::subtreeDepartmentIdsFor((int) $departmentId);
+            $query->whereHas('executor', fn (Builder $e) => $e->whereIn('employees.department_id', $ids));
         }
     }
 
@@ -205,7 +205,8 @@ class CompanyDepartmentPerformanceService
                     ->orWhereHas('responsibleEmployee', fn (Builder $e) => $e->whereNull('employees.department_id'));
             });
         } elseif ($departmentId !== null) {
-            $query->whereHas('responsibleEmployee', fn (Builder $e) => $e->where('employees.department_id', (int) $departmentId));
+            $ids = ViolationScoreScope::subtreeDepartmentIdsFor((int) $departmentId);
+            $query->whereHas('responsibleEmployee', fn (Builder $e) => $e->whereIn('employees.department_id', $ids));
         }
     }
 
@@ -214,7 +215,7 @@ class CompanyDepartmentPerformanceService
         if ($departmentId === 'unassigned' || $departmentId === 0) {
             $query->whereNull('employees.department_id');
         } elseif ($departmentId !== null) {
-            $query->where('employees.department_id', (int) $departmentId);
+            $query->whereIn('employees.department_id', ViolationScoreScope::subtreeDepartmentIdsFor((int) $departmentId));
         }
     }
 
@@ -391,7 +392,9 @@ class CompanyDepartmentPerformanceService
         // 5. Overdue open counters feeding the operational score, grouped by department
         [$overdueTaskCounts, $overdueDeficiencyCounts] = self::overdueScoreCounts($companyId, $branchId, $teamIds);
 
-        // Fetch registered departments
+        $scope = ViolationScoreScope::load(['company_id' => [$companyId]] + $filters, true);
+
+        // Fetch registered Layer 3 departments linked directly to this company
         $departments = Department::query()
             ->where(function (Builder $q) use ($companyId) {
                 $q->where('company_id', $companyId)
@@ -416,7 +419,8 @@ class CompanyDepartmentPerformanceService
             $employeesCount = (int) ($employeesCountMap[$did] ?? 0);
             $overdueTasks = (int) ($overdueTaskCounts[(int) $did] ?? 0);
             $overdueDeficiencies = (int) ($overdueDeficiencyCounts[(int) $did] ?? 0);
-            $isRankable = $employeesCount > 0 || $overdueTasks > 0 || $overdueDeficiencies > 0;
+            $score = $scope->score($overdueTasks, $overdueDeficiencies, $companyId, $did);
+            $isRankable = $score->available && ($employeesCount > 0 || $overdueTasks > 0 || $overdueDeficiencies > 0 || $scope->hasViolations($companyId, $did));
 
             $displayName = $department->parent
                 ? "{$department->name} ({$department->parent->name})"
@@ -428,7 +432,7 @@ class CompanyDepartmentPerformanceService
                 'is_unassigned' => false,
                 'is_team_scope' => $isSupervisor,
                 'is_rankable' => $isRankable,
-                'score' => $isRankable ? PerformanceScoreService::scoreFromCounts($overdueTasks, $overdueDeficiencies) : null,
+                'score' => $isRankable ? $score : null,
                 ...self::metrics($srv, $def, $tsk),
                 'employees_count' => $employeesCount,
             ]);
@@ -465,11 +469,9 @@ class CompanyDepartmentPerformanceService
     /**
      * Department-centric operational overview across the authorized companies.
      *
-     * One card per department with visible data. The company scope of a
-     * department follows its type: a single-company department uses its own
-     * company, a shared one uses its linked companies, and a standalone global
-     * department uses every scoped company where its employees have data.
-     * Overdue counters are collected once and fed to scoreFromCounts().
+     * Active departments use their directly linked companies and deduplicated
+     * active-descendant coverage (rolling up employees, overdue tasks,
+     * overdue deficiencies, operational rates, and unpaid violations).
      *
      * @return Collection<int, object>
      */
@@ -489,9 +491,9 @@ class CompanyDepartmentPerformanceService
         $branchId = self::resolveBranchId($filters, $user);
         $teamIds = self::isSupervisorViewer($user) ? self::supervisorTeamIds($user, $startDate, $endDate) : null;
 
-        // [department_id][company_id] => count
-        $cells = [];
-        $add = static function (array &$cells, int $departmentId, int $companyId, string $key, int $count): void {
+        // Direct [department_id][company_id] => count
+        $directCells = [];
+        $addDirect = static function (array &$cells, int $departmentId, int $companyId, string $key, int $count): void {
             if ($departmentId === 0) {
                 return;
             }
@@ -508,29 +510,71 @@ class CompanyDepartmentPerformanceService
             ->selectRaw('company_id, department_id, COUNT(*) as count')
             ->groupBy('company_id', 'department_id')
             ->get()
-            ->each(function ($row) use (&$cells, $add) {
-                $add($cells, (int) $row->department_id, (int) $row->company_id, 'employees', (int) $row->count);
+            ->each(function ($row) use (&$directCells, $addDirect) {
+                $addDirect($directCells, (int) $row->department_id, (int) $row->company_id, 'employees', (int) $row->count);
             });
 
         PerformanceScoreService::overdueTasksByScope($scopedCompanyIds, $branchId, $teamIds)
-            ->each(function ($row) use (&$cells, $add) {
-                $add($cells, (int) $row->department_id, (int) $row->company_id, 'tasks', (int) $row->count);
+            ->each(function ($row) use (&$directCells, $addDirect) {
+                $addDirect($directCells, (int) $row->department_id, (int) $row->company_id, 'tasks', (int) $row->count);
             });
 
         PerformanceScoreService::overdueDeficienciesByScope($scopedCompanyIds, $branchId, $teamIds)
-            ->each(function ($row) use (&$cells, $add) {
-                $add($cells, (int) $row->department_id, (int) $row->company_id, 'deficiencies', (int) $row->count);
+            ->each(function ($row) use (&$directCells, $addDirect) {
+                $addDirect($directCells, (int) $row->department_id, (int) $row->company_id, 'deficiencies', (int) $row->count);
             });
+
+        $violationScope = ViolationScoreScope::load($filters, true);
+        $cells = [];
+        foreach ($violationScope->subtreeDepartmentIds as $deptId => $subtreeIds) {
+            $allowedIds = $violationScope->companies[$deptId] ?? [];
+            if ($allowedIds === []) {
+                continue;
+            }
+
+            foreach ($allowedIds as $cid) {
+                $employees = 0;
+                $tasks = 0;
+                $deficiencies = 0;
+
+                foreach ($subtreeIds as $subId) {
+                    $direct = $directCells[$subId][$cid] ?? null;
+                    if ($direct !== null) {
+                        $employees += (int) ($direct['employees'] ?? 0);
+                        $tasks += (int) ($direct['tasks'] ?? 0);
+                        $deficiencies += (int) ($direct['deficiencies'] ?? 0);
+                    }
+                }
+
+                $hasViolations = $violationScope->hasViolations($cid);
+                if ($employees > 0 || $tasks > 0 || $deficiencies > 0 || $hasViolations) {
+                    $cells[$deptId][$cid] = [
+                        'employees' => $employees,
+                        'tasks' => $tasks,
+                        'deficiencies' => $deficiencies,
+                        'violations' => $hasViolations,
+                    ];
+                }
+            }
+        }
 
         if ($cells === []) {
             return collect();
         }
 
+        $queryDepartmentIds = [];
+        foreach (array_keys($cells) as $deptId) {
+            foreach ($violationScope->subtreeIds($deptId) as $subId) {
+                $queryDepartmentIds[$subId] = true;
+            }
+        }
+        $queryDepartmentIds = array_keys($queryDepartmentIds);
+
         $serviceRates = self::selectServiceMetrics(
             self::servicesAggregateQuery($scopedCompanyIds, $branchId, $teamIds)
                 ->join('employees as executor_emp', 'service_transactions.executed_by', '=', 'executor_emp.id')
                 ->selectRaw('service_transactions.company_id, executor_emp.department_id')
-                ->whereIn('executor_emp.department_id', array_keys($cells)),
+                ->whereIn('executor_emp.department_id', $queryDepartmentIds),
             $startDate,
             $endDate,
         )->groupBy('service_transactions.company_id', 'executor_emp.department_id')->get()->groupBy('department_id');
@@ -538,7 +582,7 @@ class CompanyDepartmentPerformanceService
         $taskRates = self::selectTaskMetrics(
             self::tasksAggregateQuery($scopedCompanyIds, $branchId, $teamIds)
                 ->selectRaw('COALESCE(task_assignment_items.company_id, employees.company_id) as company_id, employees.department_id')
-                ->whereIn('employees.department_id', array_keys($cells)),
+                ->whereIn('employees.department_id', $queryDepartmentIds),
             $startDate,
             $endDate,
         )->groupBy(DB::raw('COALESCE(task_assignment_items.company_id, employees.company_id)'), 'employees.department_id')->get()->groupBy('department_id');
@@ -554,21 +598,23 @@ class CompanyDepartmentPerformanceService
             ->get(['id', 'trade_name', 'trade_name_en'])
             ->mapWithKeys(fn (Company $company) => [$company->id => $company->trade_name ?: ($company->trade_name_en ?: __('performance.fallback.company', ['id' => $company->id]))]);
 
-        $rows = $departments->map(function (Department $department) use ($cells, $scopedCompanyIds, $companyNames, $serviceRates, $taskRates) {
+        $rows = $departments->map(function (Department $department) use ($violationScope, $cells, $companyNames, $serviceRates, $taskRates) {
+            $affiliatedCompanyIds = $department->getAssignedCompanyIds();
             $scope = match (true) {
-                ! $department->is_global => 'single',
-                $department->companies->isNotEmpty() => 'shared',
-                default => 'group',
+                $affiliatedCompanyIds === [] => 'group',
+                count($affiliatedCompanyIds) > 1 || $department->is_global => 'shared',
+                default => 'single',
             };
-            $affiliatedCompanyIds = $scope === 'single' ? [(int) $department->company_id] : $department->companies->modelKeys();
-            $allowedCompanyIds = $scope === 'group' ? $scopedCompanyIds : array_intersect($scopedCompanyIds, $affiliatedCompanyIds);
+            $allowedCompanyIds = $violationScope->companies[$department->id] ?? [];
+            $subtreeIds = $violationScope->subtreeIds($department->id);
 
             $breakdown = collect($cells[$department->id])
                 ->only($allowedCompanyIds)
-                ->map(function (array $cell, int|string $companyId) use ($companyNames) {
+                ->map(function (array $cell, int|string $companyId) use ($companyNames, $violationScope) {
                     $employees = (int) ($cell['employees'] ?? 0);
                     $tasks = (int) ($cell['tasks'] ?? 0);
                     $deficiencies = (int) ($cell['deficiencies'] ?? 0);
+                    $hasViolations = ! empty($cell['violations']);
 
                     return (object) [
                         'company_id' => (int) $companyId,
@@ -576,12 +622,17 @@ class CompanyDepartmentPerformanceService
                         'employees_count' => $employees,
                         'overdue_tasks' => $tasks,
                         'overdue_deficiencies' => $deficiencies,
-                        'is_rankable' => $employees > 0 || $tasks > 0 || $deficiencies > 0,
-                        'score' => PerformanceScoreService::scoreFromCounts($tasks, $deficiencies),
+                        'is_rankable' => $employees > 0 || $tasks > 0 || $deficiencies > 0 || $hasViolations,
+                        'score' => $violationScope->score($tasks, $deficiencies, (int) $companyId),
                     ];
                 })
                 ->filter(fn (object $row) => $row->is_rankable)
-                ->sortBy([['score.score', 'asc'], ['company_name', 'asc'], ['company_id', 'asc']])
+                ->sortBy([
+                    fn (object $a, object $b) => ($a->score->available ? 0 : 1) <=> ($b->score->available ? 0 : 1),
+                    fn (object $a, object $b) => ($a->score->score ?? 999) <=> ($b->score->score ?? 999),
+                    fn (object $a, object $b) => strcmp($a->company_name, $b->company_name),
+                    fn (object $a, object $b) => $a->company_id <=> $b->company_id,
+                ])
                 ->values();
 
             if ($breakdown->isEmpty()) {
@@ -590,8 +641,12 @@ class CompanyDepartmentPerformanceService
 
             $tasks = (int) $breakdown->sum('overdue_tasks');
             $deficiencies = (int) $breakdown->sum('overdue_deficiencies');
-            $services = $serviceRates->get($department->id, collect())->whereIn('company_id', $allowedCompanyIds);
-            $taskMetrics = $taskRates->get($department->id, collect())->whereIn('company_id', $allowedCompanyIds);
+            $services = collect($subtreeIds)
+                ->flatMap(fn (int $subId) => $serviceRates->get($subId, collect()))
+                ->whereIn('company_id', $allowedCompanyIds);
+            $taskMetrics = collect($subtreeIds)
+                ->flatMap(fn (int $subId) => $taskRates->get($subId, collect()))
+                ->whereIn('company_id', $allowedCompanyIds);
 
             return (object) [
                 'department_id' => $department->id,
@@ -604,14 +659,15 @@ class CompanyDepartmentPerformanceService
                 'overdue_deficiencies' => $deficiencies,
                 'on_time_rate' => self::percentage((int) $services->sum('on_time_completed'), (int) $services->sum('dated_completed')),
                 'task_completion_rate' => self::percentage((int) $taskMetrics->sum('task_due_completed'), (int) $taskMetrics->sum('task_due_in_period')),
-                'score' => PerformanceScoreService::scoreFromCounts($tasks, $deficiencies),
+                'score' => $violationScope->score($tasks, $deficiencies, null, $department->id),
                 'lowest_company' => $breakdown->first(),
             ];
         })->filter();
 
         return $rows
             ->sortBy([
-                fn (object $a, object $b) => $a->score->score <=> $b->score->score,
+                fn (object $a, object $b) => ($a->score->available ? 0 : 1) <=> ($b->score->available ? 0 : 1),
+                fn (object $a, object $b) => ($a->score->score ?? 999) <=> ($b->score->score ?? 999),
                 fn (object $a, object $b) => strcmp($a->department_name, $b->department_name),
             ])
             ->values();
@@ -824,7 +880,8 @@ class CompanyDepartmentPerformanceService
                     ->orWhereHas('executor', fn (Builder $e) => $e->whereNull('employees.department_id'));
             });
         } elseif ($departmentId) {
-            $query->whereHas('executor', fn (Builder $e) => $e->where('employees.department_id', (int) $departmentId));
+            $ids = ViolationScoreScope::subtreeDepartmentIdsFor((int) $departmentId);
+            $query->whereHas('executor', fn (Builder $e) => $e->whereIn('employees.department_id', $ids));
         }
 
         match ($type) {
@@ -884,7 +941,8 @@ class CompanyDepartmentPerformanceService
                     ->orWhereHas('responsibleEmployee', fn (Builder $e) => $e->whereNull('employees.department_id'));
             });
         } elseif ($departmentId) {
-            $query->whereHas('responsibleEmployee', fn (Builder $e) => $e->where('employees.department_id', (int) $departmentId));
+            $ids = ViolationScoreScope::subtreeDepartmentIdsFor((int) $departmentId);
+            $query->whereHas('responsibleEmployee', fn (Builder $e) => $e->whereIn('employees.department_id', $ids));
         }
 
         return $query->orderByDesc('unified_deficiency_tasks.id');
@@ -915,7 +973,7 @@ class CompanyDepartmentPerformanceService
         } elseif ($departmentId === 'unassigned' || $departmentId === 0) {
             $query->whereNull('employees.department_id');
         } elseif ($departmentId) {
-            $query->where('employees.department_id', (int) $departmentId);
+            $query->whereIn('employees.department_id', ViolationScoreScope::subtreeDepartmentIdsFor((int) $departmentId));
         }
 
         match ($type) {

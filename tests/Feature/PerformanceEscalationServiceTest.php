@@ -327,7 +327,7 @@ class PerformanceEscalationServiceTest extends TestCase
         $this->assertSame(PerformanceEscalationService::RULE_DEPARTMENT_OPERATIONAL, $openCase->rule_key);
         $this->assertSame('64.00', $openCase->score_at_open);
         $this->assertSame(65, $openCase->threshold);
-        $this->assertSame(PerformanceScoreService::RULES_VERSION, $openCase->rules_version);
+        $this->assertSame(PerformanceScoreService::ESCALATION_VERSION, $openCase->rules_version);
 
         // Recovery on the next run: 8 overdue items = score 68.
         TaskAssignmentItem::query()->latest('id')->first()->delete();
@@ -407,7 +407,7 @@ class PerformanceEscalationServiceTest extends TestCase
 
         $case = PerformanceEscalation::query()->sole();
         $this->assertSame('64.00', $case->score_at_open);
-        $this->assertSame(PerformanceScoreService::RULES_VERSION, $case->rules_version);
+        $this->assertSame(PerformanceScoreService::ESCALATION_VERSION, $case->rules_version);
     }
 
     public function test_polymorphic_subject_and_rule_keys_are_separate(): void
@@ -418,7 +418,7 @@ class PerformanceEscalationServiceTest extends TestCase
         $branch = Branch::create(['company_id' => $company->id, 'name' => 'Same Id Branch']);
         $this->assertSame($department->id, $branch->id, 'Both subjects intentionally share the same numeric id.');
 
-        $score = PerformanceScoreService::scoreFromCounts(9, 0);
+        $score = PerformanceScoreService::escalationScore(9, 0);
 
         $departmentCase = $this->service()->open(
             $company->id,
@@ -471,7 +471,7 @@ class PerformanceEscalationServiceTest extends TestCase
             PerformanceEscalation::SUBJECT_DEPARTMENT,
             $departmentA->id,
             PerformanceEscalationService::RULE_DEPARTMENT_OPERATIONAL,
-            PerformanceScoreService::scoreFromCounts(9, 0),
+            PerformanceScoreService::escalationScore(9, 0),
         ));
         $this->assertSame(0, PerformanceEscalation::query()->count());
     }
@@ -502,7 +502,7 @@ class PerformanceEscalationServiceTest extends TestCase
         $this->actingAs($this->createUser(UserType::SUPER_ADMIN->value));
         $company = $this->createCompany('Duplicate Co');
         $department = $this->createDepartment('Duplicate Dept', $company->id);
-        $score = PerformanceScoreService::scoreFromCounts(9, 0);
+        $score = PerformanceScoreService::escalationScore(9, 0);
 
         $first = $this->service()->open(
             $company->id,
@@ -563,7 +563,7 @@ class PerformanceEscalationServiceTest extends TestCase
         $department = $this->createDepartment('Permission Dept', $company->id);
         $otherDepartment = $this->createDepartment('Other Dept', $otherCompany->id);
 
-        $score = PerformanceScoreService::scoreFromCounts(9, 0);
+        $score = PerformanceScoreService::escalationScore(9, 0);
 
         $case = PerformanceEscalation::create([
             'company_id' => $company->id,
@@ -712,7 +712,7 @@ class PerformanceEscalationServiceTest extends TestCase
             PerformanceEscalation::SUBJECT_DEPARTMENT,
             $department->id,
             PerformanceEscalationService::RULE_DEPARTMENT_OPERATIONAL,
-            PerformanceScoreService::scoreFromCounts(9, 0),
+            PerformanceScoreService::escalationScore(9, 0),
         );
 
         $failDelivery = true;

@@ -4,7 +4,7 @@
     $selectedDept = $this->selectedSummaryDepartment;
     $score = $summary['score'] ?? null;
     $hasActivity = (bool) ($summary['has_operational_activity'] ?? false);
-    $scoreValue = ($score && $score->available && $hasActivity) ? (int) $score->score : null;
+    $scoreValue = ($score && $score->available && $hasActivity) ? $score->score : null;
     $scoreColor = $scoreValue !== null
         ? ($scoreValue >= 80 ? '#22c55e' : ($scoreValue >= \App\Services\Performance\PerformanceScoreService::REVIEW_THRESHOLD ? '#f59e0b' : '#ef4444'))
         : 'var(--bd, #e4e8f3)';
@@ -50,7 +50,7 @@
 
         <div class="perf-summary-hero-center">
             <x-performance.rate-ring
-                :rate="$scoreValue"
+                :rate="$scoreValue" precision="2"
                 :label="__('performance.summary.operational_score')"
                 :sublabel="$scoreValue !== null ? __('performance.score.of_100') : __('performance.cards.no_data')"
                 :color="$scoreColor"
@@ -66,6 +66,11 @@
                 <span class="perf-summary-status">{{ __('performance.cards.no_data') }}</span>
             @endif
             <p class="perf-summary-score-note">{{ __('performance.summary.score_note') }}</p>
+            @if($scoreValue !== null && in_array($score->violations_excluded_reason ?? null, ['branch', 'supervisor'], true))
+                <p class="perf-summary-score-note">{{ __('performance.score.violations_excluded_'.$score->violations_excluded_reason) }}</p>
+            @elseif($scoreValue !== null && ($vioDed = $score->deductions?->firstWhere('key', 'unpaid_violations')) && $vioDed->points > 0)
+                <p class="perf-summary-score-note">{{ __('performance.score.deduct_unpaid_violations') }}: −{{ $vioDed->points }}</p>
+            @endif
         </div>
 
         <div class="perf-summary-hero-meta">
@@ -204,7 +209,7 @@
                     </div>
                     <x-performance.rate-ring
                         :rate="$c['rate']"
-                        :label="__('performance.summary.violations_paid_rate')"
+                        :label="__('performance.summary.violations_paid_rate')" precision="2"
                         :sublabel="$c['rate'] === null ? __('performance.cards.no_data') : null"
                         :action="$c['action']"
                         no-data-text="—"
@@ -480,7 +485,7 @@
                             </div>
                             <x-performance.rate-ring
                                 :rate="$v['rate']"
-                                :label="__('performance.summary.violations_paid_rate')"
+                                :label="__('performance.summary.violations_paid_rate')" precision="2"
                                 :sublabel="$v['rate'] === null ? __('performance.cards.no_data') : null"
                                 :action="$v['action']"
                                 no-data-text="—"
