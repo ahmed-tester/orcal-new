@@ -86,6 +86,35 @@ class AssetFundStatement extends Page
         'total_deposits', 'total_withdrawals', 'total_tax', 'total_retention', 'net_balance', 'gross_balance',
     ];
 
+    public ?string $depositSort = null;
+
+    public ?string $withdrawalSort = null;
+
+    public function sortTable(string $table, string $column): void
+    {
+        if (! in_array($table, ['deposit', 'withdrawal'], true)) {
+            return;
+        }
+
+        $visible = $table === 'deposit' ? $this->selected_deposit_columns : $this->selected_withdrawal_columns;
+        $property = $table.'Sort';
+        $this->{$property} = AssetFundStatementService::resolveSort(match ($this->{$property}) {
+            $column.':asc' => $column.':desc',
+            $column.':desc' => null,
+            default => $column.':asc',
+        }, $visible);
+    }
+
+    public function getActiveDepositSortProperty(): ?string
+    {
+        return AssetFundStatementService::resolveSort($this->depositSort, $this->selected_deposit_columns);
+    }
+
+    public function getActiveWithdrawalSortProperty(): ?string
+    {
+        return AssetFundStatementService::resolveSort($this->withdrawalSort, $this->selected_withdrawal_columns);
+    }
+
     public function mount(): void
     {
         if ($this->preset === 'all') {
@@ -151,7 +180,7 @@ class AssetFundStatement extends Page
             $query->whereDate('voucher_date', '<=', $this->date_to);
         }
 
-        return $query->orderBy('voucher_date')->get();
+        return AssetFundStatementService::sortVouchers($query->get(), 'deposit', $this->active_deposit_sort);
     }
 
     public function getWithdrawalVouchersProperty(): Collection
@@ -175,7 +204,7 @@ class AssetFundStatement extends Page
             $query->whereDate('voucher_date', '<=', $this->date_to);
         }
 
-        return $query->orderBy('voucher_date')->get();
+        return AssetFundStatementService::sortVouchers($query->get(), 'withdrawal', $this->active_withdrawal_sort);
     }
 
     public function getVouchersProperty(): Collection
@@ -384,7 +413,9 @@ class AssetFundStatement extends Page
             'date_to' => $this->date_to,
             'filter_type' => $this->filter_type,
             'preset' => $this->preset,
+            'deposit_sort' => $this->active_deposit_sort,
             'deposit_cols' => implode(',', $this->selected_deposit_columns),
+            'withdrawal_sort' => $this->active_withdrawal_sort,
             'withdrawal_cols' => implode(',', $this->selected_withdrawal_columns),
             'cards' => implode(',', $this->selected_cards),
         ]);

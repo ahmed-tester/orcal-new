@@ -37,8 +37,7 @@ class AssetFundStatementController extends Controller
         $baseQuery = fn () => AssetFundVoucher::with(['company', 'creator', 'linkedDepositVoucher'])
             ->where('asset_fund_id', $fund->id)
             ->when($dateFrom, fn ($q) => $q->whereDate('voucher_date', '>=', $dateFrom))
-            ->when($dateTo, fn ($q) => $q->whereDate('voucher_date', '<=', $dateTo))
-            ->orderBy('voucher_date');
+            ->when($dateTo, fn ($q) => $q->whereDate('voucher_date', '<=', $dateTo));
 
         $depositVouchers = (clone $baseQuery())
             ->where(function ($q) {
@@ -54,16 +53,6 @@ class AssetFundStatementController extends Controller
             })
             ->get();
 
-        $vouchers = match ($filterType) {
-            'deposit'    => $depositVouchers,
-            'withdrawal' => $withdrawalVouchers,
-            default      => $depositVouchers->concat($withdrawalVouchers)->sortBy('voucher_date')->values(),
-        };
-
-        $depositsSummary    = AssetFundStatementService::depositsSummary($depositVouchers);
-        $withdrawalsSummary = AssetFundStatementService::withdrawalsSummary($withdrawalVouchers);
-        $summary            = AssetFundStatementService::summary($depositVouchers, $withdrawalVouchers);
-
         // Selected columns/cards; missing parameters fall back to every available column.
         $depositColumns = AssetFundStatementService::sanitizeColumns(
             $request->query('deposit_cols'),
@@ -74,6 +63,25 @@ class AssetFundStatementController extends Controller
             $request->query('withdrawal_cols'),
             array_keys(AssetFundStatementService::withdrawalColumns()),
         );
+
+        $depositVouchers = AssetFundStatementService::sortVouchers(
+            $depositVouchers, 'deposit',
+            AssetFundStatementService::resolveSort($request->query('deposit_sort'), $depositColumns),
+        );
+        $withdrawalVouchers = AssetFundStatementService::sortVouchers(
+            $withdrawalVouchers, 'withdrawal',
+            AssetFundStatementService::resolveSort($request->query('withdrawal_sort'), $withdrawalColumns),
+        );
+
+        $vouchers = match ($filterType) {
+            'deposit'    => $depositVouchers,
+            'withdrawal' => $withdrawalVouchers,
+            default      => $depositVouchers->concat($withdrawalVouchers)->sortBy('voucher_date')->values(),
+        };
+
+        $depositsSummary    = AssetFundStatementService::depositsSummary($depositVouchers);
+        $withdrawalsSummary = AssetFundStatementService::withdrawalsSummary($withdrawalVouchers);
+        $summary            = AssetFundStatementService::summary($depositVouchers, $withdrawalVouchers);
 
         $cards = AssetFundStatementService::resolveActiveCards(
             $request->query('cards'),
