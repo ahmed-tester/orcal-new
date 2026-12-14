@@ -32,9 +32,9 @@
         <rect x="475" y="22" width="192" height="28" rx="12" fill="#4f46e5" />
         <rect x="475" y="38" width="192" height="12" fill="#4f46e5" />
         <text x="571" y="40" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="800">2. مقياس الأداء (0-100)</text>
-        <text x="571" y="71" text-anchor="middle" fill="#0f172a" font-size="12" font-weight="700">درجة القسم والمنشأة</text>
-        <text x="571" y="91" text-anchor="middle" fill="#475569" font-size="11.5">خصم 4 لكل تكليف متأخر مفتوح</text>
-        <text x="571" y="108" text-anchor="middle" fill="#64748b" font-size="10.5">وخصم نقطتين لكل نقص متأخر مفتوح</text>
+        <text x="571" y="71" text-anchor="middle" fill="#0f172a" font-size="12" font-weight="700">{{ __('documentation.walkthrough.chart.7') }}</text>
+        <text x="571" y="91" text-anchor="middle" fill="#475569" font-size="11.5">{{ __('documentation.walkthrough.chart.8') }}</text>
+        <text x="571" y="108" text-anchor="middle" fill="#64748b" font-size="10.5">{{ __('documentation.walkthrough.chart.9') }}</text>
 
         <line x1="475" y1="70" x2="442" y2="70" stroke="#64748b" stroke-width="2.5" marker-end="url(#perfArrow)" />
 
@@ -55,14 +55,14 @@
         <rect x="20" y="38" width="188" height="12" fill="#dc2626" />
         <text x="114" y="40" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="800">4. التصعيدات والقرار</text>
         <text x="114" y="71" text-anchor="middle" fill="#0f172a" font-size="12" font-weight="700">رصد التراجع وإغلاقه</text>
-        <text x="114" y="91" text-anchor="middle" fill="#475569" font-size="11.5">فحص درجة القسم عند عتبة 65</text>
-        <text x="114" y="108" text-anchor="middle" fill="#64748b" font-size="10.5">نوافذ تفاصيل وسطية منبثقة</text>
+        <text x="114" y="91" text-anchor="middle" fill="#475569" font-size="11.5">{{ __('documentation.walkthrough.chart.10') }}</text>
+        <text x="114" y="108" text-anchor="middle" fill="#64748b" font-size="10.5">{{ __('documentation.walkthrough.chart.11') }}</text>
 
         {{-- شريط الإشعارات والتصعيدات --}}
         <rect x="20" y="140" width="880" height="78" rx="14" fill="#eff6ff" stroke="#93c5fd" stroke-width="2" />
         <text x="460" y="167" text-anchor="middle" fill="#1e40af" font-size="13.5" font-weight="800">🔔 تنبيهات تراجع الأداء والتصعيدات</text>
         <text x="460" y="191" text-anchor="middle" fill="#1e3a8a" font-size="12">يفتح الفحص المجدول تصعيدًا إذا هبطت درجة قسم مؤهل داخل منشأة دون 65</text>
-        <text x="460" y="209" text-anchor="middle" fill="#1d4ed8" font-size="11.5">تُغلق الحالة عند التعافي إلى 65 فأعلى، وتُفتح كشوف الخصومات في نافذة وسطية</text>
+        <text x="460" y="209" text-anchor="middle" fill="#1d4ed8" font-size="11.5">{{ __('documentation.walkthrough.chart.12') }}</text>
 
         {{-- شريط الحوكمة والصلاحيات --}}
         <rect x="20" y="232" width="880" height="88" rx="14" fill="#f0fdf4" stroke="#86efac" stroke-width="2" />
