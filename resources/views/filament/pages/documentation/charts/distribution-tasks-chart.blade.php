@@ -3,7 +3,7 @@
     <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px dashed #cbd5e1;">
         <div>
             <div style="font-size: 16px; font-weight: 800; color: #0f172a;">📊 المخطط التوضيحي لدورة توزيع المهام والمراجعة والاعتماد</div>
-            <div style="font-size: 12.5px; color: #64748b;">الدرجة مقفلة عند الإسناد ولا تُعتمد إلا عبر المراجع المستقل، والإسناد محصور في السعوديين النشطين فقط</div>
+            <div style="font-size: 12.5px; color: #64748b;">{{ __('documentation.walkthrough.chart.0') }}</div>
         </div>
         <span style="display: inline-flex; align-items: center; padding: 4px 12px; border-radius: 9999px; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; font-size: 12px; font-weight: 800;">
             مراجعة واعتماد إلزامي
@@ -18,16 +18,16 @@
 
         {{-- Step 1 --}}
         <rect x="735" y="74" width="165" height="82" rx="12" fill="#082c50" />
-        <text x="817" y="102" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="800">1. إسناد المهمة</text>
-        <text x="817" y="122" text-anchor="middle" fill="#bfdbfe" font-size="11.5">لموظف سعودي نشط</text>
-        <text x="817" y="140" text-anchor="middle" fill="#fde68a" font-size="11">إشعار للمكلف والملاك</text>
+        <text x="817" y="102" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="800">{{ __('documentation.walkthrough.chart.1') }}</text>
+        <text x="817" y="122" text-anchor="middle" fill="#bfdbfe" font-size="11.5">{{ __('documentation.walkthrough.chart.2') }}</text>
+        <text x="817" y="140" text-anchor="middle" fill="#fde68a" font-size="11">{{ __('documentation.walkthrough.chart.3') }}</text>
 
         <line x1="735" y1="115" x2="692" y2="115" stroke="#64748b" stroke-width="2.5" marker-end="url(#distArrow)" />
 
         {{-- Step 2 --}}
         <rect x="520" y="74" width="168" height="82" rx="12" fill="#ffffff" stroke="#0369a1" stroke-width="2" />
-        <text x="604" y="102" text-anchor="middle" fill="#0369a1" font-size="13" font-weight="800">2. تنفيذ وتقديم</text>
-        <text x="604" y="122" text-anchor="middle" fill="#0f172a" font-size="11.5">الموظف يقدم للمراجعة</text>
+        <text x="604" y="102" text-anchor="middle" fill="#0369a1" font-size="13" font-weight="800">{{ __('documentation.walkthrough.chart.4') }}</text>
+        <text x="604" y="122" text-anchor="middle" fill="#0f172a" font-size="11.5">{{ __('documentation.walkthrough.chart.5') }}</text>
         <text x="604" y="140" text-anchor="middle" fill="#64748b" font-size="11">أو يصعّد عند وجود عائق</text>
 
         <line x1="520" y1="115" x2="478" y2="115" stroke="#64748b" stroke-width="2.5" marker-end="url(#distArrow)" />
@@ -52,11 +52,11 @@
         {{-- Branch 3: Transfer / Extend --}}
         <polyline points="392,176 392,196 274,196" fill="none" stroke="#2563eb" stroke-width="2.5" marker-end="url(#distArrow)" />
         <rect x="20" y="164" width="250" height="58" rx="12" fill="#eff6ff" stroke="#3b82f6" stroke-width="2" />
-        <text x="145" y="188" text-anchor="middle" fill="#1e3a8a" font-size="13" font-weight="800">🔁 تحويل أو تمديد الموعد</text>
+        <text x="145" y="188" text-anchor="middle" fill="#1e3a8a" font-size="13" font-weight="800">{{ __('documentation.walkthrough.chart.6') }}</text>
         <text x="145" y="208" text-anchor="middle" fill="#1d4ed8" font-size="11.5">تكليف جديد لموظف سعودي أو تمديد بسبب</text>
 
         {{-- Footer Note --}}
         <rect x="20" y="236" width="880" height="36" rx="10" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5" />
-        <text x="460" y="259" text-anchor="middle" fill="#334155" font-size="12" font-weight="700">🔔 الإشعارات تصل فقط للموظف المكلف النشط + ملاك منشأته + السوبر أدمن (مع استبعاد باقي المحررين)</text>
+        <text x="460" y="259" text-anchor="middle" fill="#334155" font-size="12" font-weight="700">{{ __('documentation.tasks_guide.notify') }}</text>
     </svg>
 </div>
