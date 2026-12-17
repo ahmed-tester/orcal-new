@@ -215,6 +215,15 @@ class CompanySummaryOverviewTest extends TestCase
             $table->timestamps();
         });
 
+        Schema::create('violation_transactions', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('company_id');
+            $table->foreignId('violation_id')->nullable();
+            $table->date('transaction_date');
+            $table->string('transaction_type');
+            $table->decimal('amount', 12, 2);
+        });
+
         Schema::create('violations', function (Blueprint $table) {
             $table->id();
             $table->foreignId('company_id');
@@ -845,10 +854,7 @@ class CompanySummaryOverviewTest extends TestCase
         $this->assertNull($deptSummary['cards']['violations']);
         $this->assertSame(20.0, $deptSummary['company_level']['debts']['rate']);
         $this->assertArrayHasKey('municipality', $deptSummary['company_level']['compliance']['licenses']);
-        $this->assertSame(
-            "openStatement('violations', 'unpaid')",
-            CompanySummaryOverviewService::build($filters, [$company->id])['cards']['violations']['remaining_action']
-        );
+        $this->assertNull(CompanySummaryOverviewService::build($filters, [$company->id])['cards']['violations']['rate']);
 
         // Department with an employee but zero tasks/services/deficiencies must not claim operational activity (100).
         $deptEmpty = Department::create(['company_id' => $company->id, 'name' => 'Dept Empty']);
@@ -944,7 +950,7 @@ class CompanySummaryOverviewTest extends TestCase
         $this->assertSame(1, $partialSummary['cards']['tasks_deficiencies']['overdue_deficiencies']);
     }
 
-    public function test_violations_summary_ring_and_operational_score_reflect_partial_payments(): void
+    public function test_violations_summary_ring_uses_receipts_while_score_uses_payments(): void
     {
         $user = $this->dashboardAdmin();
         $company = Company::create(['trade_name' => 'Violations Ring Co']);
@@ -985,9 +991,19 @@ class CompanySummaryOverviewTest extends TestCase
             ]);
         }
 
+        $other = Company::create(['trade_name' => 'Other']);
+        $receipt = ['company_id' => $company->id, 'transaction_date' => $today, 'transaction_type' => 'incoming', 'amount' => 1200];
+        DB::table('violation_transactions')->insert([
+            $receipt,
+            ['amount' => 10000] + $receipt,
+            ['company_id' => $other->id] + $receipt,
+            ['transaction_date' => now()->subDay()->toDateString()] + $receipt,
+            ['transaction_type' => 'outgoing'] + $receipt,
+        ]);
         $summary = CompanySummaryOverviewService::build($filters, [$company->id]);
-
-        $this->assertSame(62.5, $summary['cards']['violations']['rate']);
+        $this->assertSame(11200.0, $summary['cards']['violations']['collected']);
+        $this->assertSame(4800.0, $summary['cards']['violations']['remaining']);
+        $this->assertSame(70.0, $summary['cards']['violations']['rate']);
         $this->assertSame(16, $summary['cards']['violations']['count']);
         $this->assertSame(8, $summary['cards']['violations']['fully_paid_count']);
         $this->assertEquals(88, $summary['score']->score);
@@ -995,7 +1011,7 @@ class CompanySummaryOverviewTest extends TestCase
 
         $deptSummary = CompanySummaryOverviewService::build($filters, [$company->id], $dept->id);
         $this->assertTrue($deptSummary['has_operational_activity']);
-        $this->assertSame(62.5, $deptSummary['company_level']['violations']['rate']);
+        $this->assertSame(70.0, $deptSummary['company_level']['violations']['rate']);
         $this->assertEquals(88, $deptSummary['score']->score);
 
         Filament::setCurrentPanel(Filament::getDefaultPanel());
@@ -1003,11 +1019,13 @@ class CompanySummaryOverviewTest extends TestCase
             ->set('companyId', [(string) $company->id])
             ->set('dateFrom', $today)
             ->set('dateTo', $today)
-            ->assertSee('62.5%')
+            ->assertSee('70%')
+            ->assertSee('11,200.00')
+            ->assertSee('4,800.00')
             ->assertSee('88')
-            ->assertSee(__('performance.summary.violations_paid_rate'));
+            ->assertSee(__('performance.summary.violations_collection_rate'));
 
-        // Verify 1 fully paid + 55 unpaid => 1.79% ring & floor 0 operational score (55 * 2 = 110 > 100)
+        // Verify 1 fully paid + 55 unpaid => 0% without receipts & floor 0 operational score (55 * 2 = 110 > 100)
         $companySmall = Company::create(['trade_name' => 'Small Rate Co']);
         DB::table('violations')->insert([
             'company_id' => $companySmall->id,
@@ -1032,7 +1050,13 @@ class CompanySummaryOverviewTest extends TestCase
             ['company_id' => [$companySmall->id], 'date_from' => $today, 'date_to' => $today],
             [$companySmall->id]
         );
-        $this->assertSame(1.79, $smallSummary['cards']['violations']['rate']);
+        $this->assertSame(0.0, $smallSummary['cards']['violations']['rate']);
         $this->assertEquals(0, $smallSummary['score']->score);
+
+        DB::table('violation_transactions')->insert(['amount' => 5000] + $receipt);
+        $card = CompanySummaryOverviewService::build($filters, [$company->id])['cards']['violations'];
+        $this->assertSame(16200.0, $card['collected']);
+        $this->assertSame(100.0, $card['rate']);
+        $this->assertSame(0.0, $card['remaining']);
     }
 }

@@ -631,7 +631,7 @@ return [
             ],
             [
                 'Violations',
-                'Multiply two points by the unpaid fraction of each positive violation. Partial payment reduces the deduction. Full payment clears it. The average payment ring is separate.',
+                'Multiply two points by the unpaid fraction of each positive violation. Partial payment reduces the deduction. Full payment clears it. The collection ring compares incoming receipts with violation amounts for the period and does not affect the score.',
             ],
         ],
         'fine_scope' => 'A team supervisor or branch view counts tasks and deficiencies only. The general score also requires violation access.',

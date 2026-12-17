@@ -2,6 +2,7 @@
 
 namespace App\Services\Performance;
 
+use App\Enums\ViolationTransactionType;
 use App\Filament\Resources\Violations\Pages\ViolationsSummary;
 use App\Models\Company;
 use App\Models\Debt;
@@ -9,6 +10,9 @@ use App\Models\Employee;
 use App\Models\Payroll\PayrollRecord;
 use App\Models\ServiceTransaction;
 use App\Models\TaskAssignment;
+use App\Models\ViolationTransaction;
+use App\Services\Panel\FilterBarService;
+use App\Services\Violations\ViolationSummaryService;
 use Illuminate\Support\Facades\Gate;
 
 class CompanySummaryOverviewService
@@ -63,7 +67,7 @@ class CompanySummaryOverviewService
         if (is_numeric($departmentId)) {
             $violationFilters['company_id'] = ($scope->companies[(int) $departmentId] ?? []) ?: [0];
         }
-        $violations = $canViolations ? CompanyViolationsPerformanceService::getStats($violationFilters) : null;
+        $violations = $canViolations ? self::violationsCard($violationFilters) : null;
         $compliance = ($canEmployeeCompliance || $canCompanyCompliance)
             ? CompanyCompliancePerformanceService::getStats($filters, null, $departmentId)
             : null;
@@ -94,9 +98,7 @@ class CompanySummaryOverviewService
                     ! $isDepartmentScoped && $canDebts,
                     $departmentId,
                 ),
-                'violations' => ! $isDepartmentScoped && $violations !== null
-                    ? self::violationsCard($violations)
-                    : null,
+                'violations' => $isDepartmentScoped ? null : $violations,
                 'payroll' => $canPayroll
                     ? self::payrollCard($financial['groups']['payroll'] ?? null, $departmentId)
                     : null,
@@ -109,7 +111,7 @@ class CompanySummaryOverviewService
             ],
             'company_level' => $departmentId !== null ? [
                 'debts' => $canDebts && $companyDebts !== null ? self::debtsBlock($companyDebts) : null,
-                'violations' => $violations !== null ? self::violationsCard($violations) : null,
+                'violations' => $violations,
                 'compliance' => $companyCompliance !== null ? self::companyComplianceBlock($companyCompliance) : null,
             ] : null,
         ];
@@ -203,24 +205,41 @@ class CompanySummaryOverviewService
         ];
     }
 
-    private static function violationsCard(array $violations): array
+    private static function violationsCard(array $filters): array
     {
+        $violations = CompanyViolationsPerformanceService::getStats($filters);
         $totals = $violations['totals'] ?? [];
         $count = (int) ($totals['count'] ?? 0);
         $fullyPaid = (int) ($totals['fully_paid_count'] ?? 0);
-        $rate = $totals['average_payment_rate'] ?? null;
+        $amount = (float) ($totals['amount'] ?? 0);
+        $collected = Gate::allows('viewAny', ViolationTransaction::class) ? self::incomingReceipts($filters) : null;
 
         return [
-            'rate' => $rate !== null ? round((float) $rate, 2) : null,
+            'rate' => $collected !== null && $amount > 0 ? min(100.0, round(100 * $collected / $amount, 2)) : null,
             'count' => $count,
             'fully_paid_count' => $fullyPaid,
-            'amount' => (float) ($totals['amount'] ?? 0),
-            'paid' => (float) ($totals['paid'] ?? 0),
-            'remaining' => (float) ($totals['remaining'] ?? 0),
+            'amount' => $amount,
+            'collected' => $collected,
+            'remaining' => $collected === null ? null : max(0.0, round($amount - $collected, 2)),
             'action' => "openStatement('violations', 'all')",
             'paid_action' => "openStatement('violations', 'paid')",
-            'remaining_action' => "openStatement('violations', 'unpaid')",
         ];
+    }
+
+    private static function incomingReceipts(array $filters): float
+    {
+        $companies = CompanyDepartmentPerformanceService::getAuthorizedCompanyIds();
+        if (filled($filters['company_id'] ?? null)) {
+            $companies = array_intersect($companies, (array) $filters['company_id']);
+        }
+
+        $query = ViolationSummaryService::transactions()
+            ->whereIn('company_id', $companies)
+            ->where('transaction_type', ViolationTransactionType::INCOMING->value);
+
+        return (float) FilterBarService::applyFilters($query, array_intersect_key($filters, array_flip([
+            'date_from', 'date_to',
+        ])), ['date_column' => 'transaction_date'])->sum('amount');
     }
 
     private static function payrollCard(?array $payroll, int|string|null $departmentId): ?array
