@@ -1,12 +1,12 @@
 <?php
 
 // ─── Test, Demo & Setup Routes ───────────────────────────────────────────
-// Routes used only for automated browser testing, seeding, and local development.
-// Registered with the "web" middleware group via bootstrap/app.php.
+// Registered through bootstrap/app.php with web and EnsureTestRouteAccess.
 
 use App\Filament\Pages\CompanyDepartmentPerformance;
 use App\Filament\Pages\SupervisorPerformance;
 use App\Filament\Resources\PerformanceEscalations\PerformanceEscalationResource;
+use App\Http\Middleware\EnsureTestRouteAccess;
 use App\Models\Employee;
 use App\Models\User;
 use App\Services\Operations\OperationsPermissionService;
@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 
-if (app()->isProduction()) {
+if (! EnsureTestRouteAccess::enabled()) {
     return;
 }
 
@@ -546,8 +546,6 @@ Route::prefix('system/cleanup')->group(function () use ($cleanupOrphanApprovalRe
 });
 
 $authorizePerformancePreview = function (Request $request) {
-    abort_if(app()->isProduction(), 404);
-
     if (! $request->user()) {
         if ($request->expectsJson()) {
             abort(401);
@@ -575,12 +573,26 @@ $renderPerformancePreview = function (Request $request, User $targetUser, array 
         ? filter_var($request->query('include_data'), FILTER_VALIDATE_BOOLEAN)
         : true;
 
+    $html = $request->acceptsHtml() && ! $request->expectsJson() && $request->query('format') !== 'json';
+    $report = $html ? $request->validate([
+        'section' => ['sometimes', 'string', 'max:40'],
+        'focus' => ['sometimes', 'integer', 'min:1'],
+        'page' => ['sometimes', 'integer', 'min:1', 'max:100000'],
+    ]) : null;
+
     $preview = PerformancePagePreviewService::inspectForUser(
         $targetUser,
         $filters,
         $departmentId,
         $includeData,
+        $report,
     );
+
+    if ($html) {
+        $view = isset($report['section']) ? 'performance-preview.details' : 'performance-preview.report';
+
+        return response()->view($view, $preview, 200, ['Cache-Control' => 'private, no-store', 'Vary' => 'Accept']);
+    }
 
     return response()->json(['lookup' => $lookupMeta] + $preview, 200, [], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
 };

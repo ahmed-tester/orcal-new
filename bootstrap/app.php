@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureEmployeeSupportSession;
+use App\Http\Middleware\EnsureTestRouteAccess;
 use App\Http\Middleware\MeasurePerformanceDashboard;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -14,8 +15,8 @@ return Application::configure(basePath: dirname(__DIR__))
         web: __DIR__.'/../routes/web.php',
         commands: __DIR__.'/../routes/console.php',
         then: function () {
-            if (! app()->isProduction()) {
-                Route::middleware('web')->group(base_path('routes/test.php'));
+            if (EnsureTestRouteAccess::enabled()) {
+                Route::middleware(['web', EnsureTestRouteAccess::class])->group(base_path('routes/test.php'));
             }
             Route::middleware('web')->group(base_path('routes/mail.php'));
         },
