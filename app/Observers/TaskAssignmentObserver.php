@@ -113,8 +113,15 @@ class TaskAssignmentObserver
         }
 
         $companyPrefix = $company?->company_number ?: ($company ? 'COM-'.$company->id : 'ORG');
+        $prefix = $companyPrefix.'-ASN-'.date('Ymd').'-';
         $nextNumber = (TaskAssignment::max('id') ?? 0) + 1;
+        $candidate = $prefix.str_pad((string) $nextNumber, 4, '0', STR_PAD_LEFT);
 
-        return $companyPrefix.'-ASN-'.date('Ymd').'-'.str_pad((string) $nextNumber, 4, '0', STR_PAD_LEFT);
+        while (TaskAssignment::withoutGlobalScopes()->where('transaction_number', $candidate)->exists()) {
+            $nextNumber++;
+            $candidate = $prefix.str_pad((string) $nextNumber, 4, '0', STR_PAD_LEFT);
+        }
+
+        return $candidate;
     }
 }
