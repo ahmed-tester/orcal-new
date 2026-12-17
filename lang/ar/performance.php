@@ -341,6 +341,7 @@ return [
         'registered_share' => 'من المخالفات المسجلة',
         'amount_share' => 'من إجمالي مبالغ المخالفات',
         'summary_title' => 'ملخص المخالفات والمراحل النظامية',
+        'receipt_vouchers' => 'سندات قبض المخالفات',
         'total_violations' => 'إجمالي المخالفات المسجلة',
         'total_amount' => 'إجمالي مبالغ المخالفات',
         'total_paid' => 'المبالغ المسددة',

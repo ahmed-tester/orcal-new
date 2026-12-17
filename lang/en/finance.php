@@ -616,6 +616,9 @@ return [
             'lbl_instant_search' => '🔍 Instant Search',
             'search_placeholder' => 'Search by employee name, ID, company...',
             'search_companies_placeholder' => 'Search and select companies...',
+            'search_company_placeholder' => 'Search by company / establishment name...',
+            'select_company_placeholder' => '-- Select Company / Establishment --',
+            'no_matching_companies' => 'No matching companies found',
 
             // Pagination
             'pagination_show' => 'Show',

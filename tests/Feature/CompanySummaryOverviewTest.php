@@ -16,6 +16,7 @@ use App\Models\TaskAssignmentItem;
 use App\Models\User;
 use App\Services\Performance\CompanyDepartmentPerformanceService;
 use App\Services\Performance\CompanySummaryOverviewService;
+use App\Services\Performance\CompanyViolationsPerformanceService;
 use App\Services\Performance\PerformanceDashboardCacheService;
 use App\Services\Performance\PerformanceDashboardDiagnostics;
 use App\Services\Performance\PerformanceDashboardReadContext;
@@ -243,6 +244,8 @@ class CompanySummaryOverviewTest extends TestCase
 
         Schema::create('violation_transactions', function (Blueprint $table) {
             $table->id();
+            $table->string('voucher_number')->nullable();
+            $table->text('description')->nullable();
             $table->foreignId('company_id');
             $table->foreignId('violation_id')->nullable();
             $table->date('transaction_date');
@@ -252,6 +255,7 @@ class CompanySummaryOverviewTest extends TestCase
 
         Schema::create('violations', function (Blueprint $table) {
             $table->id();
+            $table->string('violation_number')->nullable();
             $table->foreignId('company_id');
             $table->date('violation_date')->nullable();
             $table->string('stage')->nullable();
@@ -1077,6 +1081,7 @@ class CompanySummaryOverviewTest extends TestCase
         // Unpaid equivalent = 4*0 + 4*0.5 + 4*1 = 6.0 => violation deduction = 12 => operational score = 88
         for ($i = 0; $i < 8; $i++) {
             DB::table('violations')->insert([
+                'violation_number' => "CLOSED-{$i}",
                 'company_id' => $company->id,
                 'violation_date' => $today,
                 'payment_status' => 'paid',
@@ -1090,6 +1095,7 @@ class CompanySummaryOverviewTest extends TestCase
                 'company_id' => $company->id,
                 'violation_date' => $today,
                 'payment_status' => 'partial',
+                'violation_number' => "PARTIAL-{$i}",
                 'violation_amount' => 1000,
                 'paid_amount' => 500,
                 'remaining_amount' => 500,
@@ -1100,6 +1106,7 @@ class CompanySummaryOverviewTest extends TestCase
                 'company_id' => $company->id,
                 'violation_date' => $today,
                 'payment_status' => 'unpaid',
+                'violation_number' => "OUTSTANDING-{$i}",
                 'violation_amount' => 1000,
                 'paid_amount' => 0,
                 'remaining_amount' => 1000,
@@ -1109,11 +1116,11 @@ class CompanySummaryOverviewTest extends TestCase
         $other = Company::create(['trade_name' => 'Other']);
         $receipt = ['company_id' => $company->id, 'transaction_date' => $today, 'transaction_type' => 'incoming', 'amount' => 1200];
         DB::table('violation_transactions')->insert([
-            $receipt,
-            ['amount' => 10000] + $receipt,
-            ['company_id' => $other->id] + $receipt,
-            ['transaction_date' => now()->subDay()->toDateString()] + $receipt,
-            ['transaction_type' => 'outgoing'] + $receipt,
+            ['voucher_number' => 'RCPT-1'] + $receipt,
+            ['voucher_number' => 'RCPT-2', 'amount' => 10000] + $receipt,
+            ['voucher_number' => 'EXCLUDED-OTHER', 'company_id' => $other->id] + $receipt,
+            ['voucher_number' => 'EXCLUDED-PAST', 'transaction_date' => now()->subDay()->toDateString()] + $receipt,
+            ['voucher_number' => 'EXCLUDED-OUT', 'transaction_type' => 'outgoing'] + $receipt,
         ]);
         $summary = CompanySummaryOverviewService::build($filters, [$company->id]);
         $this->assertSame(11200.0, $summary['cards']['violations']['collected']);
@@ -1140,7 +1147,15 @@ class CompanySummaryOverviewTest extends TestCase
             ->assertSee(__('performance.summary.violations_unpaid'))
             ->assertSee('6,000.00')
             ->assertSee('88')
-            ->assertSee(__('performance.summary.violations_collection_rate'));
+            ->assertSee(__('performance.summary.violations_collection_rate'))
+            ->call('openStatement', 'violations', 'receipts')
+            ->assertSee(__('performance.violations.receipt_vouchers'))
+            ->assertSee('RCPT-1')->assertSee('RCPT-2')->assertDontSee('EXCLUDED-')
+            ->call('openStatement', 'violations', 'outstanding')
+            ->assertSee('PARTIAL-0')->assertSee('OUTSTANDING-0')->assertDontSee('CLOSED-');
+
+        $this->assertEquals(11200, CompanyViolationsPerformanceService::getStatementQuery($filters, 'receipts')->sum('amount'));
+        $this->assertEquals(6000, CompanyViolationsPerformanceService::getStatementQuery($filters, 'outstanding')->sum('remaining_amount'));
 
         // Verify 1 fully paid + 55 unpaid => 0% without receipts & floor 0 operational score (55 * 2 = 110 > 100)
         $companySmall = Company::create(['trade_name' => 'Small Rate Co']);

@@ -379,6 +379,8 @@ class CompanyComplianceAndViolationsPerformanceTest extends TestCase
         $this->assertSame([$company->id], CompanyViolationsPerformanceService::getStatementQuery([])->pluck('company_id')->all());
         $this->assertSame(0, CompanyViolationsPerformanceService::getStatementQuery([], 'all', $otherCompany->id)->count());
         $this->assertSame(0, CompanyViolationsPerformanceService::getStats(['company_id' => [$otherCompany->id]])['totals']['count']);
+        $this->expectException(AuthorizationException::class);
+        CompanyViolationsPerformanceService::getStatementQuery([], 'receipts');
     }
 
     public function test_violations_average_payment_rate_drops_with_unpaid_and_rises_with_partial_payments(): void

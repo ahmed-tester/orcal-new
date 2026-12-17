@@ -1156,6 +1156,8 @@ class CompanyDepartmentPerformance extends Page
             'violations' => __('performance.statement.violations_title', [
                 'type' => __('performance.violations.'.match ($this->statementType) {
                     'all' => 'total_violations',
+                    'receipts' => 'receipt_vouchers',
+                    'outstanding' => 'total_remaining',
                     'payments' => 'total_paid',
                     'unpaid' => 'total_remaining',
                     default => $this->statementType,

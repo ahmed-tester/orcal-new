@@ -341,6 +341,7 @@ return [
         'registered_share' => 'Of registered violations',
         'amount_share' => 'Of total violation amounts',
         'summary_title' => 'Violations Summary & Regulatory Stages',
+        'receipt_vouchers' => 'Violation receipt vouchers',
         'total_violations' => 'Total Violations Registered',
         'total_amount' => 'Total Violations Amount',
         'total_paid' => 'Amount Paid',

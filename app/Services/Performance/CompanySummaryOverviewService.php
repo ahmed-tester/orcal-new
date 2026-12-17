@@ -3,7 +3,6 @@
 namespace App\Services\Performance;
 
 use App\Enums\InstallmentStatus;
-use App\Enums\ViolationTransactionType;
 use App\Filament\Resources\Violations\Pages\ViolationsSummary;
 use App\Models\Company;
 use App\Models\Debt;
@@ -16,7 +15,6 @@ use App\Models\ServiceTransaction;
 use App\Models\TaskAssignment;
 use App\Models\ViolationTransaction;
 use App\Services\Panel\FilterBarService;
-use App\Services\Violations\ViolationSummaryService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
 
@@ -315,7 +313,7 @@ class CompanySummaryOverviewService
         $count = (int) ($totals['count'] ?? 0);
         $fullyPaid = (int) ($totals['fully_paid_count'] ?? 0);
         $amount = (float) ($totals['amount'] ?? 0);
-        $collected = Gate::allows('viewAny', ViolationTransaction::class) ? self::incomingReceipts($filters) : null;
+        $collected = Gate::allows('viewAny', ViolationTransaction::class) ? (float) CompanyViolationsPerformanceService::incomingReceipts($filters)->sum('amount') : null;
 
         return [
             'rate' => $collected !== null && $amount > 0 ? min(100.0, round(100 * $collected / $amount, 2)) : null,
@@ -326,23 +324,9 @@ class CompanySummaryOverviewService
             'remaining' => (float) ($totals['remaining'] ?? 0),
             'action' => "openStatement('violations', 'all')",
             'paid_action' => "openStatement('violations', 'paid')",
+            'collected_action' => "openStatement('violations', 'receipts')",
+            'remaining_action' => "openStatement('violations', 'outstanding')",
         ];
-    }
-
-    private static function incomingReceipts(array $filters): float
-    {
-        $companies = CompanyDepartmentPerformanceService::getAuthorizedCompanyIds();
-        if (filled($filters['company_id'] ?? null)) {
-            $companies = array_intersect($companies, (array) $filters['company_id']);
-        }
-
-        $query = ViolationSummaryService::transactions()
-            ->whereIn('company_id', $companies)
-            ->where('transaction_type', ViolationTransactionType::INCOMING->value);
-
-        return (float) FilterBarService::applyFilters($query, array_intersect_key($filters, array_flip([
-            'date_from', 'date_to',
-        ])), ['date_column' => 'transaction_date'])->sum('amount');
     }
 
     private static function payrollCard(?array $payroll, int|string|null $departmentId): ?array
