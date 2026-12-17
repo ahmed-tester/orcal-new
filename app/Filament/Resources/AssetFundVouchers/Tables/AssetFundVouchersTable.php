@@ -9,6 +9,7 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -48,10 +49,13 @@ class AssetFundVouchersTable
 
                 TextColumn::make('party_display')
                     ->label(__('asset_funds.asset_fund_vouchers.fields.party_display'))
-                    ->getStateUsing(fn ($record) => $record->party_name ?: ($record->company?->trade_name ?? $record->company?->name ?? '—'))
-                    ->searchable(query: function ($query, string $search) {
-                        $query->where('party_name', 'like', "%{$search}%")
-                              ->orWhereHas('company', fn ($q) => $q->where('name', 'like', "%{$search}%")->orWhere('trade_name', 'like', "%{$search}%"));
+                    ->getStateUsing(fn ($record) => $record->party_name ?: ($record->company?->trade_name ?? '—'))
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        return $query->where('party_name', 'like', "%{$search}%")
+                            ->orWhereHas('company', fn (Builder $q) => $q->where(function (Builder $companyQuery) use ($search) {
+                                $companyQuery->where('trade_name', 'like', "%{$search}%")
+                                    ->orWhere('trade_name_en', 'like', "%{$search}%");
+                            }));
                     }),
 
                 TextColumn::make('tax_invoice_number')
@@ -101,14 +105,16 @@ class AssetFundVouchersTable
                 SelectFilter::make('disbursement_type')
                     ->label(__('asset_funds.asset_fund_vouchers.fields.disbursement_type'))
                     ->options([
-                        'general'        => __('asset_funds.asset_fund_vouchers.disbursement_types.general'),
+                        'general' => __('asset_funds.asset_fund_vouchers.disbursement_types.general'),
                         'linked_deposit' => __('asset_funds.asset_fund_vouchers.disbursement_types.linked_deposit'),
                     ]),
 
                 SelectFilter::make('asset_fund_id')
                     ->label(__('asset_funds.asset_fund_vouchers.fields.fund'))
                     ->relationship('fund', 'fund_name', fn (Builder $query) => $query->accessibleBy(auth()->user())),
-            ])
+            ], layout: FiltersLayout::AboveContent)
+            ->filtersFormColumns(['default' => 1, 'md' => 3])
+            ->deferFilters(false)
             ->defaultSort('voucher_date', 'desc')
             ->actions([
                 ActionGroup::make([

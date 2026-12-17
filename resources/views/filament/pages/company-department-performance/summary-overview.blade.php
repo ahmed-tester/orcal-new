@@ -12,7 +12,7 @@
     $cards = $summary['cards'] ?? [];
     $departments = ! ($summary['is_department_view'] ?? false) ? $this->departmentsOverview : collect();
     $companyLevel = $summary['company_level'] ?? null;
-    $hasCompanyLevel = is_array($companyLevel) && (($companyLevel['debts'] ?? null) !== null || ($companyLevel['violations'] ?? null) !== null || ($companyLevel['compliance'] ?? null) !== null);
+    $hasCompanyLevel = is_array($companyLevel) && (($companyLevel['debts'] ?? null) !== null || ($companyLevel['installments'] ?? null) !== null || ($companyLevel['violations'] ?? null) !== null || ($companyLevel['compliance'] ?? null) !== null);
 @endphp
 
 <div class="perf-summary-shell">
@@ -196,6 +196,10 @@
         {{-- Card 3: Violations (General level only) --}}
         @if(! empty($cards['violations']))
             @include('filament.pages.company-department-performance.summary-violations', ['c' => $cards['violations']])
+        @endif
+
+        @if(! empty($cards['installments']))
+            @include('filament.pages.company-department-performance.summary-installments', ['c' => $cards['installments']])
         @endif
 
         {{-- Card 4: Payroll --}}
@@ -438,6 +442,10 @@
 
                 @if(! empty($companyLevel['violations']))
                     @include('filament.pages.company-department-performance.summary-violations', ['c' => $companyLevel['violations']])
+                @endif
+
+                @if(! empty($companyLevel['installments']))
+                    @include('filament.pages.company-department-performance.summary-installments', ['c' => $companyLevel['installments']])
                 @endif
 
                 @if(! empty($companyLevel['compliance']['licenses']) || ! empty($companyLevel['compliance']['subscriptions']))

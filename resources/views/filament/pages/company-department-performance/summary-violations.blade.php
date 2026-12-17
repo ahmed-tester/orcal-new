@@ -35,10 +35,10 @@
                 <span>{{ __('performance.summary.violations_collected') }}</span>
                 <strong style="color: var(--g);"><bdi>{{ number_format($c['collected'], 2) }}</bdi></strong>
             </div>
-            <div class="perf-summary-metric-btn is-danger" style="cursor: default;">
-                <span>{{ __('performance.summary.violations_to_collect') }}</span>
-                <strong><bdi>{{ number_format($c['remaining'], 2) }}</bdi></strong>
-            </div>
         @endif
+        <div class="perf-summary-metric-btn is-danger" style="grid-column: 1 / -1; cursor: default;">
+            <span>{{ __('performance.summary.violations_unpaid') }}</span>
+            <strong><bdi>{{ number_format($c['remaining'], 2) }}</bdi></strong>
+        </div>
     </div>
 </article>
