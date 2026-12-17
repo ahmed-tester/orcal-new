@@ -189,6 +189,8 @@
                 'records' => $records,
             ])
 
+        @elseif($this->statementDomain === 'installments')
+            @include('filament.pages.company-department-performance.installment-statement')
         @elseif($this->statementDomain === 'violations')
             <div class="perf-table-wrapper">
                 <table class="perf-table">

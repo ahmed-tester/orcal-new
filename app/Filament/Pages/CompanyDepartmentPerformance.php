@@ -1152,6 +1152,7 @@ class CompanyDepartmentPerformance extends Page
                 ? __('performance.statement.score_tasks_title')
                 : __('performance.statement.tasks_title', ['type' => __('performance.types.'.$this->statementType)]),
             'compliance' => __('performance.statement.compliance_title', ['type' => CompanyCompliancePerformanceService::statementTitle($this->statementType)]),
+            'installments' => __('performance.summary.installments_'.$this->statementType),
             'violations' => __('performance.statement.violations_title', [
                 'type' => __('performance.violations.'.match ($this->statementType) {
                     'all' => 'total_violations',
@@ -1219,8 +1220,13 @@ class CompanyDepartmentPerformance extends Page
                 $this->statementCompanyId,
                 $this->statementDepartmentId
             )->paginate(15, ['*'], 'statementPage'),
+            'installments' => CompanySummaryOverviewService::installmentStatement(
+                $this->summaryCompanyStatementFilters(),
+                $this->authorizedCompanyIds,
+                $this->statementType
+            )->paginate(15, ['*'], 'statementPage'),
             'violations' => CompanyViolationsPerformanceService::getStatementQuery(
-                $this->violationStatementFilters(),
+                $this->summaryCompanyStatementFilters(),
                 $this->statementType,
                 $this->statementCompanyId
             )->paginate(15, ['*'], 'statementPage'),
@@ -1339,7 +1345,7 @@ class CompanyDepartmentPerformance extends Page
         $this->openStatement($domain, 'score_overdue', $companyId, $departmentId);
     }
 
-    private function violationStatementFilters(): array
+    private function summaryCompanyStatementFilters(): array
     {
         $filters = $this->filters();
         if ($this->activeOverviewTab === 'summary' && is_numeric($this->summaryDepartmentId)) {
@@ -1426,6 +1432,10 @@ class CompanyDepartmentPerformance extends Page
             if ($departmentId !== null && ! str_starts_with($type, 'iqama_') && ! str_starts_with($type, 'work_permit_') && ! str_starts_with($type, 'insurance_')) {
                 abort(403);
             }
+        }
+
+        if ($domain === 'installments') {
+            CompanySummaryOverviewService::authorizeInstallmentStatement($type);
         }
 
         if ($domain === 'violations') {

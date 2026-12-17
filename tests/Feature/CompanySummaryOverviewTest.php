@@ -995,6 +995,8 @@ class CompanySummaryOverviewTest extends TestCase
         $this->actingAs($user);
         $user->givePermissionTo(Permission::findOrCreate('view_any_installment', 'web'));
         $this->assertNull(CompanySummaryOverviewService::build($filters, [$company->id])['cards']['installments']);
+        $this->expectException(HttpException::class);
+        CompanySummaryOverviewService::installmentStatement($filters, [$company->id], 'collected');
     }
 
     public function test_installments_summary_uses_period_vouchers_and_separates_overdue_balances(): void
@@ -1029,7 +1031,7 @@ class CompanySummaryOverviewTest extends TestCase
         $card = $summary['cards']['installments'];
         $this->assertSame(1200.0, $card['amount']);
         $this->assertSame(412.5, $card['collected']);
-        $this->assertSame(587.5, $card['remaining']);
+        $this->assertSame(700.0, $card['remaining']);
         $this->assertSame(41.25, $card['rate']);
         $this->assertSame(325.0, $card['overdue']);
         $department = CompanySummaryOverviewService::build($filters, [$company->id], $dept->id);
@@ -1043,14 +1045,24 @@ class CompanySummaryOverviewTest extends TestCase
             ->assertSee(__('performance.summary.installments_title'))
             ->assertSee('41.25%')
             ->assertSee('412.50')
-            ->assertSee('325.00');
+            ->assertSee('325.00')
+            ->assertSee('700.00')
+            ->assertSeeHtmlInOrder([__('performance.summary.installments_title'), __('performance.summary.cards.on_time'), __('performance.summary.cards.payroll')])
+            ->call('openStatement', 'installments', 'amount')->assertSee('1,000.00')
+            ->call('openStatement', 'installments', 'down')->assertSee('200.00')
+            ->call('openStatement', 'installments', 'collected')->assertSee('112.50')
+            ->call('openStatement', 'installments', 'remaining')->assertSee('500.00')
+            ->call('openStatement', 'installments', 'overdue')->assertSee('125.00');
+        foreach (['amount' => 2, 'down' => 1, 'remaining' => 2, 'overdue' => 2, 'collected' => 2] as $type => $count) {
+            $this->assertSame($count, CompanySummaryOverviewService::installmentStatement($filters, [$company->id, $other->id], $type)->count());
+        }
         $empty = CompanySummaryOverviewService::build($filters, [])['cards']['installments'];
         $this->assertNull($empty['rate']);
         $this->assertSame(0.0, $empty['collected']);
         DB::table('installment_payments')->insert(['installment_id' => $old, 'amount' => 600] + $payment);
         $excess = CompanySummaryOverviewService::build($filters, [$company->id])['cards']['installments'];
         $this->assertSame(100.0, $excess['rate']);
-        $this->assertSame(0.0, $excess['remaining']);
+        $this->assertSame(700.0, $excess['remaining']);
     }
 
     public function test_violations_summary_ring_uses_receipts_while_score_uses_payments(): void
