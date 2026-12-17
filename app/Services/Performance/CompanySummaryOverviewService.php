@@ -2,13 +2,22 @@
 
 namespace App\Services\Performance;
 
+use App\Enums\InstallmentStatus;
+use App\Enums\ViolationTransactionType;
 use App\Filament\Resources\Violations\Pages\ViolationsSummary;
 use App\Models\Company;
 use App\Models\Debt;
 use App\Models\Employee;
+use App\Models\Installment;
+use App\Models\InstallmentPayment;
+use App\Models\InstallmentSchedule;
 use App\Models\Payroll\PayrollRecord;
 use App\Models\ServiceTransaction;
 use App\Models\TaskAssignment;
+use App\Models\ViolationTransaction;
+use App\Services\Panel\FilterBarService;
+use App\Services\Violations\ViolationSummaryService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
 
 class CompanySummaryOverviewService
@@ -59,11 +68,14 @@ class CompanySummaryOverviewService
             $companyDebts = CompanyFinancialPerformanceService::debtsOverview($filters, $authorizedCompanies);
         }
 
-        $violationFilters = $filters;
+        $companyFilters = $filters;
         if (is_numeric($departmentId)) {
-            $violationFilters['company_id'] = ($scope->companies[(int) $departmentId] ?? []) ?: [0];
+            $companyFilters['company_id'] = ($scope->companies[(int) $departmentId] ?? []) ?: [0];
         }
-        $violations = $canViolations ? CompanyViolationsPerformanceService::getStats($violationFilters) : null;
+        $violations = $canViolations ? self::violationsCard($companyFilters) : null;
+        $installments = ! $isSupervisor && Gate::allows('viewAny', Installment::class) && Gate::allows('viewAny', InstallmentPayment::class)
+            ? self::installmentsCard($companyFilters, $authorizedCompanies)
+            : null;
         $compliance = ($canEmployeeCompliance || $canCompanyCompliance)
             ? CompanyCompliancePerformanceService::getStats($filters, null, $departmentId)
             : null;
@@ -94,9 +106,8 @@ class CompanySummaryOverviewService
                     ! $isDepartmentScoped && $canDebts,
                     $departmentId,
                 ),
-                'violations' => ! $isDepartmentScoped && $violations !== null
-                    ? self::violationsCard($violations)
-                    : null,
+                'violations' => $isDepartmentScoped ? null : $violations,
+                'installments' => $isDepartmentScoped ? null : $installments,
                 'payroll' => $canPayroll
                     ? self::payrollCard($financial['groups']['payroll'] ?? null, $departmentId)
                     : null,
@@ -109,7 +120,8 @@ class CompanySummaryOverviewService
             ],
             'company_level' => $departmentId !== null ? [
                 'debts' => $canDebts && $companyDebts !== null ? self::debtsBlock($companyDebts) : null,
-                'violations' => $violations !== null ? self::violationsCard($violations) : null,
+                'violations' => $violations,
+                'installments' => $installments,
                 'compliance' => $companyCompliance !== null ? self::companyComplianceBlock($companyCompliance) : null,
             ] : null,
         ];
@@ -203,24 +215,91 @@ class CompanySummaryOverviewService
         ];
     }
 
-    private static function violationsCard(array $violations): array
+    private static function installmentsCard(array $filters, array $authorizedCompanies): array
     {
+        $companies = array_intersect($authorizedCompanies, CompanyDepartmentPerformanceService::getAuthorizedCompanyIds());
+        if (filled($filters['company_id'] ?? null)) {
+            $companies = array_intersect($companies, (array) $filters['company_id']);
+        }
+        $branch = CompanyDepartmentPerformanceService::resolveBranchId($filters);
+        $dates = array_intersect_key($filters, array_flip(['date_from', 'date_to']));
+        $contracts = Installment::query()
+            ->whereIn('installments.company_id', $companies)
+            ->where('installments.status', '<>', InstallmentStatus::CANCELLED->value)
+            ->when($branch, fn (Builder $q) => $q->whereHas('employee', fn (Builder $employee) => $employee->where('branch_id', $branch)));
+        $payments = InstallmentPayment::query()
+            ->whereIn('company_id', $companies)
+            ->whereHas('installment', fn (Builder $q) => $q->mergeConstraintsFrom($contracts)
+                ->whereColumn('installments.company_id', 'installment_payments.company_id'))
+            ->when($branch, fn (Builder $q) => $q->whereHas('employee', fn (Builder $employee) => $employee->where('branch_id', $branch)));
+        $collected = (float) FilterBarService::applyFilters($payments, $dates, ['date_column' => 'payment_date'])->sum('amount');
+        $period = FilterBarService::applyFilters($contracts, $dates, ['date_column' => 'installment_date']);
+        $totals = self::installmentTotals($period);
+        $net = max(0.0, round($totals->amount - $totals->down, 2));
+
+        return [
+            'amount' => (float) $totals->amount,
+            'down' => (float) $totals->down,
+            'collected' => $collected,
+            'remaining' => max(0.0, round($net - $collected, 2)),
+            'overdue' => (float) $totals->overdue,
+            'rate' => $net > 0 ? min(100.0, round(100 * $collected / $net, 2)) : null,
+        ];
+    }
+
+    private static function installmentTotals(Builder $contracts): object
+    {
+        $today = today()->toDateString();
+        $schedule = InstallmentSchedule::query()
+            ->whereIn('installment_id', (clone $contracts)->select('installments.id'))
+            ->selectRaw('installment_id, SUM(CASE WHEN due_date < ? AND remaining_amount > 0 THEN remaining_amount ELSE 0 END) AS due_balance', [$today])
+            ->groupBy('installment_id');
+
+        return $contracts->leftJoinSub($schedule, 'scheduled', 'scheduled.installment_id', '=', 'installments.id')
+            ->selectRaw('COALESCE(SUM(total_amount), 0) AS amount, COALESCE(SUM(down_payment), 0) AS down,
+                COALESCE(SUM(CASE
+                    WHEN remaining_amount <= 0 THEN 0
+                    WHEN scheduled.due_balance < remaining_amount THEN scheduled.due_balance
+                    WHEN scheduled.installment_id IS NOT NULL OR final_due_date < ? OR status = ? THEN remaining_amount
+                    ELSE 0 END), 0) AS overdue', [$today, InstallmentStatus::OVERDUE->value])
+            ->toBase()->first();
+    }
+
+    private static function violationsCard(array $filters): array
+    {
+        $violations = CompanyViolationsPerformanceService::getStats($filters);
         $totals = $violations['totals'] ?? [];
         $count = (int) ($totals['count'] ?? 0);
         $fullyPaid = (int) ($totals['fully_paid_count'] ?? 0);
-        $rate = $totals['average_payment_rate'] ?? null;
+        $amount = (float) ($totals['amount'] ?? 0);
+        $collected = Gate::allows('viewAny', ViolationTransaction::class) ? self::incomingReceipts($filters) : null;
 
         return [
-            'rate' => $rate !== null ? round((float) $rate, 2) : null,
+            'rate' => $collected !== null && $amount > 0 ? min(100.0, round(100 * $collected / $amount, 2)) : null,
             'count' => $count,
             'fully_paid_count' => $fullyPaid,
-            'amount' => (float) ($totals['amount'] ?? 0),
-            'paid' => (float) ($totals['paid'] ?? 0),
+            'amount' => $amount,
+            'collected' => $collected,
             'remaining' => (float) ($totals['remaining'] ?? 0),
             'action' => "openStatement('violations', 'all')",
             'paid_action' => "openStatement('violations', 'paid')",
-            'remaining_action' => "openStatement('violations', 'unpaid')",
         ];
+    }
+
+    private static function incomingReceipts(array $filters): float
+    {
+        $companies = CompanyDepartmentPerformanceService::getAuthorizedCompanyIds();
+        if (filled($filters['company_id'] ?? null)) {
+            $companies = array_intersect($companies, (array) $filters['company_id']);
+        }
+
+        $query = ViolationSummaryService::transactions()
+            ->whereIn('company_id', $companies)
+            ->where('transaction_type', ViolationTransactionType::INCOMING->value);
+
+        return (float) FilterBarService::applyFilters($query, array_intersect_key($filters, array_flip([
+            'date_from', 'date_to',
+        ])), ['date_column' => 'transaction_date'])->sum('amount');
     }
 
     private static function payrollCard(?array $payroll, int|string|null $departmentId): ?array

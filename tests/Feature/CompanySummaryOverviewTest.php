@@ -215,6 +215,41 @@ class CompanySummaryOverviewTest extends TestCase
             $table->timestamps();
         });
 
+        Schema::create('installments', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('company_id');
+            $table->foreignId('employee_id')->nullable();
+            $table->date('installment_date');
+            $table->date('final_due_date')->nullable();
+            $table->string('status')->default('open');
+            $table->decimal('total_amount', 14, 2);
+            $table->decimal('down_payment', 14, 2)->default(0);
+            $table->decimal('remaining_amount', 14, 2)->default(0);
+        });
+        Schema::create('installment_payments', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('company_id');
+            $table->foreignId('employee_id')->nullable();
+            $table->foreignId('installment_id');
+            $table->date('payment_date');
+            $table->decimal('amount', 14, 2);
+        });
+        Schema::create('installment_schedules', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('installment_id');
+            $table->date('due_date');
+            $table->decimal('remaining_amount', 14, 2);
+        });
+
+        Schema::create('violation_transactions', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('company_id');
+            $table->foreignId('violation_id')->nullable();
+            $table->date('transaction_date');
+            $table->string('transaction_type');
+            $table->decimal('amount', 12, 2);
+        });
+
         Schema::create('violations', function (Blueprint $table) {
             $table->id();
             $table->foreignId('company_id');
@@ -845,10 +880,7 @@ class CompanySummaryOverviewTest extends TestCase
         $this->assertNull($deptSummary['cards']['violations']);
         $this->assertSame(20.0, $deptSummary['company_level']['debts']['rate']);
         $this->assertArrayHasKey('municipality', $deptSummary['company_level']['compliance']['licenses']);
-        $this->assertSame(
-            "openStatement('violations', 'unpaid')",
-            CompanySummaryOverviewService::build($filters, [$company->id])['cards']['violations']['remaining_action']
-        );
+        $this->assertNull(CompanySummaryOverviewService::build($filters, [$company->id])['cards']['violations']['rate']);
 
         // Department with an employee but zero tasks/services/deficiencies must not claim operational activity (100).
         $deptEmpty = Department::create(['company_id' => $company->id, 'name' => 'Dept Empty']);
@@ -944,7 +976,84 @@ class CompanySummaryOverviewTest extends TestCase
         $this->assertSame(1, $partialSummary['cards']['tasks_deficiencies']['overdue_deficiencies']);
     }
 
-    public function test_violations_summary_ring_and_operational_score_reflect_partial_payments(): void
+    public function test_installments_summary_limits_branch_and_requires_both_permissions(): void
+    {
+        $this->dashboardAdmin();
+        $company = Company::create(['trade_name' => 'Branch portfolio']);
+        $branch = DB::table('branches')->insertGetId(['company_id' => $company->id, 'name' => 'Selected']);
+        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE->value]);
+        $employee = Employee::create(['user_id' => $user->id, 'company_id' => $company->id, 'branch_id' => $branch]);
+        $filters = ['company_id' => [$company->id], 'branch_id' => $branch];
+        foreach ([$employee->id, null] as $employeeId) {
+            $scope = ['company_id' => $company->id, 'employee_id' => $employeeId];
+            $id = DB::table('installments')->insertGetId($scope + ['installment_date' => today(), 'total_amount' => 500]);
+            DB::table('installment_payments')->insert($scope + ['installment_id' => $id, 'payment_date' => today(), 'amount' => 100]);
+        }
+        $card = CompanySummaryOverviewService::build($filters, [$company->id])['cards']['installments'];
+        $this->assertSame(500.0, $card['amount']);
+        $this->assertSame(100.0, $card['collected']);
+        $this->actingAs($user);
+        $user->givePermissionTo(Permission::findOrCreate('view_any_installment', 'web'));
+        $this->assertNull(CompanySummaryOverviewService::build($filters, [$company->id])['cards']['installments']);
+    }
+
+    public function test_installments_summary_uses_period_vouchers_and_separates_overdue_balances(): void
+    {
+        $this->dashboardAdmin();
+        $company = Company::create(['trade_name' => 'Portfolio']);
+        $other = Company::create(['trade_name' => 'Other portfolio']);
+        $dept = Department::create(['company_id' => $company->id, 'name' => 'Portfolio dept']);
+        $today = today()->toDateString();
+        $past = today()->subDay()->toDateString();
+        $filters = ['company_id' => [$company->id], 'date_from' => $today, 'date_to' => $today];
+        $contract = ['company_id' => $company->id, 'installment_date' => $today, 'total_amount' => 1000];
+        $id = DB::table('installments')->insertGetId(['down_payment' => 200, 'remaining_amount' => 500] + $contract);
+        DB::table('installments')->insert(['total_amount' => 200, 'final_due_date' => $past, 'remaining_amount' => 200] + $contract);
+        $old = DB::table('installments')->insertGetId(['installment_date' => $past] + $contract);
+        $cancelled = DB::table('installments')->insertGetId(['status' => 'cancelled'] + $contract);
+        $outside = DB::table('installments')->insertGetId(['company_id' => $other->id] + $contract);
+        DB::table('installment_schedules')->insert([
+            ['installment_id' => $id, 'due_date' => $past, 'remaining_amount' => 125],
+            ['installment_id' => $id, 'due_date' => $today, 'remaining_amount' => 375],
+        ]);
+        $payment = ['installment_id' => $id, 'company_id' => $company->id, 'payment_date' => $today, 'amount' => 300];
+        DB::table('installment_payments')->insert([
+            $payment,
+            ['installment_id' => $old, 'amount' => 112.50] + $payment,
+            ['installment_id' => $cancelled] + $payment,
+            ['installment_id' => $outside, 'company_id' => $other->id] + $payment,
+            ['payment_date' => $past, 'installment_id' => $old] + $payment,
+        ]);
+
+        $summary = CompanySummaryOverviewService::build($filters, [$company->id, $other->id]);
+        $card = $summary['cards']['installments'];
+        $this->assertSame(1200.0, $card['amount']);
+        $this->assertSame(412.5, $card['collected']);
+        $this->assertSame(587.5, $card['remaining']);
+        $this->assertSame(41.25, $card['rate']);
+        $this->assertSame(325.0, $card['overdue']);
+        $department = CompanySummaryOverviewService::build($filters, [$company->id], $dept->id);
+        $this->assertNull($department['cards']['installments']);
+        $this->assertSame($card, $department['company_level']['installments']);
+        Filament::setCurrentPanel(Filament::getDefaultPanel());
+        Livewire::test(CompanyDepartmentPerformance::class)
+            ->set('companyId', [(string) $company->id])
+            ->set('dateFrom', $today)
+            ->set('dateTo', $today)
+            ->assertSee(__('performance.summary.installments_title'))
+            ->assertSee('41.25%')
+            ->assertSee('412.50')
+            ->assertSee('325.00');
+        $empty = CompanySummaryOverviewService::build($filters, [])['cards']['installments'];
+        $this->assertNull($empty['rate']);
+        $this->assertSame(0.0, $empty['collected']);
+        DB::table('installment_payments')->insert(['installment_id' => $old, 'amount' => 600] + $payment);
+        $excess = CompanySummaryOverviewService::build($filters, [$company->id])['cards']['installments'];
+        $this->assertSame(100.0, $excess['rate']);
+        $this->assertSame(0.0, $excess['remaining']);
+    }
+
+    public function test_violations_summary_ring_uses_receipts_while_score_uses_payments(): void
     {
         $user = $this->dashboardAdmin();
         $company = Company::create(['trade_name' => 'Violations Ring Co']);
@@ -985,9 +1094,19 @@ class CompanySummaryOverviewTest extends TestCase
             ]);
         }
 
+        $other = Company::create(['trade_name' => 'Other']);
+        $receipt = ['company_id' => $company->id, 'transaction_date' => $today, 'transaction_type' => 'incoming', 'amount' => 1200];
+        DB::table('violation_transactions')->insert([
+            $receipt,
+            ['amount' => 10000] + $receipt,
+            ['company_id' => $other->id] + $receipt,
+            ['transaction_date' => now()->subDay()->toDateString()] + $receipt,
+            ['transaction_type' => 'outgoing'] + $receipt,
+        ]);
         $summary = CompanySummaryOverviewService::build($filters, [$company->id]);
-
-        $this->assertSame(62.5, $summary['cards']['violations']['rate']);
+        $this->assertSame(11200.0, $summary['cards']['violations']['collected']);
+        $this->assertSame(6000.0, $summary['cards']['violations']['remaining']);
+        $this->assertSame(70.0, $summary['cards']['violations']['rate']);
         $this->assertSame(16, $summary['cards']['violations']['count']);
         $this->assertSame(8, $summary['cards']['violations']['fully_paid_count']);
         $this->assertEquals(88, $summary['score']->score);
@@ -995,7 +1114,8 @@ class CompanySummaryOverviewTest extends TestCase
 
         $deptSummary = CompanySummaryOverviewService::build($filters, [$company->id], $dept->id);
         $this->assertTrue($deptSummary['has_operational_activity']);
-        $this->assertSame(62.5, $deptSummary['company_level']['violations']['rate']);
+        $this->assertSame(70.0, $deptSummary['company_level']['violations']['rate']);
+        $this->assertSame(6000.0, $deptSummary['company_level']['violations']['remaining']);
         $this->assertEquals(88, $deptSummary['score']->score);
 
         Filament::setCurrentPanel(Filament::getDefaultPanel());
@@ -1003,11 +1123,14 @@ class CompanySummaryOverviewTest extends TestCase
             ->set('companyId', [(string) $company->id])
             ->set('dateFrom', $today)
             ->set('dateTo', $today)
-            ->assertSee('62.5%')
+            ->assertSee('70%')
+            ->assertSee('11,200.00')
+            ->assertSee(__('performance.summary.violations_unpaid'))
+            ->assertSee('6,000.00')
             ->assertSee('88')
-            ->assertSee(__('performance.summary.violations_paid_rate'));
+            ->assertSee(__('performance.summary.violations_collection_rate'));
 
-        // Verify 1 fully paid + 55 unpaid => 1.79% ring & floor 0 operational score (55 * 2 = 110 > 100)
+        // Verify 1 fully paid + 55 unpaid => 0% without receipts & floor 0 operational score (55 * 2 = 110 > 100)
         $companySmall = Company::create(['trade_name' => 'Small Rate Co']);
         DB::table('violations')->insert([
             'company_id' => $companySmall->id,
@@ -1032,7 +1155,13 @@ class CompanySummaryOverviewTest extends TestCase
             ['company_id' => [$companySmall->id], 'date_from' => $today, 'date_to' => $today],
             [$companySmall->id]
         );
-        $this->assertSame(1.79, $smallSummary['cards']['violations']['rate']);
+        $this->assertSame(0.0, $smallSummary['cards']['violations']['rate']);
         $this->assertEquals(0, $smallSummary['score']->score);
+
+        DB::table('violation_transactions')->insert(['amount' => 5000] + $receipt);
+        $card = CompanySummaryOverviewService::build($filters, [$company->id])['cards']['violations'];
+        $this->assertSame(16200.0, $card['collected']);
+        $this->assertSame(100.0, $card['rate']);
+        $this->assertSame(6000.0, $card['remaining']);
     }
 }
