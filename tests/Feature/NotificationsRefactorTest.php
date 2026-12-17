@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Enums\TaskStatus;
+use App\Filament\Pages\MyTasks;
+use App\Filament\Resources\TaskAssignments\TaskAssignmentResource;
 use App\Models\Debt;
 use App\Models\ServiceTransaction;
 use App\Models\TaskAssignment;
@@ -115,6 +117,7 @@ class NotificationsRefactorTest extends TestCase
         foreach (['0001_01_01_000000_create_users_table.php', '0001_01_01_000002_create_jobs_table.php', '2026_09_17_123833_create_permission_tables.php', '2026_09_21_110421_create_notifications_table.php'] as $file) {
             (require database_path('migrations/'.$file))->up();
         }
+        Schema::table('employees', fn (Blueprint $table) => $table->softDeletes());
         Schema::create('companies', function (Blueprint $table): void {
             $table->id();
         });
@@ -150,6 +153,14 @@ class NotificationsRefactorTest extends TestCase
         }
     }
 
+    private function taskEmployee(int $company = 1): User
+    {
+        $user = User::factory()->create(['status' => 'active', 'user_type' => 'saudi_employee']);
+        DB::table('employees')->insert(['user_id' => $user->id, 'company_id' => $company]);
+
+        return $user;
+    }
+
     private function taskAssignment(User $assignee): TaskAssignment
     {
         return TaskAssignment::create([
@@ -161,7 +172,7 @@ class NotificationsRefactorTest extends TestCase
 
     private function taskAudience(): array
     {
-        $assignee = $this->user('view_any_task_assignment');
+        $assignee = $this->taskEmployee();
         $owner = User::factory()->create(['status' => 'active', 'user_type' => 'owner']);
         DB::table('owners')->insert(['user_id' => $owner->id, 'company_id' => 1]);
         $superAdmin = User::factory()->create(['status' => 'active', 'user_type' => 'super_admin']);
@@ -186,20 +197,48 @@ class NotificationsRefactorTest extends TestCase
         $audience = $this->taskAudience();
         Queue::fake();
 
-        $this->taskAssignment($audience[0]);
+        $assignment = $this->taskAssignment($audience[0]);
 
         $this->assertTaskRecipients($audience);
         foreach (Queue::pushed(SendQueuedNotifications::class) as $job) {
             unserialize(serialize($job))->handle(app(ChannelManager::class));
         }
         $this->assertSame(3, DB::table('notifications')->count());
+        $editUrl = TaskAssignmentResource::getUrl('edit', ['record' => $assignment]);
+        foreach ($audience as $recipient) {
+            $data = $recipient->notifications()->firstOrFail()->data;
+            $expected = $recipient->is($audience[0]) ? MyTasks::getUrl() : $editUrl;
+            $this->assertSame($expected, $data['action_url']);
+            $this->assertSame($expected, $data['actions'][0]['url']);
+        }
+    }
+
+    public function test_task_link_requires_both_admin_permissions_except_for_the_assignee(): void
+    {
+        $this->prepareTaskTables();
+        Queue::fake();
+        $assignee = $this->taskEmployee();
+        $this->actingAs($assignee);
+        $this->assertTrue(MyTasks::canAccess());
+        $this->taskAssignment($assignee);
+        $notification = Queue::pushed(SendQueuedNotifications::class)->first()->notification;
+        $this->assertSame(MyTasks::getUrl(), $notification->toDatabase($assignee)['action_url']);
+
+        foreach (['view_any_task_assignment', 'update_task_assignment'] as $permission) {
+            $data = $notification->toDatabase($this->user($permission));
+            $this->assertNull($data['action_url']);
+            $this->assertSame([], $data['actions']);
+        }
+
+        $assignee->givePermissionTo(['view_any_task_assignment', 'update_task_assignment']);
+        $this->assertSame(MyTasks::getUrl(), $notification->toDatabase($assignee)['action_url']);
     }
 
     public function test_task_reassignment_rejects_stale_jobs_and_notifies_the_new_assignee(): void
     {
         $this->prepareTaskTables();
         [$old, $owner, $superAdmin] = $this->taskAudience();
-        $new = $this->user('view_any_task_assignment', 2);
+        $new = $this->taskEmployee(2);
         Queue::fake();
         $assignment = $this->taskAssignment($old);
         $oldJobs = Queue::pushed(SendQueuedNotifications::class);
@@ -234,7 +273,7 @@ class NotificationsRefactorTest extends TestCase
     {
         $this->prepareTaskTables();
         [$old, $owner, $superAdmin] = $this->taskAudience();
-        $new = $this->user('view_any_task_assignment');
+        $new = $this->taskEmployee();
         Queue::fake();
         $assignment = $this->taskAssignment($old);
         DB::table('tasks')->insert(['id' => 1, 'name' => 'Test task']);
