@@ -218,6 +218,8 @@ class CompanySummaryOverviewTest extends TestCase
 
         Schema::create('installments', function (Blueprint $table) {
             $table->id();
+            $table->string('installment_number')->nullable();
+            $table->decimal('paid_amount', 14, 2)->default(0);
             $table->foreignId('company_id');
             $table->foreignId('employee_id')->nullable();
             $table->date('installment_date');
@@ -229,6 +231,7 @@ class CompanySummaryOverviewTest extends TestCase
         });
         Schema::create('installment_payments', function (Blueprint $table) {
             $table->id();
+            $table->string('voucher_number')->nullable();
             $table->foreignId('company_id');
             $table->foreignId('employee_id')->nullable();
             $table->foreignId('installment_id');
@@ -978,6 +981,49 @@ class CompanySummaryOverviewTest extends TestCase
         $this->assertFalse($partialSummary['cards']['tasks_deficiencies']['can_tasks']);
         $this->assertTrue($partialSummary['cards']['tasks_deficiencies']['can_deficiencies']);
         $this->assertSame(1, $partialSummary['cards']['tasks_deficiencies']['overdue_deficiencies']);
+    }
+
+    public function test_installment_diagnostics_requires_an_active_super_admin(): void
+    {
+        $url = route('system.diagnose-installment-collections');
+        $this->getJson($url)->assertUnauthorized();
+        $this->actingAs(User::factory()->create(['user_type' => UserType::OWNER->value, 'status' => 'active']))
+            ->getJson($url)->assertForbidden();
+        $admin = $this->dashboardAdmin();
+        $admin->status = 'inactive';
+        $this->getJson($url)->assertForbidden();
+        $admin->status = 'active';
+        $this->getJson($url.'?date_from=2026-12-01&date_to=2026-11-30')->assertUnprocessable();
+        $this->get($url)->assertOk()->assertViewHas('summary', fn ($s) => $s['gap'] === 0);
+    }
+
+    public function test_installment_diagnostics_distinguishes_old_receipts_from_stale_balances(): void
+    {
+        $this->dashboardAdmin()->status = 'active';
+        $company = Company::create(['trade_name' => 'Diagnostics']);
+        $url = route('system.diagnose-installment-collections', [
+            'date_from' => '2026-12-01', 'date_to' => '2026-12-31', 'company_id' => $company->id,
+        ]);
+        $contract = ['company_id' => $company->id, 'installment_date' => '2026-12-01', 'total_amount' => 317453,
+            'paid_amount' => 16430, 'remaining_amount' => 301023, 'installment_number' => 'DEC'];
+        $id = DB::table('installments')->insertGetId($contract);
+        $older = DB::table('installments')->insertGetId(['installment_date' => '2026-11-30', 'installment_number' => 'NOV'] + $contract);
+        $voucher = ['company_id' => $company->id, 'installment_id' => $id, 'payment_date' => '2026-12-17', 'amount' => 16430, 'voucher_number' => 'P-DEC'];
+        DB::table('installment_payments')->insert($voucher);
+        $receipt = DB::table('installment_payments')->insertGetId(['installment_id' => $older, 'amount' => 18820, 'voucher_number' => 'P-NOV'] + $voucher);
+        $response = $this->get($url.'&group=older')->assertOk()->assertSee('P-NOV')->assertDontSee('P-DEC')
+            ->assertSee('18,820.00')->assertSee('317,453.00')->assertSee('301,023.00')->assertSee('35,250.00');
+        $this->assertTrue($response->headers->hasCacheControlDirective('no-store'));
+        $response->assertViewHas('summary', fn ($s) => $s['gap'] === 1882000 && $s['older'] === 1882000
+            && $s['unexplained'] === 0 && $s['mismatches'] === 0);
+        DB::table('installment_payments')->where('id', $receipt)->update(['installment_id' => $id]);
+        $this->get($url)->assertOk()->assertViewHas('summary', fn ($s) => $s['gap'] === 1882000 && $s['older'] === 0
+            && $s['unexplained'] === 1882000 && $s['drift'] === 1882000 && $s['mismatches'] === 1);
+        $this->assertDatabaseHas('installments', $contract);
+        DB::table('installment_payments')->where('id', $receipt)->update(['payment_date' => '2027-01-01']);
+        DB::table('installments')->where('id', $id)->update(['down_payment' => 100, 'paid_amount' => 35250, 'remaining_amount' => 282103]);
+        $this->get($url)->assertOk()->assertViewHas('summary', fn ($s) => $s['gap'] === -1892000 && $s['after'] === 1882000
+            && $s['deposit'] === 10000 && $s['mismatches'] === 0 && $s['unexplained'] === 0);
     }
 
     public function test_installments_summary_limits_branch_and_requires_both_permissions(): void

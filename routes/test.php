@@ -10,6 +10,7 @@ use App\Http\Middleware\EnsureTestRouteAccess;
 use App\Models\Employee;
 use App\Models\User;
 use App\Services\Operations\OperationsPermissionService;
+use App\Services\Performance\InstallmentCollectionDiagnostics;
 use App\Services\Performance\PerformancePagePreviewService;
 use Database\Seeders\DepartmentPerformanceDemoSeeder;
 use Database\Seeders\OperationsDemoSeeder;
@@ -24,6 +25,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -558,6 +560,32 @@ $authorizePerformancePreview = function (Request $request) {
 
     return null;
 };
+
+Route::get('/system/diagnose-installment-collections', function (Request $request, InstallmentCollectionDiagnostics $diagnostics) use ($authorizePerformancePreview) {
+    if ($redirect = $authorizePerformancePreview($request)) {
+        return $redirect;
+    }
+
+    $request->merge([
+        'date_from' => $request->input('date_from', today()->startOfMonth()->toDateString()),
+        'date_to' => $request->input('date_to', today()->endOfMonth()->toDateString()),
+        'company_id' => $request->filled('company_id') ? (array) $request->input('company_id') : [],
+    ]);
+    $filters = $request->validate([
+        'date_from' => ['required', 'date_format:Y-m-d'],
+        'date_to' => ['required', 'date_format:Y-m-d', 'after_or_equal:date_from'],
+        'company_id' => ['array'],
+        'company_id.*' => ['integer', 'distinct', 'exists:companies,id'],
+        'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
+        'group' => ['nullable', Rule::in(InstallmentCollectionDiagnostics::GROUPS)],
+        'vouchers' => ['sometimes', 'integer', 'min:1'],
+        'contracts' => ['sometimes', 'integer', 'min:1'],
+    ]);
+
+    return response()->view('performance-preview.installment-collections', $diagnostics->report($filters))
+        ->header('Cache-Control', 'private, no-store')
+        ->header('X-Robots-Tag', 'noindex, nofollow');
+})->name('system.diagnose-installment-collections');
 
 $renderPerformancePreview = function (Request $request, User $targetUser, array $lookupMeta) {
     $filters = array_filter([
