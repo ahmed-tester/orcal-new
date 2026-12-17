@@ -4,7 +4,10 @@ namespace App\Services\Performance;
 
 use App\Enums\ViolationPaymentStatus;
 use App\Enums\ViolationStage;
+use App\Enums\ViolationTransactionType;
 use App\Models\Violation;
+use App\Models\ViolationTransaction;
+use App\Services\Panel\FilterBarService;
 use App\Services\Violations\ViolationSummaryService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
@@ -131,6 +134,12 @@ class CompanyViolationsPerformanceService
     ): Builder {
         Gate::authorize('viewAny', Violation::class);
 
+        if ($type === 'receipts') {
+            return self::incomingReceipts($filters)->with('company')
+                ->when($companyId !== null, fn (Builder $query) => $query->where('company_id', $companyId))
+                ->orderByDesc('transaction_date')->orderByDesc('id');
+        }
+
         $query = self::dashboardQuery($filters)
             ->with(['company', 'category', 'type'])
             ->when($companyId !== null, fn (Builder $query) => $query->where('company_id', $companyId))
@@ -143,10 +152,30 @@ class CompanyViolationsPerformanceService
             'grace' => $query->whereIn('stage', [ViolationStage::GRACE->value, ViolationStage::CORRECTION->value]),
             'paid' => $query->where('payment_status', ViolationPaymentStatus::PAID->value),
             'payments' => $query->where('paid_amount', '<>', 0),
+            'outstanding' => $query->where('remaining_amount', '>', 0),
             'unpaid' => $query->where('remaining_amount', '<>', 0),
             'all' => $query,
             default => $query->whereRaw('1 = 0'),
         };
+    }
+
+    public static function incomingReceipts(array $filters): Builder
+    {
+        Gate::authorize('viewAny', ViolationTransaction::class);
+        abort_if(CompanyDepartmentPerformanceService::isSupervisorViewer(), 403);
+
+        $companies = CompanyDepartmentPerformanceService::getAuthorizedCompanyIds();
+        if (filled($filters['company_id'] ?? null)) {
+            $companies = array_intersect($companies, (array) $filters['company_id']);
+        }
+
+        $query = ViolationSummaryService::transactions()
+            ->whereIn('company_id', $companies)
+            ->where('transaction_type', ViolationTransactionType::INCOMING->value);
+
+        return FilterBarService::applyFilters($query, array_intersect_key($filters, array_flip([
+            'date_from', 'date_to',
+        ])), ['date_column' => 'transaction_date']);
     }
 
     private static function dashboardQuery(array $filters): Builder

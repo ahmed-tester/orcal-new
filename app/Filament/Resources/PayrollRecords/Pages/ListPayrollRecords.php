@@ -274,6 +274,7 @@ class ListPayrollRecords extends ListRecords
     public function updatedSelectedCompanyId(): void
     {
         $this->deletedEmployeeIds = [];
+        $this->sheetPage = 1;
         if ($this->selectedCompanyId !== null && $this->selectedCompanyId !== '') {
             $this->selectedCompanyId = (int) $this->selectedCompanyId;
         } else {

@@ -199,7 +199,12 @@
         @endif
 
         @if(! empty($cards['installments']))
-            @include('filament.pages.company-department-performance.summary-installments', ['c' => $cards['installments']])
+            <div style="display: flex; flex-direction: column; gap: 1rem; min-width: 0;">
+                @include('filament.pages.company-department-performance.summary-installments', ['c' => $cards['installments']])
+                @if(! empty($cards['on_time']))
+                    @include('filament.pages.company-department-performance.summary-on-time')
+                @endif
+            </div>
         @endif
 
         {{-- Card 4: Payroll --}}
@@ -325,43 +330,8 @@
             </article>
         @endif
 
-        {{-- Card 6: On-Time Service Completion --}}
-        @if(! empty($cards['on_time']))
-            @php $c = $cards['on_time']; @endphp
-            <article class="perf-summary-card">
-                <div class="perf-summary-card-head">
-                    <div class="perf-summary-card-title-wrap">
-                        <span class="perf-summary-icon" style="--ic: #f59e0b;">
-                            <x-heroicon-o-clock style="width: 20px; height: 20px;" />
-                        </span>
-                        <div>
-                            <h3>{{ __('performance.summary.cards.on_time') }}</h3>
-                            <span class="perf-summary-tag">{{ __('performance.summary.period_indicator') }}</span>
-                        </div>
-                    </div>
-                    <x-performance.rate-ring
-                        :rate="$c['rate']"
-                        :label="__('performance.columns.on_time_rate')"
-                        :sublabel="$c['rate'] === null ? __('performance.cards.no_data') : null"
-                        :action="$c['action']"
-                        no-data-text="—"
-                    />
-                </div>
-                <div class="perf-summary-metrics is-stacked">
-                    <button type="button" class="perf-summary-metric-btn" wire:click="{{ $c['active_action'] }}">
-                        <span>{{ __('performance.cards.active_services') }}</span>
-                        <strong><bdi>{{ number_format($c['active_services']) }}</bdi></strong>
-                    </button>
-                    <button type="button" class="perf-summary-metric-btn" wire:click="{{ $c['completed_action'] }}">
-                        <span>{{ __('performance.cards.completed_services') }}</span>
-                        <strong><bdi>{{ number_format($c['completed_services']) }}</bdi></strong>
-                    </button>
-                    <button type="button" class="perf-summary-metric-btn is-danger" wire:click="{{ $c['overdue_action'] }}">
-                        <span>{{ __('performance.cards.overdue_services') }}</span>
-                        <strong><bdi>{{ number_format($c['overdue_services']) }}</bdi></strong>
-                    </button>
-                </div>
-            </article>
+        @if(empty($cards['installments']) && ! empty($cards['on_time']))
+            @include('filament.pages.company-department-performance.summary-on-time')
         @endif
     </section>
 

@@ -189,6 +189,35 @@
                 'records' => $records,
             ])
 
+        @elseif($this->statementDomain === 'installments')
+            @include('filament.pages.company-department-performance.installment-statement')
+        @elseif($this->statementDomain === 'violations' && $this->statementType === 'receipts')
+            <div class="perf-table-wrapper">
+                <table class="perf-table">
+                    <thead>
+                        <tr>
+                            <th>{{ __('performance.financial.statement_voucher_number') }}</th>
+                            <th>{{ __('performance.financial.statement_date') }}</th>
+                            <th>{{ __('performance.statement.company') }}</th>
+                            <th>{{ __('performance.financial.statement_amount') }}</th>
+                            <th>{{ __('performance.financial.statement_description') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($records as $receipt)
+                            <tr>
+                                <td><strong><bdi>{{ $receipt->voucher_number ?: "#{$receipt->id}" }}</bdi></strong></td>
+                                <td><bdi>{{ $receipt->transaction_date?->format('Y-m-d') ?? '—' }}</bdi></td>
+                                <td>{{ $receipt->company?->trade_name ?? '—' }}</td>
+                                <td><bdi>{{ number_format($receipt->amount, 2) }}</bdi></td>
+                                <td>{{ $receipt->description ?: '—' }}</td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="5">{{ __('performance.statement.empty') }}</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
         @elseif($this->statementDomain === 'violations')
             <div class="perf-table-wrapper">
                 <table class="perf-table">

@@ -3,7 +3,6 @@
 namespace App\Services\Performance;
 
 use App\Enums\InstallmentStatus;
-use App\Enums\ViolationTransactionType;
 use App\Filament\Resources\Violations\Pages\ViolationsSummary;
 use App\Models\Company;
 use App\Models\Debt;
@@ -16,7 +15,6 @@ use App\Models\ServiceTransaction;
 use App\Models\TaskAssignment;
 use App\Models\ViolationTransaction;
 use App\Services\Panel\FilterBarService;
-use App\Services\Violations\ViolationSummaryService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
 
@@ -73,7 +71,7 @@ class CompanySummaryOverviewService
             $companyFilters['company_id'] = ($scope->companies[(int) $departmentId] ?? []) ?: [0];
         }
         $violations = $canViolations ? self::violationsCard($companyFilters) : null;
-        $installments = ! $isSupervisor && Gate::allows('viewAny', Installment::class) && Gate::allows('viewAny', InstallmentPayment::class)
+        $installments = self::canViewInstallments()
             ? self::installmentsCard($companyFilters, $authorizedCompanies)
             : null;
         $compliance = ($canEmployeeCompliance || $canCompanyCompliance)
@@ -217,6 +215,57 @@ class CompanySummaryOverviewService
 
     private static function installmentsCard(array $filters, array $authorizedCompanies): array
     {
+        [$contracts, $payments] = self::installmentQueries($filters, $authorizedCompanies);
+        $collected = (float) $payments->sum('amount');
+        $totals = self::withOverdueBalance($contracts)
+            ->selectRaw('COALESCE(SUM(total_amount), 0) AS amount, COALESCE(SUM(down_payment), 0) AS down,
+                COALESCE(SUM(remaining_amount), 0) AS unpaid, COALESCE(SUM(overdue_balance), 0) AS overdue')
+            ->toBase()->first();
+        $net = max(0.0, round($totals->amount - $totals->down, 2));
+
+        return [
+            'amount' => (float) $totals->amount,
+            'down' => (float) $totals->down,
+            'collected' => $collected,
+            'remaining' => (float) $totals->unpaid,
+            'overdue' => (float) $totals->overdue,
+            'rate' => $net > 0 ? min(100.0, round(100 * $collected / $net, 2)) : null,
+        ];
+    }
+
+    private static function canViewInstallments(): bool
+    {
+        return ! CompanyDepartmentPerformanceService::isSupervisorViewer()
+            && Gate::allows('viewAny', Installment::class)
+            && Gate::allows('viewAny', InstallmentPayment::class);
+    }
+
+    public static function authorizeInstallmentStatement(string $type): void
+    {
+        abort_unless(self::canViewInstallments(), 403);
+        abort_unless(in_array($type, ['amount', 'down', 'collected', 'remaining', 'overdue'], true), 404);
+    }
+
+    public static function installmentStatement(array $filters, array $authorizedCompanies, string $type): Builder
+    {
+        self::authorizeInstallmentStatement($type);
+        [$contracts, $payments] = self::installmentQueries($filters, $authorizedCompanies);
+        if ($type === 'collected') {
+            return $payments->with(['company', 'installment.employee.user'])->orderByDesc('payment_date')->orderByDesc('id');
+        }
+
+        $query = match ($type) {
+            'down' => $contracts->where('down_payment', '>', 0),
+            'remaining' => $contracts->where('remaining_amount', '>', 0),
+            'overdue' => self::withOverdueBalance($contracts)->where('overdue_balance', '>', 0),
+            default => $contracts,
+        };
+
+        return $query->with(['company', 'employee.user'])->orderByDesc('installment_date')->orderByDesc('id');
+    }
+
+    private static function installmentQueries(array $filters, array $authorizedCompanies): array
+    {
         $companies = array_intersect($authorizedCompanies, CompanyDepartmentPerformanceService::getAuthorizedCompanyIds());
         if (filled($filters['company_id'] ?? null)) {
             $companies = array_intersect($companies, (array) $filters['company_id']);
@@ -232,22 +281,14 @@ class CompanySummaryOverviewService
             ->whereHas('installment', fn (Builder $q) => $q->mergeConstraintsFrom($contracts)
                 ->whereColumn('installments.company_id', 'installment_payments.company_id'))
             ->when($branch, fn (Builder $q) => $q->whereHas('employee', fn (Builder $employee) => $employee->where('branch_id', $branch)));
-        $collected = (float) FilterBarService::applyFilters($payments, $dates, ['date_column' => 'payment_date'])->sum('amount');
-        $period = FilterBarService::applyFilters($contracts, $dates, ['date_column' => 'installment_date']);
-        $totals = self::installmentTotals($period);
-        $net = max(0.0, round($totals->amount - $totals->down, 2));
 
         return [
-            'amount' => (float) $totals->amount,
-            'down' => (float) $totals->down,
-            'collected' => $collected,
-            'remaining' => max(0.0, round($net - $collected, 2)),
-            'overdue' => (float) $totals->overdue,
-            'rate' => $net > 0 ? min(100.0, round(100 * $collected / $net, 2)) : null,
+            FilterBarService::applyFilters($contracts, $dates, ['date_column' => 'installment_date']),
+            FilterBarService::applyFilters($payments, $dates, ['date_column' => 'payment_date']),
         ];
     }
 
-    private static function installmentTotals(Builder $contracts): object
+    private static function withOverdueBalance(Builder $contracts): Builder
     {
         $today = today()->toDateString();
         $schedule = InstallmentSchedule::query()
@@ -255,14 +296,14 @@ class CompanySummaryOverviewService
             ->selectRaw('installment_id, SUM(CASE WHEN due_date < ? AND remaining_amount > 0 THEN remaining_amount ELSE 0 END) AS due_balance', [$today])
             ->groupBy('installment_id');
 
-        return $contracts->leftJoinSub($schedule, 'scheduled', 'scheduled.installment_id', '=', 'installments.id')
-            ->selectRaw('COALESCE(SUM(total_amount), 0) AS amount, COALESCE(SUM(down_payment), 0) AS down,
-                COALESCE(SUM(CASE
+        $rows = $contracts->leftJoinSub($schedule, 'scheduled', 'scheduled.installment_id', '=', 'installments.id')
+            ->selectRaw('installments.*, CASE
                     WHEN remaining_amount <= 0 THEN 0
                     WHEN scheduled.due_balance < remaining_amount THEN scheduled.due_balance
                     WHEN scheduled.installment_id IS NOT NULL OR final_due_date < ? OR status = ? THEN remaining_amount
-                    ELSE 0 END), 0) AS overdue', [$today, InstallmentStatus::OVERDUE->value])
-            ->toBase()->first();
+                    ELSE 0 END AS overdue_balance', [$today, InstallmentStatus::OVERDUE->value]);
+
+        return Installment::query()->fromSub($rows, 'installments');
     }
 
     private static function violationsCard(array $filters): array
@@ -272,7 +313,7 @@ class CompanySummaryOverviewService
         $count = (int) ($totals['count'] ?? 0);
         $fullyPaid = (int) ($totals['fully_paid_count'] ?? 0);
         $amount = (float) ($totals['amount'] ?? 0);
-        $collected = Gate::allows('viewAny', ViolationTransaction::class) ? self::incomingReceipts($filters) : null;
+        $collected = Gate::allows('viewAny', ViolationTransaction::class) ? (float) CompanyViolationsPerformanceService::incomingReceipts($filters)->sum('amount') : null;
 
         return [
             'rate' => $collected !== null && $amount > 0 ? min(100.0, round(100 * $collected / $amount, 2)) : null,
@@ -283,23 +324,9 @@ class CompanySummaryOverviewService
             'remaining' => (float) ($totals['remaining'] ?? 0),
             'action' => "openStatement('violations', 'all')",
             'paid_action' => "openStatement('violations', 'paid')",
+            'collected_action' => "openStatement('violations', 'receipts')",
+            'remaining_action' => "openStatement('violations', 'outstanding')",
         ];
-    }
-
-    private static function incomingReceipts(array $filters): float
-    {
-        $companies = CompanyDepartmentPerformanceService::getAuthorizedCompanyIds();
-        if (filled($filters['company_id'] ?? null)) {
-            $companies = array_intersect($companies, (array) $filters['company_id']);
-        }
-
-        $query = ViolationSummaryService::transactions()
-            ->whereIn('company_id', $companies)
-            ->where('transaction_type', ViolationTransactionType::INCOMING->value);
-
-        return (float) FilterBarService::applyFilters($query, array_intersect_key($filters, array_flip([
-            'date_from', 'date_to',
-        ])), ['date_column' => 'transaction_date'])->sum('amount');
     }
 
     private static function payrollCard(?array $payroll, int|string|null $departmentId): ?array
@@ -426,6 +453,7 @@ class CompanySummaryOverviewService
             'completed_services' => (int) ($stats->completed_services ?? 0),
             'overdue_services' => (int) ($stats->overdue_services ?? 0),
             'action' => "openStatement('services', 'on_time', null, {$deptArg})",
+            'all_action' => "openStatement('services', 'all', null, {$deptArg})",
             'active_action' => "openStatement('services', 'active', null, {$deptArg})",
             'completed_action' => "openStatement('services', 'completed', null, {$deptArg})",
             'overdue_action' => "openStatement('services', 'overdue', null, {$deptArg})",

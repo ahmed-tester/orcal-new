@@ -31,14 +31,14 @@
             <strong><bdi>{{ number_format($c['amount'], 2) }}</bdi></strong>
         </button>
         @if($c['collected'] !== null)
-            <div class="perf-summary-metric-btn" style="grid-column: 1 / -1; cursor: default;">
+            <button type="button" class="perf-summary-metric-btn" style="grid-column: 1 / -1;" wire:click="{{ $c['collected_action'] }}">
                 <span>{{ __('performance.summary.violations_collected') }}</span>
                 <strong style="color: var(--g);"><bdi>{{ number_format($c['collected'], 2) }}</bdi></strong>
-            </div>
+            </button>
         @endif
-        <div class="perf-summary-metric-btn is-danger" style="grid-column: 1 / -1; cursor: default;">
+        <button type="button" class="perf-summary-metric-btn is-danger" style="grid-column: 1 / -1;" wire:click="{{ $c['remaining_action'] }}">
             <span>{{ __('performance.summary.violations_unpaid') }}</span>
             <strong><bdi>{{ number_format($c['remaining'], 2) }}</bdi></strong>
-        </div>
+        </button>
     </div>
 </article>

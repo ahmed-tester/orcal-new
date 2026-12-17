@@ -419,6 +419,183 @@
         box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
     }
 
+    /* ─── Searchable Single-Company Select ─── */
+    .payroll-search-select {
+        position: relative;
+        width: 100%;
+    }
+    .payroll-container .payroll-search-select svg.payroll-ss-icon {
+        width: 0.95rem !important;
+        height: 0.95rem !important;
+        max-width: 0.95rem !important;
+        max-height: 0.95rem !important;
+    }
+    .payroll-ss-trigger {
+        width: 100%;
+        border-radius: 0.65rem;
+        border: 1px solid #cbd5e1;
+        padding: 0.6rem 0.85rem;
+        font-size: 0.85rem;
+        background: #ffffff;
+        color: #0f172a;
+        outline: none;
+        transition: all 0.2s ease;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        cursor: pointer;
+        text-align: start;
+        box-sizing: border-box;
+    }
+    .dark .payroll-ss-trigger {
+        background: #1e293b;
+        border-color: #334155;
+        color: #f8fafc;
+    }
+    .payroll-ss-trigger:focus,
+    .payroll-ss-trigger.is-open {
+        border-color: #2563eb;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    }
+    .payroll-ss-label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        flex: 1;
+        min-width: 0;
+    }
+    .payroll-ss-arrow {
+        color: #64748b;
+        transition: transform 0.15s ease;
+    }
+    .payroll-ss-arrow.is-rotated {
+        transform: rotate(180deg);
+    }
+    .payroll-ss-dropdown {
+        position: absolute;
+        top: calc(100% + 4px);
+        inset-inline: 0;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 0.65rem;
+        box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 8px 10px -6px rgba(15, 23, 42, 0.08);
+        z-index: 50;
+        overflow: hidden;
+    }
+    .dark .payroll-ss-dropdown {
+        background: #1e293b;
+        border-color: #334155;
+        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+    }
+    .payroll-ss-search-box {
+        position: relative;
+        padding: 0.5rem;
+        border-bottom: 1px solid #f1f5f9;
+        display: flex;
+        align-items: center;
+    }
+    .dark .payroll-ss-search-box {
+        border-bottom-color: #334155;
+    }
+    .payroll-ss-search-icon {
+        position: absolute;
+        inset-inline-start: 0.9rem;
+        color: #94a3b8;
+        pointer-events: none;
+    }
+    .payroll-ss-search-input {
+        width: 100%;
+        padding: 0.45rem 2rem;
+        border-radius: 0.5rem;
+        border: 1px solid #cbd5e1;
+        background: #f8fafc;
+        color: #0f172a;
+        font-size: 0.825rem;
+        outline: none;
+        box-sizing: border-box;
+    }
+    .dark .payroll-ss-search-input {
+        background: #0f172a;
+        border-color: #334155;
+        color: #f8fafc;
+    }
+    .payroll-ss-search-input:focus {
+        border-color: #2563eb;
+        box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+    }
+    .payroll-ss-clear-btn {
+        position: absolute;
+        inset-inline-end: 0.9rem;
+        background: none;
+        border: none;
+        padding: 0;
+        color: #94a3b8;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+    }
+    .payroll-ss-clear-btn:hover {
+        color: #dc2626;
+    }
+    .payroll-ss-list {
+        max-height: 260px;
+        overflow-y: auto;
+        list-style: none;
+        margin: 0;
+        padding: 0.3rem;
+    }
+    .payroll-ss-option {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.5rem 0.7rem;
+        border-radius: 0.45rem;
+        font-size: 0.825rem;
+        color: #334155;
+        cursor: pointer;
+        transition: background-color 0.1s ease;
+        user-select: none;
+    }
+    .dark .payroll-ss-option {
+        color: #cbd5e1;
+    }
+    .payroll-ss-option.is-highlighted,
+    .payroll-ss-option:hover {
+        background: #eff6ff;
+        color: #2563eb;
+        font-weight: 600;
+    }
+    .dark .payroll-ss-option.is-highlighted,
+    .dark .payroll-ss-option:hover {
+        background: rgba(37, 99, 235, 0.2);
+        color: #60a5fa;
+    }
+    .payroll-ss-option.is-selected {
+        background: #eff6ff;
+        color: #1d4ed8;
+        font-weight: 700;
+    }
+    .dark .payroll-ss-option.is-selected {
+        background: rgba(37, 99, 235, 0.25);
+        color: #93c5fd;
+    }
+    .payroll-ss-check {
+        color: #2563eb;
+        flex-shrink: 0;
+    }
+    .dark .payroll-ss-check {
+        color: #60a5fa;
+    }
+    .payroll-ss-empty {
+        padding: 0.85rem;
+        text-align: center;
+        font-size: 0.775rem;
+        color: #94a3b8;
+    }
+
     /* ─── Toolbar & Hints ─── */
     .payroll-toolbar {
         display: flex;

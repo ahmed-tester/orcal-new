@@ -552,4 +552,56 @@ class PayrollFinancialWorkflowTest extends TestCase
         $this->assertSame(PaymentStatus::PAID, $payroll->refresh()->payment_status);
         $this->assertSame(0.0, (float) $payroll->paid_amount);
     }
+
+    public function test_single_company_searchable_select_renders_and_switches_company_resetting_page(): void
+    {
+        $secondCompany = Company::create([
+            'trade_name' => 'مطعم رمز التحية لتقديم الوجبات',
+            'legal_name' => 'مطعم رمز التحية',
+            'status' => 'active',
+        ]);
+
+        Owner::create([
+            'user_id' => $this->admin->id,
+            'company_id' => $secondCompany->id,
+        ]);
+
+        $secondUser = User::factory()->create([
+            'name' => 'Second Company Employee',
+            'user_type' => 'saudi_employee',
+            'status' => 'active',
+        ]);
+
+        $secondEmployee = Employee::create([
+            'user_id' => $secondUser->id,
+            'company_id' => $secondCompany->id,
+            'basic_salary' => 4500,
+            'daily_work_hours' => 8,
+            'status' => 'active',
+        ]);
+
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        $page = Livewire::test(ListPayrollRecords::class)
+            ->assertSet('filterMode', 'single_company')
+            ->assertSee('single-company-searchable-select', false)
+            ->assertSee(__('finance.payroll_records.sheet.search_company_placeholder'))
+            ->assertSee($this->company->trade_name);
+
+        $this->assertContains(
+            $secondCompany->trade_name,
+            $page->instance()->companies->pluck('trade_name')->all()
+        );
+
+        $page->set('sheetPage', 2)
+            ->set('selectedCompanyId', $secondCompany->id)
+            ->assertSet('selectedCompanyId', $secondCompany->id)
+            ->assertSet('sheetPage', 1)
+            ->assertSet('totalEmployees', 1)
+            ->assertSee($secondCompany->trade_name);
+
+        $rows = $page->get('employeeRows');
+        $this->assertCount(1, $rows);
+        $this->assertSame($secondEmployee->id, $rows[0]['employee_id']);
+    }
 }
