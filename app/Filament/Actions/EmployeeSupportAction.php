@@ -15,6 +15,7 @@ class EmployeeSupportAction
         return Action::make('employeeSupport')
             ->label(__('employee_support.start'))
             ->icon('heroicon-o-arrow-right-end-on-rectangle')
+            ->hiddenLabel()
             ->visible(fn (Employee $record): bool => app(EmployeeSupportSession::class)->canStart(auth()->user(), $record->user))
             ->action(function (Employee $record, Component $livewire, EmployeeSupportSession $support) use ($resource): void {
                 $panel = Filament::getPanel('admin');

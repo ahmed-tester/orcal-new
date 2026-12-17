@@ -15,7 +15,10 @@ return [
 
     'name' => env('APP_NAME', 'Laravel'),
 
-    'employee_support_enabled' => false,
+    'employee_support_enabled' => true,
+
+    // Temporary production access for active super admins. Disable after testing.
+    'enable_test_routes' => true,
 
     /*
     |--------------------------------------------------------------------------

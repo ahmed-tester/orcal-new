@@ -46,6 +46,7 @@ class PerformancePagePreviewService
         array $filters = [],
         ?int $departmentId = null,
         bool $includeData = true,
+        ?array $report = null,
     ): array {
         $targetUser->loadMissing([
             'roles.permissions',
@@ -62,7 +63,12 @@ class PerformancePagePreviewService
 
         try {
             return PerformanceDashboardReadContext::run(
-                fn (): array => self::buildInspection($targetUser, $normalizedFilters, $departmentId, $includeData)
+                function () use ($targetUser, $normalizedFilters, $departmentId, $includeData, $report): array {
+                    $loadTotals = $includeData && ! isset($report['section']);
+                    $preview = self::buildInspection($targetUser, $normalizedFilters, $departmentId, $loadTotals);
+
+                    return $report === null ? $preview : PerformanceAccessReport::build($targetUser, $preview, $report, $includeData);
+                }
             );
         } finally {
             if ($previousUser !== null) {

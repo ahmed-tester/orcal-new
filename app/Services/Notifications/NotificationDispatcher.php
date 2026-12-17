@@ -2,6 +2,7 @@
 
 namespace App\Services\Notifications;
 
+use App\Filament\Pages\MyTasks;
 use App\Filament\Resources\FinancialApprovalRequests\FinancialApprovalRequestResource;
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\Mail\MailAccounts\MailAccountResource;
@@ -113,6 +114,27 @@ class NotificationDispatcher
 
     public static function resolveActionUrlForRecipient(BaseSystemNotification $notification, mixed $notifiable): ?string
     {
+        if (($notification->context['routing_mode'] ?? null) === 'task_assignment_targeted') {
+            if (! $notifiable instanceof User || $notification->recordType !== TaskAssignment::class || ! $notification->recordId) {
+                return null;
+            }
+
+            $assignment = TaskAssignment::with('employee')->find($notification->recordId);
+            if (! $assignment || (int) $assignment->employee_id !== (int) ($notification->context['expected_employee_id'] ?? 0)) {
+                return null;
+            }
+
+            if ($assignment->employee && (int) $assignment->employee->user_id === (int) $notifiable->id) {
+                return MyTasks::getUrl();
+            }
+
+            $gate = Gate::forUser($notifiable);
+
+            return $gate->allows('viewAny', TaskAssignment::class) && $gate->allows('update', $assignment)
+                ? static::actionUrl($assignment)
+                : null;
+        }
+
         if (($notification->context['routing_mode'] ?? null) === 'financial_approval' && $notifiable instanceof User) {
             $request = $notification->recordId ? FinancialApprovalRequest::find($notification->recordId) : null;
             if (! $request || ! PayrollApprovalScopeService::canViewRequest($notifiable, $request)) {
