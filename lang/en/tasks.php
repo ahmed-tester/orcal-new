@@ -264,7 +264,9 @@ return [
 
     'notifications' => [
         'new_assignment_title' => 'New Task Assignment',
-        'new_assignment_body' => 'A new task assignment (:number) has been assigned to you by :creator.',
+        'new_assignment_body' => 'A new task assignment (:number) has been assigned to :assignee by :creator.',
+        'new_assignment_assignee_title' => 'You have been assigned a new task',
+        'new_assignment_assignee_body' => 'A new task assignment (:number) has been assigned to you by :creator.',
         'view_assignment' => 'View Assignment',
         'bulk_created_title' => 'Created :count task assignments successfully',
     ],

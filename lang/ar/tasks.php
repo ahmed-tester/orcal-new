@@ -381,8 +381,10 @@ return [
     ],
     'creator_default' => 'الإدارة',
     'notifications' => [
-        'new_assignment_title' => 'تم تكليفك بمهمة جديدة',
-        'new_assignment_body' => 'تم إسناد تكليف مهام جديد برقم (:number) إليك بواسطة :creator.',
+        'new_assignment_title' => 'تكليف بمهمة جديدة',
+        'new_assignment_body' => 'تم إسناد تكليف مهام جديد برقم (:number) إلى الموظف :assignee بواسطة :creator.',
+        'new_assignment_assignee_title' => 'تم تكليفك بمهمة جديدة',
+        'new_assignment_assignee_body' => 'تم إسناد تكليف مهام جديد برقم (:number) إليك بواسطة :creator.',
         'view_assignment' => 'عرض التكليف',
         'bulk_created_title' => 'تم إنشاء :count تكليفات بنجاح',
     ],

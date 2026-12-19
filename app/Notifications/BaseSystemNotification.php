@@ -144,13 +144,22 @@ class BaseSystemNotification extends Notification implements ShouldQueue
      */
     public function toDatabase(mixed $notifiable): array
     {
+        $recipientContent = $notifiable instanceof User
+            ? ($this->context['recipient_content'][$notifiable->id] ?? [])
+            : [];
+        $recipientTitle = is_array($recipientContent) && is_string($recipientContent['title'] ?? null)
+            ? $recipientContent['title']
+            : null;
+        $recipientBody = is_array($recipientContent) && is_string($recipientContent['body'] ?? null)
+            ? $recipientContent['body']
+            : null;
         $titleTemplate = $this->getLocalizedConfig('database.title') ?? __('notifications.general.title');
         $bodyTemplate = $this->customMessage
             ?? $this->getLocalizedConfig('database.body')
             ?? __('notifications.general.body');
 
-        $title = $this->customTitle ?? $this->renderString($titleTemplate, $this->placeholders);
-        $body = $this->renderString($bodyTemplate, $this->placeholders);
+        $title = $recipientTitle ?? $this->customTitle ?? $this->renderString($titleTemplate, $this->placeholders);
+        $body = $recipientBody ?? $this->renderString($bodyTemplate, $this->placeholders);
 
         $resolvedUrl = NotificationDispatcher::resolveActionUrlForRecipient($this, $notifiable);
 

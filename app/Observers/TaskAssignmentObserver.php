@@ -74,22 +74,35 @@ class TaskAssignmentObserver
     protected function notifyAssignedEmployee(TaskAssignment $assignment): void
     {
         $assignment->unsetRelation('employee');
+        $assignment->loadMissing('employee.user');
+        $assigneeName = $assignment->employee?->user?->name
+            ?? __('employees.single').' #'.$assignment->employee_id;
+        $parameters = [
+            'number' => $assignment->transaction_number,
+            'assignee' => $assigneeName,
+            'creator' => $assignment->creator?->name ?? Auth::user()?->name ?? __('tasks.creator_default'),
+        ];
+        $context = [
+            'routing_mode' => 'task_assignment_targeted',
+            'expected_employee_id' => (int) $assignment->employee_id,
+        ];
+        $assigneeUser = $assignment->employee?->user;
+        if ($assigneeUser) {
+            $context['recipient_content'][$assigneeUser->id] = [
+                'title' => __('tasks.notifications.new_assignment_assignee_title'),
+                'body' => __('tasks.notifications.new_assignment_assignee_body', $parameters),
+            ];
+        }
 
         NotificationDispatcher::translated(
             record: $assignment,
             eventKey: 'TaskAssigned',
             titleKey: 'tasks.notifications.new_assignment_title',
             bodyKey: 'tasks.notifications.new_assignment_body',
-            parameters: [
-                'number' => $assignment->transaction_number,
-                'creator' => $assignment->creator?->name ?? Auth::user()?->name ?? __('tasks.creator_default'),
-            ],
+            parameters: $parameters,
             icon: 'heroicon-o-clipboard-document-check',
             color: 'success',
-            context: [
-                'routing_mode' => 'task_assignment_targeted',
-                'expected_employee_id' => (int) $assignment->employee_id,
-            ],
+            context: $context,
         );
     }
 
