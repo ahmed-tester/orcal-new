@@ -289,10 +289,6 @@ class PayrollApprovalScopeService
             return false;
         }
 
-        if (! $user->hasPermissionTo('approve_financial_request')) {
-            return false;
-        }
-
         if ((int) $request->manager_user_id !== (int) $user->id) {
             return false;
         }
@@ -350,6 +346,10 @@ class PayrollApprovalScopeService
             return false;
         }
 
+        if ($request->source_type !== FinancialApprovalRequest::SOURCE_PAYROLL) {
+            return false;
+        }
+
         if ((int) $request->submitted_by === (int) $user->id && $user->hasPermissionTo('view_financial_request')) {
             return true;
         }
@@ -382,7 +382,7 @@ class PayrollApprovalScopeService
             return true;
         }
 
-        if ((int) $request->manager_user_id === (int) $user->id && $user->hasPermissionTo('approve_financial_request')) {
+        if ((int) $request->manager_user_id === (int) $user->id) {
             return true;
         }
 
@@ -390,7 +390,7 @@ class PayrollApprovalScopeService
     }
 
     /**
-     * Scope a FinancialApprovalRequest query using the exact same authorization rules as canViewRequest().
+     * Scope a FinancialApprovalRequest query for payroll requests using the exact same authorization rules as canViewRequest().
      */
     public static function scopeVisibleRequests(Builder $query, User $user): Builder
     {
@@ -398,69 +398,73 @@ class PayrollApprovalScopeService
             return $query->whereRaw('1 = 0');
         }
 
+        return $query->where('source_type', FinancialApprovalRequest::SOURCE_PAYROLL)
+            ->where(function (Builder $q) use ($user): void {
+                static::applyVisibleConditions($q, $user);
+            });
+    }
+
+    /**
+     * Apply payroll visibility predicates inside an already-grouped source_type query.
+     */
+    public static function applyVisibleConditions(Builder $q, User $user): void
+    {
         $coveredCompanyIds = static::getReviewerCoveredCompanyIds($user);
+        $hasCondition = false;
 
-        return $query->where(function (Builder $q) use ($user, $coveredCompanyIds): void {
-            $hasCondition = false;
+        if ($user->hasPermissionTo('view_financial_request')) {
+            $q->where('submitted_by', $user->id);
+            $hasCondition = true;
+        }
 
-            if ($user->hasPermissionTo('view_financial_request')) {
-                $q->where('submitted_by', $user->id);
-                $hasCondition = true;
-            }
+        if ($coveredCompanyIds !== []) {
+            $method = $hasCondition ? 'orWhere' : 'where';
+            $q->{$method}(function (Builder $pendingTreasury) use ($coveredCompanyIds): void {
+                $pendingTreasury->where('status', FinancialApprovalStatus::PENDING_TREASURY->value)
+                    ->whereHas('companies')
+                    ->whereDoesntHave('companies', fn (Builder $c) => $c->whereNotIn('companies.id', $coveredCompanyIds));
+            });
+            $hasCondition = true;
 
-            if ($coveredCompanyIds !== []) {
-                $method = $hasCondition ? 'orWhere' : 'where';
-                $q->{$method}(function (Builder $pendingTreasury) use ($coveredCompanyIds): void {
-                    $pendingTreasury->where('status', FinancialApprovalStatus::PENDING_TREASURY->value)
-                        ->whereHas('companies')
-                        ->whereDoesntHave('companies', fn (Builder $c) => $c->whereNotIn('companies.id', $coveredCompanyIds));
-                });
-                $hasCondition = true;
+            $q->orWhere(function (Builder $pendingManagerReviewer) use ($user, $coveredCompanyIds): void {
+                $pendingManagerReviewer->where('status', FinancialApprovalStatus::PENDING_MANAGER->value)
+                    ->where('treasury_reviewer_id', $user->id)
+                    ->whereHas('companies')
+                    ->whereDoesntHave('companies', fn (Builder $c) => $c->whereNotIn('companies.id', $coveredCompanyIds));
+            });
+        }
 
-                $q->orWhere(function (Builder $pendingManagerReviewer) use ($user, $coveredCompanyIds): void {
-                    $pendingManagerReviewer->where('status', FinancialApprovalStatus::PENDING_MANAGER->value)
-                        ->where('treasury_reviewer_id', $user->id)
-                        ->whereHas('companies')
-                        ->whereDoesntHave('companies', fn (Builder $c) => $c->whereNotIn('companies.id', $coveredCompanyIds));
-                });
-            }
+        if ($user->hasPermissionTo('update_treasury_transaction')) {
+            $method = $hasCondition ? 'orWhere' : 'where';
+            $q->{$method}(function (Builder $historicalReviewer) use ($user): void {
+                $historicalReviewer->where('treasury_reviewer_id', $user->id)
+                    ->whereNotIn('status', [
+                        FinancialApprovalStatus::PENDING_TREASURY->value,
+                        FinancialApprovalStatus::PENDING_MANAGER->value,
+                    ]);
+            });
+            $hasCondition = true;
+        }
 
-            if ($user->hasPermissionTo('update_treasury_transaction')) {
-                $method = $hasCondition ? 'orWhere' : 'where';
-                $q->{$method}(function (Builder $historicalReviewer) use ($user): void {
-                    $historicalReviewer->where('treasury_reviewer_id', $user->id)
-                        ->whereNotIn('status', [
-                            FinancialApprovalStatus::PENDING_TREASURY->value,
-                            FinancialApprovalStatus::PENDING_MANAGER->value,
-                        ]);
-                });
-                $hasCondition = true;
-            }
-
-            if ($user->hasPermissionTo('approve_financial_request')) {
-                $method = $hasCondition ? 'orWhere' : 'where';
-                $q->{$method}(function (Builder $historicalManager) use ($user): void {
-                    $historicalManager->where('manager_user_id', $user->id)
-                        ->where('status', '!=', FinancialApprovalStatus::PENDING_MANAGER->value);
-                });
-                $hasCondition = true;
-
-                $pendingManagerIds = FinancialApprovalRequest::query()
-                    ->where('status', FinancialApprovalStatus::PENDING_MANAGER->value)
-                    ->where('manager_user_id', $user->id)
-                    ->with('companies:id')
-                    ->get()
-                    ->filter(fn (FinancialApprovalRequest $req): bool => static::isAssignedManager($user, $req))
-                    ->modelKeys();
-
-                if ($pendingManagerIds !== []) {
-                    $q->orWhereIn('id', $pendingManagerIds);
-                }
-            }
-
-            if (! $hasCondition) {
-                $q->whereRaw('1 = 0');
-            }
+        // Assigned Layer 1 manager visibility (historical read-only + live-validated pending_manager)
+        $method = $hasCondition ? 'orWhere' : 'where';
+        $q->{$method}(function (Builder $historicalManager) use ($user): void {
+            $historicalManager->where('manager_user_id', $user->id)
+                ->where('status', '!=', FinancialApprovalStatus::PENDING_MANAGER->value);
         });
+        $hasCondition = true;
+
+        $pendingManagerIds = FinancialApprovalRequest::query()
+            ->where('source_type', FinancialApprovalRequest::SOURCE_PAYROLL)
+            ->where('status', FinancialApprovalStatus::PENDING_MANAGER->value)
+            ->where('manager_user_id', $user->id)
+            ->with('companies:id')
+            ->get()
+            ->filter(fn (FinancialApprovalRequest $req): bool => static::isAssignedManager($user, $req))
+            ->modelKeys();
+
+        if ($pendingManagerIds !== []) {
+            $q->orWhereIn('id', $pendingManagerIds);
+        }
     }
 }

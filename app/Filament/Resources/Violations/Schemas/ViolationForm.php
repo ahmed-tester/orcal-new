@@ -248,7 +248,7 @@ class ViolationForm
                             ->label(__('violations.violations.fields.admin_execution_date')),
                     ]),
 
-                // 4. Payment Status Section
+                // 4. Payment Status Section (derived exclusively from approved violation fund settlements)
                 Section::make(__('violations.violations.sections.payment'))
                     ->description(__('violations.violations.sections.payment_desc'))
                     ->columns(3)
@@ -257,30 +257,16 @@ class ViolationForm
                             ->label(__('violations.violations.fields.payment_status'))
                             ->options(ViolationPaymentStatus::class)
                             ->default(ViolationPaymentStatus::PENDING->value)
-                            ->required(),
+                            ->disabled()
+                            ->dehydrated(false),
 
                         TextInput::make('paid_amount')
                             ->label(__('violations.violations.fields.paid_amount'))
                             ->numeric()
                             ->prefix('SAR')
                             ->default(0)
-                            ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0))
-                            ->live()
-                            ->afterStateUpdated(function ($state, callable $get, callable $set) {
-                                $total = (float) ($get('violation_amount') ?? 0);
-                                $paid = (float) ($state ?? 0);
-                                $remaining = max(0, $total - $paid);
-                                $set('remaining_amount', $remaining);
-
-                                if ($remaining <= 0 && $total > 0) {
-                                    $set('payment_status', ViolationPaymentStatus::PAID->value);
-                                    $set('closure_date', now()->format('Y-m-d'));
-                                } elseif ($paid > 0) {
-                                    $set('payment_status', ViolationPaymentStatus::PARTIAL->value);
-                                } else {
-                                    $set('payment_status', ViolationPaymentStatus::PENDING->value);
-                                }
-                            }),
+                            ->disabled()
+                            ->dehydrated(false),
 
                         TextInput::make('remaining_amount')
                             ->label(__('violations.violations.fields.remaining_amount'))
@@ -288,12 +274,13 @@ class ViolationForm
                             ->prefix('SAR')
                             ->default(0)
                             ->disabled()
-                            ->dehydrated()
-                            ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0))
+                            ->dehydrated(false)
                             ->helperText(__('violations.violations.helpers.remaining_amount')),
 
                         DatePicker::make('closure_date')
-                            ->label(__('violations.violations.fields.closure_date')),
+                            ->label(__('violations.violations.fields.closure_date'))
+                            ->disabled()
+                            ->dehydrated(false),
 
                         Textarea::make('notes')
                             ->label(__('violations.violations.fields.notes'))

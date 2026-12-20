@@ -7,17 +7,21 @@ use App\Models\Company;
 use App\Models\Department;
 use App\Models\Employee;
 use App\Models\User;
+use App\Models\ViolationTransaction;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class FinancialApprovalRequest extends Model
 {
     use HasFactory;
 
     public const SOURCE_PAYROLL = 'payroll';
+
+    public const SOURCE_VIOLATION_TRANSACTION = 'violation_transaction';
 
     protected $fillable = [
         'request_number',
@@ -103,5 +107,30 @@ class FinancialApprovalRequest extends Model
     public function logs(): HasMany
     {
         return $this->hasMany(FinancialApprovalRequestLog::class, 'request_id')->orderByDesc('id');
+    }
+
+    public function parentRequest(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_request_id');
+    }
+
+    public function childRequests(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_request_id');
+    }
+
+    public function violationTransaction(): HasOne
+    {
+        return $this->hasOne(ViolationTransaction::class, 'financial_approval_request_id');
+    }
+
+    public function isPayroll(): bool
+    {
+        return $this->source_type === self::SOURCE_PAYROLL;
+    }
+
+    public function isViolationTransaction(): bool
+    {
+        return $this->source_type === self::SOURCE_VIOLATION_TRANSACTION;
     }
 }

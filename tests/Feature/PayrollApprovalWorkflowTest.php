@@ -83,7 +83,6 @@ class PayrollApprovalWorkflowTest extends TestCase
 
         foreach ([
             'submit_financial_request',
-            'approve_financial_request',
             'view_financial_request',
             'update_treasury_transaction',
             'disburse_payroll_salary',
@@ -104,13 +103,12 @@ class PayrollApprovalWorkflowTest extends TestCase
         ]);
         $this->actingAs($this->superAdmin);
 
-        // Layer 1 Manager (active Saudi employee)
+        // Layer 1 Manager (active Saudi employee — no separate manager permission needed per 2026-12-20 rule)
         $this->layer1Manager = User::factory()->create([
             'name' => 'Layer 1 Manager',
             'user_type' => UserType::SAUDI_EMPLOYEE,
             'status' => 'active',
         ]);
-        $this->layer1Manager->givePermissionTo(['approve_financial_request', 'view_financial_request']);
         $managerEmployee = Employee::create([
             'user_id' => $this->layer1Manager->id,
             'basic_salary' => 10000,
@@ -356,8 +354,8 @@ class PayrollApprovalWorkflowTest extends TestCase
     {
         $this->fundTreasury($this->companyA, 15000);
 
-        // Give groupReviewer both submit and approve permissions, company A access as submitter, and make them Layer 1 manager too.
-        $this->groupReviewer->givePermissionTo(['submit_financial_request', 'approve_financial_request']);
+        // Give groupReviewer submit permission, company A access as submitter, and make them Layer 1 manager too.
+        $this->groupReviewer->givePermissionTo(['submit_financial_request']);
         $this->groupReviewer->employee->update(['company_id' => $this->companyA->id]);
         $this->adminDept->update(['manager_id' => $this->groupReviewer->employee->id]);
 

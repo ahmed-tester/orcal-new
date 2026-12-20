@@ -5,8 +5,8 @@ namespace App\Filament\Resources\FinancialApprovalRequests\Tables;
 use App\Enums\Payroll\FinancialApprovalStatus;
 use App\Filament\Resources\FinancialApprovalRequests\FinancialApprovalRequestResource;
 use App\Models\Payroll\FinancialApprovalRequest;
-use App\Services\Payroll\FinancialApprovalService;
-use App\Services\Payroll\PayrollApprovalScopeService;
+use App\Services\Financial\Approvals\ApprovalHandlerRegistry;
+use App\Services\Financial\Approvals\ApprovalWorkflowService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
@@ -21,12 +21,15 @@ class FinancialApprovalRequestsTable
         return $table
             ->columns(static::columns())
             ->filters([
+                SelectFilter::make('source_type')
+                    ->label(__('financial.approval.columns.source_type'))
+                    ->options(fn (): array => ApprovalHandlerRegistry::sourceOptions()),
                 SelectFilter::make('status')
                     ->label(__('financial.approval.columns.status'))
                     ->options(FinancialApprovalStatus::class),
             ])
             ->recordUrl(fn (FinancialApprovalRequest $record): ?string => auth()->user() !== null
-                && PayrollApprovalScopeService::canViewRequest(auth()->user(), $record)
+                && ApprovalWorkflowService::canViewRequest(auth()->user(), $record)
                 ? FinancialApprovalRequestResource::getUrl('view', ['record' => $record])
                 : null)
             ->recordActions([
@@ -52,7 +55,7 @@ class FinancialApprovalRequestsTable
                 labelKey: 'financial.approval.actions.return',
                 icon: 'heroicon-o-arrow-uturn-left',
                 color: 'gray',
-                handler: fn (FinancialApprovalRequest $record, string $reason) => FinancialApprovalService::returnRequest($record, auth()->user(), $reason),
+                handler: fn (FinancialApprovalRequest $record, string $reason) => ApprovalWorkflowService::returnRequest($record, auth()->user(), $reason, (int) $record->version),
                 successKey: 'financial.approval.notifications.returned',
                 notificationColor: 'warning',
             ),
@@ -61,7 +64,7 @@ class FinancialApprovalRequestsTable
                 labelKey: 'financial.approval.actions.reject',
                 icon: 'heroicon-o-x-circle',
                 color: 'danger',
-                handler: fn (FinancialApprovalRequest $record, string $reason) => FinancialApprovalService::rejectRequest($record, auth()->user(), $reason),
+                handler: fn (FinancialApprovalRequest $record, string $reason) => ApprovalWorkflowService::rejectRequest($record, auth()->user(), $reason, (int) $record->version),
                 successKey: 'financial.approval.notifications.rejected',
                 notificationColor: 'danger',
             ),
@@ -81,8 +84,15 @@ class FinancialApprovalRequestsTable
                 ->badge()
                 ->color('primary'),
 
+            TextColumn::make('source_type')
+                ->label(__('financial.approval.columns.source_type'))
+                ->badge()
+                ->formatStateUsing(fn (FinancialApprovalRequest $record): string => ApprovalWorkflowService::sourceLabel($record))
+                ->color(fn (FinancialApprovalRequest $record): string => $record->isViolationTransaction() ? 'warning' : 'info'),
+
             TextColumn::make('payroll_month')
                 ->label(__('financial.approval.columns.payroll_month'))
+                ->formatStateUsing(fn (FinancialApprovalRequest $record): string => $record->isPayroll() ? ($record->payroll_month ?? '-') : '-')
                 ->placeholder('-')
                 ->sortable(),
 
@@ -93,7 +103,7 @@ class FinancialApprovalRequestsTable
 
             TextColumn::make('employees_count')
                 ->label(__('financial.approval.columns.employees_count'))
-                ->numeric()
+                ->formatStateUsing(fn (FinancialApprovalRequest $record): string => $record->isPayroll() ? (string) $record->employees_count : '-')
                 ->sortable(),
 
             TextColumn::make('total_amount')
@@ -107,7 +117,7 @@ class FinancialApprovalRequestsTable
                 ->searchable(),
 
             TextColumn::make('treasuryReviewer.name')
-                ->label(__('financial.approval.columns.treasury_reviewer'))
+                ->label(__('financial.approval.columns.first_stage_reviewer'))
                 ->placeholder('-'),
 
             TextColumn::make('managerUser.name')
@@ -116,6 +126,7 @@ class FinancialApprovalRequestsTable
 
             TextColumn::make('status')
                 ->label(__('financial.approval.columns.status'))
+                ->formatStateUsing(fn (FinancialApprovalRequest $record): string => ApprovalWorkflowService::statusLabel($record))
                 ->badge(),
 
             TextColumn::make('submitted_at')
@@ -132,21 +143,22 @@ class FinancialApprovalRequestsTable
             ->icon('heroicon-o-eye')
             ->color('gray')
             ->visible(fn (FinancialApprovalRequest $record): bool => auth()->user() !== null
-                && PayrollApprovalScopeService::canViewRequest(auth()->user(), $record))
+                && ApprovalWorkflowService::canViewRequest(auth()->user(), $record))
             ->url(fn (FinancialApprovalRequest $record): string => FinancialApprovalRequestResource::getUrl('view', ['record' => $record]));
     }
 
     protected static function approveTreasuryAction(): Action
     {
         return Action::make('approve_treasury')
-            ->label(__('financial.approval.actions.approve_treasury'))
+            ->label(fn (FinancialApprovalRequest $record): string => ApprovalHandlerRegistry::has((string) $record->source_type)
+                ? ApprovalHandlerRegistry::for($record->source_type)->firstStageActionLabel()
+                : __('financial.approval.actions.approve_treasury'))
             ->icon('heroicon-o-check-circle')
             ->color('warning')
             ->requiresConfirmation()
             ->modalWidth('md')
-            ->visible(fn (FinancialApprovalRequest $record): bool => $record->status === FinancialApprovalStatus::PENDING_TREASURY
-                && auth()->user() !== null
-                && PayrollApprovalScopeService::coversAllCompanies(auth()->user(), $record->companies->modelKeys()))
+            ->visible(fn (FinancialApprovalRequest $record): bool => auth()->user() !== null
+                && ApprovalWorkflowService::canReviewFirstStage(auth()->user(), $record))
             ->form([
                 Textarea::make('notes')
                     ->label(__('financial.approval.fields.notes'))
@@ -154,10 +166,12 @@ class FinancialApprovalRequestsTable
             ])
             ->action(function (FinancialApprovalRequest $record, array $data): void {
                 try {
-                    FinancialApprovalService::approveByTreasury($record, auth()->user(), $data['notes'] ?? null);
+                    ApprovalWorkflowService::approveFirstStage($record, auth()->user(), $data['notes'] ?? null, (int) $record->version);
 
                     Notification::make()
-                        ->title(__('financial.approval.notifications.treasury_approved'))
+                        ->title($record->isViolationTransaction()
+                            ? __('violations.transactions.approval.notifications.reviewed')
+                            : __('financial.approval.notifications.treasury_approved'))
                         ->success()
                         ->send();
                 } catch (\Throwable $e) {
@@ -178,10 +192,11 @@ class FinancialApprovalRequestsTable
             ->color('success')
             ->requiresConfirmation()
             ->modalWidth('md')
-            ->modalDescription(__('financial.approval.modals.approve_manager_desc'))
-            ->visible(fn (FinancialApprovalRequest $record): bool => $record->status === FinancialApprovalStatus::PENDING_MANAGER
-                && auth()->user() !== null
-                && PayrollApprovalScopeService::isAssignedManager(auth()->user(), $record))
+            ->modalDescription(fn (FinancialApprovalRequest $record): string => ApprovalHandlerRegistry::has((string) $record->source_type)
+                ? ApprovalHandlerRegistry::for($record->source_type)->approveManagerDescription()
+                : __('financial.approval.modals.approve_manager_desc'))
+            ->visible(fn (FinancialApprovalRequest $record): bool => auth()->user() !== null
+                && ApprovalWorkflowService::canApproveManager(auth()->user(), $record))
             ->form([
                 Textarea::make('notes')
                     ->label(__('financial.approval.fields.notes'))
@@ -189,10 +204,12 @@ class FinancialApprovalRequestsTable
             ])
             ->action(function (FinancialApprovalRequest $record, array $data): void {
                 try {
-                    FinancialApprovalService::approveByManager($record, auth()->user(), $data['notes'] ?? null);
+                    ApprovalWorkflowService::approveManager($record, auth()->user(), $data['notes'] ?? null, (int) $record->version);
 
                     Notification::make()
-                        ->title(__('financial.approval.notifications.manager_approved'))
+                        ->title($record->isViolationTransaction()
+                            ? __('violations.transactions.approval.notifications.manager_approved')
+                            : __('financial.approval.notifications.manager_approved'))
                         ->success()
                         ->send();
                 } catch (\Throwable $e) {
@@ -212,9 +229,11 @@ class FinancialApprovalRequestsTable
             ->icon('heroicon-o-arrow-path-rounded-square')
             ->color('info')
             ->modalWidth('md')
-            ->modalDescription(__('financial.approval.modals.reroute_desc'))
+            ->modalDescription(fn (FinancialApprovalRequest $record): string => ApprovalHandlerRegistry::has((string) $record->source_type)
+                ? ApprovalHandlerRegistry::for($record->source_type)->rerouteDescription()
+                : __('financial.approval.modals.reroute_desc'))
             ->visible(fn (FinancialApprovalRequest $record): bool => auth()->user() !== null
-                && PayrollApprovalScopeService::canRerouteRequest(auth()->user(), $record))
+                && ApprovalWorkflowService::canReroute(auth()->user(), $record))
             ->form([
                 Textarea::make('reason')
                     ->label(__('financial.approval.fields.reason'))
@@ -223,7 +242,7 @@ class FinancialApprovalRequestsTable
             ])
             ->action(function (FinancialApprovalRequest $record, array $data): void {
                 try {
-                    FinancialApprovalService::rerouteRequest($record, auth()->user(), (string) $data['reason']);
+                    ApprovalWorkflowService::reroute($record, auth()->user(), (string) $data['reason'], (int) $record->version);
 
                     Notification::make()
                         ->title(__('financial.approval.notifications.rerouted'))
@@ -285,14 +304,6 @@ class FinancialApprovalRequestsTable
             return false;
         }
 
-        if ($record->status === FinancialApprovalStatus::PENDING_TREASURY) {
-            return PayrollApprovalScopeService::coversAllCompanies($user, $record->companies->modelKeys());
-        }
-
-        if ($record->status === FinancialApprovalStatus::PENDING_MANAGER) {
-            return PayrollApprovalScopeService::isAssignedManager($user, $record);
-        }
-
-        return false;
+        return ApprovalWorkflowService::canDecide($user, $record);
     }
 }

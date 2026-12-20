@@ -2,11 +2,10 @@
 
 namespace App\Models;
 
-
-use App\Traits\HasHijriDates;
 use App\Enums\ViolationPaymentStatus;
 use App\Enums\ViolationStage;
 use App\Services\CodeGeneratorService;
+use App\Traits\HasHijriDates;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -29,7 +28,6 @@ class Violation extends Model
             'closure_date',
         ];
     }
-
 
     protected $fillable = [
         'violation_number',
@@ -68,18 +66,18 @@ class Violation extends Model
     protected function casts(): array
     {
         return [
-            'violation_date'       => 'date',
-            'correction_deadline'  => 'date',
-            'objection_deadline'   => 'date',
-            'grace_deadline'       => 'date',
-            'legal_deadline'       => 'date',
+            'violation_date' => 'date',
+            'correction_deadline' => 'date',
+            'objection_deadline' => 'date',
+            'grace_deadline' => 'date',
+            'legal_deadline' => 'date',
             'admin_execution_date' => 'date',
-            'closure_date'         => 'date',
-            'violation_amount'     => 'decimal:2',
-            'paid_amount'          => 'decimal:2',
-            'remaining_amount'     => 'decimal:2',
-            'stage'                => ViolationStage::class,
-            'payment_status'       => ViolationPaymentStatus::class,
+            'closure_date' => 'date',
+            'violation_amount' => 'decimal:2',
+            'paid_amount' => 'decimal:2',
+            'remaining_amount' => 'decimal:2',
+            'stage' => ViolationStage::class,
+            'payment_status' => ViolationPaymentStatus::class,
             'metadata' => 'array',
         ];
     }
@@ -110,10 +108,8 @@ class Violation extends Model
                 $violation->grace_deadline = Carbon::parse($date)->addDays(90);
             }
 
-            // Calculate remaining amount
-            if (empty($violation->remaining_amount)) {
-                $violation->remaining_amount = (float) $violation->violation_amount - (float) ($violation->paid_amount ?? 0);
-            }
+            // Always calculate remaining amount explicitly (decimal:2 casts 0 to '0.00' which is not empty())
+            $violation->remaining_amount = max(0, round((float) $violation->violation_amount - (float) ($violation->paid_amount ?? 0), 2));
         });
 
         static::updating(function (Violation $violation) {

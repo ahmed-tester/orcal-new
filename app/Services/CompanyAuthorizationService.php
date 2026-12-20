@@ -87,7 +87,7 @@ class CompanyAuthorizationService
      */
     public const EXPLICIT_ONLY_PERMISSIONS = [
         'submit_financial_request',
-        'approve_financial_request',
+        'approve_violation_transaction',
         'view_financial_request',
         'supervise_task_team',
         'view_all_employee_compensation',
