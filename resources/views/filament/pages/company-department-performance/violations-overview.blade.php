@@ -56,7 +56,7 @@
         />
     </div>
 
-    <div class="perf-violation-totals-grid">
+    <div class="perf-violation-totals-grid {{ $totals['collected'] !== null ? 'has-collected' : '' }}">
         <x-performance.metric-card
             :title="__('performance.violations.total_violations')"
             :value="number_format($totals['count'])"
@@ -79,6 +79,18 @@
             accent="#059669"
             action="openStatement('violations', 'payments')"
         />
+        @if($totals['collected'] !== null)
+            <x-performance.metric-card
+                :title="__('performance.violations.total_collected')"
+                :value="number_format($totals['collected'], 2)"
+                :unit="$currency"
+                :rate="$amountShare($totals['collected'])"
+                :rate-label="__('performance.violations.amount_share')"
+                :hint="__('performance.violations.collected_count', ['count' => number_format($totals['collected_count'])])"
+                accent="#16a34a"
+                action="openStatement('violations', 'receipts')"
+            />
+        @endif
         <x-performance.metric-card
             :title="__('performance.violations.total_remaining')"
             :value="number_format($totals['remaining'], 2)"

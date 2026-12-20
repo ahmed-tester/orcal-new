@@ -345,6 +345,8 @@ return [
         'total_violations' => 'Total Violations Registered',
         'total_amount' => 'Total Violations Amount',
         'total_paid' => 'Amount Paid',
+        'total_collected' => 'Amount Collected',
+        'collected_count' => 'Receipt vouchers (:count)',
         'total_remaining' => 'Remaining Balance',
         'objection' => 'Under Objection Stage',
         'execution' => 'Under Administrative Execution & Legal',

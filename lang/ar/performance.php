@@ -345,6 +345,8 @@ return [
         'total_violations' => 'إجمالي المخالفات المسجلة',
         'total_amount' => 'إجمالي مبالغ المخالفات',
         'total_paid' => 'المبالغ المسددة',
+        'total_collected' => 'المبالغ المحصّلة',
+        'collected_count' => 'سندات قبض (:count)',
         'total_remaining' => 'الرصيد المتبقي',
         'objection' => 'مخالفات قيد الاعتراض',
         'execution' => 'مخالفات التنفيذ الإداري والشؤون القانونية',

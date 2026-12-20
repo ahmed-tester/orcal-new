@@ -2152,8 +2152,15 @@
             }
         }
 
+        @container performance-violations (min-width: 36rem) {
+            .company-perf-page .perf-violation-totals-grid.has-collected {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
         @container performance-violations (min-width: 49rem) {
-            .company-perf-page .perf-violation-status-grid {
+            .company-perf-page .perf-violation-status-grid,
+            .company-perf-page .perf-violation-totals-grid.has-collected {
                 grid-template-columns: repeat(4, minmax(0, 1fr));
             }
         }
