@@ -173,11 +173,18 @@ class TargetedNotificationEligibilityService
 
         $stage = (string) ($context['approval_stage'] ?? '');
 
-        if (in_array($stage, ['treasury', 'violation_reviewer'], true)) {
+        $isInstallmentSuperAdmin = $request->source_type === FinancialApprovalRequest::SOURCE_INSTALLMENT
+            && $user->isSuperAdmin();
+
+        if (in_array($stage, ['treasury', 'treasury_reviewer', 'violation_reviewer'], true)) {
             if ($request->status !== FinancialApprovalStatus::PENDING_TREASURY) {
                 $denialReason = 'approval_stage_changed';
 
                 return false;
+            }
+
+            if ($isInstallmentSuperAdmin) {
+                return true;
             }
 
             if (! ApprovalWorkflowService::canReviewFirstStage($user, $request)) {
@@ -196,6 +203,10 @@ class TargetedNotificationEligibilityService
                 return false;
             }
 
+            if ($isInstallmentSuperAdmin) {
+                return true;
+            }
+
             if (! ApprovalWorkflowService::canApproveManager($user, $request)) {
                 $denialReason = 'manager_ineligible_or_route_changed';
 
@@ -212,7 +223,8 @@ class TargetedNotificationEligibilityService
                 return false;
             }
 
-            $isTarget = (int) $request->submitted_by === (int) $user->id
+            $isTarget = $isInstallmentSuperAdmin
+                || (int) $request->submitted_by === (int) $user->id
                 || (int) $request->treasury_reviewer_id === (int) $user->id;
 
             if (! $isTarget || ! ApprovalWorkflowService::canViewRequest($user, $request)) {

@@ -92,7 +92,7 @@ class InstallmentApprovalExecutionService
         }
 
         if (! $alreadyExecuted) {
-            static::notifyExecuted($executed);
+            static::notifyExecuted($executed, $manager);
         }
 
         return $executed;
@@ -495,9 +495,10 @@ class InstallmentApprovalExecutionService
         }
     }
 
-    protected static function notifyExecuted(FinancialApprovalRequest $executed): void
+    protected static function notifyExecuted(FinancialApprovalRequest $executed, User $manager): void
     {
         $recipients = collect([$executed->submitter, $executed->treasuryReviewer])
+            ->merge(InstallmentApprovalScopeService::findActiveSuperAdmins((int) $manager->id))
             ->filter(fn ($u) => $u instanceof User && DepartmentManagerResolverService::isActiveStatus($u->status))
             ->unique('id')
             ->values();

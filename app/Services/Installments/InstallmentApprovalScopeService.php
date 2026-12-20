@@ -3,6 +3,7 @@
 namespace App\Services\Installments;
 
 use App\Enums\Payroll\FinancialApprovalStatus;
+use App\Enums\UserType;
 use App\Models\Department;
 use App\Models\Employee;
 use App\Models\Installment;
@@ -201,6 +202,21 @@ class InstallmentApprovalScopeService
             ->get()
             ->filter(fn (User $user): bool => static::coversCompany($user, $companyId, $excludeSubmitterId))
             ->values();
+    }
+
+    /**
+     * @return Collection<int, User>
+     */
+    public static function findActiveSuperAdmins(?int $excludeUserId = null): Collection
+    {
+        return User::query()
+            ->where('status', 'active')
+            ->when($excludeUserId !== null, fn (Builder $q) => $q->where('id', '!=', $excludeUserId))
+            ->where(function (Builder $q): void {
+                $q->where('user_type', UserType::SUPER_ADMIN->value)
+                    ->orWhereHas('roles', fn (Builder $r) => $r->where('name', 'Super Admin'));
+            })
+            ->get();
     }
 
     /**

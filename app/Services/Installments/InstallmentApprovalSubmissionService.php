@@ -106,16 +106,23 @@ class InstallmentApprovalSubmissionService
             throw $e;
         }
 
-        if (! $outcome['idempotent'] && $outcome['reviewers']->isNotEmpty()) {
-            FinancialApprovalNotificationService::dispatch(
-                $outcome['reviewers'],
-                $outcome['request'],
-                'InstallmentApprovalSubmitted',
-                'finance.installments.approval.notifications.submitted_title',
-                'finance.installments.approval.notifications.submitted_body',
-                'treasury_reviewer',
-                'warning',
-            );
+        if (! $outcome['idempotent']) {
+            $recipients = $outcome['reviewers']
+                ->merge(InstallmentApprovalScopeService::findActiveSuperAdmins((int) $submitter->id))
+                ->unique('id')
+                ->values();
+
+            if ($recipients->isNotEmpty()) {
+                FinancialApprovalNotificationService::dispatch(
+                    $recipients,
+                    $outcome['request'],
+                    'InstallmentApprovalSubmitted',
+                    'finance.installments.approval.notifications.submitted_title',
+                    'finance.installments.approval.notifications.submitted_body',
+                    'treasury',
+                    'warning',
+                );
+            }
         }
 
         return $outcome['request'];
