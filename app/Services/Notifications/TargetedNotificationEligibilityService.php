@@ -9,8 +9,8 @@ use App\Models\TaskAssignment;
 use App\Models\UnifiedDeficiencyTask;
 use App\Models\User;
 use App\Services\CompanyFormService;
+use App\Services\Financial\Approvals\ApprovalWorkflowService;
 use App\Services\Payroll\FinancialApprovalNotificationService;
-use App\Services\Payroll\PayrollApprovalScopeService;
 use App\Services\Performance\PerformanceEscalationService;
 use App\Services\Tasks\Renewals\DocumentRenewalAccessService;
 use Illuminate\Database\Eloquent\Model as EloquentModel;
@@ -172,16 +172,15 @@ class TargetedNotificationEligibilityService
         }
 
         $stage = (string) ($context['approval_stage'] ?? '');
-        $companyIds = $request->companies()->pluck('companies.id')->all();
 
-        if ($stage === 'treasury') {
+        if (in_array($stage, ['treasury', 'violation_reviewer'], true)) {
             if ($request->status !== FinancialApprovalStatus::PENDING_TREASURY) {
                 $denialReason = 'approval_stage_changed';
 
                 return false;
             }
 
-            if (! PayrollApprovalScopeService::coversAllCompanies($user, $companyIds)) {
+            if (! ApprovalWorkflowService::canReviewFirstStage($user, $request)) {
                 $denialReason = 'treasury_reviewer_ineligible';
 
                 return false;
@@ -197,7 +196,7 @@ class TargetedNotificationEligibilityService
                 return false;
             }
 
-            if (! PayrollApprovalScopeService::isAssignedManager($user, $request)) {
+            if (! ApprovalWorkflowService::canApproveManager($user, $request)) {
                 $denialReason = 'manager_ineligible_or_route_changed';
 
                 return false;
@@ -216,7 +215,7 @@ class TargetedNotificationEligibilityService
             $isTarget = (int) $request->submitted_by === (int) $user->id
                 || (int) $request->treasury_reviewer_id === (int) $user->id;
 
-            if (! $isTarget || ! PayrollApprovalScopeService::canViewRequest($user, $request)) {
+            if (! $isTarget || ! ApprovalWorkflowService::canViewRequest($user, $request)) {
                 $denialReason = 'not_in_event_audience';
 
                 return false;
@@ -236,7 +235,7 @@ class TargetedNotificationEligibilityService
                 return false;
             }
 
-            if (! PayrollApprovalScopeService::canViewRequest($user, $request)) {
+            if (! ApprovalWorkflowService::canViewRequest($user, $request)) {
                 $denialReason = 'not_in_event_audience';
 
                 return false;

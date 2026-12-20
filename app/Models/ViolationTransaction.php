@@ -4,11 +4,14 @@ namespace App\Models;
 
 use App\Contracts\HasAuthorizationCompany;
 use App\Enums\ViolationTransactionType;
+use App\Models\Payroll\FinancialApprovalRequest;
+use App\Services\Violations\ViolationApprovalService;
 use App\Services\Violations\ViolationTransactionService;
 use App\Traits\HasHijriDates;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Validation\ValidationException;
 
 class ViolationTransaction extends Model implements HasAuthorizationCompany
 {
@@ -30,6 +33,7 @@ class ViolationTransaction extends Model implements HasAuthorizationCompany
         'amount',
         'description',
         'executed_by',
+        'financial_approval_request_id',
         'balance_after',
         'metadata',
         'link_type',
@@ -64,6 +68,16 @@ class ViolationTransaction extends Model implements HasAuthorizationCompany
         static::deleting(fn () => false);
 
         static::creating(function (ViolationTransaction $transaction) {
+            $approvalRequestId = $transaction->financial_approval_request_id
+                ? (int) $transaction->financial_approval_request_id
+                : null;
+
+            if (! ViolationApprovalService::isExecutingRequest($approvalRequestId)) {
+                throw ValidationException::withMessages([
+                    'financial_approval_request_id' => __('violations.transactions.errors.direct_creation_blocked'),
+                ]);
+            }
+
             // Auto generate voucher number
             if (empty($transaction->voucher_number)) {
                 $transaction->voucher_number = ViolationTransactionService::generateVoucherNumber($transaction->company_id);
@@ -72,8 +86,8 @@ class ViolationTransaction extends Model implements HasAuthorizationCompany
             // Validate multiple-violation amount against locked DB rows before insert
             ViolationTransactionService::validateMultipleSettlementAmount($transaction, false);
 
-            // Calculate running balance
-            if (empty($transaction->balance_after) || (float) $transaction->balance_after === 0.0) {
+            // Calculate running balance only when not explicitly supplied (0.00 is a valid balance)
+            if ($transaction->balance_after === null) {
                 $transaction->balance_after = ViolationTransactionService::calculateBalanceAfter($transaction);
             }
         });
@@ -84,13 +98,39 @@ class ViolationTransaction extends Model implements HasAuthorizationCompany
         });
 
         static::updating(function (ViolationTransaction $transaction) {
-            // Validate multiple-violation amount against locked DB rows before update
-            ViolationTransactionService::validateMultipleSettlementAmount($transaction, true);
+            $dirtyKeys = array_keys($transaction->getDirty());
+            $allowedKeys = ['description', 'updated_at'];
+
+            if (ViolationApprovalService::isUpdatingDescription((int) $transaction->id)) {
+                $allowedKeys[] = 'metadata';
+            }
+
+            $disallowed = array_diff($dirtyKeys, $allowedKeys);
+            if ($disallowed !== []) {
+                throw ValidationException::withMessages([
+                    'description' => __('violations.transactions.errors.only_description_editable'),
+                ]);
+            }
+
+            if (in_array('metadata', $dirtyKeys, true)) {
+                $oldMetaRaw = $transaction->getOriginal('metadata');
+                $oldMeta = is_string($oldMetaRaw) ? (json_decode($oldMetaRaw, true) ?? []) : ($oldMetaRaw ?? []);
+                $newMeta = is_array($transaction->metadata) ? $transaction->metadata : [];
+
+                unset($oldMeta['description_audit'], $newMeta['description_audit']);
+                if ($oldMeta !== $newMeta) {
+                    throw ValidationException::withMessages([
+                        'description' => __('violations.transactions.errors.only_description_editable'),
+                    ]);
+                }
+            }
         });
 
         static::updated(function (ViolationTransaction $transaction) {
-            // Reverse old financial effects, apply new settlement, and recalculate balances
-            ViolationTransactionService::syncUpdatedTransaction($transaction);
+            // Description-only edits never trigger financial recalculation or re-settlement.
+            if (ViolationApprovalService::isUpdatingDescription((int) $transaction->id)) {
+                return;
+            }
         });
     }
 
@@ -115,6 +155,11 @@ class ViolationTransaction extends Model implements HasAuthorizationCompany
     public function executor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'executed_by');
+    }
+
+    public function financialApprovalRequest(): BelongsTo
+    {
+        return $this->belongsTo(FinancialApprovalRequest::class, 'financial_approval_request_id');
     }
 
     public function authorizationCompanyId(bool $fresh = false): ?int

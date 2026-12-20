@@ -1409,8 +1409,10 @@
                         <h2 class="carnet-card-title">صندوق تحصيل وسداد المخالفات</h2>
                     </div>
                     <p class="carnet-card-text">
-                        تُسجل شاشة <code>/violation-transactions</code> حركات الوارد والمنصرف لصندوق المخالفات لكل منشأة برقم سند تلقائي تسلسلي:
+                        تُسجل شاشة <code>/violation-transactions</code> طلبات حركات الوارد والمنصرف لصندوق المخالفات المستقل لكل منشأة، وتمر بدورة اعتماد ثنائية في شاشة <strong>طلبات الاعتماد المالي</strong> قبل إصدار السند وتحديث الرصيد:
                     </p>
+
+                    @include('filament.pages.documentation.charts.violation-fund-approval-chart')
 
                     <div class="carnet-fields-grid">
                         <div class="carnet-field-card">
@@ -1419,27 +1421,27 @@
                                 <span class="carnet-field-badge badge-calc">تمويل الصندوق</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>تسجيل المبالغ المودعة في الصندوق لرفع رصيد المنشأة المتاح لسداد المخالفات.</p>
+                                <p>إرسال طلب إيداع لرفع رصيد صندوق المنشأة بعد الاعتماد النهائي، مع إمكانية توثيق إثبات الاستلام النقدي الفعلي الذي يبقى محفوظًا حتى لو أُرجع الطلب أو رُفض.</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
                                 <span class="carnet-field-code">حركات المنصرف وسداد المخالفات</span>
-                                <span class="carnet-field-badge badge-doc">تسوية ذرية</span>
+                                <span class="carnet-field-badge badge-doc">اعتماد وتسوية ذرية</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>سداد مخالفة واحدة أو عدة مخالفات معاً مع قفل ذري للتحقق من مطابقة المبلغ للمتبقي الفعلي وتحديث حالة السداد تلقائياً.</p>
+                                <p>سداد مخالفة واحدة أو مجموعة مخالفات أو صرف حر بعد مراجعة مسؤول الصندوق واعتماد مدير الإدارة، مع قفل ذري للتحقق من الرصيد (≥ 0.00) والمتبقي الفعلي.</p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">الرصيد التراكمي والطباعة</span>
-                                <span class="carnet-field-badge badge-integ">إحصائي</span>
+                                <span class="carnet-field-code">حماية السندات المنفذة والوصف</span>
+                                <span class="carnet-field-badge badge-integ">تدقيق كامل</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>عرض الرصيد التراكمي بعد كل حركة لكل منشأة مع إمكانية طباعة السند وكشف حركات الصندوق.</p>
+                                <p>بعد إصدار السند يُغلق ماليًا بالكامل، ويُسمح فقط بتصحيح الوصف مع تسجيل القيمة القديمة والجديدة والفاعل والتوقيت دون إعادة حساب الأرصدة.</p>
                             </div>
                         </div>
                     </div>
@@ -1480,8 +1482,8 @@
                         <div class="carnet-step-card">
                             <span class="carnet-step-number">4</span>
                             <div class="carnet-step-details">
-                                <h4>تمويل الصندوق وتسجيل السداد</h4>
-                                <p>تسجيل حركة وارد أو منصرف في <code>/violation-transactions</code> لسداد مخالفة واحدة أو مجموعة مخالفات وتحديث المتبقي وحالة السداد تلقائياً.</p>
+                                <h4>إرسال طلب الصندوق والاعتماد الثنائي</h4>
+                                <p>إرسال طلب قبض أو صرف من <code>/violation-transactions</code> لتمريره على مسؤول صندوق المخالفات ثم مدير المستوى الأول، وعند الاعتماد النهائي يصدر السند ويتحدث الرصيد والمتبقي وحالة السداد تلقائيًا.</p>
                             </div>
                         </div>
                     </div>

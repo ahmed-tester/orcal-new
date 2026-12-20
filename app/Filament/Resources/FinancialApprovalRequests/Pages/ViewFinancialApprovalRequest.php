@@ -2,10 +2,13 @@
 
 namespace App\Filament\Resources\FinancialApprovalRequests\Pages;
 
+use App\Enums\Payroll\FinancialApprovalStatus;
 use App\Filament\Resources\FinancialApprovalRequests\FinancialApprovalRequestResource;
 use App\Filament\Resources\FinancialApprovalRequests\Tables\FinancialApprovalRequestsTable;
+use App\Filament\Resources\ViolationTransactions\ViolationTransactionResource;
 use App\Models\Payroll\FinancialApprovalRequest;
-use App\Services\Payroll\PayrollApprovalScopeService;
+use App\Services\Financial\Approvals\ApprovalWorkflowService;
+use App\Services\Violations\ViolationApprovalData;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\ViewRecord;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -33,7 +36,7 @@ class ViewFinancialApprovalRequest extends ViewRecord
         parent::mount($record);
 
         abort_unless(
-            auth()->user() !== null && PayrollApprovalScopeService::canViewRequest(auth()->user(), $this->getApprovalRecord()),
+            auth()->user() !== null && ApprovalWorkflowService::canViewRequest(auth()->user(), $this->getApprovalRecord()),
             403
         );
 
@@ -44,13 +47,21 @@ class ViewFinancialApprovalRequest extends ViewRecord
             'treasuryReviewerDepartment',
             'managerDepartment',
             'managerUser',
+            'violationTransaction',
+            'parentRequest:id,request_number',
             'logs.actor',
         ]);
     }
 
     public function getTitle(): string
     {
-        return __('financial.approval.modals.details_heading', ['number' => $this->getApprovalRecord()->request_number]);
+        $request = $this->getApprovalRecord();
+
+        if ($request->isViolationTransaction()) {
+            return __('violations.transactions.approval.details_heading', ['number' => $request->request_number]);
+        }
+
+        return __('financial.approval.modals.details_heading', ['number' => $request->request_number]);
     }
 
     public function updatedSearch(): void
@@ -78,8 +89,21 @@ class ViewFinancialApprovalRequest extends ViewRecord
 
     protected function getHeaderActions(): array
     {
+        $request = $this->getApprovalRecord();
+
+        $resubmitAction = Action::make('resubmit_violation_request')
+            ->label(__('violations.transactions.approval.actions.resubmit'))
+            ->icon('heroicon-o-arrow-path')
+            ->color('primary')
+            ->visible(fn (): bool => $request->isViolationTransaction()
+                && $request->status === FinancialApprovalStatus::RETURNED
+                && auth()->id() === $request->submitted_by
+                && ! $request->childRequests()->where('status', '!=', FinancialApprovalStatus::CANCELLED->value)->exists())
+            ->url(fn (): string => ViolationTransactionResource::getUrl('create', ['resubmit_request_id' => $request->id]));
+
         return [
             ...FinancialApprovalRequestsTable::workflowActions(),
+            $resubmitAction,
             Action::make('back_to_list')
                 ->label(__('financial.approval.actions.back_to_list'))
                 ->icon('heroicon-o-arrow-right')
@@ -89,9 +113,27 @@ class ViewFinancialApprovalRequest extends ViewRecord
     }
 
     #[Computed]
+    public function violationPayload(): ?ViolationApprovalData
+    {
+        $request = $this->getApprovalRecord();
+        if (! $request->isViolationTransaction()) {
+            return null;
+        }
+
+        try {
+            return ViolationApprovalData::fromRequest($request);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    #[Computed]
     public function companySummaries(): Collection
     {
         $request = $this->getApprovalRecord();
+        if (! $request->isPayroll()) {
+            return collect();
+        }
 
         return $request->items()
             ->selectRaw('company_id, COUNT(*) as employees_count, COALESCE(SUM(requested_amount), 0) as total_requested')
@@ -117,6 +159,10 @@ class ViewFinancialApprovalRequest extends ViewRecord
     #[Computed]
     public function filteredTotals(): array
     {
+        if (! $this->getApprovalRecord()->isPayroll()) {
+            return ['count' => 0, 'net' => 0.0, 'prev_paid' => 0.0, 'requested' => 0.0];
+        }
+
         $row = $this->filteredItemsQuery()
             ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(net_amount), 0) as net_sum, COALESCE(SUM(previously_paid_amount), 0) as prev_sum, COALESCE(SUM(requested_amount), 0) as req_sum')
             ->first();
@@ -136,6 +182,13 @@ class ViewFinancialApprovalRequest extends ViewRecord
     public function overallTotals(): array
     {
         $request = $this->getApprovalRecord();
+        if (! $request->isPayroll()) {
+            return [
+                'count' => 0,
+                'requested' => (float) $request->total_amount,
+            ];
+        }
+
         $row = $request->items()
             ->where('version', $request->version)
             ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(requested_amount), 0) as req_sum')

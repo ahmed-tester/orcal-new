@@ -6,8 +6,7 @@ use App\Filament\Resources\FinancialApprovalRequests\Pages\ListFinancialApproval
 use App\Filament\Resources\FinancialApprovalRequests\Pages\ViewFinancialApprovalRequest;
 use App\Filament\Resources\FinancialApprovalRequests\Tables\FinancialApprovalRequestsTable;
 use App\Models\Payroll\FinancialApprovalRequest;
-use App\Services\Departments\DepartmentManagerResolverService;
-use App\Services\Payroll\PayrollApprovalScopeService;
+use App\Services\Financial\Approvals\ApprovalWorkflowService;
 use Filament\Resources\Resource;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -43,16 +42,7 @@ class FinancialApprovalRequestResource extends Resource
 
     public static function canAccess(): bool
     {
-        $user = auth()->user();
-        if (! $user || ! DepartmentManagerResolverService::isActiveStatus($user->status)) {
-            return false;
-        }
-
-        return $user->hasAnyPermission([
-            'view_financial_request',
-            'update_treasury_transaction',
-            'approve_financial_request',
-        ]);
+        return ApprovalWorkflowService::canAccessResource(auth()->user());
     }
 
     public static function canCreate(): bool
@@ -73,14 +63,21 @@ class FinancialApprovalRequestResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery()
-            ->with(['companies:id,trade_name', 'submitter:id,name', 'treasuryReviewer:id,name', 'managerUser:id,name', 'managerDepartment:id,name']);
+            ->with([
+                'companies:id,trade_name',
+                'submitter:id,name',
+                'treasuryReviewer:id,name',
+                'managerUser:id,name',
+                'managerDepartment:id,name',
+                'violationTransaction:id,financial_approval_request_id,voucher_number',
+            ]);
 
         $user = auth()->user();
         if (! $user) {
             return $query->whereRaw('1 = 0');
         }
 
-        return PayrollApprovalScopeService::scopeVisibleRequests($query, $user);
+        return ApprovalWorkflowService::scopeVisibleRequests($query, $user);
     }
 
     public static function table(Table $table): Table

@@ -2,6 +2,8 @@
 
 namespace App\Services\Operations;
 
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -39,7 +41,7 @@ class OperationsPermissionService
             'reverse_financial_transaction' => __('permissions.reverse_financial_transaction'),
             'disburse_payroll_salary' => __('permissions.disburse_payroll_salary'),
             'submit_financial_request' => __('permissions.submit_financial_request'),
-            'approve_financial_request' => __('permissions.approve_financial_request'),
+            'approve_violation_transaction' => __('permissions.approve_violation_transaction'),
             'view_financial_request' => __('permissions.view_financial_request'),
         ];
     }
@@ -62,6 +64,9 @@ class OperationsPermissionService
             );
             $createdPermissions[] = $name;
         }
+
+        // Audit affected roles and direct grants before removing retired payroll manager permission (guard: web).
+        $retiredSummary = static::retireLegacyPermission('approve_financial_request', 'web');
 
         $rolesUpdated = [];
 
@@ -132,6 +137,45 @@ class OperationsPermissionService
         return [
             'created_permissions' => $createdPermissions,
             'roles_updated' => $rolesUpdated,
+            'retired_permissions' => $retiredSummary ? [$retiredSummary] : [],
         ];
+    }
+
+    /**
+     * Audit affected roles and direct model grants before deleting a retired permission key.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected static function retireLegacyPermission(string $permissionName, string $guardName = 'web'): ?array
+    {
+        $retiredPermission = Permission::query()
+            ->where('name', $permissionName)
+            ->where('guard_name', $guardName)
+            ->first();
+
+        if (! $retiredPermission) {
+            return null;
+        }
+
+        $affectedRoles = $retiredPermission->roles()->pluck('name')->values()->all();
+        $directGrants = DB::table(config('permission.table_names.model_has_permissions', 'model_has_permissions'))
+            ->where('permission_id', $retiredPermission->id)
+            ->get(['model_type', 'model_id'])
+            ->map(fn ($row): array => ['model_type' => $row->model_type, 'model_id' => (int) $row->model_id])
+            ->values()
+            ->all();
+
+        $summary = [
+            'name' => $permissionName,
+            'guard_name' => $guardName,
+            'affected_roles' => $affectedRoles,
+            'direct_grants' => $directGrants,
+        ];
+
+        Log::info('Retiring legacy permission during operations permission sync', $summary);
+
+        $retiredPermission->delete();
+
+        return $summary;
     }
 }

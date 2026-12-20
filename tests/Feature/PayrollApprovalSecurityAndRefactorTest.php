@@ -86,7 +86,6 @@ class PayrollApprovalSecurityAndRefactorTest extends TestCase
 
         foreach ([
             'submit_financial_request',
-            'approve_financial_request',
             'view_financial_request',
             'update_treasury_transaction',
             'disburse_payroll_salary',
@@ -111,7 +110,6 @@ class PayrollApprovalSecurityAndRefactorTest extends TestCase
             'user_type' => UserType::SAUDI_EMPLOYEE,
             'status' => 'active',
         ]);
-        $this->layer1Manager->givePermissionTo(['approve_financial_request', 'view_financial_request']);
         $managerEmployee = Employee::create([
             'user_id' => $this->layer1Manager->id,
             'basic_salary' => 10000,

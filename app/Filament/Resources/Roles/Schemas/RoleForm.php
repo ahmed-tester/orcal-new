@@ -28,7 +28,6 @@ class RoleForm
         ];
 
         $treasuryManagerKeys = [
-            'approve_financial_request' => __('permissions.approve_financial_request'),
             'reverse_financial_transaction' => __('permissions.reverse_financial_transaction'),
             'approve_self_paid_disbursement' => __('permissions.approve_self_paid_disbursement'),
             'pay_employee_reimbursement' => __('permissions.pay_employee_reimbursement'),
@@ -330,6 +329,7 @@ class RoleForm
                     'create_violation_transaction' => __('permissions.create_violation_transaction'),
                     'update_violation_transaction' => __('permissions.update_violation_transaction'),
                     'delete_violation_transaction' => __('permissions.delete_violation_transaction'),
+                    'approve_violation_transaction' => __('permissions.approve_violation_transaction'),
 
                     'view_any_violation_regulation' => __('permissions.view_any_violation_regulation'),
                     'create_violation_regulation' => __('permissions.create_violation_regulation'),

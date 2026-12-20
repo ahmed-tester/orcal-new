@@ -329,6 +329,14 @@ Route::get('/system/sync-document-renewal-permissions', function () {
 $cleanupOrphanApprovalRequests = function (array $requestIds): int {
     $deleted = 0;
     foreach (array_unique(array_filter($requestIds)) as $reqId) {
+        $isPayroll = DB::table('financial_approval_requests')
+            ->where('id', $reqId)
+            ->where('source_type', 'payroll')
+            ->exists();
+        if (! $isPayroll) {
+            continue;
+        }
+
         $stillHas = DB::table('financial_approval_request_items')->where('request_id', $reqId)->exists()
             || DB::table('financial_approval_request_companies')->where('request_id', $reqId)->exists();
         if (! $stillHas) {
