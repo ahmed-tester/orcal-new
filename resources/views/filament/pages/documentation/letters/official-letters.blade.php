@@ -1,4 +1,6 @@
 <!-- Section Header -->
+@include('filament.pages.documentation.permissions.section-link', ['module' => 'contracts_letters'])
+
 <div class="doc-section-head">
     <div class="doc-section-title-group">
         <span class="doc-section-tag">{{ __('documentation.letters.tag') }}</span>

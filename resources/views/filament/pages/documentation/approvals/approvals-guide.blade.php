@@ -597,6 +597,7 @@
 </style>
 
 <div class="carnet-wrapper" id="carnet-approvals-hub">
+    @include('filament.pages.documentation.permissions.section-link', ['group' => 'approvals', 'sub' => $activeSub ?? null])
 
     <!-- 1. شريط الأدوات العلوي (مطابق لكارنت: العنوان، حقل البحث، أزرار الطباعة والمشاركة والانتقال) -->
     <div class="carnet-top-bar">

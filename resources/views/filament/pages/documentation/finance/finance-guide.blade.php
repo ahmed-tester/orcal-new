@@ -1106,6 +1106,7 @@
 </style>
 
 <div class="carnet-wrapper">
+    @include('filament.pages.documentation.permissions.section-link', ['group' => 'finance', 'sub' => $activeSub ?? null])
 
     @if(empty($activeSub) || !in_array($activeSub, ['payroll', 'payroll-records', 'collection-payroll', 'treasury', 'treasury-transactions', 'installments', 'installment-payments', 'rewards', 'asset-funds', 'asset_funds', 'asset-fund-vouchers', 'asset-fund-statement']))
         <!-- ==========================================================================

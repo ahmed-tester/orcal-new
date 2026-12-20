@@ -1059,6 +1059,7 @@
 </style>
 
 <div class="carnet-wrapper">
+    @include('filament.pages.documentation.permissions.section-link', ['module' => 'hr'])
 
     @if(empty($activeSub) || !in_array($activeSub, ['saudi-employees', 'saudi', 'foreign-employees', 'foreign', 'non-saudi', 'attendance', 'attendances', 'leaves', 'leave']))
         <!-- ==========================================================================

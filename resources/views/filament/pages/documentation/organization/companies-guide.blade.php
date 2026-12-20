@@ -1036,6 +1036,7 @@
 </style>
 
 <div class="carnet-wrapper">
+    @include('filament.pages.documentation.permissions.section-link', ['module' => 'organization'])
 
     @if(empty($activeSub))
         <!-- ==========================================================================

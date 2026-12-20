@@ -57,8 +57,11 @@ class DocumentationSearchService
             }
         }
 
+        $permissionsDataPath = app_path('Services/Documentation/PermissionsDocumentationData.php');
+
         $extraPaths = [
             app_path('Filament/Pages/SystemDocumentationPage.php'),
+            $permissionsDataPath,
             lang_path("{$locale}/documentation.php"),
         ];
 
@@ -72,7 +75,11 @@ class DocumentationSearchService
             }
         }
 
-        return "{$fileCount}-{$latestMtime}";
+        $dataFingerprint = File::isFile($permissionsDataPath)
+            ? substr((string) hash_file('sha256', $permissionsDataPath), 0, 12)
+            : 'none';
+
+        return "{$fileCount}-{$latestMtime}-{$dataFingerprint}";
     }
 
     /**
