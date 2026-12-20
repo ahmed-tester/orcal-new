@@ -94,9 +94,15 @@ class InstallmentApprovalService
     ): FinancialApprovalRequest {
         $updated = DB::transaction(fn (): FinancialApprovalRequest => static::applyFirstStageInTransaction($request, $reviewer, $notes, $expectedVersion));
 
-        if ($updated->managerUser) {
+        $recipients = collect([$updated->managerUser])
+            ->filter()
+            ->merge(InstallmentApprovalScopeService::findActiveSuperAdmins((int) $reviewer->id))
+            ->unique('id')
+            ->values();
+
+        if ($recipients->isNotEmpty()) {
             FinancialApprovalNotificationService::dispatch(
-                collect([$updated->managerUser]),
+                $recipients,
                 $updated,
                 'InstallmentApprovalManagerPending',
                 'finance.installments.approval.notifications.manager_pending_title',
@@ -128,15 +134,22 @@ class InstallmentApprovalService
 
         $outcome = DB::transaction(fn (): array => static::applyRerouteInTransaction($request, $actor, $cleanReason, $expectedVersion));
 
-        FinancialApprovalNotificationService::dispatch(
-            $outcome['reviewers'],
-            $outcome['request'],
-            'InstallmentApprovalRerouted',
-            'finance.installments.approval.notifications.submitted_title',
-            'finance.installments.approval.notifications.submitted_body',
-            'treasury_reviewer',
-            'warning',
-        );
+        $recipients = $outcome['reviewers']
+            ->merge(InstallmentApprovalScopeService::findActiveSuperAdmins((int) $actor->id))
+            ->unique('id')
+            ->values();
+
+        if ($recipients->isNotEmpty()) {
+            FinancialApprovalNotificationService::dispatch(
+                $recipients,
+                $outcome['request'],
+                'InstallmentApprovalRerouted',
+                'finance.installments.approval.notifications.submitted_title',
+                'finance.installments.approval.notifications.submitted_body',
+                'treasury',
+                'warning',
+            );
+        }
 
         return $outcome['request'];
     }
@@ -659,6 +672,7 @@ class InstallmentApprovalService
         string $reason,
     ): void {
         $recipients = collect([$updated->submitter, $updated->treasuryReviewer])
+            ->merge(InstallmentApprovalScopeService::findActiveSuperAdmins((int) $actor->id))
             ->filter(fn ($u) => $u instanceof User && (int) $u->id !== (int) $actor->id && DepartmentManagerResolverService::isActiveStatus($u->status))
             ->unique('id')
             ->values();

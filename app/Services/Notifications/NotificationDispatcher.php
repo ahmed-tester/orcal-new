@@ -29,7 +29,7 @@ use App\Models\User;
 use App\Models\Violation;
 use App\Notifications\BaseSystemNotification;
 use App\Services\CompanyAuthorizationService;
-use App\Services\Payroll\PayrollApprovalScopeService;
+use App\Services\Financial\Approvals\ApprovalWorkflowService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Notification;
@@ -138,12 +138,12 @@ class NotificationDispatcher
 
         if (($notification->context['routing_mode'] ?? null) === 'financial_approval' && $notifiable instanceof User) {
             $request = $notification->recordId ? FinancialApprovalRequest::find($notification->recordId) : null;
-            if (! $request || ! PayrollApprovalScopeService::canViewRequest($notifiable, $request)) {
+            if (! $request || ! ApprovalWorkflowService::canViewRequest($notifiable, $request)) {
                 return null;
             }
 
             try {
-                return FinancialApprovalRequestResource::getUrl('index');
+                return FinancialApprovalRequestResource::getUrl('view', ['record' => $request]);
             } catch (\Throwable) {
                 return null;
             }
