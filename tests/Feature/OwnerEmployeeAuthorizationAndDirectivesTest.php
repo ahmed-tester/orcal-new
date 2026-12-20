@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\EmploymentType;
 use App\Enums\UserType;
 use App\Filament\Resources\Directives\DirectiveResource;
 use App\Models\Branch;
@@ -11,6 +12,7 @@ use App\Models\Directives\Directive;
 use App\Models\Employee;
 use App\Models\Leave;
 use App\Models\User;
+use App\Services\CompanyAccessScopeService;
 use App\Services\DirectiveService;
 use Filament\Actions\DeleteBulkAction;
 use Illuminate\Database\Schema\Blueprint;
@@ -145,10 +147,11 @@ class OwnerEmployeeAuthorizationAndDirectivesTest extends TestCase
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 
-    public function test_owner_bypass_does_not_escalate_permissions_on_supervised_non_owned_companies(): void
+    public function test_owner_bypass_delegates_allowlisted_access_only_for_eligible_layer3_supervisors(): void
     {
         $companyA = Company::create(['trade_name' => 'Company A (Owned)']);
         $companyB = Company::create(['trade_name' => 'Company B (Supervised)']);
+        $companyD = Company::create(['trade_name' => 'Company D (Out of Scope)']);
 
         $group = Department::create(['name' => 'Group', 'is_global' => true]);
         $main = Department::create(['name' => 'Main', 'is_global' => true, 'parent_id' => $group->id]);
@@ -167,13 +170,39 @@ class OwnerEmployeeAuthorizationAndDirectivesTest extends TestCase
             'department_id' => $sub->id,
         ]);
 
+        $foreignUser = User::create([
+            'name' => 'Foreign Sub Member',
+            'user_type' => UserType::FOREIGN_EMPLOYEE,
+            'status' => 'active',
+        ]);
+        Employee::create([
+            'user_id' => $foreignUser->id,
+            'company_id' => $companyA->id,
+            'department_id' => $sub->id,
+        ]);
+
+        $tempSaudiUser = User::create([
+            'name' => 'Temporary Saudi Sub Member',
+            'user_type' => UserType::SAUDI_EMPLOYEE,
+            'status' => 'active',
+        ]);
+        Employee::create([
+            'user_id' => $tempSaudiUser->id,
+            'company_id' => $companyA->id,
+            'department_id' => $sub->id,
+            'employment_type' => EmploymentType::TEMPORARY,
+        ]);
+
         foreach (['view_any_company', 'update_company', 'delete_company', 'view_any_saudi_employee', 'delete_saudi_employee'] as $perm) {
             Permission::create(['name' => $perm, 'guard_name' => 'web']);
         }
         $ahmed->givePermissionTo(['view_any_company', 'view_any_saudi_employee']);
+        $foreignUser->givePermissionTo(['view_any_company', 'view_any_saudi_employee']);
+        $tempSaudiUser->givePermissionTo(['view_any_company', 'view_any_saudi_employee']);
 
         $employeeInA = Employee::create(['company_id' => $companyA->id]);
         $employeeInB = Employee::create(['company_id' => $companyB->id]);
+        $employeeInD = Employee::create(['company_id' => $companyD->id]);
 
         // Owned Company A: full owner rights preserved
         $this->assertTrue(Gate::forUser($ahmed)->allows('view', $companyA));
@@ -181,17 +210,29 @@ class OwnerEmployeeAuthorizationAndDirectivesTest extends TestCase
         $this->assertTrue(Gate::forUser($ahmed)->allows('delete', $companyA));
         $this->assertTrue(Gate::forUser($ahmed)->allows('delete', $employeeInA));
 
-        // Supervised non-owned Company B: strictly bound to Ahmed's actual Spatie permissions
+        // Supervised Company B via Layer 3: eligible active non-temporary Saudi receives allowlisted delegation
+        // (Company update allowed, Company delete never delegated via Layer 3 supervision, Employee CRUD allowed)
         $this->assertTrue(Gate::forUser($ahmed)->allows('view', $companyB));
-        $this->assertFalse(Gate::forUser($ahmed)->allows('update', $companyB));
-        $this->assertFalse(Gate::forUser($ahmed)->allows('delete', $companyB));
-        $this->assertTrue(Gate::forUser($ahmed)->allows('view', $employeeInB));
-        $this->assertFalse(Gate::forUser($ahmed)->allows('delete', $employeeInB));
-
-        // Granting explicit update_company allows updating B, while delete remains denied
-        $ahmed->givePermissionTo('update_company');
         $this->assertTrue(Gate::forUser($ahmed)->allows('update', $companyB));
         $this->assertFalse(Gate::forUser($ahmed)->allows('delete', $companyB));
+        $this->assertTrue(Gate::forUser($ahmed)->allows('view', $employeeInB));
+        $this->assertTrue(Gate::forUser($ahmed)->allows('delete', $employeeInB));
+
+        // Out-of-scope Company D: update/delete and scoped query strictly denied even for an owner + Layer 3 supervisor
+        $this->assertFalse(Gate::forUser($ahmed)->allows('update', $companyD));
+        $this->assertFalse(Gate::forUser($ahmed)->allows('delete', $companyD));
+        $this->assertFalse(Gate::forUser($ahmed)->allows('delete', $employeeInD));
+        $this->actingAs($ahmed);
+        $this->assertNotContains(
+            $companyD->id,
+            CompanyAccessScopeService::apply(Company::query())->pluck('id')->all()
+        );
+
+        // Foreign and Temporary Saudi members of the same Layer 3 department receive NO owner delegation on Company B
+        $this->assertFalse(Gate::forUser($foreignUser)->allows('update', $companyB));
+        $this->assertFalse(Gate::forUser($foreignUser)->allows('delete', $employeeInB));
+        $this->assertFalse(Gate::forUser($tempSaudiUser)->allows('update', $companyB));
+        $this->assertFalse(Gate::forUser($tempSaudiUser)->allows('delete', $employeeInB));
 
         // Super Admin retains full access everywhere
         $superAdmin = User::create([
@@ -201,6 +242,7 @@ class OwnerEmployeeAuthorizationAndDirectivesTest extends TestCase
         ]);
         $this->assertTrue(Gate::forUser($superAdmin)->allows('delete', $companyA));
         $this->assertTrue(Gate::forUser($superAdmin)->allows('delete', $companyB));
+        $this->assertTrue(Gate::forUser($superAdmin)->allows('delete', $companyD));
     }
 
     public function test_directive_recipients_and_counts_do_not_leak_employees_from_out_of_scope_companies(): void
@@ -286,10 +328,11 @@ class OwnerEmployeeAuthorizationAndDirectivesTest extends TestCase
         $this->assertSame([$employeeInB->id, $employeeInD->id], $adminVisibleIds);
     }
 
-    public function test_bulk_delete_action_enforces_per_record_authorization_for_owner_employees(): void
+    public function test_bulk_delete_action_enforces_per_record_authorization_for_owner_employees_and_layer3_supervisors(): void
     {
         $companyA = Company::create(['trade_name' => 'Company A (Owned)']);
         $companyB = Company::create(['trade_name' => 'Company B (Supervised)']);
+        $companyD = Company::create(['trade_name' => 'Company D (Out of Scope)']);
 
         $group = Department::create(['name' => 'Group', 'is_global' => true]);
         $main = Department::create(['name' => 'Main', 'is_global' => true, 'parent_id' => $group->id]);
@@ -308,31 +351,55 @@ class OwnerEmployeeAuthorizationAndDirectivesTest extends TestCase
             'department_id' => $sub->id,
         ]);
 
+        $foreignUser = User::create([
+            'name' => 'Foreign Sub User',
+            'user_type' => UserType::FOREIGN_EMPLOYEE,
+            'status' => 'active',
+        ]);
+        Employee::create([
+            'user_id' => $foreignUser->id,
+            'company_id' => $companyA->id,
+            'department_id' => $sub->id,
+        ]);
+
         foreach (['view_any_branch', 'delete_branch', 'view_any_leave', 'delete_leave', 'view_any_saudi_employee', 'delete_saudi_employee'] as $perm) {
             Permission::create(['name' => $perm, 'guard_name' => 'web']);
         }
         $ahmed->givePermissionTo(['view_any_branch', 'view_any_leave', 'view_any_saudi_employee']);
+        $foreignUser->givePermissionTo(['view_any_branch', 'view_any_leave', 'view_any_saudi_employee']);
 
         $branchA = Branch::create(['company_id' => $companyA->id, 'name' => 'Branch A']);
         $branchB = Branch::create(['company_id' => $companyB->id, 'name' => 'Branch B']);
+        $branchD = Branch::create(['company_id' => $companyD->id, 'name' => 'Branch D']);
 
         $empA = Employee::create(['company_id' => $companyA->id]);
         $empB = Employee::create(['company_id' => $companyB->id]);
+        $empD = Employee::create(['company_id' => $companyD->id]);
 
         $leaveA = Leave::create(['employee_id' => $empA->id, 'status' => 'pending']);
         $leaveB = Leave::create(['employee_id' => $empB->id, 'status' => 'pending']);
+        $leaveD = Leave::create(['employee_id' => $empD->id, 'status' => 'pending']);
 
         $this->actingAs($ahmed);
 
         $bulkDelete = DeleteBulkAction::make();
         $this->assertTrue($bulkDelete->shouldAuthorizeIndividualRecords());
 
-        // Owned company A records: allowed
+        // Owned Company A & Supervised Company B records: allowed for eligible Saudi Layer 3 supervisor
         $this->assertTrue($bulkDelete->getIndividualRecordAuthorizationResponse($branchA)->allowed());
         $this->assertTrue($bulkDelete->getIndividualRecordAuthorizationResponse($empA)->allowed());
         $this->assertTrue($bulkDelete->getIndividualRecordAuthorizationResponse($leaveA)->allowed());
+        $this->assertTrue($bulkDelete->getIndividualRecordAuthorizationResponse($branchB)->allowed());
+        $this->assertTrue($bulkDelete->getIndividualRecordAuthorizationResponse($empB)->allowed());
+        $this->assertTrue($bulkDelete->getIndividualRecordAuthorizationResponse($leaveB)->allowed());
 
-        // Supervised non-owned company B records: denied without explicit delete_* permission
+        // Out-of-scope Company D records: strictly denied
+        $this->assertFalse($bulkDelete->getIndividualRecordAuthorizationResponse($branchD)->allowed());
+        $this->assertFalse($bulkDelete->getIndividualRecordAuthorizationResponse($empD)->allowed());
+        $this->assertFalse($bulkDelete->getIndividualRecordAuthorizationResponse($leaveD)->allowed());
+
+        // Foreign Layer 3 member: denied on Company B without explicit delete_* permissions
+        $this->actingAs($foreignUser);
         $this->assertFalse($bulkDelete->getIndividualRecordAuthorizationResponse($branchB)->allowed());
         $this->assertFalse($bulkDelete->getIndividualRecordAuthorizationResponse($empB)->allowed());
         $this->assertFalse($bulkDelete->getIndividualRecordAuthorizationResponse($leaveB)->allowed());
