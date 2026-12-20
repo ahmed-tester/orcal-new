@@ -2,6 +2,9 @@
 
 namespace App\Observers;
 
+use App\Enums\FinancialDisbursementStatus;
+use App\Enums\FinancialDisbursementType;
+use App\Enums\FinancialReceiptStatus;
 use App\Enums\OperationWorkflowStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Debt;
@@ -12,6 +15,7 @@ use App\Services\Operations\OperationsAuditService;
 use App\Services\Operations\OperationsNotificationService;
 use App\Services\Operations\OperationsReconciliationService;
 use App\Services\ServiceTransactions\ServiceFinancialWorkflowService;
+use App\Services\ServiceTransactions\ServiceTransactionDeletionService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -125,10 +129,42 @@ class ServiceTransactionObserver
     }
 
     /**
-     * Prevent deleting transactions with financial receipts, disbursements or payments.
+     * Prevent deleting transactions with financial receipts, disbursements or payments,
+     * unless invoked inside the locked ServiceTransactionDeletionService context after
+     * all financial records have been reversed or cancelled.
      */
     public function deleting(ServiceTransaction $transaction): void
     {
+        if (ServiceTransactionDeletionService::isAuthorizedDeletionContext((int) $transaction->id)) {
+            $hasOpenReceipt = $transaction->financialReceipts()
+                ->whereIn('status', [
+                    FinancialReceiptStatus::CONFIRMED->value,
+                    FinancialReceiptStatus::PENDING_CONFIRMATION->value,
+                ])
+                ->exists();
+
+            $hasOpenDisbursement = $transaction->financialDisbursements()
+                ->with('payments')
+                ->get()
+                ->contains(function ($disbursement): bool {
+                    if ($disbursement->disbursement_type === FinancialDisbursementType::TREASURY_DIRECT) {
+                        return ! $disbursement->isReversed() && $disbursement->status !== FinancialDisbursementStatus::CANCELLED;
+                    }
+
+                    $hasActivePayment = $disbursement->payments->contains(fn ($payment) => ! $payment->isReversed());
+
+                    return $hasActivePayment || $disbursement->status !== FinancialDisbursementStatus::CANCELLED;
+                });
+
+            if ($hasOpenReceipt || $hasOpenDisbursement) {
+                throw ValidationException::withMessages([
+                    'delete' => __('financial.errors.deletion_open_financial_effect_remains'),
+                ]);
+            }
+
+            return;
+        }
+
         if ($transaction->hasFinancialRecords()) {
             throw ValidationException::withMessages([
                 'delete' => __('financial.errors.cannot_delete_with_financial_records'),

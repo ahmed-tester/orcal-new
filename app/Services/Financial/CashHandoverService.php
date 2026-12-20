@@ -481,8 +481,12 @@ class CashHandoverService
      * Approved reversal of a confirmed handover: opposite treasury movement,
      * custody returns to the collector.
      */
-    public static function reverse(CashHandover $handover, string $reason, ?User $user = null): CashHandover
-    {
+    public static function reverse(
+        CashHandover $handover,
+        string $reason,
+        ?User $user = null,
+        bool $suppressSideEffects = false,
+    ): CashHandover {
         $user = static::authorizeHandover($handover, 'confirm_cash_handover', $user);
 
         if (trim($reason) === '') {
@@ -566,7 +570,7 @@ class CashHandoverService
             return $locked;
         });
 
-        if ($transitioned) {
+        if ($transitioned && ! $suppressSideEffects) {
             static::syncAffectedTransactions($handover);
             OperationsNotificationService::notifyCashHandoverReversed($handover, $reason, $user?->id ?? auth()->id());
             static::audit($handover, 'financial_cash_handover_reversed');
@@ -744,9 +748,10 @@ class CashHandoverService
 
         foreach ($sources as $receipt) {
             if ($receipt->source_type === FinancialReceipt::SOURCE_SERVICE_TRANSACTION) {
+                $txExists = ServiceTransaction::whereKey((int) $receipt->source_id)->exists();
                 OperationsAuditService::record(
                     companyId: (int) $handover->company_id,
-                    transactionId: (int) $receipt->source_id,
+                    transactionId: $txExists ? (int) $receipt->source_id : null,
                     actionType: $actionType,
                     payload: $payload,
                 );
@@ -755,7 +760,12 @@ class CashHandoverService
             }
 
             if (FinancialReceiptConnectorRegistry::has((string) $receipt->source_type)) {
-                $source = FinancialReceiptConnectorRegistry::for((string) $receipt->source_type)->find((int) $receipt->source_id);
+                try {
+                    $source = FinancialReceiptConnectorRegistry::for((string) $receipt->source_type)->find((int) $receipt->source_id);
+                } catch (ValidationException) {
+                    continue;
+                }
+
                 OperationsAuditService::recordFor(
                     model: $source,
                     actionType: $actionType,
@@ -779,7 +789,13 @@ class CashHandoverService
             }
 
             $connector = FinancialReceiptConnectorRegistry::for((string) $receipt->source_type);
-            $source = $connector->find((int) $receipt->source_id);
+
+            try {
+                $source = $connector->find((int) $receipt->source_id);
+            } catch (ValidationException) {
+                continue;
+            }
+
             $connector->onHandoverChanged($source);
         }
     }

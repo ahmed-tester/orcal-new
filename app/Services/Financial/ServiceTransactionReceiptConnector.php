@@ -15,6 +15,7 @@ use App\Services\Operations\OperationsReconciliationService;
 use App\Services\ServiceTransactions\ServiceFinancialWorkflowService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ServiceTransactionReceiptConnector implements FinancialReceiptSourceConnector
 {
@@ -25,12 +26,28 @@ class ServiceTransactionReceiptConnector implements FinancialReceiptSourceConnec
 
     public function find(int $sourceId): Model
     {
-        return ServiceTransaction::findOrFail($sourceId);
+        $source = ServiceTransaction::find($sourceId);
+
+        if (! $source) {
+            throw ValidationException::withMessages([
+                'source_id' => __('financial.errors.source_transaction_deleted'),
+            ]);
+        }
+
+        return $source;
     }
 
     public function findLocked(int $sourceId): Model
     {
-        return ServiceTransaction::whereKey($sourceId)->lockForUpdate()->firstOrFail();
+        $source = ServiceTransaction::whereKey($sourceId)->lockForUpdate()->first();
+
+        if (! $source) {
+            throw ValidationException::withMessages([
+                'source_id' => __('financial.errors.source_transaction_deleted'),
+            ]);
+        }
+
+        return $source;
     }
 
     public function assertManaged(Model $source): void

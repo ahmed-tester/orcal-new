@@ -431,15 +431,20 @@ class OperationsSettlementService
         });
     }
 
-    public static function reverseCashSurplusAllocation(ServiceTransaction $transaction, FinancialReceipt $receipt, string $reason): void
-    {
-        $operator = ServiceFinancialWorkflowService::authorize($transaction, 'manage_suspense_amounts');
+    public static function reverseCashSurplusAllocation(
+        ServiceTransaction $transaction,
+        FinancialReceipt $receipt,
+        string $reason,
+        ?User $user = null,
+        bool $suppressSideEffects = false,
+    ): void {
+        $operator = ServiceFinancialWorkflowService::authorize($transaction, 'manage_suspense_amounts', $user);
 
         if (blank($reason) || ! $receipt->isAllocatedTreasuryCash()) {
             throw ValidationException::withMessages(['reason' => __('financial.errors.reversal_reason_required')]);
         }
 
-        DB::transaction(function () use ($transaction, $receipt, $reason, $operator) {
+        DB::transaction(function () use ($transaction, $receipt, $reason, $operator, $suppressSideEffects) {
             $suspense = UnifiedSuspenseAmount::whereKey($receipt->metadata['suspense_amount_id'])->lockForUpdate()->firstOrFail();
             $tx = ServiceTransaction::whereKey($transaction->id)->lockForUpdate()->firstOrFail();
             $locked = $tx->financialReceipts()->whereKey($receipt->id)->lockForUpdate()->firstOrFail();
@@ -477,8 +482,10 @@ class OperationsSettlementService
                 'approved_by' => null,
             ]);
 
-            ServiceFinancialWorkflowService::sync($tx);
-            OperationsReconciliationService::reconcile($tx);
+            if (! $suppressSideEffects) {
+                ServiceFinancialWorkflowService::sync($tx);
+                OperationsReconciliationService::reconcile($tx);
+            }
         });
     }
 

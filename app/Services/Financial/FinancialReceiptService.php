@@ -182,7 +182,10 @@ class FinancialReceiptService
                 return $locked;
             }
 
-            if ($locked->status === FinancialReceiptStatus::REVERSED) {
+            if (in_array($locked->status, [
+                FinancialReceiptStatus::REVERSED,
+                FinancialReceiptStatus::CANCELLED,
+            ], true)) {
                 throw ValidationException::withMessages([
                     'status' => __('financial.errors.receipt_reversed'),
                 ]);
@@ -262,8 +265,12 @@ class FinancialReceiptService
         static::fulfillPendingHandoverIntent($receipt);
     }
 
-    public static function reverse(FinancialReceipt $receipt, string $reason, ?User $user = null): FinancialReceipt
-    {
+    public static function reverse(
+        FinancialReceipt $receipt,
+        string $reason,
+        ?User $user = null,
+        bool $suppressSideEffects = false,
+    ): FinancialReceipt {
         $connector = FinancialReceiptConnectorRegistry::for((string) $receipt->source_type);
         $source = $connector->find((int) $receipt->source_id);
         $user = $connector->authorize($source, 'reverse', $user);
@@ -342,11 +349,58 @@ class FinancialReceiptService
             return $locked;
         });
 
-        if ($wasReversed) {
+        if ($wasReversed && ! $suppressSideEffects) {
             $connector->onReceiptReversed($source, $receipt, $reason, $user);
         }
 
         return $receipt->refresh();
+    }
+
+    /**
+     * Cancel an unconfirmed (pending_confirmation) receipt without creating any treasury movement.
+     */
+    public static function cancelPending(
+        FinancialReceipt $receipt,
+        string $reason,
+        ?User $user = null,
+    ): FinancialReceipt {
+        $connector = FinancialReceiptConnectorRegistry::for((string) $receipt->source_type);
+        $source = $connector->find((int) $receipt->source_id);
+        $user = $connector->authorize($source, 'reverse', $user);
+
+        if (trim($reason) === '') {
+            throw ValidationException::withMessages([
+                'reason' => __('financial.errors.reversal_reason_required'),
+            ]);
+        }
+
+        return DB::transaction(function () use ($connector, $receipt, $reason, $user): FinancialReceipt {
+            DB::table('companies')->where('id', $receipt->company_id)->lockForUpdate()->first();
+            $connector->findLocked((int) $receipt->source_id);
+            $locked = FinancialReceipt::whereKey($receipt->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status === FinancialReceiptStatus::CANCELLED) {
+                return $locked;
+            }
+
+            if ($locked->status !== FinancialReceiptStatus::PENDING_CONFIRMATION) {
+                throw ValidationException::withMessages([
+                    'status' => __('financial.errors.only_pending_receipt_can_be_cancelled'),
+                ]);
+            }
+
+            $meta = $locked->metadata ?? [];
+            $meta['cancellation_reason'] = $reason;
+            $meta['cancelled_at'] = now()->toDateTimeString();
+            $meta['cancelled_by'] = $user?->id ?? auth()->id();
+
+            $locked->update([
+                'status' => FinancialReceiptStatus::CANCELLED->value,
+                'metadata' => $meta,
+            ]);
+
+            return $locked->refresh();
+        });
     }
 
     /**
@@ -404,7 +458,10 @@ class FinancialReceiptService
             ->where('company_id', $companyId)
             ->where('normalized_reference_number', $normalized)
             ->where('payment_method', '!=', FinancialPaymentMethod::CASH->value)
-            ->where('status', '!=', FinancialReceiptStatus::REVERSED->value)
+            ->whereNotIn('status', [
+                FinancialReceiptStatus::REVERSED->value,
+                FinancialReceiptStatus::CANCELLED->value,
+            ])
             ->when($excludeReceiptId !== null, fn ($q) => $q->where('id', '!=', $excludeReceiptId))
             ->exists();
 
@@ -420,7 +477,10 @@ class FinancialReceiptService
             ->whereNull('normalized_reference_number')
             ->whereNotNull('reference_number')
             ->where('payment_method', '!=', FinancialPaymentMethod::CASH->value)
-            ->where('status', '!=', FinancialReceiptStatus::REVERSED->value)
+            ->whereNotIn('status', [
+                FinancialReceiptStatus::REVERSED->value,
+                FinancialReceiptStatus::CANCELLED->value,
+            ])
             ->when($excludeReceiptId !== null, fn ($q) => $q->where('id', '!=', $excludeReceiptId))
             ->get(['id', 'reference_number']);
 
@@ -448,7 +508,11 @@ class FinancialReceiptService
             return true;
         }
 
-        $source = $connector->find((int) $receipt->source_id);
+        try {
+            $source = $connector->find((int) $receipt->source_id);
+        } catch (ValidationException) {
+            return false;
+        }
 
         return (bool) $connector->isHandoverAllowed($source, $receipt);
     }
@@ -511,7 +575,15 @@ class FinancialReceiptService
             ]);
         }
 
-        return ServiceTransaction::findOrFail($receipt->source_id);
+        $transaction = ServiceTransaction::find($receipt->source_id);
+
+        if (! $transaction) {
+            throw ValidationException::withMessages([
+                'source_id' => __('financial.errors.source_transaction_deleted'),
+            ]);
+        }
+
+        return $transaction;
     }
 
     /**

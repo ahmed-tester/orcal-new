@@ -4,6 +4,7 @@ namespace App\Filament\Resources\ServiceTransactions\Tables;
 
 use App\Enums\OperationWorkflowStatus;
 use App\Filament\Components\OrgSelect;
+use App\Filament\Components\ServiceTransactionDeletionActions;
 use App\Filament\Resources\ServiceTransactions\ServiceTransactionResource;
 use App\Models\ServiceTransaction;
 use App\Services\CompanyAuthorizationService;
@@ -177,6 +178,7 @@ class ServiceTransactionsTable
                         ServiceTransactionResource::canEdit($record) ? 'edit' : 'view',
                         ['record' => $record],
                     )),
+                ServiceTransactionDeletionActions::makeSingleAction(),
             ])
             ->bulkActions([
                 BulkActionGroup::make([
@@ -262,6 +264,7 @@ class ServiceTransactionsTable
                         }),
 
                     DeleteBulkAction::make()
+                        ->hidden(fn (): bool => ServiceTransactionDeletionActions::canUsePermanentDeletion())
                         ->before(function (Collection $records, DeleteBulkAction $action) {
                             $hasFinancial = $records->contains(fn (ServiceTransaction $tx) => $tx->hasFinancialRecords());
 
@@ -274,6 +277,8 @@ class ServiceTransactionsTable
                                 $action->halt();
                             }
                         }),
+
+                    ServiceTransactionDeletionActions::makeBulkAction(),
                 ]),
             ]);
     }

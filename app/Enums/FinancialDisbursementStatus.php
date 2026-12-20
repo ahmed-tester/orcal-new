@@ -12,6 +12,7 @@ enum FinancialDisbursementStatus: string implements HasColor, HasLabel
     case APPROVED = 'approved';
     case PARTIALLY_REIMBURSED = 'partially_reimbursed';
     case FULLY_REIMBURSED = 'fully_reimbursed';
+    case CANCELLED = 'cancelled';
 
     public function getLabel(): string
     {
@@ -25,6 +26,7 @@ enum FinancialDisbursementStatus: string implements HasColor, HasLabel
             self::PENDING_APPROVAL => 'warning',
             self::APPROVED => 'info',
             self::PARTIALLY_REIMBURSED => 'primary',
+            self::CANCELLED => 'gray',
         };
     }
 
