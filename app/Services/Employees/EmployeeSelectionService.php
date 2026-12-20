@@ -8,6 +8,9 @@ use App\Enums\UserType;
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\Owner;
+use App\Services\CompanyAccessScopeService;
+use App\Services\CompanyFormService;
+use App\Services\Leaves\LeaveBalanceService;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Schemas\Components\Section;
@@ -21,7 +24,7 @@ class EmployeeSelectionService
     {
         $employee = $owner->user?->employee;
 
-        if (!$employee && $owner->user) {
+        if (! $employee && $owner->user) {
             $employee = Employee::firstOrCreate(
                 ['user_id' => $owner->user_id],
                 [
@@ -31,7 +34,7 @@ class EmployeeSelectionService
                 ]
             );
 
-            if ($employee && !$employee->details) {
+            if ($employee && ! $employee->details) {
                 $employee->details()->create([
                     'national_id' => $owner->national_id,
                     'nationality' => $owner->nationality,
@@ -48,59 +51,65 @@ class EmployeeSelectionService
      */
     public static function getOptionsForMode(string $mode, ?int $companyId = null): array
     {
+        $user = auth()->user();
+
         if ($mode === 'by_company') {
-            if (!$companyId) {
+            if (! $companyId) {
                 return [];
             }
 
-            return Employee::with(['user'])
-                ->where('company_id', $companyId)
-                ->get()
+            $query = CompanyAccessScopeService::apply(Employee::with(['user']))
+                ->where('company_id', $companyId);
+
+            return $query->get()
                 ->mapWithKeys(function (Employee $record) {
                     $name = $record->user?->name ?? __('leaves.selection.employee_fallback', ['id' => $record->id]);
+
                     return [$record->id => $name];
                 })
                 ->toArray();
         }
 
         if ($mode === 'owners') {
-            return Owner::with(['user.employee'])
+            $ownerQuery = Owner::with(['user.employee']);
+            if ($user && ! $user->isSuperAdmin()) {
+                $authorizedIds = CompanyFormService::getAuthorizedCompanyIds($user);
+                $ownerQuery->whereIn('company_id', ! empty($authorizedIds) ? $authorizedIds : [0]);
+            }
+
+            return $ownerQuery
                 ->get()
                 ->mapWithKeys(function (Owner $owner) {
                     $employee = static::getEmployeeForOwner($owner);
-                    if (!$employee) {
+                    if (! $employee) {
                         return [];
                     }
                     $name = $owner->user?->name ?? __('leaves.selection.owner_fallback', ['id' => $owner->id]);
+
                     return [$employee->id => $name];
                 })
                 ->toArray();
         }
 
         if ($mode === 'saudi_employees') {
-            $query = Employee::with(['user'])
-                ->whereHas('user', fn ($q) => $q->whereIn('user_type', [UserType::SAUDI_EMPLOYEE, UserType::OWNER]));
-
-            $user = auth()->user();
-            if ($user && !$user->hasRole('Super Admin') && $user->user_type !== UserType::SUPER_ADMIN && $user->user_type !== UserType::OWNER && $user->branch_id) {
-                $query->where('branch_id', $user->branch_id);
-            }
+            $query = CompanyAccessScopeService::apply(
+                Employee::with(['user'])
+                    ->whereHas('user', fn ($q) => $q->whereIn('user_type', [UserType::SAUDI_EMPLOYEE, UserType::OWNER]))
+            );
 
             return $query->get()->mapWithKeys(function (Employee $record) {
                 $name = $record->user?->name ?? __('leaves.selection.employee_fallback', ['id' => $record->id]);
+
                 return [$record->id => $name];
             })->toArray();
         }
 
         // Mode: 'staff' (management and staff list)
-        $query = Employee::with(['user']);
-        $user = auth()->user();
-        if ($user && !$user->hasRole('Super Admin') && $user->user_type !== UserType::SUPER_ADMIN && $user->user_type !== UserType::OWNER && $user->branch_id) {
-            $query->where('branch_id', $user->branch_id);
-        }
+        $query = CompanyAccessScopeService::apply(Employee::with(['user']));
 
         return $query->get()->mapWithKeys(function (Employee $record) {
             $name = $record->user?->name ?? __('leaves.selection.employee_fallback', ['id' => $record->id]);
+
             return [$record->id => $name];
         })->toArray();
     }
@@ -164,8 +173,14 @@ class EmployeeSelectionService
                     ->label(__('leaves.selection.company_label'))
                     ->placeholder(__('leaves.selection.select_company_placeholder'))
                     ->options(function () {
-                        return Company::query()
-                            ->orderBy('trade_name')
+                        $query = Company::query()->orderBy('trade_name');
+                        $user = auth()->user();
+                        if ($user && ! $user->isSuperAdmin()) {
+                            $authorizedIds = CompanyFormService::getAuthorizedCompanyIds($user);
+                            $query->whereIn('id', ! empty($authorizedIds) ? $authorizedIds : [0]);
+                        }
+
+                        return $query
                             ->get()
                             ->mapWithKeys(fn (Company $c) => [$c->id => $c->trade_name ?: $c->name])
                             ->toArray();
@@ -198,6 +213,7 @@ class EmployeeSelectionService
                         if ($get('employee_selection_mode') === 'by_company' && empty($get('selected_company_id'))) {
                             return __('leaves.selection.select_company_first');
                         }
+
                         return __('leaves.selection.search_placeholder');
                     })
                     ->disabled(fn (callable $get) => $get('employee_selection_mode') === 'by_company' && empty($get('selected_company_id')))
@@ -209,12 +225,13 @@ class EmployeeSelectionService
                     ->options(function (callable $get) {
                         $mode = $get('employee_selection_mode') ?? 'staff';
                         $companyId = $get('selected_company_id');
+
                         return static::getOptionsForMode($mode, $companyId);
                     })
                     ->afterStateUpdated(function ($state, callable $get, callable $set, $record) {
                         $typeId = $get('leave_type_id');
                         if ($state) {
-                            $calc = \App\Services\Leaves\LeaveBalanceService::calculateBalance($state, $typeId, $record?->id);
+                            $calc = LeaveBalanceService::calculateBalance($state, $typeId, $record?->id);
                             $set('available_days_display', $calc['available_days']);
                         } else {
                             $set('available_days_display', null);

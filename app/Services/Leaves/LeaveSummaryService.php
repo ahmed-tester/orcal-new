@@ -3,11 +3,11 @@
 namespace App\Services\Leaves;
 
 use App\Enums\GeneralStatus;
-
 use App\Enums\LeaveStatus;
 use App\Models\Employee;
 use App\Models\Leave;
 use App\Services\CompanyAccessScopeService;
+use App\Services\CompanyAuthorizationService;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
@@ -152,10 +152,12 @@ class LeaveSummaryService
         return $start->gt($end) ? 0 : (int) $start->diffInDays($end) + 1;
     }
 
-    public static function canChangeStatus(Leave $leave): bool
+    public static function canChangeStatus(Leave $leave, bool $fresh = false): bool
     {
-        return auth()->user()?->can('change_leave_status', $leave)
-            && $leave->employee && self::canAccessEmployee($leave->employee);
+        $user = auth()->user();
+
+        return $user !== null
+            && app(CompanyAuthorizationService::class)->can($user, 'change_leave_status', $leave, $fresh);
     }
 
     public static function changeStatus(int $leaveId, LeaveStatus $status, ?string $reason = null): void
@@ -164,7 +166,7 @@ class LeaveSummaryService
             $leave = Leave::query()->lockForUpdate()->findOrFail($leaveId);
             $employee = Employee::query()->lockForUpdate()->findOrFail($leave->employee_id);
             $leave->setRelation('employee', $employee);
-            if (! self::canChangeStatus($leave)) {
+            if (! self::canChangeStatus($leave, fresh: true)) {
                 throw new AuthorizationException;
             }
             if ($leave->status !== LeaveStatus::PENDING) {
@@ -174,7 +176,13 @@ class LeaveSummaryService
                 validator(['rejection_reason' => $reason], ['rejection_reason' => ['required', 'string', 'max:1000']])->validate();
             } elseif ($status === LeaveStatus::APPROVED) {
                 $balance = LeaveBalanceService::calculateBalance($employee, $leave->leave_type_id, $leave->id);
-                if ($leave->days > $balance['available_days'] && ! LeaveBalanceService::canUserOverrideLeaveBalance()) {
+                $canOverride = LeaveBalanceService::canUserOverrideLeaveBalance(
+                    auth()->user(),
+                    $employee->company_id ? (int) $employee->company_id : null,
+                    $employee->branch_id ? (int) $employee->branch_id : null,
+                    fresh: true,
+                );
+                if ($leave->days > $balance['available_days'] && ! $canOverride) {
                     throw ValidationException::withMessages(['status' => __('leaves.notifications.insufficient_balance', [
                         'available' => $balance['available_days'], 'days' => $leave->days,
                     ])]);

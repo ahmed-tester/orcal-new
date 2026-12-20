@@ -9,7 +9,9 @@ use App\Models\FinancialDisbursement;
 use App\Models\Invoice;
 use App\Models\ServiceTransaction;
 use App\Models\User;
+use App\Services\CompanyAuthorizationService;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -167,39 +169,23 @@ class ServiceFinancialWorkflowService
         return static::sync($transaction);
     }
 
-    public static function authorize(ServiceTransaction $transaction, string $permission, ?User $user = null): User
+    public static function authorizeRecord(Model $record, string $permission, ?User $user = null, ?int $branchId = null): User
     {
-        $user = $user ?? auth()->user();
+        $user = $user ?? auth()->user() ?? throw new AuthorizationException(__('financial.errors.unauthenticated'));
 
-        if (! $user) {
-            throw new AuthorizationException(__('financial.errors.unauthenticated'));
-        }
-
-        static::authorizeCompany($user, (int) $transaction->company_id, $permission);
-
-        $branchId = $transaction->employee?->branch_id ?? $transaction->executor?->branch_id;
-
-        if ($branchId && $user->branch_id && ! $user->canAccessAllBranches()
-            && (int) $user->branch_id !== (int) $branchId) {
-            throw new AuthorizationException(__('financial.errors.out_of_branch_scope'));
-        }
+        app(CompanyAuthorizationService::class)->authorize($user, $permission, $record, branchId: $branchId);
 
         return $user;
     }
 
-    public static function authorizeCompany(User $user, int $companyId, string $permission): void
+    public static function authorize(ServiceTransaction $transaction, string $permission, ?User $user = null): User
     {
-        if (! $user->isSuperAdmin()) {
-            $authorized = $user->getAccessibleCompanyIds();
+        return static::authorizeRecord($transaction, $permission, $user);
+    }
 
-            if ($authorized === [] || ! in_array($companyId, array_map('intval', $authorized), true)) {
-                throw new AuthorizationException(__('financial.errors.out_of_company_scope'));
-            }
-        }
-
-        if (! $user->isSuperAdmin() && ! $user->can($permission)) {
-            throw new AuthorizationException(__('financial.errors.missing_permission'));
-        }
+    public static function authorizeCompany(User $user, int $companyId, string $permission, ?int $branchId = null): void
+    {
+        app(CompanyAuthorizationService::class)->authorize($user, $permission, $companyId, branchId: $branchId);
     }
 
     /**

@@ -7,6 +7,7 @@ use App\Enums\UserType;
 use App\Models\TaskAssignment;
 use App\Models\TaskAssignmentItem;
 use App\Models\User;
+use App\Services\CompanyAuthorizationService;
 use Filament\Forms\Components\Select;
 
 class TaskAssignmentStatusResolver
@@ -175,7 +176,13 @@ class TaskAssignmentStatusResolver
             return false;
         }
 
-        return (method_exists($this->user, 'isOwner') && $this->user->isOwner())
-            || $this->user->hasAnyRole(['مدير عام', 'مدير فرع', 'مدير عمليات', 'مدير المنشأة']);
+        $auth = app(CompanyAuthorizationService::class);
+        $companyId = $this->assignment?->company_id ?? $this->assignment?->employee?->company_id;
+
+        if ($companyId !== null && (int) $companyId > 0) {
+            return $auth->managesCompany($this->user, (int) $companyId);
+        }
+
+        return $auth->hasAnyManagedCompany($this->user);
     }
 }

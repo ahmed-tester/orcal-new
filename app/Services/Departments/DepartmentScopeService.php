@@ -8,6 +8,7 @@ use App\Filament\Resources\Departments\Schemas\DepartmentForm;
 use App\Models\Company;
 use App\Models\Department;
 use App\Services\CompanyAccessScopeService;
+use App\Services\CompanyAuthorizationService;
 use App\Services\CompanyFormService;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
@@ -218,6 +219,8 @@ class DepartmentScopeService
                 $department->companies()->sync([]);
             }
         }
+
+        app(CompanyAuthorizationService::class)->invalidateCache();
     }
 
     /**

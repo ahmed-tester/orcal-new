@@ -28,6 +28,7 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Models\Violation;
 use App\Notifications\BaseSystemNotification;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Payroll\PayrollApprovalScopeService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
@@ -159,7 +160,7 @@ class NotificationDispatcher
         if ($notification->recordType === CashHandover::class) {
             if ($notification->eventKey === 'ServiceFinancialHandoverRequested') {
                 if ($notifiable->isSuperAdmin()
-                    || $notifiable->isOwner()
+                    || app(CompanyAuthorizationService::class)->hasAnyManagedCompany($notifiable)
                     || $notifiable->hasAnyPermission(['confirm_cash_handover', 'view_any_treasury_transaction'])) {
                     try {
                         return TreasuryTransactionResource::getUrl('index');
@@ -247,11 +248,13 @@ class NotificationDispatcher
     public static function serviceTransactionUrlForUser(ServiceTransaction $transaction, User $user): ?string
     {
         try {
-            if ($user->isSuperAdmin() || $user->isOwner() || $user->hasAnyPermission(['update_service_transaction'])) {
+            $gate = Gate::forUser($user);
+
+            if ($gate->allows('update', $transaction)) {
                 return ServiceTransactionResource::getUrl('edit', ['record' => $transaction]);
             }
 
-            if ($user->hasAnyPermission(['view_any_service_transaction'])) {
+            if ($gate->allows('view', $transaction)) {
                 return ServiceTransactionResource::getUrl('view', ['record' => $transaction]);
             }
         } catch (\Throwable) {

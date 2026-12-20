@@ -7,7 +7,9 @@ use App\Models\Department;
 use App\Models\Employee;
 use App\Services\CodeGeneratorService;
 use App\Services\CompanyAccessScopeService;
+use App\Services\CompanyAuthorizationService;
 use App\Services\CompanyFormService;
+use App\Services\Operations\OperationsAuditService;
 use Closure;
 use DomainException;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -118,11 +120,17 @@ class DepartmentHierarchyService
                 $data['manager_id'] = null;
             }
 
-            static::authorizeAssignment($parentId, $companyIds);
+            static::authorizeAssignment($parentId, $companyIds, $record);
             static::assertStructure($data, $record, $companyIds, $errorKeyPrefix);
             static::assertValidSave($data, $record, $companyIds, $errorKeyPrefix);
 
             $assignmentChanged = $record && static::companyIds($record) != static::normalizedIds($companyIds);
+            if ($assignmentChanged && auth()->check() && ! auth()->user()->isSuperAdmin()) {
+                $actorEmployeeDeptId = auth()->user()->employee?->department_id;
+                if ($actorEmployeeDeptId && (int) $actorEmployeeDeptId === (int) $record->id) {
+                    throw new AuthorizationException;
+                }
+            }
             if ($moving || $assignmentChanged) {
                 static::assertBranchAssignable($record, $errorKeyPrefix);
             }
@@ -144,6 +152,24 @@ class DepartmentHierarchyService
                 }
                 $record->save();
                 $record->companies()->sync($companyIds);
+                app(CompanyAuthorizationService::class)->invalidateCache();
+                if ($assignmentChanged && Schema::hasTable('unified_audit_logs')) {
+                    $auditCompanyId = $companyIds[0] ?? static::companyIds($record)[0] ?? null;
+                    if ($auditCompanyId) {
+                        OperationsAuditService::record(
+                            companyId: (int) $auditCompanyId,
+                            transactionId: null,
+                            actionType: 'department_companies_synced',
+                            oldStatus: null,
+                            newStatus: null,
+                            payload: [
+                                'department_id' => $record->id,
+                                'company_ids' => $companyIds,
+                            ],
+                            userId: auth()->id(),
+                        );
+                    }
+                }
                 if ($reordering || ($position !== null && $position !== $record->sort_order && ! $moving)) {
                     static::placeAt($record, $position);
                 }
@@ -256,7 +282,7 @@ class DepartmentHierarchyService
         }
     }
 
-    public static function authorizeAssignment(?int $parentId, array $companyIds): void
+    public static function authorizeAssignment(?int $parentId, array $companyIds, ?Department $record = null): void
     {
         $user = auth()->user();
         if (! $user) {
@@ -265,12 +291,23 @@ class DepartmentHierarchyService
         if ($parentId && ! CompanyAccessScopeService::apply(Department::query())->whereKey($parentId)->exists()) {
             throw new AuthorizationException;
         }
-        if (static::targetLevelForParent($parentId) <= 2 && ! $user->isSuperAdmin()) {
+        $targetLevel = static::targetLevelForParent($parentId);
+        if ($targetLevel <= 2 && ! $user->isSuperAdmin()) {
             throw new AuthorizationException;
         }
         if (! $user->isSuperAdmin()) {
-            $authorizedIds = CompanyFormService::getAuthorizedCompanyIds($user);
-            if ($authorizedIds === [] || array_diff($companyIds, $authorizedIds)) {
+            $allowed = app(CompanyAuthorizationService::class)->canManageDepartmentAssignment(
+                actor: $user,
+                targetCompanyIds: $companyIds,
+                fresh: true,
+                operation: $record
+                    ? CompanyAuthorizationService::DEPT_OP_CHANGE_LINKS
+                    : CompanyAuthorizationService::DEPT_OP_CREATE_DEPARTMENT,
+                previousCompanyIds: $record ? static::companyIds($record) : [],
+                departmentLayer: $targetLevel,
+                targetDepartmentId: $record?->id ? (int) $record->id : null,
+            );
+            if (! $allowed) {
                 throw new AuthorizationException;
             }
         }

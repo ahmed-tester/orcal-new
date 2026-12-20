@@ -6,7 +6,6 @@ use App\Enums\FinancialCashDirection;
 use App\Enums\FinancialHandoverStatus;
 use App\Enums\FinancialReceiptStatus;
 use App\Enums\PaymentItemCategory;
-
 use App\Models\CashHandover;
 use App\Models\CashHandoverItem;
 use App\Models\FinancialReceipt;
@@ -28,24 +27,7 @@ class CashHandoverService
 {
     public static function authorizeHandover(CashHandover $handover, string $permission, ?User $user = null): User
     {
-        $user = $user ?? auth()->user();
-
-        if (! $user) {
-            throw new AuthorizationException(__('financial.errors.unauthenticated'));
-        }
-
-        if ($user->isSuperAdmin()) {
-            return $user;
-        }
-
-        ServiceFinancialWorkflowService::authorizeCompany($user, (int) $handover->company_id, $permission);
-
-        if ($handover->branch_id && $user->branch_id && ! $user->canAccessAllBranches()
-            && (int) $user->branch_id !== (int) $handover->branch_id) {
-            throw new AuthorizationException(__('financial.errors.out_of_branch_scope'));
-        }
-
-        return $user;
+        return ServiceFinancialWorkflowService::authorizeRecord($handover, $permission, $user);
     }
 
     /**
@@ -107,11 +89,8 @@ class CashHandoverService
             $sourceType = (string) $receipts->first()->source_type;
 
             if ($user) {
-                ServiceFinancialWorkflowService::authorizeCompany($user, $companyId, 'request_cash_handover');
-
-                if ($branchId && $user->branch_id && ! $user->canAccessAllBranches()
-                    && (int) $user->branch_id !== (int) $branchId) {
-                    throw new AuthorizationException(__('financial.errors.out_of_branch_scope'));
+                foreach ($receipts as $receipt) {
+                    ServiceFinancialWorkflowService::authorizeRecord($receipt, 'request_cash_handover', $user);
                 }
             }
 
@@ -593,7 +572,7 @@ class CashHandoverService
         $user = $user ?? auth()->user();
 
         if ($user) {
-            ServiceFinancialWorkflowService::authorizeCompany($user, (int) $handover->company_id, 'confirm_cash_handover');
+            static::authorizeHandover($handover, 'confirm_cash_handover', $user);
         }
 
         if ($handover->status !== FinancialHandoverStatus::CONFIRMED) {

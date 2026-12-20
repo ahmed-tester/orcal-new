@@ -9,6 +9,7 @@ use App\Models\Attendance;
 use App\Models\Employee;
 use App\Models\Payroll\PayrollRecord;
 use App\Models\User;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Payroll\EmployeeSalaryProfileService;
 use App\Services\Payroll\SaudiCompensationGrantService;
 use App\Services\Payroll\SaudiPayrollPolicyService;
@@ -20,13 +21,19 @@ class SaudiAttendancePeriodReportService
 {
     public const PROVISIONAL_OVERTIME_NOTE_KEY = 'attendance.period_report.overtime_source_note';
 
-    public static function canViewFinancialDetails(?User $user): bool
+    public static function canViewFinancialDetails(?User $user, ?int $companyId = null, ?int $branchId = null): bool
     {
         if (! $user) {
             return false;
         }
 
-        return $user->isSuperAdmin() || $user->can('view_any_payroll_record');
+        $auth = app(CompanyAuthorizationService::class);
+
+        if ($companyId !== null) {
+            return $auth->can($user, 'view_any_payroll_record', $companyId, branchId: $branchId);
+        }
+
+        return $auth->canAccessAnyCompanyFor($user, 'view_any_payroll_record');
     }
 
     /**
@@ -78,12 +85,29 @@ class SaudiAttendancePeriodReportService
     public static function buildReport(array $filters, ?User $user = null): array
     {
         [$startDate, $endDate] = self::resolvePeriodBounds($filters);
-        $canViewFinancial = self::canViewFinancialDetails($user);
 
         $employees = self::scopedSaudiEmployeesQuery($filters)
             ->with(['user', 'company', 'branch', 'details'])
             ->orderBy('employees.id')
             ->get();
+
+        $financialPermissionByEmployee = [];
+        $financialEmployeeIds = [];
+        foreach ($employees as $emp) {
+            $allowed = self::canViewFinancialDetails(
+                $user,
+                $emp->company_id ? (int) $emp->company_id : null,
+                $emp->branch_id ? (int) $emp->branch_id : null,
+            );
+            $financialPermissionByEmployee[$emp->id] = $allowed;
+            if ($allowed) {
+                $financialEmployeeIds[] = $emp->id;
+            }
+        }
+
+        $canViewFinancial = $employees->isEmpty()
+            ? self::canViewFinancialDetails($user)
+            : $financialEmployeeIds !== [];
 
         $employeeIds = $employees->pluck('id')->all();
 
@@ -98,8 +122,8 @@ class SaudiAttendancePeriodReportService
                 ->get()
                 ->groupBy('employee_id');
 
-        $snapshotsByEmployee = ($canViewFinancial && ! empty($employeeIds))
-            ? self::loadSnapshotsForEmployees($employeeIds, $startDate, $endDate)
+        $snapshotsByEmployee = ! empty($financialEmployeeIds)
+            ? self::loadSnapshotsForEmployees($financialEmployeeIds, $startDate, $endDate)
             : collect();
 
         $rows = collect();
@@ -141,7 +165,9 @@ class SaudiAttendancePeriodReportService
             $overtimeCostEstimate = null;
             $policySummary = null;
 
-            if ($canViewFinancial) {
+            $rowCanViewFinancial = $financialPermissionByEmployee[$employee->id] ?? false;
+
+            if ($rowCanViewFinancial) {
                 $employeeSnapshots = $snapshotsByEmployee->get($employee->id, collect());
                 $salaryReference = self::resolveReferenceFromPreloaded(
                     $employee,
@@ -198,6 +224,7 @@ class SaudiAttendancePeriodReportService
                 'overtime_cost_estimate' => $overtimeCostEstimate,
                 'overtime_cost_is_provisional' => true,
                 'policy_summary' => $policySummary,
+                'can_view_financial' => $rowCanViewFinancial,
             ]);
         }
 
@@ -226,7 +253,11 @@ class SaudiAttendancePeriodReportService
         string $endDate,
         ?User $user = null,
     ): array {
-        $canViewFinancial = self::canViewFinancialDetails($user);
+        $canViewFinancial = self::canViewFinancialDetails(
+            $user,
+            $employee->company_id ? (int) $employee->company_id : null,
+            $employee->branch_id ? (int) $employee->branch_id : null,
+        );
 
         $rawRecords = Attendance::query()
             ->where('employee_id', $employee->id)
@@ -349,7 +380,7 @@ class SaudiAttendancePeriodReportService
                 $row['total_hours'],
             ];
 
-            if ($canViewFinancial) {
+            if ($canViewFinancial && ($row['can_view_financial'] ?? false)) {
                 $ref = $row['salary_reference'];
                 $csvRow[] = $ref ? number_format((float) $ref['total_salary'], 2, '.', '') : '';
                 $csvRow[] = ($ref && $ref['overtime_hourly_rate'] !== null)
@@ -365,6 +396,11 @@ class SaudiAttendancePeriodReportService
                     $csvRow[] = ($pol && $pol['active']) ? number_format((float) $pol['compensation_minutes_used'], 2, '.', '') : '—';
                     $csvRow[] = ($pol && $pol['active']) ? number_format((float) $pol['compensation_amount'], 2, '.', '') : '—';
                     $csvRow[] = ($pol && $pol['active']) ? number_format((float) $pol['remaining_late_deduction'], 2, '.', '') : '—';
+                }
+            } elseif ($canViewFinancial) {
+                array_push($csvRow, '', '', '');
+                if ($report['has_active_policy']) {
+                    array_push($csvRow, '', '', '', '');
                 }
             }
 

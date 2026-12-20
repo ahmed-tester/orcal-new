@@ -3,8 +3,8 @@
 namespace App\Services\Printing;
 
 use App\Models\DebtCollection;
-
 use App\Models\InstallmentPayment;
+use App\Services\CompanyAccessScopeService;
 use App\Services\Financial\Receivables\DebtSummaryService;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
@@ -29,14 +29,18 @@ class UniversalPrintService
      */
     protected static function renderInstallmentPayment($id, array $params = []): Response
     {
-        $payment = InstallmentPayment::with([
+        Gate::authorize('viewAny', InstallmentPayment::class);
+
+        $payment = CompanyAccessScopeService::apply(InstallmentPayment::with([
             'company',
             'employee.user',
             'installment.installmentType',
             'installment.employee.user',
             'schedule',
             'executor.user',
-        ])->findOrFail($id);
+        ]))->findOrFail($id);
+
+        Gate::authorize('view', $payment);
 
         return ExportPdfService::exportVoucher($payment);
     }
@@ -54,6 +58,8 @@ class UniversalPrintService
             'debt.company',
             'executor.user',
         ])->findOrFail($id);
+
+        Gate::authorize('view', $collection);
 
         return ExportPdfService::exportVoucher($collection);
     }

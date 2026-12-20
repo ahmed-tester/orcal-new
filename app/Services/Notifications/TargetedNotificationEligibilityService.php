@@ -1,0 +1,252 @@
+<?php
+
+namespace App\Services\Notifications;
+
+use App\Enums\Payroll\FinancialApprovalStatus;
+use App\Models\Payroll\FinancialApprovalRequest;
+use App\Models\PerformanceEscalation;
+use App\Models\TaskAssignment;
+use App\Models\UnifiedDeficiencyTask;
+use App\Models\User;
+use App\Services\CompanyFormService;
+use App\Services\Payroll\FinancialApprovalNotificationService;
+use App\Services\Payroll\PayrollApprovalScopeService;
+use App\Services\Performance\PerformanceEscalationService;
+use App\Services\Tasks\Renewals\DocumentRenewalAccessService;
+use Illuminate\Database\Eloquent\Model as EloquentModel;
+
+/**
+ * Evaluates domain-specific targeted notification audiences:
+ * document renewals, task assignments, performance escalations, and financial approvals.
+ */
+class TargetedNotificationEligibilityService
+{
+    /**
+     * @param  array<string, mixed>  $context
+     */
+    public static function isEligibleForDocumentRenewal(
+        User $user,
+        UnifiedDeficiencyTask $record,
+        array $context,
+        ?string &$denialReason,
+    ): bool {
+        if (! $record->isDocumentRenewal()) {
+            $denialReason = 'not_document_renewal';
+
+            return false;
+        }
+
+        $event = (string) ($context['renewal_event'] ?? '');
+
+        if ($event === 'available') {
+            if (! DocumentRenewalAccessService::canClaim($user, $record)) {
+                $denialReason = 'renewal_claim_not_eligible';
+
+                return false;
+            }
+
+            return true;
+        }
+
+        if ($event === 'pending_treasury') {
+            if (! DocumentRenewalAccessService::canApproveTreasury($user, $record)) {
+                $denialReason = 'renewal_treasury_not_eligible';
+
+                return false;
+            }
+
+            return true;
+        }
+
+        if (in_array($event, ['returned', 'approved'], true)) {
+            $record->loadMissing('responsibleEmployee');
+            if ((int) ($record->responsibleEmployee?->user_id ?? 0) !== (int) $user->id) {
+                $denialReason = 'renewal_assignee_changed';
+
+                return false;
+            }
+
+            return true;
+        }
+
+        $denialReason = 'unknown_renewal_event';
+
+        return false;
+    }
+
+    /**
+     * Assignment alerts are personal to the assignee, company owners and super admins.
+     * Recheck the expected assignee when the queued notification is delivered.
+     *
+     * @param  array<string, mixed>  $context
+     */
+    public static function isEligibleForTaskAssignment(
+        User $user,
+        EloquentModel $record,
+        array $context,
+        ?string &$denialReason,
+    ): bool {
+        if (! $record instanceof TaskAssignment
+            || (int) ($context['expected_employee_id'] ?? 0) !== (int) $record->employee_id) {
+            $denialReason = 'assignment_changed';
+
+            return false;
+        }
+
+        if ($user->isSuperAdmin()) {
+            return true;
+        }
+
+        $employee = $record->employee;
+        if ($employee && (int) $employee->user_id === (int) $user->id) {
+            return true;
+        }
+
+        if ($employee?->company_id && $user->isOwner()
+            && in_array((int) $employee->company_id, array_map('intval', $user->getOwnedCompanyIds()), true)) {
+            return true;
+        }
+
+        $denialReason = 'not_in_assignment_audience';
+
+        return false;
+    }
+
+    /**
+     * Escalation alerts go to super admins, owners/supervisors of the case company,
+     * and other qualified users holding the escalation view permission.
+     *
+     * @param  array<string, mixed>  $context
+     */
+    public static function isEligibleForPerformanceEscalation(
+        User $user,
+        PerformanceEscalation $record,
+        ?int $companyId,
+        array $context = [],
+    ): bool {
+        if ($user->isSuperAdmin()) {
+            return true;
+        }
+
+        $companyId ??= (int) $record->company_id;
+
+        if (NotificationRecipientCandidateResolver::userManagesCompanyInContext($user, $companyId, $context)) {
+            return true;
+        }
+
+        if (! $user->checkPermissionTo('view_any_performance_escalation')
+            || ! PerformanceEscalationService::canViewEscalations($user)) {
+            return false;
+        }
+
+        return in_array(
+            $companyId,
+            array_map('intval', CompanyFormService::getAuthorizedCompanyIds($user)),
+            true,
+        );
+    }
+
+    /**
+     * Evaluate recipient eligibility and deduplication for financial approval workflow notifications.
+     *
+     * @param  array<string, mixed>  $context
+     */
+    public static function isEligibleForFinancialApproval(
+        User $user,
+        FinancialApprovalRequest $request,
+        array $context,
+        ?string &$denialReason = null,
+    ): bool {
+        $dedupKey = (string) ($context['dedup_key'] ?? '');
+        if ($dedupKey !== '' && FinancialApprovalNotificationService::alreadyDelivered((int) $user->id, $dedupKey)) {
+            $denialReason = 'duplicate_notification_prevented';
+
+            return false;
+        }
+
+        $expectedVersion = (int) ($context['approval_version'] ?? 0);
+        if ($expectedVersion > 0 && (int) $request->version !== $expectedVersion) {
+            $denialReason = 'approval_version_changed';
+
+            return false;
+        }
+
+        $stage = (string) ($context['approval_stage'] ?? '');
+        $companyIds = $request->companies()->pluck('companies.id')->all();
+
+        if ($stage === 'treasury') {
+            if ($request->status !== FinancialApprovalStatus::PENDING_TREASURY) {
+                $denialReason = 'approval_stage_changed';
+
+                return false;
+            }
+
+            if (! PayrollApprovalScopeService::coversAllCompanies($user, $companyIds)) {
+                $denialReason = 'treasury_reviewer_ineligible';
+
+                return false;
+            }
+
+            return true;
+        }
+
+        if ($stage === 'manager') {
+            if ($request->status !== FinancialApprovalStatus::PENDING_MANAGER) {
+                $denialReason = 'approval_stage_changed';
+
+                return false;
+            }
+
+            if (! PayrollApprovalScopeService::isAssignedManager($user, $request)) {
+                $denialReason = 'manager_ineligible_or_route_changed';
+
+                return false;
+            }
+
+            return true;
+        }
+
+        if ($stage === 'executed') {
+            if ($request->status !== FinancialApprovalStatus::EXECUTED) {
+                $denialReason = 'approval_not_executed';
+
+                return false;
+            }
+
+            $isTarget = (int) $request->submitted_by === (int) $user->id
+                || (int) $request->treasury_reviewer_id === (int) $user->id;
+
+            if (! $isTarget || ! PayrollApprovalScopeService::canViewRequest($user, $request)) {
+                $denialReason = 'not_in_event_audience';
+
+                return false;
+            }
+
+            return true;
+        }
+
+        if (in_array($stage, ['rejected', 'returned'], true)) {
+            $expectedStatus = $stage === 'rejected'
+                ? FinancialApprovalStatus::REJECTED
+                : FinancialApprovalStatus::RETURNED;
+
+            if ($request->status !== $expectedStatus) {
+                $denialReason = 'approval_stage_changed';
+
+                return false;
+            }
+
+            if (! PayrollApprovalScopeService::canViewRequest($user, $request)) {
+                $denialReason = 'not_in_event_audience';
+
+                return false;
+            }
+
+            return true;
+        }
+
+        $denialReason = 'unknown_approval_stage';
+
+        return false;
+    }
+}

@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\Employee;
 use App\Models\ServiceTransaction;
 use App\Models\User;
+use App\Services\CompanyAuthorizationService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
@@ -48,7 +49,7 @@ class DashboardAccessService
     /** @var array<int, ?int> */
     protected array $branchCompanyCache = [];
 
-    /** @var array<string, array{allowed: bool, all: bool, company_ids: list<int>, branch_id: ?int}> */
+    /** @var array<string, array{allowed: bool, all: bool, company_ids: list<int>, branch_id: ?int, supervised_company_ids?: list<int>}> */
     protected array $sourceScopeCache = [];
 
     /**
@@ -396,14 +397,19 @@ class DashboardAccessService
             ->whereIn('company_id', $scope['company_ids']);
 
         if ($scope['branch_id'] !== null) {
-            $query->where('branch_id', $scope['branch_id']);
+            $supervisedIds = $scope['supervised_company_ids'] ?? [];
+            if ($supervisedIds !== []) {
+                $query->where(fn (Builder $q) => $q->whereIn('company_id', $supervisedIds)->orWhere('branch_id', $scope['branch_id']));
+            } else {
+                $query->where('branch_id', $scope['branch_id']);
+            }
         }
 
         return $query;
     }
 
     /**
-     * @param  array{allowed: bool, all: bool, company_ids: list<int>, branch_id: ?int}  $scope
+     * @param  array{allowed: bool, all: bool, company_ids: list<int>, branch_id: ?int, supervised_company_ids?: list<int>}  $scope
      */
     public function applyEmployeeRelatedScope(Builder $query, array $scope): Builder
     {
@@ -415,7 +421,13 @@ class DashboardAccessService
             ->whereIn('company_id', $scope['company_ids']);
 
         if ($scope['branch_id'] !== null) {
-            $query->whereHas('employee', fn (Builder $q) => $q->where('branch_id', $scope['branch_id']));
+            $supervisedIds = $scope['supervised_company_ids'] ?? [];
+            if ($supervisedIds !== []) {
+                $query->where(fn (Builder $q) => $q->whereIn('company_id', $supervisedIds)
+                    ->orWhereHas('employee', fn (Builder $eq) => $eq->where('branch_id', $scope['branch_id'])));
+            } else {
+                $query->whereHas('employee', fn (Builder $q) => $q->where('branch_id', $scope['branch_id']));
+            }
         }
 
         return $query;
@@ -501,14 +513,39 @@ class DashboardAccessService
     protected function computeSourceScope(User $user, string $permission, bool $supportsBranchScope): array
     {
         if ($user->isSuperAdmin()) {
-            return ['allowed' => true, 'all' => true, 'company_ids' => [], 'branch_id' => null];
+            return ['allowed' => true, 'all' => true, 'company_ids' => [], 'branch_id' => null, 'supervised_company_ids' => []];
         }
 
-        if ($user->isOwner()) {
-            return $this->resolveOwnerScope($user, $permission);
+        $auth = app(CompanyAuthorizationService::class);
+        $managedIds = $permission !== 'view_any_owner'
+            ? $auth->managedCompanyIds($user)
+            : ($user->isOwner() ? $this->getOwnedCompanyIdsCached($user) : []);
+
+        if ($managedIds !== []) {
+            $hasExplicitPerm = $auth->hasExplicitPermission($user, $permission);
+
+            if (! $user->isOwner() && $user->branch_id !== null && ! $user->canAccessAllBranches()) {
+                if ($hasExplicitPerm && $supportsBranchScope) {
+                    $branchCompanyId = $this->getBranchCompanyIdCached((int) $user->branch_id);
+                    $companyIds = $managedIds;
+                    if ($branchCompanyId !== null && in_array($branchCompanyId, $this->getAccessibleCompanyIdsCached($user), true)) {
+                        $companyIds = array_values(array_unique(array_merge($companyIds, [$branchCompanyId])));
+
+                        return $this->allowedScope($companyIds, (int) $user->branch_id, $managedIds);
+                    }
+                }
+
+                return $this->allowedScope($managedIds, null, $managedIds);
+            }
+
+            $companyIds = $hasExplicitPerm
+                ? array_values(array_unique(array_merge($managedIds, $this->getAccessibleCompanyIdsCached($user))))
+                : $managedIds;
+
+            return $companyIds === [] ? $this->deniedScope() : $this->allowedScope($companyIds, null, $managedIds);
         }
 
-        if (! $this->hasDirectOrRolePermission($user, $permission)) {
+        if (! $auth->hasExplicitPermission($user, $permission)) {
             return $this->deniedScope();
         }
 
@@ -517,23 +554,6 @@ class DashboardAccessService
         }
 
         $companyIds = $this->getAccessibleCompanyIdsCached($user);
-
-        return $companyIds === [] ? $this->deniedScope() : $this->allowedScope($companyIds);
-    }
-
-    /**
-     * @return array{allowed: bool, all: bool, company_ids: list<int>, branch_id: ?int}
-     */
-    protected function resolveOwnerScope(User $user, string $permission): array
-    {
-        $companyIds = $this->getOwnedCompanyIdsCached($user);
-
-        if ($this->hasDirectOrRolePermission($user, $permission)) {
-            $deptCompanyIds = $this->getDepartmentCompanyIdsCached($user);
-            if ($deptCompanyIds !== []) {
-                $companyIds = array_values(array_unique(array_merge($companyIds, $deptCompanyIds)));
-            }
-        }
 
         return $companyIds === [] ? $this->deniedScope() : $this->allowedScope($companyIds);
     }
@@ -566,16 +586,17 @@ class DashboardAccessService
      */
     protected function deniedScope(): array
     {
-        return ['allowed' => false, 'all' => false, 'company_ids' => [], 'branch_id' => null];
+        return ['allowed' => false, 'all' => false, 'company_ids' => [], 'branch_id' => null, 'supervised_company_ids' => []];
     }
 
     /**
      * @param  list<int>  $companyIds
-     * @return array{allowed: bool, all: bool, company_ids: list<int>, branch_id: ?int}
+     * @param  list<int>  $supervisedCompanyIds
+     * @return array{allowed: bool, all: bool, company_ids: list<int>, branch_id: ?int, supervised_company_ids: list<int>}
      */
-    protected function allowedScope(array $companyIds, ?int $branchId = null): array
+    protected function allowedScope(array $companyIds, ?int $branchId = null, array $supervisedCompanyIds = []): array
     {
-        return ['allowed' => true, 'all' => false, 'company_ids' => $companyIds, 'branch_id' => $branchId];
+        return ['allowed' => true, 'all' => false, 'company_ids' => $companyIds, 'branch_id' => $branchId, 'supervised_company_ids' => $supervisedCompanyIds];
     }
 
     /**

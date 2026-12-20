@@ -6,8 +6,8 @@ use App\Enums\PaymentItemCategory;
 use App\Enums\TreasuryTransactionType;
 use App\Models\PaymentCollectionItem;
 use App\Models\ServiceTransaction;
-
 use App\Models\TreasuryTransaction;
+use App\Services\CompanyAuthorizationService;
 use App\Services\CompanyFormService;
 use App\Services\Operations\OperationsAuditService;
 use App\Services\Operations\OperationsNotificationService;
@@ -180,7 +180,10 @@ class TreasuryCustodyService
 
             // Verify custody holder authorization
             $currentUser = auth()->user();
-            $isSuper = $currentUser && method_exists($currentUser, 'isSuperAdminOrOwner') && $currentUser->isSuperAdminOrOwner();
+            $isSuper = $currentUser && (
+                $currentUser->isSuperAdmin()
+                || app(CompanyAuthorizationService::class)->managesCompany($currentUser, $serviceTx->company_id ? (int) $serviceTx->company_id : null, fresh: true)
+            );
             $isExecutor = $currentUser && $currentUser->employee && (int) $serviceTx->executed_by === (int) $currentUser->employee->id;
 
             if (! $isSuper && ! $isExecutor) {
@@ -299,6 +302,32 @@ class TreasuryCustodyService
         });
     }
 
+    public static function isSignatureRequired(?string $transactionCode): bool
+    {
+        $user = auth()->user();
+        if (! $user) {
+            return true;
+        }
+
+        if ($user->isSuperAdmin()) {
+            return false;
+        }
+
+        $auth = app(CompanyAuthorizationService::class);
+        if (filled($transactionCode)) {
+            $parsed = static::parseScannedCode((string) $transactionCode);
+            $companyId = ServiceTransaction::query()
+                ->where('transaction_number', $parsed['code'])
+                ->value('company_id');
+
+            if (is_numeric($companyId) && (int) $companyId > 0) {
+                return ! $auth->managesCompany($user, (int) $companyId);
+            }
+        }
+
+        return ! $auth->hasAnyManagedCompany($user);
+    }
+
     /**
      * Build the shared "receive custody" header action used by treasury screens.
      */
@@ -352,7 +381,7 @@ class TreasuryCustodyService
                             ->prefixIcon('heroicon-o-key')
                             ->maxLength(10)
                             ->helperText(__('services_tracking.custody.signature_code_hint'))
-                            ->required(fn () => ! (method_exists(auth()->user(), 'isSuperAdminOrOwner') && auth()->user()->isSuperAdminOrOwner())),
+                            ->required(fn (callable $get): bool => static::isSignatureRequired($get('transaction_code'))),
                     ]),
 
                 Textarea::make('custody_note')

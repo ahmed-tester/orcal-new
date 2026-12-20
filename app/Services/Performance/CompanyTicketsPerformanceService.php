@@ -7,6 +7,7 @@ use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Services\CompanyAuthorizationService;
 use Illuminate\Database\Eloquent\Builder;
 
 class CompanyTicketsPerformanceService
@@ -28,9 +29,10 @@ class CompanyTicketsPerformanceService
             return false;
         }
 
-        return $user->isSuperAdminOrOwner()
-            || $user->can('view_any_ticket')
-            || $user->can('manage_tickets');
+        $auth = app(CompanyAuthorizationService::class);
+
+        return $auth->canAccessAnyCompanyFor($user, 'view_any_ticket')
+            || $auth->canAccessAnyCompanyFor($user, 'manage_tickets');
     }
 
     /**
@@ -167,11 +169,26 @@ class CompanyTicketsPerformanceService
     private static function dashboardQuery(array $filters, array $scopedCompanyIds): Builder
     {
         [$dateFrom, $dateTo] = CompanyDepartmentPerformanceService::resolveDateRange($filters);
+        $user = auth()->user();
 
-        return Ticket::query()
+        $query = Ticket::query()
             ->whereIn('company_id', $scopedCompanyIds)
             ->whereDate('created_at', '>=', $dateFrom)
             ->whereDate('created_at', '<=', $dateTo);
+
+        if (! $user) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return app(CompanyAuthorizationService::class)->scopeForAbility(
+            $query,
+            $user,
+            ['view_any_ticket', 'manage_tickets'],
+            'company_id',
+            null,
+            null,
+            delegatedByPolicy: true,
+        );
     }
 
     /**
