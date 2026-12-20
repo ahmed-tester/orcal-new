@@ -70,6 +70,10 @@ class FinancialApprovalProofController extends Controller
         }
 
         if ($kind === 'refund') {
+            if (InstallmentApprovalData::isDirectRequest($request)) {
+                return $request->metadata['direct_cash']['refund']['proof_path'] ?? null;
+            }
+
             $receipt = FinancialReceipt::query()
                 ->forSource(FinancialReceipt::SOURCE_INSTALLMENT_APPROVAL, (int) $request->id)
                 ->first();

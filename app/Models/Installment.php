@@ -4,10 +4,10 @@ namespace App\Models;
 
 use App\Contracts\HasAuthorizationCompany;
 use App\Enums\InstallmentStatus;
-use App\Enums\Payroll\FinancialApprovalStatus;
 use App\Models\Payroll\FinancialApprovalRequest;
 use App\Services\CodeGeneratorService;
 use App\Services\Installments\InstallmentApprovalExecutionService;
+use App\Services\Installments\InstallmentApprovalReservationService;
 use App\Traits\HasHijriDates;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -154,10 +154,7 @@ class Installment extends Model implements HasAuthorizationCompany
             $hasPayments = $installment->payments()->exists();
             $hasActiveReservations = $installment->approvalRequests()
                 ->where('source_type', FinancialApprovalRequest::SOURCE_INSTALLMENT)
-                ->whereIn('status', [
-                    FinancialApprovalStatus::PENDING_TREASURY->value,
-                    FinancialApprovalStatus::PENDING_MANAGER->value,
-                ])
+                ->tap(InstallmentApprovalReservationService::constrainReservations(...))
                 ->exists();
 
             if ($hasApprovedOrigin || $hasPayments || $hasActiveReservations) {

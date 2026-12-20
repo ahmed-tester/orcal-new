@@ -67,7 +67,7 @@ trait HasServiceTransactionActions
             UnifiedOperationsActions::auditTrail(),
             UnifiedOperationsActions::escalate(),
             UnifiedOperationsActions::resolveEscalation(),
-            DeleteAction::make()->hidden(fn (ServiceTransaction $record): bool => ServiceTransactionDeletionActions::canUsePermanentDeletion() || $record->hasFinancialRecords()),
+            DeleteAction::make()->hidden(fn (ServiceTransaction $record): bool => ServiceTransactionDeletionActions::canUsePermanentDeletion() || $record->hasFinancialRecords() || $record->hasLinkedRecordsBlockingStandardDelete()),
             ServiceTransactionDeletionActions::makeSingleAction(redirectToIndex: true),
         ];
 

@@ -22,12 +22,23 @@ class InstallmentApprovalReservationService
         ];
     }
 
+    public static function constrainReservations($query): void
+    {
+        $query->where(function ($q) {
+            $q->whereIn('status', static::activeStatuses())
+                ->orWhere(function ($held) {
+                    $held->whereIn('status', [FinancialApprovalStatus::RETURNED->value, FinancialApprovalStatus::REJECTED->value])
+                        ->where('metadata->direct_cash->state', 'held');
+                });
+        });
+    }
+
     public static function reservedForInstallmentHalalas(int $installmentId, ?int $excludeRequestId = null): int
     {
         $sum = FinancialApprovalRequest::query()
             ->where('source_type', FinancialApprovalRequest::SOURCE_INSTALLMENT)
             ->where('installment_id', $installmentId)
-            ->whereIn('status', static::activeStatuses())
+            ->tap(static::constrainReservations(...))
             ->when($excludeRequestId !== null, fn ($q) => $q->where('id', '!=', $excludeRequestId))
             ->sum('total_amount');
 
@@ -39,7 +50,7 @@ class InstallmentApprovalReservationService
         $sum = FinancialApprovalRequest::query()
             ->where('source_type', FinancialApprovalRequest::SOURCE_INSTALLMENT)
             ->where('installment_schedule_id', $scheduleId)
-            ->whereIn('status', static::activeStatuses())
+            ->tap(static::constrainReservations(...))
             ->when($excludeRequestId !== null, fn ($q) => $q->where('id', '!=', $excludeRequestId))
             ->sum('total_amount');
 

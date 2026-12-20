@@ -6,6 +6,7 @@ use App\Enums\Payroll\FinancialApprovalStatus;
 use App\Models\Payroll\FinancialApprovalRequest;
 use App\Models\User;
 use App\Services\Departments\DepartmentManagerResolverService;
+use App\Services\Installments\InstallmentApprovalSourceHandler;
 use Illuminate\Database\Eloquent\Builder;
 
 class ApprovalWorkflowService
@@ -121,8 +122,14 @@ class ApprovalWorkflowService
         User $reviewer,
         ?string $notes = null,
         ?int $expectedVersion = null,
+        bool $cashReceived = false,
     ): FinancialApprovalRequest {
-        return ApprovalHandlerRegistry::for($request->source_type)->approveFirstStage($request, $reviewer, $notes, $expectedVersion);
+        $handler = ApprovalHandlerRegistry::for($request->source_type);
+        if ($handler instanceof InstallmentApprovalSourceHandler) {
+            return $handler->approveFirstStage($request, $reviewer, $notes, $expectedVersion, $cashReceived);
+        }
+
+        return $handler->approveFirstStage($request, $reviewer, $notes, $expectedVersion);
     }
 
     public static function approveManager(

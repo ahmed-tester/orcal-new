@@ -101,6 +101,10 @@ class InstallmentApprovalSubmissionService
             ));
         } catch (UniqueConstraintViolationException $e) {
             if ($recovered = static::recoverFromUniqueCollision($cleanAttemptKey, $submitter)) {
+                if ($operationType === InstallmentApprovalData::OPERATION_REPAYMENT) {
+                    return static::replayRepayment($recovered, $input, $submitter, $parentRequestId)['request'];
+                }
+
                 return $recovered;
             }
             throw $e;
@@ -128,6 +132,32 @@ class InstallmentApprovalSubmissionService
         return $outcome['request'];
     }
 
+    private static function replayRepayment(FinancialApprovalRequest $prior, array $input, User $submitter, ?int $parentId): array
+    {
+        $invalid = ValidationException::withMessages(['attempt_key' => __('financial.errors.request_key_reused')]);
+        if (! $prior->isInstallment() || (int) $prior->parent_request_id !== (int) $parentId
+            || $prior->status === FinancialApprovalStatus::CANCELLED || ! InstallmentApprovalScopeService::canViewRequest($submitter, $prior)) {
+            throw $invalid;
+        }
+        $original = InstallmentApprovalData::fromRequest($prior);
+        if (! $original->isRepayment() || (int) ($input['installment_id'] ?? 0) !== $original->installmentId
+            || (int) ($input['installment_schedule_id'] ?? 0) !== (int) $original->installmentScheduleId) {
+            throw $invalid;
+        }
+        $contract = Installment::query()->lockForUpdate()->findOrFail($original->installmentId);
+        InstallmentApprovalScopeService::authorizeSubmitter($submitter, $original->operationType, $original->companyId, installment: $contract);
+        $input['payment_date'] ??= $input['transaction_date'] ?? $original->transactionDate;
+        $input['received_at'] ??= $original->details['received_at'] ?? null;
+        $input['collector_employee_id'] ??= $submitter->employee?->id;
+        $candidate = InstallmentApprovalData::fromRepaymentSubmission($input, $contract, $prior->installmentSchedule,
+            $original->details['snapshot_remaining_halalas'], $original->details['snapshot_schedule_remaining_halalas'], ! $original->isDirectCash());
+        if ($candidate->fingerprint !== $original->fingerprint) {
+            throw $invalid;
+        }
+
+        return ['request' => $prior, 'reviewers' => collect(), 'idempotent' => true];
+    }
+
     /**
      * @param  array<string, mixed>  $input
      * @return array{request: FinancialApprovalRequest, reviewers: Collection<int, User>, idempotent: bool}
@@ -144,6 +174,14 @@ class InstallmentApprovalSubmissionService
         // Unified lock order step 1: companies.
         if ($preCompanyId && $preCompanyId > 0) {
             static::lockCompanyRow($preCompanyId);
+        }
+
+        if ($attemptKey && $operationType === InstallmentApprovalData::OPERATION_REPAYMENT) {
+            $prior = FinancialApprovalRequest::query()->where('submitted_by', $submitter->id)
+                ->where('attempt_key', $attemptKey)->lockForUpdate()->first();
+            if ($prior) {
+                return static::replayRepayment($prior, $input, $submitter, $parentRequestId);
+            }
         }
 
         // Unified lock order step 2: FinancialApprovalRequest (parent if resubmitting).
@@ -234,7 +272,7 @@ class InstallmentApprovalSubmissionService
         }
 
         if ($preCompanyId !== $companyId) {
-            static::lockCompanyRow($companyId);
+            throw ValidationException::withMessages(['company_id' => __('finance.installments.approval.errors.snapshot_changed')]);
         }
 
         // Unified lock order step 4: InstallmentSchedule (when provided).
@@ -256,12 +294,16 @@ class InstallmentApprovalSubmissionService
             installment: $installment,
         );
 
-        // Default collector to submitter's employee when not explicitly supplied for cash repayments.
-        if (empty($input['collector_employee_id']) && $submitter->employee?->id) {
+        $parentData = $parentRequest ? InstallmentApprovalData::fromRequest($parentRequest) : null;
+        $legacyCash = $parentData?->isCash() && ! $parentData->isDirectCash();
+        if ($legacyCash) {
+            $input['collector_employee_id'] = $parentData->details['collector_employee_id'];
+            $input['received_at'] = $parentData->details['received_at'];
+        } elseif (empty($input['collector_employee_id']) && $submitter->employee?->id) {
             $input['collector_employee_id'] = (int) $submitter->employee->id;
         }
 
-        $availability = InstallmentApprovalReservationService::computeRepaymentAvailability($installment, $schedule);
+        $availability = InstallmentApprovalReservationService::computeRepaymentAvailability($installment, $schedule, $parentRequest?->id);
 
         $data = InstallmentApprovalData::fromRepaymentSubmission(
             input: $input,
@@ -269,7 +311,12 @@ class InstallmentApprovalSubmissionService
             schedule: $schedule,
             contractRemainingHalalas: $availability['contract_remaining_halalas'],
             scheduleRemainingHalalas: $availability['schedule_remaining_halalas'],
+            legacyCash: $legacyCash,
         );
+
+        if ($parentData && ($parentData->isDirectCash() !== $data->isDirectCash() || $parentData->paymentMethod !== $data->paymentMethod)) {
+            throw ValidationException::withMessages(['parent_request_id' => __('direct_cash.invalid')]);
+        }
 
         if ($existing = static::findIdempotentSubmission($attemptKey, $submitter, $data->fingerprint)) {
             return ['request' => $existing, 'reviewers' => collect(), 'idempotent' => true];
@@ -284,7 +331,7 @@ class InstallmentApprovalSubmissionService
         }
 
         // Validate collector employee activity, company, and scope before recording cash custody.
-        if ($data->isCash()) {
+        if ($legacyCash) {
             InstallmentApprovalScopeService::validateCollectorForRepayment(
                 submitter: $submitter,
                 companyId: $data->companyId,
@@ -295,7 +342,7 @@ class InstallmentApprovalSubmissionService
 
         // Unified lock order step 5: FinancialReceipt (when resubmitting a returned repayment).
         $existingReceipt = null;
-        if ($parentRequest) {
+        if ($parentRequest && ! $data->isDirectCash()) {
             $existingReceipt = static::lockAndValidateParentReceiptForResubmit($parentRequest, $data);
         }
 
@@ -312,7 +359,11 @@ class InstallmentApprovalSubmissionService
 
         $request = static::persistSubmittedRequest($data, $submitter, $notes, $attemptKey, $parentRequest, $version);
 
-        if ($existingReceipt) {
+        if ($data->isDirectCash()) {
+            if ($parentRequest) {
+                InstallmentDirectCashService::transfer($parentRequest, $request, $data, $submitter);
+            }
+        } elseif ($existingReceipt) {
             static::transferReceiptToResubmittedRequest($existingReceipt, $parentRequest, $request, $data, $submitter, $notes);
         } else {
             static::recordInitialReceiptForRequest($request, $data, $submitter, $attemptKey);

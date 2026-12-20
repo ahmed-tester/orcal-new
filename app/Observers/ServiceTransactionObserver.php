@@ -170,6 +170,12 @@ class ServiceTransactionObserver
                 'delete' => __('financial.errors.cannot_delete_with_financial_records'),
             ]);
         }
+
+        if ($transaction->hasLinkedRecordsBlockingStandardDelete()) {
+            throw ValidationException::withMessages([
+                'delete' => __('financial.errors.cannot_delete_with_linked_records'),
+            ]);
+        }
     }
 
     /**

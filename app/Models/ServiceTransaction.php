@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\OperationWorkflowStatus;
 use App\Observers\ServiceTransactionObserver;
 use App\Services\CodeGeneratorService;
+use App\Services\CompanyFormService;
 use App\Services\ServiceTransactions\FinancialSummaryService;
 use App\Services\ServiceTransactions\ServiceFinancialWorkflowService;
 use App\Traits\HasApprovalStatus;
@@ -131,11 +132,16 @@ class ServiceTransaction extends Model
             }
 
             if (empty($transaction->transaction_number)) {
+                $effectiveCompanyId = $transaction->company_id ?: CompanyFormService::getDefaultCompanyId();
+                $reservedNumbers = static::deletedTransactionNumbersForCompany($effectiveCompanyId ? (int) $effectiveCompanyId : null);
+
                 $transaction->transaction_number = CodeGeneratorService::generate(
                     modelClass: static::class,
                     column: 'transaction_number',
                     prefix: 'SRV',
                     companyId: $transaction->company_id,
+                    sequenceFromMaximum: true,
+                    reservedCodes: $reservedNumbers,
                 );
             }
 
@@ -260,6 +266,85 @@ class ServiceTransaction extends Model
         return $this->financialReceipts()->exists()
             || $this->financialDisbursements()->exists()
             || (float) ($this->paid_amount ?? 0) > 0;
+    }
+
+    public function hasLinkedRecordsBlockingStandardDelete(): bool
+    {
+        $autoInvoiceId = (int) ($this->metadata['auto_invoice_id'] ?? 0);
+        if ($autoInvoiceId > 0 && Invoice::whereKey($autoInvoiceId)->exists()) {
+            return true;
+        }
+
+        if (Invoice::where('metadata->service_transaction_id', $this->id)->exists()) {
+            return true;
+        }
+
+        $autoDebtId = (int) ($this->metadata['auto_debt_id'] ?? 0);
+        if ($autoDebtId > 0 && Debt::whereKey($autoDebtId)->exists()) {
+            return true;
+        }
+
+        if (Debt::where('metadata->service_transaction_id', $this->id)->exists()) {
+            return true;
+        }
+
+        $hasOpenTasks = UnifiedDeficiencyTask::query()
+            ->where('status', 'open')
+            ->where(function ($query): void {
+                $query->where('service_transaction_id', $this->id)
+                    ->orWhere(function ($sub): void {
+                        $sub->where('taskable_type', static::class)
+                            ->where('taskable_id', $this->id);
+                    });
+            })
+            ->exists();
+
+        if ($hasOpenTasks) {
+            return true;
+        }
+
+        if (UnifiedBatchDepositItem::where('service_transaction_id', $this->id)->exists()) {
+            return true;
+        }
+
+        return UnifiedSuspenseAmount::where('allocated_service_transaction_id', $this->id)->exists();
+    }
+
+    /**
+     * Collect permanently deleted transaction numbers from unified_audit_logs for the given company
+     * so sequential numbers are never reused after hard deletion.
+     *
+     * @return array<int, string>
+     */
+    private static function deletedTransactionNumbersForCompany(?int $companyId): array
+    {
+        return UnifiedAuditLog::query()
+            ->where('action_type', 'service_transaction_deleted_permanently')
+            ->when(
+                $companyId !== null && $companyId > 0,
+                fn ($query) => $query->where('company_id', $companyId),
+            )
+            ->get(['payload'])
+            ->map(function (UnifiedAuditLog $log) use ($companyId): ?string {
+                $payload = $log->payload;
+                if (! is_array($payload) || empty($payload['transaction_number'])) {
+                    return null;
+                }
+
+                $payloadCompanyId = isset($payload['company_id']) ? (int) $payload['company_id'] : null;
+                if ($companyId !== null && $companyId > 0 && $payloadCompanyId !== $companyId) {
+                    return null;
+                }
+
+                if (($companyId === null || $companyId <= 0) && $payloadCompanyId !== null && $payloadCompanyId > 0) {
+                    return null;
+                }
+
+                return (string) $payload['transaction_number'];
+            })
+            ->filter()
+            ->values()
+            ->all();
     }
 
     /**

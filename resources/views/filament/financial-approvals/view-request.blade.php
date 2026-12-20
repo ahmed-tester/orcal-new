@@ -173,6 +173,26 @@
                 </div>
             </div>
 
+                @if($installmentPayload->isDirectCash())
+                    @php
+                        $cash = $request->metadata['direct_cash'] ?? [];
+                    @endphp
+                    <section style="margin-top:1rem;padding:1rem;border:1px solid #94a3b8;border-radius:.75rem">
+                        <strong>{{ __('direct_cash.'.($cash['state'] ?? 'waiting')) }}</strong>
+                        <div>{{ __('direct_cash.payer') }} — {{ $installmentPayload->details['payer_name'] }}</div>
+                        @if(isset($cash['received_at']))
+                            <div>{{ __('direct_cash.receiver') }} — {{ $cash['receiver_name'] ?? $cash['received_by'] }} · {{ $cash['received_at'] }}</div>
+                        @endif
+                        @if(isset($cash['treasury_transaction_id']))
+                            <div>{{ __('direct_cash.movement') }} #{{ $cash['treasury_transaction_id'] }}</div>
+                        @endif
+                        @if(isset($cash['refund']))
+                            <div>{{ $cash['refund']['recipient_name'] }} · {{ $cash['refund']['refunded_at'] }} · {{ $cash['refund']['reason'] }}</div>
+                            <a class="text-primary-600 underline" href="{{ route('financial-approvals.proof', ['financialApprovalRequest' => $request, 'kind' => 'refund']) }}" target="_blank" rel="noopener noreferrer">{{ __('finance.installments.approval.fields.refund_proof') }}</a>
+                        @endif
+                    </section>
+                @endif
+
             @if($installmentReceipt)
                 <div style="padding: 1rem 1.25rem; border-radius: 0.85rem; background: #f0fdf4; border: 1px solid #bbf7d0;" class="dark:bg-gray-900 dark:border-green-800">
                     <div style="font-weight: 800; color: #166534; margin-bottom: 0.5rem;">{{ __('finance.installments.approval.fields.receipt_and_custody') }}</div>
@@ -399,7 +419,9 @@
             <div style="display: flex; flex-direction: column; gap: 0.45rem;">
                 @foreach($request->logs as $log)
                     @php
-                        $actionKey = 'financial.approval.log_actions.' . $log->action;
+                        $actionKey = in_array($log->action, ['cash_refunded', 'cash_transferred'], true)
+                            ? 'direct_cash.'.$log->action
+                            : 'financial.approval.log_actions.'.$log->action;
                         $actionLabel = __($actionKey) !== $actionKey ? __($actionKey) : $log->action;
                     @endphp
                     <div style="padding: 0.65rem 0.9rem; border-radius: 0.6rem; border: 1px solid #e2e8f0; background: #f8fafc; font-size: 0.8rem;" class="dark:bg-gray-800/60 dark:border-gray-700">

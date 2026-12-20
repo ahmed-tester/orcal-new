@@ -84,9 +84,9 @@ class InstallmentApprovalSourceHandler implements FinancialApprovalSourceHandler
         return InstallmentApprovalScopeService::canReroute($user, $request);
     }
 
-    public function approveFirstStage(FinancialApprovalRequest $request, User $reviewer, ?string $notes = null, ?int $expectedVersion = null): FinancialApprovalRequest
+    public function approveFirstStage(FinancialApprovalRequest $request, User $reviewer, ?string $notes = null, ?int $expectedVersion = null, bool $cashReceived = false): FinancialApprovalRequest
     {
-        return InstallmentApprovalService::approveFirstStage($request, $reviewer, $notes, $expectedVersion);
+        return InstallmentApprovalService::approveFirstStage($request, $reviewer, $notes, $expectedVersion, $cashReceived);
     }
 
     public function approveManager(FinancialApprovalRequest $request, User $manager, ?string $notes = null, ?int $expectedVersion = null): FinancialApprovalRequest
@@ -111,6 +111,11 @@ class InstallmentApprovalSourceHandler implements FinancialApprovalSourceHandler
 
     public function statusLabel(FinancialApprovalRequest $request): string
     {
+        if ($request->status === FinancialApprovalStatus::EXECUTED
+            && ($request->metadata['installment']['operation_type'] ?? null) === InstallmentApprovalData::OPERATION_REPAYMENT) {
+            return __('direct_cash.paid');
+        }
+
         return $request->status?->getLabel() ?? (string) $request->status;
     }
 

@@ -91,8 +91,9 @@ class InstallmentApprovalService
         User $reviewer,
         ?string $notes = null,
         ?int $expectedVersion = null,
+        bool $cashReceived = false,
     ): FinancialApprovalRequest {
-        $updated = DB::transaction(fn (): FinancialApprovalRequest => static::applyFirstStageInTransaction($request, $reviewer, $notes, $expectedVersion));
+        $updated = DB::transaction(fn (): FinancialApprovalRequest => static::applyFirstStageInTransaction($request, $reviewer, $notes, $expectedVersion, $cashReceived));
 
         $recipients = collect([$updated->managerUser])
             ->filter()
@@ -497,6 +498,7 @@ class InstallmentApprovalService
         User $reviewer,
         ?string $notes,
         ?int $expectedVersion = null,
+        bool $cashReceived = false,
     ): FinancialApprovalRequest {
         $initialCompanyId = InstallmentApprovalScopeService::resolveRequestCompanyId($request);
         if ($initialCompanyId && $initialCompanyId > 0) {
@@ -525,6 +527,10 @@ class InstallmentApprovalService
             throw ValidationException::withMessages(['manager_id' => __('financial.errors.manager_path_unavailable')]);
         }
 
+        if ($data->isDirectCash()) {
+            InstallmentDirectCashService::acknowledge($locked, $data, $reviewer, $cashReceived);
+        }
+
         $locked->update([
             'status' => FinancialApprovalStatus::PENDING_MANAGER,
             'treasury_reviewer_id' => $reviewer->id,
@@ -545,6 +551,7 @@ class InstallmentApprovalService
             toStatus: FinancialApprovalStatus::PENDING_MANAGER->value,
             reason: $notes,
             context: [
+                ...($data->isDirectCash() ? ['direct_cash' => $locked->metadata['direct_cash']] : []),
                 'reviewer_department_id' => $resolved['department']->id,
                 'manager_department_id' => $resolved['root_department']->id,
                 'manager_employee_id' => $resolved['manager_employee']->id,

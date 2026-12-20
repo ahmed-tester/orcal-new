@@ -10,7 +10,6 @@ use App\Models\Installment;
 use App\Models\InstallmentSchedule;
 use App\Services\CompanyFormService;
 use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -159,25 +158,12 @@ class InstallmentPaymentForm
                             ->required()
                             ->reactive(),
 
-                        CompanyFormService::makeEmployeeSelect(
-                            name: 'collector_employee_id',
-                            label: __('financial.fields.collector'),
-                            required: false,
-                        )
-                            ->default(fn () => auth()->user()?->employee?->id)
-                            ->visible(fn ($record, callable $get): bool => $record === null && ($get('payment_source') instanceof InstallmentPaymentSource ? $get('payment_source')->value : $get('payment_source')) === 'cash')
-                            ->required(fn ($record, callable $get): bool => $record === null && ($get('payment_source') instanceof InstallmentPaymentSource ? $get('payment_source')->value : $get('payment_source')) === 'cash'),
-
                         TextInput::make('payer_name')
                             ->label(__('financial.fields.payer_name'))
                             ->maxLength(255)
+                            ->helperText(fn ($livewire) => ($livewire->legacyCash ?? false) ? null : __('direct_cash.help'))
                             ->visible(fn ($record, callable $get): bool => $record === null && ($get('payment_source') instanceof InstallmentPaymentSource ? $get('payment_source')->value : $get('payment_source')) === 'cash')
                             ->required(fn ($record, callable $get): bool => $record === null && ($get('payment_source') instanceof InstallmentPaymentSource ? $get('payment_source')->value : $get('payment_source')) === 'cash'),
-
-                        DateTimePicker::make('received_at')
-                            ->label(__('violations.transactions.approval.received_at'))
-                            ->default(now())
-                            ->visible(fn ($record, callable $get): bool => $record === null && ($get('payment_source') instanceof InstallmentPaymentSource ? $get('payment_source')->value : $get('payment_source')) === 'cash'),
 
                         Select::make('destination_type')
                             ->label(__('financial.fields.destination_type'))

@@ -12,11 +12,16 @@ use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Support\Str;
+use Livewire\Attributes\Locked;
 
 class CreateInstallmentPayment extends CreateRecord
 {
     protected static string $resource = InstallmentPaymentResource::class;
 
+    #[Locked]
+    public bool $legacyCash = false;
+
+    #[Locked]
     public ?int $resubmitFromRequestId = null;
 
     public string $submissionAttemptKey = '';
@@ -51,6 +56,7 @@ class CreateInstallmentPayment extends CreateRecord
             }
 
             $this->resubmitFromRequestId = (int) $parent->id;
+            $this->legacyCash = $payload->isCash() && ! $payload->isDirectCash();
             $this->form->fill(array_merge($this->data ?? [], [
                 'payment_type' => $payload->details['payment_type'] ?? 'installment',
                 'beneficiary_type' => $payload->beneficiaryType,
@@ -61,9 +67,7 @@ class CreateInstallmentPayment extends CreateRecord
                 'payment_date' => $payload->transactionDate,
                 'amount' => $payload->amountDecimal(),
                 'payment_source' => $payload->paymentMethod,
-                'collector_employee_id' => $payload->details['collector_employee_id'] ?? null,
                 'payer_name' => $payload->details['payer_name'] ?? null,
-                'received_at' => $payload->details['received_at'] ?? null,
                 'destination_type' => $payload->details['destination_type'] ?? null,
                 'destination_reference' => $payload->details['destination_reference'] ?? null,
                 'reference_number' => $payload->details['reference_number'] ?? null,

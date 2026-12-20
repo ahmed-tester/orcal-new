@@ -13,6 +13,7 @@ use App\Services\Installments\InstallmentApprovalData;
 use App\Services\Installments\InstallmentApprovalReservationService;
 use App\Services\Installments\InstallmentApprovalScopeService;
 use App\Services\Installments\InstallmentApprovalService;
+use App\Services\Installments\InstallmentDirectCashService;
 use App\Services\Violations\ViolationApprovalData;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
@@ -107,15 +108,19 @@ class ViewFinancialApprovalRequest extends ViewRecord
             ->visible(fn (): bool => $resubmitUrl !== null
                 && $request->status === FinancialApprovalStatus::RETURNED
                 && auth()->id() === $request->submitted_by
+                && ($request->metadata['direct_cash']['state'] ?? null) !== 'refunded'
                 && ! $request->childRequests()->where('status', '!=', FinancialApprovalStatus::CANCELLED->value)->exists())
             ->url(fn (): string => (string) $resubmitUrl);
 
         $settleCashAction = Action::make('settle_rejected_cash_custody')
-            ->label(__('finance.installments.approval.actions.settle_rejected_cash'))
+            ->label(InstallmentApprovalData::isDirectRequest($request) ? __('direct_cash.refund') : __('finance.installments.approval.actions.settle_rejected_cash'))
             ->icon('heroicon-o-banknotes')
             ->color('warning')
             ->visible(function () use ($request): bool {
                 $user = auth()->user();
+                if ($user && InstallmentApprovalData::isDirectRequest($request)) {
+                    return InstallmentDirectCashService::canRefund($user, $request);
+                }
                 $receipt = $this->installmentReceipt;
 
                 return $user !== null
@@ -143,16 +148,20 @@ class ViewFinancialApprovalRequest extends ViewRecord
             ])
             ->action(function (array $data) use ($request): void {
                 try {
-                    InstallmentApprovalService::settleRejectedCashReceipt(
-                        request: $request,
-                        actor: auth()->user(),
-                        reason: (string) $data['reason'],
-                        recipientName: (string) $data['recipient_name'],
-                        proofPath: (string) $data['proof_path'],
-                    );
+                    if (InstallmentApprovalData::isDirectRequest($request)) {
+                        InstallmentDirectCashService::refund($request, auth()->user(), $data['reason'], $data['recipient_name'], $data['proof_path']);
+                    } else {
+                        InstallmentApprovalService::settleRejectedCashReceipt(
+                            request: $request,
+                            actor: auth()->user(),
+                            reason: (string) $data['reason'],
+                            recipientName: (string) $data['recipient_name'],
+                            proofPath: (string) $data['proof_path'],
+                        );
+                    }
 
                     Notification::make()
-                        ->title(__('finance.installments.approval.notifications.cash_custody_settled'))
+                        ->title(InstallmentApprovalData::isDirectRequest($request) ? __('direct_cash.refunded') : __('finance.installments.approval.notifications.cash_custody_settled'))
                         ->success()
                         ->send();
 

@@ -14,6 +14,7 @@ use App\Models\FinancialDisbursementPayment;
 use App\Models\FinancialReceipt;
 use App\Models\Invoice;
 use App\Models\ServiceTransaction;
+use App\Models\UnifiedBatchDeposit;
 use App\Models\UnifiedBatchDepositItem;
 use App\Models\UnifiedDeficiencyTask;
 use App\Models\UnifiedSuspenseAmount;
@@ -51,6 +52,13 @@ class ServiceTransactionDeletionAnalyzer
             $blockers,
         );
 
+        self::inspectBatchDeposits(
+            $deps['batch_deposits'],
+            $transactions,
+            $ids,
+            $blockers,
+        );
+
         self::checkTreasuryBalances($companyImpacts, $blockers);
 
         $fingerprint = self::buildFingerprint($transactions, $deps);
@@ -68,7 +76,7 @@ class ServiceTransactionDeletionAnalyzer
                 'invoices' => $deps['invoices']->count(),
                 'debts' => $deps['debts']->count(),
                 'suspense_amounts' => $deps['suspense_amounts']->count(),
-                'batch_deposits' => $deps['batch_deposit_items']->pluck('batch_deposit_id')->unique()->count(),
+                'batch_deposits' => $deps['batch_deposits']->count(),
                 'open_tasks' => $deps['tasks']->where('status', 'open')->count(),
             ],
             'company_impacts' => $companyImpacts,
@@ -79,6 +87,7 @@ class ServiceTransactionDeletionAnalyzer
                 'invoices_by_tx' => $deps['invoices_by_tx'],
                 'debts_by_tx' => $deps['debts_by_tx'],
                 'suspense_amounts' => $deps['suspense_amounts'],
+                'batch_deposits' => $deps['batch_deposits'],
                 'tasks' => $deps['tasks'],
             ],
         ];
@@ -133,6 +142,23 @@ class ServiceTransactionDeletionAnalyzer
             ->orderBy('id')
             ->get();
 
+        $batchDepositIds = $batchDepositItems->pluck('batch_deposit_id')
+            ->merge($transactions->map(fn (ServiceTransaction $tx) => $tx->metadata['batch_deposit_id'] ?? null))
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
+        $batchDeposits = $batchDepositIds === []
+            ? collect()
+            : UnifiedBatchDeposit::query()
+                ->with(['items'])
+                ->whereIn('id', $batchDepositIds)
+                ->orderBy('id')
+                ->get();
+
         $tasks = UnifiedDeficiencyTask::query()
             ->where(function ($query) use ($ids): void {
                 $query->whereIn('service_transaction_id', $ids)
@@ -144,7 +170,12 @@ class ServiceTransactionDeletionAnalyzer
             ->orderBy('id')
             ->get();
 
-        [$invoicesByTx, $debtsByTx] = self::groupMirrorDocuments($transactions, $invoices, $debts, $ids);
+        [$invoicesByTx, $debtsByTx, $invoiceConflictsByTx, $debtConflictsByTx] = self::groupMirrorDocuments(
+            $transactions,
+            $invoices,
+            $debts,
+            $ids,
+        );
 
         return [
             'receipts' => $receipts,
@@ -154,8 +185,11 @@ class ServiceTransactionDeletionAnalyzer
             'debts' => $debts,
             'invoices_by_tx' => $invoicesByTx,
             'debts_by_tx' => $debtsByTx,
+            'invoice_conflicts_by_tx' => $invoiceConflictsByTx,
+            'debt_conflicts_by_tx' => $debtConflictsByTx,
             'suspense_amounts' => $suspenseAmounts,
             'batch_deposit_items' => $batchDepositItems,
+            'batch_deposits' => $batchDeposits,
             'tasks' => $tasks,
         ];
     }
@@ -250,7 +284,12 @@ class ServiceTransactionDeletionAnalyzer
     /**
      * @param  Collection<int, ServiceTransaction>  $transactions
      * @param  array<int, int>  $ids
-     * @return array{0: array<int, Collection<int, Invoice>>, 1: array<int, Collection<int, Debt>>}
+     * @return array{
+     *     0: array<int, Collection<int, Invoice>>,
+     *     1: array<int, Collection<int, Debt>>,
+     *     2: array<int, array<int, string>>,
+     *     3: array<int, array<int, string>>
+     * }
      */
     private static function groupMirrorDocuments(
         Collection $transactions,
@@ -260,23 +299,115 @@ class ServiceTransactionDeletionAnalyzer
     ): array {
         $invoicesByTx = [];
         $debtsByTx = [];
+        $invoiceConflictsByTx = [];
+        $debtConflictsByTx = [];
 
+        $invoiceIds = $invoices->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $externalInvoiceRefs = $invoiceIds === []
+            ? collect()
+            : ServiceTransaction::query()
+                ->whereNotIn('id', $ids)
+                ->whereIn('metadata->auto_invoice_id', $invoiceIds)
+                ->get(['id', 'metadata'])
+                ->groupBy(fn (ServiceTransaction $tx) => (int) ($tx->metadata['auto_invoice_id'] ?? 0));
+
+        $debtIds = $debts->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $externalDebtRefs = $debtIds === []
+            ? collect()
+            : ServiceTransaction::query()
+                ->whereNotIn('id', $ids)
+                ->whereIn('metadata->auto_debt_id', $debtIds)
+                ->get(['id', 'metadata'])
+                ->groupBy(fn (ServiceTransaction $tx) => (int) ($tx->metadata['auto_debt_id'] ?? 0));
+
+        $selectedAutoInvoiceOwners = [];
+        $selectedAutoDebtOwners = [];
         foreach ($ids as $txId) {
             $tx = $transactions->get($txId);
             $autoInvId = (int) ($tx->metadata['auto_invoice_id'] ?? 0);
-            $invoicesByTx[$txId] = $invoices->filter(
-                fn (Invoice $inv) => $inv->id === $autoInvId
-                    || (int) ($inv->metadata['service_transaction_id'] ?? 0) === $txId
-            )->values();
-
+            if ($autoInvId > 0) {
+                $selectedAutoInvoiceOwners[$autoInvId][] = $txId;
+            }
             $autoDebtId = (int) ($tx->metadata['auto_debt_id'] ?? 0);
-            $debtsByTx[$txId] = $debts->filter(
-                fn (Debt $debt) => $debt->id === $autoDebtId
-                    || (int) ($debt->metadata['service_transaction_id'] ?? 0) === $txId
-            )->values();
+            if ($autoDebtId > 0) {
+                $selectedAutoDebtOwners[$autoDebtId][] = $txId;
+            }
         }
 
-        return [$invoicesByTx, $debtsByTx];
+        foreach ($ids as $txId) {
+            $tx = $transactions->get($txId);
+            $companyId = (int) ($tx->company_id ?? 0);
+            $autoInvId = (int) ($tx->metadata['auto_invoice_id'] ?? 0);
+            $autoDebtId = (int) ($tx->metadata['auto_debt_id'] ?? 0);
+
+            $validInvoices = collect();
+            $invConflicts = [];
+
+            foreach ($invoices as $inv) {
+                $invBackTxId = (int) ($inv->metadata['service_transaction_id'] ?? 0);
+                $matchesAuto = $autoInvId > 0 && $inv->id === $autoInvId;
+                $matchesBack = $invBackTxId === $txId;
+
+                if (! $matchesAuto && ! $matchesBack) {
+                    continue;
+                }
+
+                $hasCompanyMismatch = (int) $inv->company_id !== $companyId;
+                $hasLinkConflict = ! ($matchesAuto && $matchesBack)
+                    || count($selectedAutoInvoiceOwners[$inv->id] ?? []) > 1
+                    || $externalInvoiceRefs->has($inv->id);
+
+                if ($hasCompanyMismatch) {
+                    $invConflicts[] = __('financial.errors.deletion_company_mismatch', [
+                        'document' => $inv->invoice_number ?: ('INV#'.$inv->id),
+                    ]);
+                } elseif ($hasLinkConflict) {
+                    $invConflicts[] = __('financial.errors.deletion_mirror_invoice_link_conflict', [
+                        'invoice' => $inv->invoice_number ?: ('INV#'.$inv->id),
+                    ]);
+                } else {
+                    $validInvoices->push($inv);
+                }
+            }
+
+            $invoicesByTx[$txId] = $validInvoices->values();
+            $invoiceConflictsByTx[$txId] = array_values(array_unique($invConflicts));
+
+            $validDebts = collect();
+            $debtConflicts = [];
+
+            foreach ($debts as $debt) {
+                $debtBackTxId = (int) ($debt->metadata['service_transaction_id'] ?? 0);
+                $matchesAuto = $autoDebtId > 0 && $debt->id === $autoDebtId;
+                $matchesBack = $debtBackTxId === $txId;
+
+                if (! $matchesAuto && ! $matchesBack) {
+                    continue;
+                }
+
+                $hasCompanyMismatch = (int) $debt->company_id !== $companyId;
+                $hasLinkConflict = ! ($matchesAuto && $matchesBack)
+                    || count($selectedAutoDebtOwners[$debt->id] ?? []) > 1
+                    || $externalDebtRefs->has($debt->id);
+
+                if ($hasCompanyMismatch) {
+                    $debtConflicts[] = __('financial.errors.deletion_company_mismatch', [
+                        'document' => $debt->debt_number ?: ('DBT#'.$debt->id),
+                    ]);
+                } elseif ($hasLinkConflict) {
+                    $debtConflicts[] = __('financial.errors.deletion_mirror_debt_link_conflict', [
+                        'debt' => $debt->debt_number ?: ('DBT#'.$debt->id),
+                    ]);
+                } else {
+                    $validDebts->push($debt);
+                }
+            }
+
+            $debtsByTx[$txId] = $validDebts->values();
+            $debtConflictsByTx[$txId] = array_values(array_unique($debtConflicts));
+        }
+
+        return [$invoicesByTx, $debtsByTx, $invoiceConflictsByTx, $debtConflictsByTx];
     }
 
     /**
@@ -303,14 +434,12 @@ class ServiceTransactionDeletionAnalyzer
 
             $txReceipts = $receiptsByTx->get($txId, collect());
             $txDisbursements = $disbursementsByTx->get($txId, collect());
-            $txBlockers = [];
-
-            $hasLinkedSuspense = $deps['suspense_amounts']->contains(
-                fn (UnifiedSuspenseAmount $s) => (int) $s->allocated_service_transaction_id === $txId
+            $txBlockers = array_merge(
+                $deps['invoice_conflicts_by_tx'][$txId] ?? [],
+                $deps['debt_conflicts_by_tx'][$txId] ?? [],
             );
-            if ((float) $transaction->paid_amount > 0.009 && $txReceipts->isEmpty() && ! $hasLinkedSuspense) {
-                $txBlockers[] = __('financial.errors.deletion_unmatched_legacy_payment');
-            }
+
+            self::verifyPaidAmountMatchesReceipts($transaction, $txReceipts, $deps['suspense_amounts'], $txBlockers);
 
             self::inspectTransactionReceipts($txReceipts, $companyId, $companyImpacts, $txBlockers);
             self::inspectTransactionDisbursements($txDisbursements, $companyId, $companyImpacts, $txBlockers);
@@ -347,6 +476,68 @@ class ServiceTransactionDeletionAnalyzer
         }
 
         return $summaries;
+    }
+
+    /**
+     * Block deletion when the recorded paid_amount diverges from actual confirmed receipts
+     * (or allocated suspense amounts on legacy transactions).
+     *
+     * @param  array<int, string>  $txBlockers
+     */
+    private static function verifyPaidAmountMatchesReceipts(
+        ServiceTransaction $transaction,
+        Collection $txReceipts,
+        Collection $suspenseAmounts,
+        array &$txBlockers,
+    ): void {
+        $txId = (int) $transaction->id;
+        $paidAmount = round((float) $transaction->paid_amount, 2);
+
+        $confirmedReceipts = $txReceipts->filter(
+            fn (FinancialReceipt $r) => $r->status === FinancialReceiptStatus::CONFIRMED
+        );
+        $confirmedReceiptsNet = round(
+            (float) $confirmedReceipts->sum(fn (FinancialReceipt $r) => (float) $r->amount)
+            - (float) $confirmedReceipts->sum(fn (FinancialReceipt $r) => $r->refundedAmount()),
+            2
+        );
+
+        if (ServiceFinancialWorkflowService::isManaged($transaction)) {
+            $clientDue = (float) ($transaction->metadata['client_due_amount'] ?? $transaction->total_amount);
+            $expectedApplied = round(min(max(0.0, $confirmedReceiptsNet), max(0.0, $clientDue)), 2);
+
+            if (abs($paidAmount - $expectedApplied) > 0.009) {
+                $txBlockers[] = __('financial.errors.deletion_paid_amount_mismatch', [
+                    'paid' => number_format($paidAmount, 2),
+                    'matched' => number_format($expectedApplied, 2),
+                ]);
+            }
+
+            return;
+        }
+
+        $receiptSuspenseIds = $confirmedReceipts
+            ->map(fn (FinancialReceipt $r) => $r->metadata['suspense_amount_id'] ?? null)
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $legacySuspenseAmount = round((float) $suspenseAmounts
+            ->filter(fn (UnifiedSuspenseAmount $s) => (int) $s->allocated_service_transaction_id === $txId
+                && $s->status === 'allocated'
+                && ! in_array((int) $s->id, $receiptSuspenseIds, true))
+            ->sum(fn (UnifiedSuspenseAmount $s) => (float) $s->amount), 2);
+
+        $explainedLegacy = round($confirmedReceiptsNet + $legacySuspenseAmount, 2);
+
+        if (abs($paidAmount - $explainedLegacy) > 0.009) {
+            $txBlockers[] = $explainedLegacy <= 0.009 && $paidAmount > 0.009
+                ? __('financial.errors.deletion_unmatched_legacy_payment')
+                : __('financial.errors.deletion_paid_amount_mismatch', [
+                    'paid' => number_format($paidAmount, 2),
+                    'matched' => number_format($explainedLegacy, 2),
+                ]);
+        }
     }
 
     /**
@@ -580,6 +771,92 @@ class ServiceTransactionDeletionAnalyzer
     }
 
     /**
+     * Block partial selection of shared batch deposits and verify company ownership.
+     *
+     * @param  Collection<int, UnifiedBatchDeposit>  $batchDeposits
+     * @param  Collection<int, ServiceTransaction>  $transactions
+     * @param  array<int, int>  $ids
+     * @param  array<int, array<string, mixed>>  $blockers
+     */
+    private static function inspectBatchDeposits(
+        Collection $batchDeposits,
+        Collection $transactions,
+        array $ids,
+        array &$blockers,
+    ): void {
+        if ($batchDeposits->isEmpty()) {
+            return;
+        }
+
+        $outsideIdsToFetch = [];
+        $partialDeposits = [];
+
+        foreach ($batchDeposits as $deposit) {
+            $outsideSourceIds = [];
+            $hasNonService = false;
+
+            foreach ($deposit->items as $item) {
+                $txId = (int) ($item->service_transaction_id ?? 0);
+                if ($txId <= 0 || ($item->depositable_type && $item->depositable_type !== ServiceTransaction::class)) {
+                    $hasNonService = true;
+
+                    continue;
+                }
+
+                if (! in_array($txId, $ids, true)) {
+                    $outsideSourceIds[] = $txId;
+                    $outsideIdsToFetch[] = $txId;
+                } else {
+                    $tx = $transactions->get($txId);
+                    if ($tx && (int) $deposit->company_id !== (int) $tx->company_id) {
+                        $blockers[] = [
+                            'transaction_id' => $txId,
+                            'transaction_number' => $tx->transaction_number,
+                            'message' => __('financial.errors.deletion_company_mismatch', [
+                                'document' => $deposit->deposit_number,
+                            ]),
+                        ];
+                    }
+                }
+            }
+
+            if ($hasNonService || $outsideSourceIds !== []) {
+                $partialDeposits[] = [
+                    'deposit' => $deposit,
+                    'outside_ids' => array_values(array_unique($outsideSourceIds)),
+                ];
+            }
+        }
+
+        if ($partialDeposits === []) {
+            return;
+        }
+
+        $outsideNumbers = $outsideIdsToFetch === []
+            ? collect()
+            : ServiceTransaction::query()
+                ->whereIn('id', array_values(array_unique($outsideIdsToFetch)))
+                ->pluck('transaction_number', 'id');
+
+        foreach ($partialDeposits as $entry) {
+            $deposit = $entry['deposit'];
+            $siblings = collect($entry['outside_ids'])
+                ->map(fn ($id) => $outsideNumbers->get($id) ?? ('#'.$id))
+                ->values()
+                ->all();
+
+            $blockers[] = [
+                'transaction_id' => null,
+                'transaction_number' => $deposit->deposit_number,
+                'message' => __('financial.errors.deletion_partial_shared_batch_deposit', [
+                    'deposit' => $deposit->deposit_number,
+                    'transactions' => $siblings !== [] ? implode(', ', $siblings) : '—',
+                ]),
+            ];
+        }
+    }
+
+    /**
      * @param  array<int, array<string, mixed>>  $companyImpacts
      * @param  array<int, array<string, mixed>>  $blockers
      */
@@ -657,6 +934,12 @@ class ServiceTransactionDeletionAnalyzer
                 'id' => $s->id,
                 'status' => $s->status,
                 'allocated_tx' => $s->allocated_service_transaction_id,
+            ])->values()->all(),
+            'batch_deposits' => $deps['batch_deposits']->sortBy('id')->map(fn (UnifiedBatchDeposit $b) => [
+                'id' => $b->id,
+                'total_amount' => (string) $b->total_amount,
+                'items_count' => $b->items->count(),
+                'updated_at' => $b->updated_at?->toDateTimeString(),
             ])->values()->all(),
             'tasks' => $deps['tasks']->sortBy('id')->map(fn (UnifiedDeficiencyTask $t) => [
                 'id' => $t->id,

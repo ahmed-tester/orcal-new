@@ -7,10 +7,13 @@ use App\Filament\Resources\FinancialApprovalRequests\FinancialApprovalRequestRes
 use App\Models\Payroll\FinancialApprovalRequest;
 use App\Services\Financial\Approvals\ApprovalHandlerRegistry;
 use App\Services\Financial\Approvals\ApprovalWorkflowService;
+use App\Services\Installments\InstallmentApprovalData;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
@@ -21,6 +24,10 @@ class FinancialApprovalRequestsTable
         return $table
             ->columns(static::columns())
             ->filters([
+                Filter::make('unposted_cash')
+                    ->label(__('direct_cash.outstanding'))
+                    ->query(fn ($query) => $query->where('source_type', FinancialApprovalRequest::SOURCE_INSTALLMENT)
+                        ->where('metadata->direct_cash->state', 'held')),
                 SelectFilter::make('source_type')
                     ->label(__('financial.approval.columns.source_type'))
                     ->options(fn (): array => ApprovalHandlerRegistry::sourceOptions()),
@@ -150,9 +157,11 @@ class FinancialApprovalRequestsTable
     protected static function approveTreasuryAction(): Action
     {
         return Action::make('approve_treasury')
-            ->label(fn (FinancialApprovalRequest $record): string => ApprovalHandlerRegistry::has((string) $record->source_type)
+            ->label(fn (FinancialApprovalRequest $record): string => InstallmentApprovalData::isDirectRequest($record)
+                ? __('direct_cash.review')
+                : (ApprovalHandlerRegistry::has((string) $record->source_type)
                 ? ApprovalHandlerRegistry::for($record->source_type)->firstStageActionLabel()
-                : __('financial.approval.actions.approve_treasury'))
+                : __('financial.approval.actions.approve_treasury')))
             ->icon('heroicon-o-check-circle')
             ->color('warning')
             ->requiresConfirmation()
@@ -160,13 +169,25 @@ class FinancialApprovalRequestsTable
             ->visible(fn (FinancialApprovalRequest $record): bool => auth()->user() !== null
                 && ApprovalWorkflowService::canReviewFirstStage(auth()->user(), $record))
             ->form([
+                Checkbox::make('cash_received')
+                    ->visible(fn (FinancialApprovalRequest $record): bool => InstallmentApprovalData::isDirectRequest($record))
+                    ->label(fn (FinancialApprovalRequest $record): string => __('direct_cash.'.(isset($record->metadata['direct_cash']) ? 'verify' : 'acknowledge'), [
+                        'amount' => number_format((float) $record->total_amount, 2),
+                        'company' => $record->companies->first()?->trade_name,
+                        'contract' => $record->metadata['installment']['details']['installment_number'] ?? '',
+                        'payer' => $record->metadata['installment']['details']['payer_name'] ?? '',
+                    ]))
+                    ->accepted(),
                 Textarea::make('notes')
                     ->label(__('financial.approval.fields.notes'))
                     ->rows(2),
             ])
             ->action(function (FinancialApprovalRequest $record, array $data): void {
                 try {
-                    ApprovalWorkflowService::approveFirstStage($record, auth()->user(), $data['notes'] ?? null, (int) $record->version);
+                    ApprovalWorkflowService::approveFirstStage($record, auth()->user(), $data['notes'] ?? null, (int) $record->version, (bool) ($data['cash_received'] ?? false));
+                    if (InstallmentApprovalData::isDirectRequest($record)) {
+                        $record->refresh();
+                    }
 
                     Notification::make()
                         ->title($record->isViolationTransaction()
@@ -192,9 +213,11 @@ class FinancialApprovalRequestsTable
             ->color('success')
             ->requiresConfirmation()
             ->modalWidth('md')
-            ->modalDescription(fn (FinancialApprovalRequest $record): string => ApprovalHandlerRegistry::has((string) $record->source_type)
+            ->modalDescription(fn (FinancialApprovalRequest $record): string => InstallmentApprovalData::isDirectRequest($record)
+                ? __('direct_cash.manager')
+                : (ApprovalHandlerRegistry::has((string) $record->source_type)
                 ? ApprovalHandlerRegistry::for($record->source_type)->approveManagerDescription()
-                : __('financial.approval.modals.approve_manager_desc'))
+                : __('financial.approval.modals.approve_manager_desc')))
             ->visible(fn (FinancialApprovalRequest $record): bool => auth()->user() !== null
                 && ApprovalWorkflowService::canApproveManager(auth()->user(), $record))
             ->form([
@@ -205,6 +228,12 @@ class FinancialApprovalRequestsTable
             ->action(function (FinancialApprovalRequest $record, array $data): void {
                 try {
                     ApprovalWorkflowService::approveManager($record, auth()->user(), $data['notes'] ?? null, (int) $record->version);
+                    if (InstallmentApprovalData::isDirectRequest($record)) {
+                        $record->refresh();
+                        Notification::make()->title(__('direct_cash.paid'))->success()->send();
+
+                        return;
+                    }
 
                     Notification::make()
                         ->title($record->isViolationTransaction()
@@ -281,6 +310,9 @@ class FinancialApprovalRequestsTable
             ->action(function (FinancialApprovalRequest $record, array $data) use ($handler, $successKey, $notificationColor): void {
                 try {
                     $handler($record, (string) $data['reason']);
+                    if (InstallmentApprovalData::isDirectRequest($record)) {
+                        $record->refresh();
+                    }
 
                     Notification::make()
                         ->title(__($successKey))

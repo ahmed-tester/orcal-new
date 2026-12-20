@@ -276,6 +276,17 @@ class ServiceTransactionsTable
 
                                 $action->halt();
                             }
+
+                            $hasLinked = $records->contains(fn (ServiceTransaction $tx) => $tx->hasLinkedRecordsBlockingStandardDelete());
+
+                            if ($hasLinked) {
+                                Notification::make()
+                                    ->title(__('financial.errors.cannot_delete_with_linked_records'))
+                                    ->danger()
+                                    ->send();
+
+                                $action->halt();
+                            }
                         }),
 
                     ServiceTransactionDeletionActions::makeBulkAction(),

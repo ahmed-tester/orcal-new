@@ -14,9 +14,11 @@ use App\Models\FinancialDisbursement;
 use App\Models\FinancialDisbursementPayment;
 use App\Models\FinancialReceipt;
 use App\Models\Invoice;
+use App\Models\Payroll\FinancialApprovalRequestItem;
 use App\Models\ServiceTransaction;
 use App\Models\UnifiedAuditLog;
 use App\Models\UnifiedBatchDeposit;
+use App\Models\UnifiedBatchDepositItem;
 use App\Models\UnifiedSuspenseAmount;
 use App\Models\User;
 use App\Services\Financial\CashHandoverService;
@@ -145,6 +147,7 @@ class ServiceTransactionDeletionService
 
             self::settleInvoices($models['invoices_by_tx'], $operationId, $reason, $actor, $auditRefsByTx);
             self::settleDebts($models['debts_by_tx'], $operationId, $reason, $actor, $auditRefsByTx);
+            self::settleBatchDeposits($models['batch_deposits'], $ids, $auditRefsByTx);
             self::closeDeficiencyTasks($models['tasks'], $reason, $actor, $auditRefsByTx);
 
             $balancesAfter = self::verifyTreasuryDeltas($companyIds, $balancesBefore, $analysis['company_impacts']);
@@ -252,6 +255,23 @@ class ServiceTransactionDeletionService
                 ->lockForUpdate()
                 ->get();
         }
+
+        $batchDepositIds = UnifiedBatchDepositItem::query()
+            ->whereIn('service_transaction_id', $ids)
+            ->lockForUpdate()
+            ->pluck('batch_deposit_id')
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
+        if ($batchDepositIds !== []) {
+            UnifiedBatchDeposit::query()
+                ->whereIn('id', $batchDepositIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+        }
     }
 
     /**
@@ -305,6 +325,7 @@ class ServiceTransactionDeletionService
                 'cancelled_receipts' => [],
                 'settled_invoices' => [],
                 'settled_debts' => [],
+                'settled_batch_deposits' => [],
                 'closed_tasks' => [],
             ];
         }
@@ -589,6 +610,42 @@ class ServiceTransactionDeletionService
     }
 
     /**
+     * Settle fully-selected batch deposits by removing their items and the deposit record.
+     *
+     * @param  Collection<int, UnifiedBatchDeposit>  $batchDeposits
+     * @param  array<int, int>  $ids
+     * @param  array<int, array<string, mixed>>  $auditRefsByTx
+     */
+    private static function settleBatchDeposits(
+        Collection $batchDeposits,
+        array $ids,
+        array &$auditRefsByTx,
+    ): void {
+        foreach ($batchDeposits->sortBy('id') as $deposit) {
+            $deposit->refresh();
+            $affectedTxIds = $deposit->items()
+                ->pluck('service_transaction_id')
+                ->filter(fn ($id) => in_array((int) $id, $ids, true))
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->values()
+                ->all();
+
+            foreach ($affectedTxIds as $txId) {
+                $auditRefsByTx[$txId]['settled_batch_deposits'][] = [
+                    'batch_deposit_id' => $deposit->id,
+                    'deposit_number' => $deposit->deposit_number,
+                    'total_amount' => (float) $deposit->total_amount,
+                    'action' => 'deleted',
+                ];
+            }
+
+            $deposit->items()->delete();
+            $deposit->delete();
+        }
+    }
+
+    /**
      * @param  array<int, array<string, mixed>>  $auditRefsByTx
      */
     private static function closeDeficiencyTasks(
@@ -822,11 +879,38 @@ class ServiceTransactionDeletionService
             return [];
         }
 
+        $txShared = ServiceTransaction::query()
+            ->where(function ($query) use ($paths): void {
+                foreach (self::OPERATIONAL_ATTACHMENT_KEYS as $key) {
+                    $query->orWhereIn("metadata->{$key}", $paths);
+                }
+            })
+            ->get(['metadata'])
+            ->flatMap(function (ServiceTransaction $tx): array {
+                $meta = $tx->metadata ?? [];
+                $found = [];
+                foreach (self::OPERATIONAL_ATTACHMENT_KEYS as $key) {
+                    if (! empty($meta[$key]) && is_string($meta[$key])) {
+                        $found[] = $meta[$key];
+                    }
+                }
+
+                return $found;
+            });
+
+        $invoiceShared = Invoice::query()
+            ->whereIn('metadata->proof_path', $paths)
+            ->get(['metadata'])
+            ->map(fn (Invoice $invoice) => $invoice->metadata['proof_path'] ?? null);
+
         $shared = collect()
             ->merge(FinancialReceipt::query()->whereIn('proof_path', $paths)->pluck('proof_path'))
             ->merge(FinancialDisbursement::query()->whereIn('receipt_proof', $paths)->pluck('receipt_proof'))
             ->merge(UnifiedBatchDeposit::query()->whereIn('receipt_path', $paths)->pluck('receipt_path'))
             ->merge(UnifiedSuspenseAmount::query()->whereIn('receipt_path', $paths)->pluck('receipt_path'))
+            ->merge(FinancialApprovalRequestItem::query()->whereIn('proof_path', $paths)->pluck('proof_path'))
+            ->merge($txShared)
+            ->merge($invoiceShared)
             ->filter()
             ->unique()
             ->all();

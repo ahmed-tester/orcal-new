@@ -332,7 +332,9 @@ class InstallmentApprovalExecutionService
             ->lockForUpdate()
             ->first();
 
-        if (! $installment || (int) $installment->company_id !== $data->companyId) {
+        if (! $installment || (int) $installment->company_id !== $data->companyId
+            || ($data->isDirectCash() && ((int) $installment->employee_id !== (int) $data->employeeId
+                || $installment->beneficiary_name !== $data->beneficiaryName))) {
             throw ValidationException::withMessages([
                 'installment_id' => __('finance.installments.approval.errors.snapshot_changed'),
             ]);
@@ -360,6 +362,57 @@ class InstallmentApprovalExecutionService
             excludeRequestId: (int) $locked->id,
         );
 
+        if ($data->isDirectCash()) {
+            $receipt = null;
+            $treasuryTxId = InstallmentDirectCashService::post($locked, $data, $manager);
+        } else {
+            [$receipt, $treasuryTxId] = static::resolveReceipt($locked, $data, $manager);
+        }
+
+        $payment = InstallmentPayment::create([
+            'company_id' => $data->companyId,
+            'employee_id' => $installment->employee_id,
+            'installment_id' => $installment->id,
+            'installment_schedule_id' => $schedule?->id,
+            'payment_type' => $installment->transaction_type ?? 'installment',
+            'payment_date' => $data->transactionDate,
+            'amount' => $data->amountDecimal(),
+            'payment_source' => $data->isCash() ? InstallmentPaymentSource::CASH : InstallmentPaymentSource::BANK,
+            'treasury_transaction_id' => $treasuryTxId,
+            'payroll_record_id' => null,
+            'description' => $data->description,
+            'executed_by' => $manager->employee?->id,
+            'financial_approval_request_id' => $locked->id,
+            'financial_receipt_id' => $receipt?->id,
+            'status' => ApprovalStatus::APPROVED->value,
+            'metadata' => [
+                'status' => ApprovalStatus::APPROVED->value,
+                'approved_by' => $manager->id,
+                'approved_at' => now()->toDateTimeString(),
+                'financial_approval_request_id' => $locked->id,
+                'request_number' => $locked->request_number,
+                'financial_receipt_id' => $receipt?->id,
+                'receipt_number' => $receipt?->receipt_number,
+                'payment_method' => $data->paymentMethod,
+            ],
+        ]);
+
+        return [
+            'operation_type' => $data->operationType,
+            'installment_id' => $installment->id,
+            'installment_number' => $installment->installment_number,
+            'installment_schedule_id' => $schedule?->id,
+            'installment_payment_id' => $payment->id,
+            'voucher_number' => $payment->voucher_number,
+            'financial_receipt_id' => $receipt?->id,
+            'receipt_number' => $receipt?->receipt_number,
+            'treasury_transaction_id' => $treasuryTxId,
+            'total_amount' => $data->amountDecimal(),
+        ];
+    }
+
+    private static function resolveReceipt(FinancialApprovalRequest $locked, InstallmentApprovalData $data, User $manager): array
+    {
         // Lock receipt last per unified lock order: companies -> request -> installment -> schedule -> receipt.
         $receipt = FinancialReceipt::query()
             ->forSource(FinancialReceipt::SOURCE_INSTALLMENT_APPROVAL, (int) $locked->id)
@@ -408,46 +461,7 @@ class InstallmentApprovalExecutionService
                 : null;
         }
 
-        $payment = InstallmentPayment::create([
-            'company_id' => $data->companyId,
-            'employee_id' => $installment->employee_id,
-            'installment_id' => $installment->id,
-            'installment_schedule_id' => $schedule?->id,
-            'payment_type' => $installment->transaction_type ?? 'installment',
-            'payment_date' => $data->transactionDate,
-            'amount' => $data->amountDecimal(),
-            'payment_source' => $data->isCash() ? InstallmentPaymentSource::CASH : InstallmentPaymentSource::BANK,
-            'treasury_transaction_id' => $treasuryTxId,
-            'payroll_record_id' => null,
-            'description' => $data->description,
-            'executed_by' => $manager->employee?->id,
-            'financial_approval_request_id' => $locked->id,
-            'financial_receipt_id' => $receipt->id,
-            'status' => ApprovalStatus::APPROVED->value,
-            'metadata' => [
-                'status' => ApprovalStatus::APPROVED->value,
-                'approved_by' => $manager->id,
-                'approved_at' => now()->toDateTimeString(),
-                'financial_approval_request_id' => $locked->id,
-                'request_number' => $locked->request_number,
-                'financial_receipt_id' => $receipt->id,
-                'receipt_number' => $receipt->receipt_number,
-                'payment_method' => $data->paymentMethod,
-            ],
-        ]);
-
-        return [
-            'operation_type' => $data->operationType,
-            'installment_id' => $installment->id,
-            'installment_number' => $installment->installment_number,
-            'installment_schedule_id' => $schedule?->id,
-            'installment_payment_id' => $payment->id,
-            'voucher_number' => $payment->voucher_number,
-            'financial_receipt_id' => $receipt->id,
-            'receipt_number' => $receipt->receipt_number,
-            'treasury_transaction_id' => $treasuryTxId,
-            'total_amount' => $data->amountDecimal(),
-        ];
+        return [$receipt, $treasuryTxId];
     }
 
     protected static function handleAlreadyExecuted(
@@ -508,8 +522,8 @@ class InstallmentApprovalExecutionService
                 $recipients,
                 $executed,
                 'InstallmentApprovalExecuted',
-                'finance.installments.approval.notifications.executed_title',
-                'finance.installments.approval.notifications.executed_body',
+                InstallmentApprovalData::isDirectRequest($executed) ? 'direct_cash.done_title' : 'finance.installments.approval.notifications.executed_title',
+                InstallmentApprovalData::isDirectRequest($executed) ? 'direct_cash.done_body' : 'finance.installments.approval.notifications.executed_body',
                 'executed',
                 'success',
             );

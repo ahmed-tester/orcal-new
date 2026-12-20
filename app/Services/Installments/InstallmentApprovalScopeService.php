@@ -335,14 +335,15 @@ class InstallmentApprovalScopeService
         return $authorizedCompanyIds !== [] && in_array($data->companyId, $authorizedCompanyIds, true);
     }
 
-    public static function canSettleRejectedReceipt(User $user, FinancialApprovalRequest $request): bool
+    public static function canSettleRejectedReceipt(User $user, FinancialApprovalRequest $request, bool $allowReturnedDirect = false): bool
     {
         if (! DepartmentManagerResolverService::isActiveStatus($user->status)) {
             return false;
         }
 
         if ($request->source_type !== FinancialApprovalRequest::SOURCE_INSTALLMENT
-            || $request->status !== FinancialApprovalStatus::REJECTED) {
+            || ($request->status !== FinancialApprovalStatus::REJECTED
+                && ! ($allowReturnedDirect && $request->status === FinancialApprovalStatus::RETURNED && InstallmentApprovalData::isDirectRequest($request)))) {
             return false;
         }
 

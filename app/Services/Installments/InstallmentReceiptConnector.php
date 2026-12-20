@@ -47,7 +47,7 @@ class InstallmentReceiptConnector implements FinancialReceiptSourceConnector
         }
 
         $data = InstallmentApprovalData::fromRequest($source);
-        if (! $data->isRepayment()) {
+        if (! $data->isRepayment() || $data->isDirectCash()) {
             throw ValidationException::withMessages([
                 'source_type' => __('finance.installments.approval.errors.receipt_only_for_repayment'),
             ]);
@@ -157,7 +157,7 @@ class InstallmentReceiptConnector implements FinancialReceiptSourceConnector
             return false;
         }
 
-        if ($source->status !== FinancialApprovalStatus::EXECUTED) {
+        if ($source->status !== FinancialApprovalStatus::EXECUTED || InstallmentApprovalData::isDirectRequest($source)) {
             return false;
         }
 

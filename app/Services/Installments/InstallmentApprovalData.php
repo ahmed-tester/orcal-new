@@ -20,6 +20,18 @@ class InstallmentApprovalData
 
     public const PAYMENT_METHOD_CASH = 'cash';
 
+    public const DIRECT_CASH = 'direct_treasury_v1';
+
+    public function isDirectCash(): bool
+    {
+        return $this->isRepayment() && $this->isCash() && ($this->details['cash_flow'] ?? null) === self::DIRECT_CASH;
+    }
+
+    public static function isDirectRequest(FinancialApprovalRequest $request): bool
+    {
+        return $request->isInstallment() && ($request->metadata['installment']['details']['cash_flow'] ?? null) === self::DIRECT_CASH;
+    }
+
     public const PAYMENT_METHOD_BANK = 'bank';
 
     /**
@@ -248,6 +260,7 @@ class InstallmentApprovalData
         ?InstallmentSchedule $schedule,
         int $contractRemainingHalalas,
         ?int $scheduleRemainingHalalas,
+        bool $legacyCash = false,
     ): self {
         $rawSource = $input['payment_source'] ?? ($input['payment_method'] ?? self::PAYMENT_METHOD_CASH);
         $sourceValue = $rawSource instanceof InstallmentPaymentSource ? $rawSource->value : (string) $rawSource;
@@ -276,11 +289,12 @@ class InstallmentApprovalData
         $transactionDate = static::parseDateString($input['payment_date'] ?? ($input['transaction_date'] ?? now()->toDateString()));
         $description = static::normalizeNullableString($input['description'] ?? null);
 
-        $collectorEmployeeId = ! empty($input['collector_employee_id']) ? (int) $input['collector_employee_id'] : null;
+        $direct = $paymentMethod === self::PAYMENT_METHOD_CASH && ! $legacyCash;
+        $collectorEmployeeId = ! $direct && ! empty($input['collector_employee_id']) ? (int) $input['collector_employee_id'] : null;
         $payerName = static::normalizeNullableString($input['payer_name'] ?? null) ?? $installment->beneficiary_name;
-        $receivedAt = ! empty($input['received_at'])
+        $receivedAt = $direct ? null : (! empty($input['received_at'])
             ? Carbon::parse((string) $input['received_at'])->toDateTimeString()
-            : now()->toDateTimeString();
+            : now()->toDateTimeString());
 
         $referenceNumber = static::normalizeBankReference($input['reference_number'] ?? null);
         $destinationType = static::normalizeNullableString($input['destination_type'] ?? null);
@@ -288,7 +302,7 @@ class InstallmentApprovalData
         $proofPath = static::normalizeNullableString($input['proof_path'] ?? null);
 
         if ($paymentMethod === self::PAYMENT_METHOD_CASH) {
-            if (! $collectorEmployeeId) {
+            if (! $direct && ! $collectorEmployeeId) {
                 throw ValidationException::withMessages([
                     'collector_employee_id' => __('financial.errors.collector_required'),
                 ]);
@@ -325,6 +339,18 @@ class InstallmentApprovalData
             'destination_reference' => $destinationReference,
             'proof_path' => $proofPath,
         ];
+        if ($direct) {
+            $details = [
+                'cash_flow' => self::DIRECT_CASH,
+                'payer_name' => $payerName,
+                'installment_number' => $installment->installment_number,
+                'payment_type' => $installment->transaction_type ?? 'installment',
+                'schedule_order' => $schedule?->installment_order,
+                'schedule_due_date' => $schedule?->due_date?->toDateString(),
+                'snapshot_remaining_halalas' => $contractRemainingHalalas,
+                'snapshot_schedule_remaining_halalas' => $scheduleRemainingHalalas,
+            ];
+        }
 
         $fingerprint = static::computeFingerprint(
             self::OPERATION_REPAYMENT,
@@ -392,6 +418,10 @@ class InstallmentApprovalData
         $installmentId = isset($payload['installment_id']) && $payload['installment_id'] !== null ? (int) $payload['installment_id'] : null;
         $installmentScheduleId = isset($payload['installment_schedule_id']) && $payload['installment_schedule_id'] !== null ? (int) $payload['installment_schedule_id'] : null;
         $details = is_array($payload['details'] ?? null) ? $payload['details'] : [];
+        if (array_key_exists('cash_flow', $details)
+            && ($details['cash_flow'] !== self::DIRECT_CASH || $operationType !== self::OPERATION_REPAYMENT || $paymentMethod !== self::PAYMENT_METHOD_CASH)) {
+            throw ValidationException::withMessages(['request' => __('direct_cash.invalid')]);
+        }
         $storedFingerprint = (string) ($payload['fingerprint'] ?? '');
 
         $expectedFingerprint = static::computeFingerprint(
@@ -549,6 +579,11 @@ class InstallmentApprovalData
         ?int $installmentScheduleId,
         array $details,
     ): string {
+        // MySQL JSON can reorder object keys. Preserve the old payload format for existing flows.
+        if (($details['cash_flow'] ?? null) === self::DIRECT_CASH) {
+            ksort($details);
+        }
+
         return hash('sha256', json_encode([
             'schema_version' => self::SCHEMA_VERSION,
             'operation_type' => $operationType,
