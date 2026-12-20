@@ -9,12 +9,11 @@ use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Hidden;
-use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
-use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Contracts\View\View;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 
 class ServiceTransactionDeletionActions
@@ -37,6 +36,11 @@ class ServiceTransactionDeletionActions
             ->modalHeading(__('services_tracking.permanent_deletion.modal_heading_single'))
             ->modalSubmitActionLabel(__('services_tracking.permanent_deletion.confirm_btn'))
             ->modalCancelActionLabel(__('services_tracking.permanent_deletion.cancel_btn'))
+            ->modalContent(function (ServiceTransaction $record): View {
+                $preview = ServiceTransactionDeletionService::preview([(int) $record->id], auth()->user());
+
+                return view('filament.service-transactions.deletion-preview', ['preview' => $preview]);
+            })
             ->fillForm(function (ServiceTransaction $record): array {
                 $preview = ServiceTransactionDeletionService::preview([(int) $record->id], auth()->user());
 
@@ -50,16 +54,6 @@ class ServiceTransactionDeletionActions
                 return $preview['has_blockers'] ? $action->disabled() : $action;
             })
             ->form([
-                Placeholder::make('deletion_preview')
-                    ->hiddenLabel()
-                    ->content(function (ServiceTransaction $record): HtmlString {
-                        $preview = ServiceTransactionDeletionService::preview([(int) $record->id], auth()->user());
-
-                        return new HtmlString(
-                            view('filament.service-transactions.deletion-preview', ['preview' => $preview])->render()
-                        );
-                    }),
-
                 Hidden::make('preview_fingerprint'),
 
                 Textarea::make('deletion_reason')
@@ -115,6 +109,16 @@ class ServiceTransactionDeletionActions
             ->modalSubmitActionLabel(__('services_tracking.permanent_deletion.confirm_btn'))
             ->modalCancelActionLabel(__('services_tracking.permanent_deletion.cancel_btn'))
             ->deselectRecordsAfterCompletion()
+            ->modalContent(function (Collection $records): ?View {
+                if ($records->isEmpty()) {
+                    return null;
+                }
+
+                $ids = $records->pluck('id')->map(fn ($id) => (int) $id)->all();
+                $preview = ServiceTransactionDeletionService::preview($ids, auth()->user());
+
+                return view('filament.service-transactions.deletion-preview', ['preview' => $preview]);
+            })
             ->fillForm(function (Collection $records): array {
                 if ($records->isEmpty()) {
                     return ['preview_fingerprint' => null];
@@ -138,21 +142,6 @@ class ServiceTransactionDeletionActions
                 return $preview['has_blockers'] ? $action->disabled() : $action;
             })
             ->form([
-                Placeholder::make('deletion_preview')
-                    ->hiddenLabel()
-                    ->content(function (Collection $records): HtmlString {
-                        if ($records->isEmpty()) {
-                            return new HtmlString('');
-                        }
-
-                        $ids = $records->pluck('id')->map(fn ($id) => (int) $id)->all();
-                        $preview = ServiceTransactionDeletionService::preview($ids, auth()->user());
-
-                        return new HtmlString(
-                            view('filament.service-transactions.deletion-preview', ['preview' => $preview])->render()
-                        );
-                    }),
-
                 Hidden::make('preview_fingerprint'),
 
                 Textarea::make('deletion_reason')
