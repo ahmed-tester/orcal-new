@@ -74,7 +74,7 @@ class CreateViolationTool implements GeminiToolInterface
             $categoryName = trim($arguments['category_name'] ?? __('smart_import.tools.create_violation_record.default_category'));
             $typeName = trim($arguments['type_name'] ?? __('smart_import.tools.create_violation_record.default_type'));
             $description = trim($arguments['description'] ?? '');
-            $paid = (float) ($arguments['paid_amount'] ?? 0);
+            $paid = 0.0;
 
             if ($amount <= 0) {
                 return ['success' => false, 'message' => __('smart_import.tools.create_violation_record.amount_must_be_positive')];
@@ -96,7 +96,7 @@ class CreateViolationTool implements GeminiToolInterface
 
             $companyId = $explicitCompanyId ?? auth()->user()?->company_id ?? Company::first()?->id ?? 1;
 
-            if (!empty($externalNumber)) {
+            if (! empty($externalNumber)) {
                 $duplicate = Violation::where('company_id', $companyId)
                     ->where('external_violation_number', $externalNumber)
                     ->first();
@@ -121,8 +121,8 @@ class CreateViolationTool implements GeminiToolInterface
                 ['is_active' => true]
             );
 
-            $remaining = max(0, $amount - $paid);
-            $paymentStatus = $paid >= $amount ? ViolationPaymentStatus::PAID : ($paid > 0 ? ViolationPaymentStatus::PARTIAL : ViolationPaymentStatus::UNPAID);
+            $remaining = $amount;
+            $paymentStatus = ViolationPaymentStatus::PENDING;
 
             $violation = Violation::create([
                 'company_id' => $companyId,
@@ -151,7 +151,7 @@ class CreateViolationTool implements GeminiToolInterface
                     'violation_number' => $violation->violation_number,
                 ]),
                 'details' => [
-                    'amount' => number_format($amount, 2) . ' ' . __('smart_import.fields.currency'),
+                    'amount' => number_format($amount, 2).' '.__('smart_import.fields.currency'),
                     'authority' => $authority,
                     'date' => $date,
                 ],

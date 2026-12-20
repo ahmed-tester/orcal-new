@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\LoanFundLoan;
 use App\Models\User;
+use App\Services\CompanyAuthorizationService;
 
 class LoanFundLoanPolicy
 {
@@ -11,26 +12,26 @@ class LoanFundLoanPolicy
 
     public function viewAny(User $user): bool
     {
-        return $user->can('view_any_loan_fund_loan');
+        return app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'view_any_loan_fund_loan');
     }
 
     public function view(User $user, LoanFundLoan $model): bool
     {
-        return $user->can('view_any_loan_fund_loan');
+        return app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'view_any_loan_fund_loan');
     }
 
     public function create(User $user): bool
     {
-        return $user->can('create_loan_fund_loan');
+        return app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'create_loan_fund_loan');
     }
 
     public function update(User $user, LoanFundLoan $model): bool
     {
-        return $user->can('update_loan_fund_loan');
+        return app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'update_loan_fund_loan');
     }
 
     public function delete(User $user, LoanFundLoan $model): bool
     {
-        return $user->can('delete_loan_fund_loan');
+        return app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'delete_loan_fund_loan');
     }
 }

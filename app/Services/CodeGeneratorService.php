@@ -22,6 +22,7 @@ class CodeGeneratorService
      *                               and the code carries no company part.
      * @param  bool  $uniqueWithinScope  Limit uniqueness to scopeQuery (departments only).
      * @param  bool  $sequenceFromMaximum  Append after the largest numeric suffix instead of counting rows.
+     * @param  array<int, string>  $reservedCodes  Additional retired/archived codes that must not be reused.
      */
     public static function generate(
         string $modelClass,
@@ -34,6 +35,7 @@ class CodeGeneratorService
         bool $ignoreCompany = false,
         bool $uniqueWithinScope = false,
         bool $sequenceFromMaximum = false,
+        array $reservedCodes = [],
     ): string {
         $companyId = $ignoreCompany ? null : ($companyId ?: static::resolveCompanyId());
         $scopedByCompany = ! $ignoreCompany && static::modelHasCompanyId($modelClass);
@@ -51,16 +53,21 @@ class CodeGeneratorService
             $scopeQuery($query);
         }
 
-        $nextSeq = $sequenceFromMaximum
-            ? static::maximumSequence($query->pluck($column)->all()) + 1
-            : $query->count() + 1;
+        if ($sequenceFromMaximum) {
+            $maxExisting = static::maximumSequence($query->pluck($column)->all());
+            $maxReserved = $reservedCodes !== [] ? static::maximumSequence($reservedCodes) : 0;
+            $nextSeq = max($maxExisting, $maxReserved) + 1;
+        } else {
+            $nextSeq = $query->count() + 1;
+        }
 
         $uniqueQuery = $uniqueWithinScope ? clone $query : $modelClass::withoutGlobalScopes();
+        $reservedLookup = $reservedCodes !== [] ? array_flip($reservedCodes) : [];
 
         $code = static::buildCode($prefix, $companyId, $nextSeq, $padLength, $datePart, $scopedByCompany);
 
         // Table-wide uniqueness remains the default for all existing callers.
-        while ((clone $uniqueQuery)->where($column, $code)->exists()) {
+        while (isset($reservedLookup[$code]) || (clone $uniqueQuery)->where($column, $code)->exists()) {
             $nextSeq++;
             $code = static::buildCode($prefix, $companyId, $nextSeq, $padLength, $datePart, $scopedByCompany);
         }

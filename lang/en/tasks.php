@@ -25,7 +25,9 @@ return [
 
         'transaction_number' => 'Transaction No.',
         'assignment_date' => 'Assignment Date',
+        'assignment_mode' => 'Assignment Target',
         'employee' => 'Responsible Employee (Assignee)',
+        'employees' => 'Responsible Employees (Assignees)',
         'from_date' => 'From Date',
         'to_date' => 'To Date',
         'is_completed' => 'Overall Completed',
@@ -61,6 +63,17 @@ return [
     'helpers' => [
         'weight_limit_hint' => 'Total maximum allowed weight is 100%',
         'calculated_percentage' => 'Calculated: (Score / Weight) * 100',
+    ],
+    'bulk' => [
+        'modes' => [
+            'selected' => 'Specific employee(s)',
+            'all' => 'All eligible Saudi employees',
+        ],
+        'helpers' => [
+            'selected' => 'Select one or more eligible Saudi employees within your authorized companies.',
+            'all_count' => 'An independent assignment will be created for each eligible Saudi employee in your authorized companies (current count: :count).',
+            'all_empty' => 'There are currently no eligible Saudi employees within your authorized companies.',
+        ],
     ],
 
     'summary' => [
@@ -253,10 +266,14 @@ return [
         'new_assignment_title' => 'New Task Assignment',
         'new_assignment_body' => 'A new task assignment (:number) has been assigned to you by :creator.',
         'view_assignment' => 'View Assignment',
+        'bulk_created_title' => 'Created :count task assignments successfully',
     ],
     'validation' => [
         'saudi_only' => 'Task assignments and transfers are restricted to eligible Saudi employees only.',
         'supervisor_ineligible' => 'Selected supervisor must be an active eligible Saudi employee with task team supervision permission.',
+        'employees_required' => 'Please select at least one employee.',
+        'no_eligible_employees' => 'No eligible Saudi employees were found within your authorized companies.',
+        'bulk_transfer_not_allowed' => 'Transferred status cannot be used when creating assignments for multiple employees.',
     ],
     'review' => [
         'actions' => [

@@ -6,12 +6,17 @@ use App\Enums\Payroll\FinancialApprovalStatus;
 use App\Models\Company;
 use App\Models\Department;
 use App\Models\Employee;
+use App\Models\Installment;
+use App\Models\InstallmentPayment;
+use App\Models\InstallmentSchedule;
 use App\Models\User;
+use App\Models\ViolationTransaction;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class FinancialApprovalRequest extends Model
 {
@@ -19,10 +24,16 @@ class FinancialApprovalRequest extends Model
 
     public const SOURCE_PAYROLL = 'payroll';
 
+    public const SOURCE_VIOLATION_TRANSACTION = 'violation_transaction';
+
+    public const SOURCE_INSTALLMENT = 'installment';
+
     protected $fillable = [
         'request_number',
         'source_type',
         'parent_request_id',
+        'installment_id',
+        'installment_schedule_id',
         'payroll_month',
         'version',
         'status',
@@ -103,5 +114,55 @@ class FinancialApprovalRequest extends Model
     public function logs(): HasMany
     {
         return $this->hasMany(FinancialApprovalRequestLog::class, 'request_id')->orderByDesc('id');
+    }
+
+    public function parentRequest(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_request_id');
+    }
+
+    public function childRequests(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_request_id');
+    }
+
+    public function violationTransaction(): HasOne
+    {
+        return $this->hasOne(ViolationTransaction::class, 'financial_approval_request_id');
+    }
+
+    public function installment(): BelongsTo
+    {
+        return $this->belongsTo(Installment::class, 'installment_id');
+    }
+
+    public function installmentSchedule(): BelongsTo
+    {
+        return $this->belongsTo(InstallmentSchedule::class, 'installment_schedule_id');
+    }
+
+    public function disbursedInstallment(): HasOne
+    {
+        return $this->hasOne(Installment::class, 'financial_approval_request_id');
+    }
+
+    public function installmentPayment(): HasOne
+    {
+        return $this->hasOne(InstallmentPayment::class, 'financial_approval_request_id');
+    }
+
+    public function isPayroll(): bool
+    {
+        return $this->source_type === self::SOURCE_PAYROLL;
+    }
+
+    public function isViolationTransaction(): bool
+    {
+        return $this->source_type === self::SOURCE_VIOLATION_TRANSACTION;
+    }
+
+    public function isInstallment(): bool
+    {
+        return $this->source_type === self::SOURCE_INSTALLMENT;
     }
 }

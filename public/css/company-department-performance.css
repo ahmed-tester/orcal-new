@@ -2152,8 +2152,15 @@
             }
         }
 
+        @container performance-violations (min-width: 36rem) {
+            .company-perf-page .perf-violation-totals-grid.has-collected {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
         @container performance-violations (min-width: 49rem) {
-            .company-perf-page .perf-violation-status-grid {
+            .company-perf-page .perf-violation-status-grid,
+            .company-perf-page .perf-violation-totals-grid.has-collected {
                 grid-template-columns: repeat(4, minmax(0, 1fr));
             }
         }
@@ -2809,6 +2816,65 @@
             gap: .4rem .85rem;
             font-size: .78rem;
             color: var(--mu);
+        }
+
+        .company-perf-page .perf-summary-dept-composite {
+            display: grid;
+            gap: .4rem;
+            margin-top: .25rem;
+            padding-top: .6rem;
+            border-top: 1px dashed var(--bd);
+        }
+
+        .company-perf-page .perf-summary-dept-composite-head {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: .5rem;
+            font-size: .8rem;
+            font-weight: 700;
+            color: var(--tx);
+        }
+
+        .company-perf-page .perf-summary-dept-composite-head strong {
+            font-size: 1.15rem;
+            font-weight: 800;
+        }
+
+        .company-perf-page .perf-summary-dept-composite-bar {
+            block-size: 6px;
+            border-radius: 999px;
+            background: color-mix(in srgb, var(--mu) 18%, transparent);
+            overflow: hidden;
+        }
+
+        .company-perf-page .perf-summary-dept-composite-bar span {
+            display: block;
+            block-size: 100%;
+            border-radius: inherit;
+        }
+
+        .company-perf-page .perf-summary-dept-composite-parts {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .3rem;
+        }
+
+        .company-perf-page .perf-summary-dept-composite-parts span {
+            padding: .15rem .5rem;
+            border-radius: 999px;
+            background: color-mix(in srgb, var(--mu) 10%, transparent);
+            font-size: .72rem;
+            color: var(--mu);
+        }
+
+        .company-perf-page .perf-summary-dept-composite-parts span.is-empty {
+            opacity: .6;
+        }
+
+        .company-perf-page .perf-summary-dept-composite-parts bdi {
+            font-weight: 700;
+            margin-inline-start: .2rem;
         }
 
 /* ===== Clickable affordance (hover only, never overrides entry animations) ===== */

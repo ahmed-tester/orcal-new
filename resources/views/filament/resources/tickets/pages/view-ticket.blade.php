@@ -1,8 +1,8 @@
 <x-filament-panels::page>
     @php
         $user = auth()->user();
-        $isManager = $user && ($user->isSuperAdminOrOwner() || $user->can('manage_tickets'));
         $ticket = $this->record;
+        $isManager = $ticket->canBeManagedBy($user);
     @endphp
 
     <style>

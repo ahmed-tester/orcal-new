@@ -6,12 +6,14 @@ use App\Enums\FinancialPaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Filament\Resources\Customers\Schemas\CustomerForm;
 use App\Filament\Resources\InvoiceTypes\Schemas\InvoiceTypeForm;
-use App\Models\Employee;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Service;
+use App\Models\User;
+use App\Services\CompanyAuthorizationService;
 use App\Services\CompanyFormService;
 use App\Services\Financial\FinancialReceiptService;
+use App\Services\Financial\InvoiceEmployeeScopeService;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
@@ -21,6 +23,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Builder;
 
 class InvoiceForm
 {
@@ -48,7 +51,12 @@ class InvoiceForm
                     ->disabled()
                     ->dehydrated(),
 
-                CompanyFormService::makeCompanySelect('company_id', __('invoices.fields.company')),
+                CompanyFormService::makeCompanySelect('company_id', __('invoices.fields.company'))
+                    ->relationship(
+                        name: 'company',
+                        titleAttribute: 'trade_name',
+                        modifyQueryUsing: fn (Builder $query, ?Invoice $record) => static::scopeCompanyOptions($query, $record),
+                    ),
                 CompanyFormService::makeBranchSelect('branch_id', __('invoices.fields.branch'))->live(),
 
                 InvoiceTypeForm::makeQuickManageSelect(),
@@ -57,11 +65,11 @@ class InvoiceForm
 
                 Select::make('employee_id')
                     ->label(__('invoices.fields.employee'))
-                    ->options(fn (callable $get) => Employee::with('user')
-                        ->when($get('company_id'), fn ($q, $cid) => $q->where('company_id', $cid))
-                        ->get()
-                        ->mapWithKeys(fn ($emp) => [$emp->id => $emp->user?->name ?? __('invoices.placeholders.employee_fallback', ['id' => $emp->id])])
-                    )
+                    ->options(fn (callable $get, ?Invoice $record): array => static::getEmployeeOptions(
+                        is_numeric($get('company_id')) ? (int) $get('company_id') : null,
+                        is_numeric($get('branch_id')) ? (int) $get('branch_id') : null,
+                        $record,
+                    ))
                     ->searchable()
                     ->preload(),
 
@@ -77,27 +85,11 @@ class InvoiceForm
 
                 Select::make('created_by')
                     ->label(__('invoices.fields.created_by'))
-                    ->options(function (callable $get, ?Invoice $record): array {
-                        $companyId = $get('company_id');
-                        if (! $companyId) {
-                            return [];
-                        }
-
-                        $options = Employee::query()
-                            ->with('user')
-                            ->where('company_id', $companyId)
-                            ->when($get('branch_id'), fn ($q, $bid) => $q->where('branch_id', $bid))
-                            ->whereNotNull('user_id')
-                            ->get()
-                            ->mapWithKeys(fn (Employee $emp) => [$emp->user_id => $emp->user?->name ?? ('#'.$emp->user_id)])
-                            ->all();
-
-                        if ($record?->created_by && ! array_key_exists($record->created_by, $options) && $record->creator) {
-                            $options[$record->created_by] = $record->creator->name;
-                        }
-
-                        return $options;
-                    })
+                    ->options(fn (callable $get, ?Invoice $record): array => static::getCreatorOptions(
+                        is_numeric($get('company_id')) ? (int) $get('company_id') : null,
+                        is_numeric($get('branch_id')) ? (int) $get('branch_id') : null,
+                        $record,
+                    ))
                     ->default(fn () => auth()->user()?->employee ? auth()->id() : null)
                     ->searchable()
                     ->preload(),
@@ -403,5 +395,50 @@ class InvoiceForm
         $set($prefix.'paid_amount', $paid);
         $set($prefix.'remaining_amount', $remaining);
         $set($prefix.'payment_status', $status);
+    }
+
+    public static function scopeCompanyOptions(Builder $query, ?Invoice $record = null): Builder
+    {
+        $user = auth()->user();
+        if (! $user) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        $ability = $record !== null ? 'update_invoice' : 'create_invoice';
+
+        return app(CompanyAuthorizationService::class)->scopeForAbility(
+            $query,
+            $user,
+            $ability,
+            'companies.id',
+            null,
+            null,
+            delegatedByPolicy: true,
+        );
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function getEmployeeOptions(?int $companyId, ?int $branchId = null, ?Invoice $record = null): array
+    {
+        return InvoiceEmployeeScopeService::getEmployeeOptions($companyId, $branchId, $record);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function getCreatorOptions(?int $companyId, ?int $branchId = null, ?Invoice $record = null): array
+    {
+        return InvoiceEmployeeScopeService::getCreatorOptions($companyId, $branchId, $record);
+    }
+
+    public static function assertEmployeeBelongsToScope(
+        ?int $employeeId,
+        ?int $companyId,
+        ?int $branchId,
+        User $user,
+    ): void {
+        InvoiceEmployeeScopeService::assertEmployeeBelongsToScope($employeeId, $companyId, $branchId, $user);
     }
 }

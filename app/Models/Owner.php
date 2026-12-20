@@ -3,14 +3,17 @@
 namespace App\Models;
 
 use App\Enums\GeneralStatus;
+use App\Observers\CompanyAuthorizationCacheObserver;
 use App\Services\PersonCapacityService;
 use App\Traits\HasHijriDates;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
+#[ObservedBy(CompanyAuthorizationCacheObserver::class)]
 class Owner extends Model
 {
     use HasFactory, HasHijriDates;

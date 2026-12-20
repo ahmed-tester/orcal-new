@@ -233,6 +233,41 @@ class CompanySummaryOverviewService
         ];
     }
 
+    /**
+     * Net installment amount and collected payments per company, or null when the viewer may not see installments.
+     *
+     * @param  array<string, mixed>  $filters
+     * @param  array<int>  $authorizedCompanies
+     * @return array<int, array{net: float, collected: float}>|null
+     */
+    public static function installmentTotalsByCompany(array $filters, array $authorizedCompanies): ?array
+    {
+        if (! self::canViewInstallments()) {
+            return null;
+        }
+
+        [$contracts, $payments] = self::installmentQueries($filters, $authorizedCompanies);
+        $totals = [];
+
+        foreach ($contracts->toBase()->reorder()
+            ->selectRaw('installments.company_id, COALESCE(SUM(total_amount), 0) as amount, COALESCE(SUM(down_payment), 0) as down')
+            ->groupBy('installments.company_id')->get() as $row) {
+            $totals[(int) $row->company_id] = [
+                'net' => max(0.0, round((float) $row->amount - (float) $row->down, 2)),
+                'collected' => 0.0,
+            ];
+        }
+
+        foreach ($payments->toBase()->reorder()
+            ->selectRaw('installment_payments.company_id, COALESCE(SUM(amount), 0) as collected')
+            ->groupBy('installment_payments.company_id')->get() as $row) {
+            $totals[(int) $row->company_id]['net'] ??= 0.0;
+            $totals[(int) $row->company_id]['collected'] = (float) $row->collected;
+        }
+
+        return $totals;
+    }
+
     private static function canViewInstallments(): bool
     {
         return ! CompanyDepartmentPerformanceService::isSupervisorViewer()

@@ -4,6 +4,7 @@ namespace App\Services\Financial;
 
 use App\Models\FinancialReceipt;
 use App\Services\Financial\Contracts\FinancialReceiptSourceConnector;
+use App\Services\Installments\InstallmentReceiptConnector;
 use Illuminate\Validation\ValidationException;
 
 class FinancialReceiptConnectorRegistry
@@ -15,6 +16,7 @@ class FinancialReceiptConnectorRegistry
         FinancialReceipt::SOURCE_SERVICE_TRANSACTION => ServiceTransactionReceiptConnector::class,
         FinancialReceipt::SOURCE_INVOICE => InvoiceReceiptConnector::class,
         FinancialReceipt::SOURCE_PAYROLL_COLLECTION => PayrollCollectionReceiptConnector::class,
+        FinancialReceipt::SOURCE_INSTALLMENT_APPROVAL => InstallmentReceiptConnector::class,
     ];
 
     public static function register(string $sourceType, string $connectorClass): void

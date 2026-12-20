@@ -213,7 +213,7 @@ return [
     'confirm_service_receipt' => 'Confirm and Reverse Service Receipts',
     'disburse_payroll_salary' => 'Disburse and Confirm Payroll Salaries',
     'submit_financial_request' => 'Submit Payroll Approval Requests to Treasury',
-    'approve_financial_request' => 'Final Approve Payroll Requests (Department Manager)',
+    'approve_violation_transaction' => 'Review Violation Fund Approval Requests',
     'view_financial_request' => 'View Payroll Approval Requests',
     'request_cash_handover' => 'Request a Cash Handover',
     'confirm_cash_handover' => 'Receive and Confirm Cash Handovers',

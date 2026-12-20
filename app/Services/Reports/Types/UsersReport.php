@@ -2,6 +2,10 @@
 
 namespace App\Services\Reports\Types;
 
+use App\Enums\UserType;
+use App\Models\Employee;
+use App\Models\Invoice;
+use App\Models\Leave;
 use App\Models\User;
 
 class UsersReport extends AbstractReport
@@ -33,32 +37,24 @@ class UsersReport extends AbstractReport
 
     public function getStats(?string $dateFrom = null, ?string $dateTo = null, ?int $branchId = null): array
     {
-        $companyIds = $this->getAuthCompanyIds();
-        $authBranchId = $this->getAuthBranchId();
-
         // Scoped employee count
-        $employeeCount = \App\Models\Employee::query()
-            ->when($companyIds !== null, fn($q) => $q->whereIn('company_id', $companyIds))
-            ->when($authBranchId, fn($q) => $q->where('branch_id', $authBranchId))
-            ->count();
+        $employeeQuery = Employee::query();
+        $this->applyCompanyScope($employeeQuery, 'company_id', ['view_any_saudi_employee', 'view_any_foreign_employee']);
+        $this->applyBranchScope($employeeQuery, null);
+        $employeeCount = $employeeQuery->count();
 
         // Scoped pending leaves count
-        $pendingLeaves = \App\Models\Leave::query()
-            ->where('status', 'pending')
-            ->when($companyIds !== null || $authBranchId, function ($q) use ($companyIds, $authBranchId) {
-                $q->whereHas('employee', function ($eq) use ($companyIds, $authBranchId) {
-                    $eq->when($companyIds !== null, fn($q2) => $q2->whereIn('company_id', $companyIds))
-                       ->when($authBranchId, fn($q2) => $q2->where('branch_id', $authBranchId));
-                });
-            })
-            ->count();
+        $pendingLeavesQuery = Leave::query()->where('status', 'pending');
+        $this->applyCompanyScopeViaRelation($pendingLeavesQuery, 'employee', 'company_id', 'view_any_leave');
+        $this->applyBranchScopeViaRelation($pendingLeavesQuery, null);
+        $pendingLeaves = $pendingLeavesQuery->count();
 
         // Scoped unpaid invoices amount
-        $unpaidAmount = \App\Models\Invoice::query()
-            ->whereIn('payment_status', ['unpaid', 'partially_paid'])
-            ->when($companyIds !== null, fn($q) => $q->whereIn('company_id', $companyIds))
-            ->when($authBranchId, fn($q) => $q->where('branch_id', $authBranchId))
-            ->sum('remaining_amount');
+        $unpaidQuery = Invoice::query()
+            ->whereIn('payment_status', ['unpaid', 'partially_paid']);
+        $this->applyCompanyScope($unpaidQuery, 'company_id', 'view_any_invoice');
+        $this->applyBranchScope($unpaidQuery, null);
+        $unpaidAmount = $unpaidQuery->sum('remaining_amount');
 
         return [
             [
@@ -77,7 +73,7 @@ class UsersReport extends AbstractReport
             ],
             [
                 'title' => __('reports.stats.unpaid_invoices'),
-                'value' => number_format((float) $unpaidAmount, 2) . __('reports.values.currency'),
+                'value' => number_format((float) $unpaidAmount, 2).__('reports.values.currency'),
                 'subtitle' => __('reports.stats.unpaid_invoices_sub'),
                 'icon' => 'heroicon-o-banknotes',
                 'color' => 'red',
@@ -89,7 +85,7 @@ class UsersReport extends AbstractReport
     {
         $query = User::query()
             ->with(['employee.branch'])
-            ->whereNotIn('user_type', [\App\Enums\UserType::SUPER_ADMIN])
+            ->whereNotIn('user_type', [UserType::SUPER_ADMIN])
             ->whereDoesntHave('roles', fn ($q) => $q->where('name', 'Super Admin'));
 
         // Authorization scoping — User → employee → company/branch
@@ -136,18 +132,18 @@ class UsersReport extends AbstractReport
 
     public function formatRow($item, bool $isCsv = false): array
     {
-        $phonePrefix = $isCsv ? "\t" : "";
-        $datePrefix = $isCsv ? "\t" : "";
+        $phonePrefix = $isCsv ? "\t" : '';
+        $datePrefix = $isCsv ? "\t" : '';
 
         return [
             'id' => $item->id,
             'name' => $item->name,
             'email' => $item->email,
-            'phone' => $item->phone ? ($phonePrefix . $item->phone) : '—',
+            'phone' => $item->phone ? ($phonePrefix.$item->phone) : '—',
             'user_type' => $item->user_type instanceof \BackedEnum ? $item->user_type->value : ($item->user_type ?? __('reports.values.user')),
             'branch' => $item->employee?->branch?->name ?? '—',
             'status' => $this->translateStatus($item->status ?? 'active'),
-            'created_at' => $item->created_at ? ($datePrefix . $item->created_at->format('Y-m-d H:i')) : '—',
+            'created_at' => $item->created_at ? ($datePrefix.$item->created_at->format('Y-m-d H:i')) : '—',
         ];
     }
 }

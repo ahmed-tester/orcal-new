@@ -3,12 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\Company;
+use App\Services\CompanyAuthorizationService;
 use App\Services\CompanyFormService;
 use App\Services\HijriDateService;
 use App\Services\Printing\ExportPdfService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
 class CompanyPrintController extends Controller
@@ -50,20 +52,25 @@ class CompanyPrintController extends Controller
      */
     public function statement(Request $request): Response|View
     {
-        $user = auth()->user();
-        $isSuperAdmin = $user?->isSuperAdmin() ?? false;
-        $authorizedCompanyIds = $user ? array_map('intval', CompanyFormService::getAuthorizedCompanyIds($user)) : [];
+        Gate::authorize('viewAny', Company::class);
 
-        if (! $isSuperAdmin && empty($authorizedCompanyIds)) {
+        $user = auth()->user();
+        if (! $user) {
             abort(403);
         }
 
         $query = Company::withCount(['branches', 'employees'])
             ->orderBy('id', 'desc');
 
-        if (! $isSuperAdmin) {
-            $query->whereIn('id', $authorizedCompanyIds);
-        }
+        app(CompanyAuthorizationService::class)->scopeForAbility(
+            $query,
+            $user,
+            'view_any_company',
+            'companies.id',
+            null,
+            null,
+            delegatedByPolicy: true,
+        );
 
         $status = $request->query('status', 'all');
         if (! empty($status) && $status !== 'all') {
@@ -128,17 +135,17 @@ class CompanyPrintController extends Controller
         $rows = $companies->map(function ($c, $i) {
             $statusVal = $c->status instanceof \BackedEnum ? $c->status->value : (string) ($c->status ?? 'active');
             $statusBadge = $statusVal === 'active'
-                ? '<span class="badge badge-success">' . __('organization.companies.print.active') . '</span>'
-                : '<span class="badge badge-danger">' . __('organization.companies.print.inactive') . '</span>';
+                ? '<span class="badge badge-success">'.__('organization.companies.print.active').'</span>'
+                : '<span class="badge badge-danger">'.__('organization.companies.print.inactive').'</span>';
 
             $crText = $c->commercial_registration_number ?? '—';
             if ($c->commercial_registration_expiry) {
-                $crText .= '<br><small>' . $c->commercial_registration_expiry->format('Y-m-d') . '</small>';
+                $crText .= '<br><small>'.$c->commercial_registration_expiry->format('Y-m-d').'</small>';
             }
 
-            $contact = $c->phone ? '📱 ' . $c->phone : '';
+            $contact = $c->phone ? '📱 '.$c->phone : '';
             if ($c->email) {
-                $contact .= ($contact ? '<br>' : '') . '✉️ ' . $c->email;
+                $contact .= ($contact ? '<br>' : '').'✉️ '.$c->email;
             }
             if (empty($contact)) {
                 $contact = '—';
@@ -146,7 +153,7 @@ class CompanyPrintController extends Controller
 
             return [
                 $i + 1,
-                "<strong>{$c->trade_name}</strong>" . ($c->trade_name_en ? "<br><small style=\"color:#64748b;\">{$c->trade_name_en}</small>" : ''),
+                "<strong>{$c->trade_name}</strong>".($c->trade_name_en ? "<br><small style=\"color:#64748b;\">{$c->trade_name_en}</small>" : ''),
                 $c->company_number ?? '—',
                 $crText,
                 $contact,
@@ -169,7 +176,7 @@ class CompanyPrintController extends Controller
                     __('organization.companies.print.total_employees') => $stats['employees'],
                     __('organization.companies.print.active_companies') => $stats['active'],
                 ],
-                'filename' => 'companies-statement-' . date('Ymd-His'),
+                'filename' => 'companies-statement-'.date('Ymd-His'),
             ]
         );
     }
@@ -184,6 +191,8 @@ class CompanyPrintController extends Controller
         if (! $user) {
             abort(403);
         }
+
+        Gate::authorize('view', $company);
 
         if ($user->isSuperAdmin()) {
             return;

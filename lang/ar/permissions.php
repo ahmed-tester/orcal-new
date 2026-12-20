@@ -173,7 +173,7 @@ return [
     'confirm_service_receipt' => 'تأكيد وعكس سندات قبض الخدمات',
     'disburse_payroll_salary' => 'صرف واعتماد رواتب المسيرات',
     'submit_financial_request' => 'إرسال طلبات اعتماد الرواتب للخزنة',
-    'approve_financial_request' => 'الاعتماد النهائي لطلبات الرواتب (مدير الإدارة)',
+    'approve_violation_transaction' => 'مراجعة طلبات اعتماد صندوق المخالفات',
     'view_financial_request' => 'عرض طلبات اعتماد الرواتب',
     'request_cash_handover' => 'طلب توريد نقد للخزنة',
     'confirm_cash_handover' => 'استلام وتأكيد توريد النقد في الخزنة',

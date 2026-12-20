@@ -12,6 +12,7 @@ use App\Models\ServiceTransaction;
 use App\Models\TaskAssignmentItem;
 use App\Models\UnifiedDeficiencyTask;
 use App\Models\User;
+use App\Services\CompanyAuthorizationService;
 use App\Services\CompanyFormService;
 use App\Services\Tasks\EmployeePerformanceAccessService;
 use App\Services\Tasks\TaskAssignmentSummaryService;
@@ -72,6 +73,14 @@ class CompanyDepartmentPerformanceService
         $user = $user ?? auth()->user();
 
         if ($user && $user->branch_id && ! $user->canAccessAllBranches()) {
+            $managedIds = app(CompanyAuthorizationService::class)->managedCompanyIds($user);
+            if ($managedIds !== []) {
+                $requestedCompanies = array_values(array_filter(array_map('intval', (array) ($filters['company_id'] ?? []))));
+                if ($requestedCompanies !== [] && array_diff($requestedCompanies, $managedIds) === []) {
+                    return filled($filters['branch_id'] ?? null) ? (int) $filters['branch_id'] : null;
+                }
+            }
+
             return (int) $user->branch_id;
         }
 

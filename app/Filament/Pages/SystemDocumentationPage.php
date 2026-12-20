@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Filament\Components\SectionSubNavigationActions;
 use App\Filament\Resources\OfficialLetters\OfficialLetterResource;
 use App\Filament\Resources\Tickets\TicketResource;
+use App\Services\Documentation\PermissionsDocumentationData;
 use App\Services\Panel\SectionNavigationService;
 use BackedEnum;
 use Filament\Navigation\NavigationItem;
@@ -31,19 +32,28 @@ class SystemDocumentationPage extends Page
 
     public ?string $activeSub = null;
 
+    public ?string $permissionsModule = null;
+
     protected $queryString = [
         'activeGroup' => ['except' => 'letters'],
         'activeSub' => ['except' => ''],
+        'permissionsModule' => ['except' => ''],
     ];
 
     public function mount(): void
     {
         $this->activeGroup = request()->query('activeGroup', $this->activeGroup);
         $this->activeSub = request()->query('activeSub', null);
+        $this->permissionsModule = PermissionsDocumentationData::normalizeModule(
+            request()->query('permissionsModule')
+        );
 
         if ($this->activeGroup === 'performance') {
             $this->activeGroup = 'reports';
             $this->activeSub = 'performance';
+            $this->permissionsModule = null;
+        } elseif ($this->activeGroup !== 'permissions') {
+            $this->permissionsModule = null;
         }
     }
 
@@ -52,17 +62,34 @@ class SystemDocumentationPage extends Page
         if ($group === 'performance') {
             $this->activeGroup = 'reports';
             $this->activeSub = 'performance';
+            $this->permissionsModule = null;
 
             return;
         }
 
         $this->activeGroup = $group;
         $this->activeSub = null;
+        $this->permissionsModule = null;
     }
 
     public function setSub(?string $sub): void
     {
         $this->activeSub = $sub;
+    }
+
+    public function openPermissionsGuide(?string $module = null, ?string $anchor = 'sec-permissions-matrix'): void
+    {
+        $normalizedModule = PermissionsDocumentationData::normalizeModule($module);
+
+        $this->activeGroup = 'permissions';
+        $this->activeSub = null;
+        $this->permissionsModule = $normalizedModule;
+
+        $this->dispatch('doc-permissions-set-module', module: $normalizedModule ?? '');
+
+        if ($anchor !== null && $anchor !== '') {
+            $this->dispatch('doc-scroll-to-anchor', anchor: $anchor);
+        }
     }
 
     public function openSearchResult(string $group, ?string $sub = null, ?string $anchor = null): void
@@ -79,6 +106,9 @@ class SystemDocumentationPage extends Page
 
         $this->activeGroup = $group;
         $this->activeSub = ($sub !== null && $sub !== '') ? $sub : null;
+        $this->permissionsModule = null;
+
+        $this->dispatch('doc-permissions-reset-filters');
 
         if ($anchor !== null && $anchor !== '') {
             $this->dispatch('doc-scroll-to-anchor', anchor: $anchor);
@@ -128,6 +158,7 @@ class SystemDocumentationPage extends Page
             'groups' => $groups,
             'activeGroup' => $this->activeGroup,
             'activeSub' => $this->activeSub,
+            'permissionsModule' => $this->permissionsModule,
             'current' => $groups[$this->activeGroup] ?? $groups['letters'],
             'searchIndexUrl' => route('system-documentation.search-index'),
         ];
@@ -275,6 +306,18 @@ class SystemDocumentationPage extends Page
                     ['name' => __('tasks.my_tasks'), 'url' => '/my-tasks'],
                     ['name' => __('navigation.general_reports'), 'url' => '/general-reports'],
                     ['name' => __('navigation.notifications_report'), 'url' => '/notifications-report'],
+                ],
+            ],
+            'permissions' => [
+                'key' => 'permissions',
+                'title' => __('documentation.groups.permissions'),
+                'icon' => 'heroicon-o-shield-check',
+                'has_detailed_guide' => true,
+                'view' => 'filament.pages.documentation.permissions.permissions-guide',
+                'resources' => [
+                    ['name' => __('navigation.roles'), 'url' => '/roles'],
+                    ['name' => __('navigation.departments'), 'url' => '/departments'],
+                    ['name' => __('navigation.companies'), 'url' => '/companies'],
                 ],
             ],
             'system' => [

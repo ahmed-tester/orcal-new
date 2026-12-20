@@ -4,7 +4,7 @@ namespace App\Policies;
 
 use App\Models\PerformanceEscalation;
 use App\Models\User;
-use App\Services\Performance\CompanyDepartmentPerformanceService;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Performance\PerformanceEscalationService;
 
 class PerformanceEscalationPolicy
@@ -38,14 +38,15 @@ class PerformanceEscalationPolicy
     {
         return $escalation->isOpen()
             && $this->view($user, $escalation)
-            && ($user->isSuperAdminOrOwner() || $user->can('resolve_performance_escalation'));
+            && app(CompanyAuthorizationService::class)
+                ->can($user, 'resolve_performance_escalation', $escalation, delegatedByPolicy: true);
     }
 
     private function canAccessCompany(User $user, int $companyId): bool
     {
         return in_array(
             $companyId,
-            CompanyDepartmentPerformanceService::getAuthorizedCompanyIds($user),
+            PerformanceEscalationService::authorizedEscalationCompanyIds($user),
             true,
         );
     }

@@ -903,6 +903,7 @@
 </style>
 
 <div class="carnet-wrapper">
+    @include('filament.pages.documentation.permissions.section-link', ['group' => 'contracts', 'sub' => $activeSub ?? null])
 
     @if(empty($activeSub) || !in_array($activeSub, ['sales-contracts', 'sales', 'contracts', 'offers', 'invoices', 'customers', 'services']))
         <!-- ==========================================================================

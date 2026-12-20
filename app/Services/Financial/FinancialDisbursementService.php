@@ -7,7 +7,6 @@ use App\Enums\FinancialDisbursementStatus;
 use App\Enums\FinancialDisbursementType;
 use App\Models\FinancialDisbursement;
 use App\Models\FinancialDisbursementPayment;
-
 use App\Models\ServiceTransaction;
 use App\Models\TreasuryTransaction;
 use App\Models\User;
@@ -408,8 +407,12 @@ class FinancialDisbursementService
         return $payment->refresh();
     }
 
-    public static function reversePayment(FinancialDisbursementPayment $payment, string $reason, ?User $user = null): FinancialDisbursementPayment
-    {
+    public static function reversePayment(
+        FinancialDisbursementPayment $payment,
+        string $reason,
+        ?User $user = null,
+        bool $suppressSideEffects = false,
+    ): FinancialDisbursementPayment {
         $disbursement = $payment->disbursement()->firstOrFail();
         $transaction = static::sourceTransaction($disbursement);
         $user = $user ?? auth()->user();
@@ -464,7 +467,7 @@ class FinancialDisbursementService
 
         $refreshedPayment = $payment->refresh();
 
-        if ($reversed) {
+        if ($reversed && ! $suppressSideEffects) {
             ServiceFinancialWorkflowService::sync($transaction);
             OperationsReconciliationService::reconcile($transaction);
 
@@ -495,8 +498,12 @@ class FinancialDisbursementService
         return $refreshedPayment;
     }
 
-    public static function reverseDirect(FinancialDisbursement $disbursement, string $reason, ?User $user = null): FinancialDisbursement
-    {
+    public static function reverseDirect(
+        FinancialDisbursement $disbursement,
+        string $reason,
+        ?User $user = null,
+        bool $suppressSideEffects = false,
+    ): FinancialDisbursement {
         $transaction = static::sourceTransaction($disbursement);
         $user = $user ?? auth()->user();
         $user = ServiceFinancialWorkflowService::authorize($transaction, 'reverse_financial_transaction', $user);
@@ -522,7 +529,7 @@ class FinancialDisbursementService
                 ]);
             }
 
-            FinancialTreasuryService::post(
+            $reversal = FinancialTreasuryService::post(
                 companyId: (int) $locked->company_id,
                 direction: FinancialCashDirection::INCOMING,
                 amount: (float) $locked->amount,
@@ -538,6 +545,7 @@ class FinancialDisbursementService
             $meta['reversed_at'] = now()->toDateTimeString();
             $meta['reversed_by'] = $user?->id ?? auth()->id();
             $meta['reversal_reason'] = $reason;
+            $meta['reversal_treasury_transaction_id'] = $reversal->id;
 
             $locked->update(['metadata' => $meta]);
             $reversed = true;
@@ -545,7 +553,7 @@ class FinancialDisbursementService
 
         $refreshedDisbursement = $disbursement->refresh();
 
-        if ($reversed) {
+        if ($reversed && ! $suppressSideEffects) {
             ServiceFinancialWorkflowService::sync($transaction);
             OperationsReconciliationService::reconcile($transaction);
 
@@ -561,6 +569,57 @@ class FinancialDisbursementService
         }
 
         return $refreshedDisbursement;
+    }
+
+    /**
+     * Close an open employee personal claim after all reimbursement payments have been reversed.
+     */
+    public static function cancelClaim(
+        FinancialDisbursement $disbursement,
+        string $reason,
+        ?User $user = null,
+    ): FinancialDisbursement {
+        $transaction = static::sourceTransaction($disbursement);
+        $user = $user ?? auth()->user();
+        $user = ServiceFinancialWorkflowService::authorize($transaction, 'reverse_financial_transaction', $user);
+
+        if (trim($reason) === '') {
+            throw ValidationException::withMessages([
+                'reason' => __('financial.errors.reversal_reason_required'),
+            ]);
+        }
+
+        return DB::transaction(function () use ($disbursement, $reason, $user): FinancialDisbursement {
+            $locked = FinancialDisbursement::whereKey($disbursement->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status === FinancialDisbursementStatus::CANCELLED) {
+                return $locked;
+            }
+
+            if ($locked->disbursement_type !== FinancialDisbursementType::EMPLOYEE_PERSONAL) {
+                throw ValidationException::withMessages([
+                    'disbursement' => __('financial.errors.only_personal_claims_can_be_reimbursed'),
+                ]);
+            }
+
+            if ($locked->reimbursedTotal() > 0.009) {
+                throw ValidationException::withMessages([
+                    'status' => __('financial.errors.cannot_cancel_reimbursed_claim'),
+                ]);
+            }
+
+            $meta = $locked->metadata ?? [];
+            $meta['cancelled_at'] = now()->toDateTimeString();
+            $meta['cancelled_by'] = $user?->id ?? auth()->id();
+            $meta['cancellation_reason'] = $reason;
+
+            $locked->update([
+                'status' => FinancialDisbursementStatus::CANCELLED->value,
+                'metadata' => $meta,
+            ]);
+
+            return $locked->refresh();
+        });
     }
 
     /**
@@ -608,7 +667,15 @@ class FinancialDisbursementService
             ]);
         }
 
-        return ServiceTransaction::findOrFail($disbursement->source_id);
+        $transaction = ServiceTransaction::find($disbursement->source_id);
+
+        if (! $transaction) {
+            throw ValidationException::withMessages([
+                'source_id' => __('financial.errors.source_transaction_deleted'),
+            ]);
+        }
+
+        return $transaction;
     }
 
     /**

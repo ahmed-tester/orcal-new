@@ -28,7 +28,8 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Models\Violation;
 use App\Notifications\BaseSystemNotification;
-use App\Services\Payroll\PayrollApprovalScopeService;
+use App\Services\CompanyAuthorizationService;
+use App\Services\Financial\Approvals\ApprovalWorkflowService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Notification;
@@ -137,12 +138,12 @@ class NotificationDispatcher
 
         if (($notification->context['routing_mode'] ?? null) === 'financial_approval' && $notifiable instanceof User) {
             $request = $notification->recordId ? FinancialApprovalRequest::find($notification->recordId) : null;
-            if (! $request || ! PayrollApprovalScopeService::canViewRequest($notifiable, $request)) {
+            if (! $request || ! ApprovalWorkflowService::canViewRequest($notifiable, $request)) {
                 return null;
             }
 
             try {
-                return FinancialApprovalRequestResource::getUrl('index');
+                return FinancialApprovalRequestResource::getUrl('view', ['record' => $request]);
             } catch (\Throwable) {
                 return null;
             }
@@ -159,7 +160,7 @@ class NotificationDispatcher
         if ($notification->recordType === CashHandover::class) {
             if ($notification->eventKey === 'ServiceFinancialHandoverRequested') {
                 if ($notifiable->isSuperAdmin()
-                    || $notifiable->isOwner()
+                    || app(CompanyAuthorizationService::class)->hasAnyManagedCompany($notifiable)
                     || $notifiable->hasAnyPermission(['confirm_cash_handover', 'view_any_treasury_transaction'])) {
                     try {
                         return TreasuryTransactionResource::getUrl('index');
@@ -247,11 +248,13 @@ class NotificationDispatcher
     public static function serviceTransactionUrlForUser(ServiceTransaction $transaction, User $user): ?string
     {
         try {
-            if ($user->isSuperAdmin() || $user->isOwner() || $user->hasAnyPermission(['update_service_transaction'])) {
+            $gate = Gate::forUser($user);
+
+            if ($gate->allows('update', $transaction)) {
                 return ServiceTransactionResource::getUrl('edit', ['record' => $transaction]);
             }
 
-            if ($user->hasAnyPermission(['view_any_service_transaction'])) {
+            if ($gate->allows('view', $transaction)) {
                 return ServiceTransactionResource::getUrl('view', ['record' => $transaction]);
             }
         } catch (\Throwable) {

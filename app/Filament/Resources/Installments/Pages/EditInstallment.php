@@ -13,7 +13,11 @@ class EditInstallment extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            DeleteAction::make(),
+            DeleteAction::make()
+                ->visible(fn (): bool => $this->record->financial_approval_request_id === null
+                    && $this->record->treasury_transaction_id === null
+                    && ! $this->record->payments()->exists()
+                    && ! $this->record->approvalRequests()->exists()),
         ];
     }
 }

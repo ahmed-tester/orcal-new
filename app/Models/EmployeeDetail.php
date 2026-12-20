@@ -2,11 +2,16 @@
 
 namespace App\Models;
 
+use App\Enums\Gender;
+use App\Enums\MaritalStatus;
+use App\Observers\CompanyAuthorizationCacheObserver;
 use App\Traits\HasHijriDates;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+#[ObservedBy(CompanyAuthorizationCacheObserver::class)]
 class EmployeeDetail extends Model
 {
     use HasFactory, HasHijriDates;
@@ -60,8 +65,8 @@ class EmployeeDetail extends Model
             'work_permit_expiry' => 'date',
             'last_leave_return_date' => 'date',
             'passport_expiry' => 'date',
-            'gender' => \App\Enums\Gender::class,
-            'marital_status' => \App\Enums\MaritalStatus::class,
+            'gender' => Gender::class,
+            'marital_status' => MaritalStatus::class,
             'metadata' => 'array',
         ];
     }

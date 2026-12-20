@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\Faq;
 use App\Models\User;
+use App\Services\CompanyAuthorizationService;
 
 class FaqPolicy
 {
@@ -14,7 +15,7 @@ class FaqPolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->can('view_any_faq');
+        return app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'view_any_faq');
     }
 
     /**
@@ -22,7 +23,7 @@ class FaqPolicy
      */
     public function view(User $user, Faq $faq): bool
     {
-        return $user->can('view_any_faq');
+        return app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'view_any_faq');
     }
 
     /**
@@ -30,7 +31,7 @@ class FaqPolicy
      */
     public function create(User $user): bool
     {
-        return $user->can('create_faq');
+        return app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'create_faq');
     }
 
     /**
@@ -38,7 +39,7 @@ class FaqPolicy
      */
     public function update(User $user, Faq $faq): bool
     {
-        return $user->can('update_faq');
+        return app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'update_faq');
     }
 
     /**
@@ -46,7 +47,7 @@ class FaqPolicy
      */
     public function delete(User $user, Faq $faq): bool
     {
-        return $user->can('delete_faq');
+        return app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'delete_faq');
     }
 
     /**
@@ -54,6 +55,6 @@ class FaqPolicy
      */
     public function deleteAny(User $user): bool
     {
-        return $user->can('delete_faq');
+        return app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'delete_faq');
     }
 }

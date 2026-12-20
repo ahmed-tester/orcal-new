@@ -7,7 +7,8 @@ use App\Filament\Resources\PayrollRecords\PayrollRecordResource;
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\Guarantor;
-use App\Services\CompanyFormService;
+use App\Services\CompanyAccessScopeService;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Payroll\PayrollSheetService;
 use Carbon\Carbon;
 use Filament\Actions\CreateAction;
@@ -15,6 +16,7 @@ use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -134,18 +136,18 @@ class ListPayrollRecords extends ListRecords
         }
 
         $requestedCompanyId = (int) request()->query('company_id');
-        $user = auth()->user();
-        $authorizedCompanyIds = $user ? CompanyFormService::getAuthorizedCompanyIds($user) : [];
+        $authorizedCompanyIds = $this->scopedPayrollCompaniesQuery()
+            ->pluck('id')
+            ->map(static fn ($id): int => (int) $id)
+            ->all();
 
-        if ($requestedCompanyId > 0 && (empty($authorizedCompanyIds) || in_array($requestedCompanyId, $authorizedCompanyIds))) {
+        if ($requestedCompanyId > 0 && in_array($requestedCompanyId, $authorizedCompanyIds, true)) {
             $this->selectedCompanyId = $requestedCompanyId;
             $this->selectedCompanyIds = [(string) $requestedCompanyId];
-        } else {
-            $firstCompanyId = ! empty($authorizedCompanyIds) ? reset($authorizedCompanyIds) : Company::value('id');
-            if ($firstCompanyId) {
-                $this->selectedCompanyId = $firstCompanyId;
-                $this->selectedCompanyIds = [(string) $firstCompanyId];
-            }
+        } elseif ($authorizedCompanyIds !== []) {
+            $firstCompanyId = reset($authorizedCompanyIds);
+            $this->selectedCompanyId = $firstCompanyId;
+            $this->selectedCompanyIds = [(string) $firstCompanyId];
         }
 
         $firstGuarantor = Guarantor::where('status', 'active')->first();
@@ -170,16 +172,7 @@ class ListPayrollRecords extends ListRecords
                 Select::make('selectedCompanyIds')
                     ->hiddenLabel()
                     ->placeholder(__('finance.payroll_records.sheet.search_companies_placeholder'))
-                    ->options(function () {
-                        $user = auth()->user();
-                        $query = Company::orderBy('trade_name');
-                        if ($user && ! $user->isSuperAdmin()) {
-                            $authorized = CompanyFormService::getAuthorizedCompanyIds($user);
-                            $query->whereIn('id', ! empty($authorized) ? $authorized : [0]);
-                        }
-
-                        return $query->pluck('trade_name', 'id');
-                    })
+                    ->options(fn () => $this->scopedPayrollCompaniesQuery()->pluck('trade_name', 'id'))
                     ->multiple()
                     ->searchable()
                     ->preload()
@@ -426,16 +419,45 @@ class ListPayrollRecords extends ListRecords
         $this->pageViewTab = $tab;
     }
 
-    public function getCompaniesProperty(): Collection
+    protected function scopedPayrollCompaniesQuery(): Builder
     {
         $user = auth()->user();
-        $query = Company::orderBy('trade_name');
-        if ($user && ! $user->isSuperAdmin()) {
-            $authorized = CompanyFormService::getAuthorizedCompanyIds($user);
-            $query->whereIn('id', ! empty($authorized) ? $authorized : [0]);
+        $query = Company::query()->orderBy('trade_name');
+
+        if (! $user) {
+            return $query->whereRaw('1 = 0');
         }
 
-        return $query->get(['id', 'trade_name']);
+        return app(CompanyAuthorizationService::class)->scopeForAbility($query, $user, 'view_any_payroll_record');
+    }
+
+    /**
+     * @return list<int>
+     */
+    protected function resolveActiveSheetCompanyIds(): array
+    {
+        if ($this->filterMode === 'single_company') {
+            return is_numeric($this->selectedCompanyId) && (int) $this->selectedCompanyId > 0
+                ? [(int) $this->selectedCompanyId]
+                : [];
+        }
+
+        if ($this->filterMode === 'multiple_companies') {
+            return array_values(array_unique(array_filter(
+                array_map('intval', $this->selectedCompanyIds),
+                static fn (int $id): bool => $id > 0,
+            )));
+        }
+
+        return array_values(array_unique(array_filter(
+            array_map(static fn (array $row): int => (int) ($row['company_id'] ?? 0), $this->employeeRows),
+            static fn (int $id): bool => $id > 0,
+        )));
+    }
+
+    public function getCompaniesProperty(): Collection
+    {
+        return $this->scopedPayrollCompaniesQuery()->get(['id', 'trade_name']);
     }
 
     public function getGuarantorsProperty(): Collection
@@ -450,6 +472,7 @@ class ListPayrollRecords extends ListRecords
     public function getCompanyEmployeesProperty(): Collection
     {
         $query = Employee::query()->where('status', 'active')->with('user');
+        CompanyAccessScopeService::apply($query, 'view_any_payroll_record');
 
         if ($this->nationalityScope === 'foreign') {
             $query->foreign();
@@ -693,9 +716,7 @@ class ListPayrollRecords extends ListRecords
             operationType: $this->operationType,
             payrollMonth: $this->payrollMonth,
             attemptKey: $this->sheetAttemptKey,
-            collectorEmployeeId: $this->operationType === 'collection'
-                && (auth()->user()?->isSuperAdminOrOwner() ?? false)
-                && $this->collectionCollectorEmployeeId
+            collectorEmployeeId: $this->canSelectCollectionCollector && $this->collectionCollectorEmployeeId
                 ? (int) $this->collectionCollectorEmployeeId
                 : null,
         );
@@ -748,13 +769,39 @@ class ListPayrollRecords extends ListRecords
         $this->loadSheet();
     }
 
+    public function getCanSelectCollectionCollectorProperty(): bool
+    {
+        $user = auth()->user();
+        if ($this->operationType !== 'collection' || ! $user) {
+            return false;
+        }
+
+        if ($user->isSuperAdmin()) {
+            return true;
+        }
+
+        $activeCompanyIds = $this->resolveActiveSheetCompanyIds();
+        if ($activeCompanyIds === []) {
+            return false;
+        }
+
+        $auth = app(CompanyAuthorizationService::class);
+        foreach ($activeCompanyIds as $companyId) {
+            if ($auth->managesCompany($user, $companyId)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
      * @return array<int, string>
      */
     public function getCollectionCollectorOptionsProperty(): array
     {
         $user = auth()->user();
-        if (! $user || ! $user->isSuperAdminOrOwner()) {
+        if (! $user || ! $this->canSelectCollectionCollector) {
             return [];
         }
 
@@ -763,8 +810,8 @@ class ListPayrollRecords extends ListRecords
             ->with('user');
 
         if (! $user->isSuperAdmin()) {
-            $authorizedIds = CompanyFormService::getAuthorizedCompanyIds($user);
-            $query->whereIn('company_id', ! empty($authorizedIds) ? $authorizedIds : [0]);
+            $managedIds = app(CompanyAuthorizationService::class)->managedCompanyIds($user);
+            $query->whereIn('company_id', $managedIds !== [] ? $managedIds : [0]);
         }
 
         if ($this->filterMode === 'single_company' && $this->selectedCompanyId) {

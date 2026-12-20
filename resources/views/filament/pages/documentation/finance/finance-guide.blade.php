@@ -1106,6 +1106,7 @@
 </style>
 
 <div class="carnet-wrapper">
+    @include('filament.pages.documentation.permissions.section-link', ['group' => 'finance', 'sub' => $activeSub ?? null])
 
     @if(empty($activeSub) || !in_array($activeSub, ['payroll', 'payroll-records', 'collection-payroll', 'treasury', 'treasury-transactions', 'installments', 'installment-payments', 'rewards', 'asset-funds', 'asset_funds', 'asset-fund-vouchers', 'asset-fund-statement']))
         <!-- ==========================================================================
@@ -2766,7 +2767,7 @@
                                 <span class="carnet-field-badge badge-req">تحديث فوري</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>بمجرد حفظ سند السداد يُجمع المبلغ فوراً ضمن المسدد ويُخصم من المتبقي في القسط الأصلي (وفي القسط المجدول إن كان مرتبطاً به).</p>
+                                <p>{{ __('direct_cash.legacy') }}</p>
                             </div>
                         </div>
 
@@ -2777,20 +2778,20 @@
                             </div>
                             <div class="carnet-field-body">
                                 <p>
-                                    <strong>نقدي:</strong> يرتبط بحركة خزينة واردة.<br>
-                                    <strong>خصم من الراتب:</strong> يرتبط بسجل مسير راتب محدد.<br>
-                                    <strong>تحويل بنكي:</strong> لتوثيق التحويلات البنكية.
+                                    {{ __('direct_cash.help') }}<br>
+                                    {{ __('direct_cash.manager') }}<br>
+                                    {{ __('direct_cash.bank') }}
                                 </p>
                             </div>
                         </div>
 
                         <div class="carnet-field-card">
                             <div class="carnet-field-header">
-                                <span class="carnet-field-code">حالة الاعتماد الإداري</span>
+                                <span class="carnet-field-code">{{ __('direct_cash.review') }}</span>
                                 <span class="carnet-field-badge badge-doc">صلاحيات محددة</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>يبدأ السند بحالة «غير معتمد» ويمكن اعتماده أو إلغاء اعتماده من الجدول لمن يملك الصلاحية، مع ملاحظة أن الرصيد المتبقي يتحدث فور الحفظ.</p>
+                                <p>{{ __('direct_cash.step4') }}</p>
                             </div>
                         </div>
 
@@ -2800,7 +2801,7 @@
                                 <span class="carnet-field-badge badge-calc">توليد آلي</span>
                             </div>
                             <div class="carnet-field-body">
-                                <p>يُولد رقم السند التسلسلي تلقائياً عند الحفظ ويُعبأ تاريخ السداد بتاريخ اليوم افتراضياً مع دعم التاريخ الهجري والميلادي.</p>
+                                <p>{{ __('direct_cash.voucher') }}</p>
                             </div>
                         </div>
 
@@ -2832,14 +2833,14 @@
                             <span class="carnet-step-number" style="background: #d97706;">3</span>
                             <div class="carnet-step-content">
                                 <h3>تسجيل دفعات السداد من شاشة السداد</h3>
-                                <p>سجّل كل دفعة عبر شاشة سداد الأقساط مع تحديد المصدر (نقدي، خصم راتب، أو تحويل بنكي) وطباعة السند.</p>
+                                <p>{{ __('direct_cash.step2') }}</p>
                             </div>
                         </div>
                         <div class="carnet-step-card">
                             <span class="carnet-step-number" style="background: #d97706;">4</span>
                             <div class="carnet-step-content">
-                                <h3>الاعتماد الإداري والإقفال التلقائي</h3>
-                                <p>راجع السند واعتمده من جدول السداد، وعند وصول المتبقي إلى صفر يتحول القسط تلقائياً إلى «مكتمل المسدد».</p>
+                                <h3>{{ __('direct_cash.review') }}</h3>
+                                <p>{{ __('direct_cash.step4') }}</p>
                             </div>
                         </div>
                     </div>
@@ -2871,7 +2872,7 @@
                             <span>🧾</span>
                             <div>
                                 <strong>تطابق مصدر السداد:</strong>
-                                احرص على اختيار المصدر الصحيح في سند السداد (نقدي مع ربط الخزينة، أو خصم راتب، أو تحويل بنكي) لتطابق التقارير.
+                                {{ __('direct_cash.rule') }}
                             </div>
                         </div>
                     </div>
@@ -2887,8 +2888,8 @@
                         <div class="carnet-tip-item" style="border-color: #64748b; background: #f8fafc; color: #334155;">
                             <span>🔕</span>
                             <div>
-                                <strong>عدم وجود إشعارات تلقائية حالياً:</strong>
-                                عند إنشاء قسط أو سلفة، أو حلول موعد الاستحقاق، أو تسجيل سند سداد أو اعتماده، لا يُرسل النظام إشعارات تلقائية للمستخدمين؛ وتُستخدم حقول «موظف التنبيه» و«ملاحظات التنبيه» كبيانات مرجعية داخل السجل وتُتابع الأقساط من شاشات الملخص والسجل.
+                                <strong>{{ __('direct_cash.alerts') }}</strong>
+                                {{ __('direct_cash.alert_body') }}
                             </div>
                         </div>
                     </div>
@@ -2908,7 +2909,7 @@
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                لا، السلف والأقساط مفصولة حالياً عن احتساب مسيرات الرواتب، ويتم سدادها عبر شاشة «سداد الأقساط» (سواءً نقدياً أو بتحويل بنكي أو بربط سند بمسير راتب).
+                                {{ __('direct_cash.methods') }}
                             </div>
                         </details>
 
@@ -2918,7 +2919,7 @@
                                 <span>▼</span>
                             </summary>
                             <div class="carnet-faq-body">
-                                يتأثر المبلغ المسدد والمتبقي فوراً بمجرد حفظ سند السداد في شاشة سداد الأقساط، حتى قبل الضغط على زر الاعتماد الإداري في الجدول.
+                                {{ __('direct_cash.legacy') }}
                             </div>
                         </details>
 

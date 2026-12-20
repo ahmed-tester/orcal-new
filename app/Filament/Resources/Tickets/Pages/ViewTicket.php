@@ -4,8 +4,8 @@ namespace App\Filament\Resources\Tickets\Pages;
 
 use App\Enums\TicketStatus;
 use App\Filament\Resources\Tickets\TicketResource;
+use App\Models\Ticket;
 use App\Models\TicketMessage;
-use App\Models\User;
 use App\Services\Notifications\TicketNotificationService;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
@@ -13,6 +13,7 @@ use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Illuminate\Auth\Access\AuthorizationException;
 
 class ViewTicket extends ViewRecord implements HasForms
 {
@@ -23,30 +24,29 @@ class ViewTicket extends ViewRecord implements HasForms
     protected string $view = 'filament.resources.tickets.pages.view-ticket';
 
     public ?string $replyMessage = '';
+
     public array $replyAttachments = [];
+
     public bool $isInternalNote = false;
+
     public ?string $newStatus = null;
 
-    public function mount(int | string $record): void
+    protected function canManageCurrentTicket(bool $fresh = false): bool
+    {
+        return $this->record instanceof Ticket && $this->record->canBeManagedBy(auth()->user(), $fresh);
+    }
+
+    public function mount(int|string $record): void
     {
         parent::mount($record);
 
-        $user = auth()->user();
-        $isManager = $user && ($user->isSuperAdminOrOwner() || $user->can('manage_tickets'));
-
-        // Default next status suggestion
-        if ($isManager) {
-            $this->newStatus = TicketStatus::WAITING_USER_REPLY->value;
-        } else {
-            $this->newStatus = TicketStatus::IN_PROGRESS->value;
-        }
+        $this->newStatus = $this->canManageCurrentTicket()
+            ? TicketStatus::WAITING_USER_REPLY->value
+            : TicketStatus::IN_PROGRESS->value;
     }
 
     protected function getHeaderActions(): array
     {
-        $user = auth()->user();
-        $isManager = $user && ($user->isSuperAdminOrOwner() || $user->can('manage_tickets'));
-
         return [
             /*
             Action::make('assign_to_me')
@@ -75,9 +75,13 @@ class ViewTicket extends ViewRecord implements HasForms
                 ->label(__('tickets.actions.resolve_ticket'))
                 ->icon('heroicon-m-check-badge')
                 ->color('success')
-                ->visible(fn () => $isManager && $this->record->status !== TicketStatus::RESOLVED && $this->record->status !== TicketStatus::CLOSED)
+                ->visible(fn () => $this->canManageCurrentTicket() && $this->record->status !== TicketStatus::RESOLVED && $this->record->status !== TicketStatus::CLOSED)
                 ->requiresConfirmation()
                 ->action(function () {
+                    if (! $this->canManageCurrentTicket(fresh: true)) {
+                        throw new AuthorizationException(__('financial.errors.unauthorized_action'));
+                    }
+
                     $this->record->update([
                         'status' => TicketStatus::RESOLVED,
                         'resolved_at' => now(),
@@ -95,9 +99,13 @@ class ViewTicket extends ViewRecord implements HasForms
                 ->label(__('tickets.actions.close_ticket'))
                 ->icon('heroicon-m-lock-closed')
                 ->color('gray')
-                ->visible(fn () => ($isManager || $this->record->user_id === auth()->id()) && $this->record->status !== TicketStatus::CLOSED)
+                ->visible(fn () => ($this->canManageCurrentTicket() || (int) $this->record->user_id === (int) auth()->id()) && $this->record->status !== TicketStatus::CLOSED)
                 ->requiresConfirmation()
                 ->action(function () {
+                    if (! $this->canManageCurrentTicket(fresh: true) && (int) $this->record->user_id !== (int) auth()->id()) {
+                        throw new AuthorizationException(__('financial.errors.unauthorized_action'));
+                    }
+
                     $this->record->update([
                         'status' => TicketStatus::CLOSED,
                         'closed_at' => now(),
@@ -118,6 +126,10 @@ class ViewTicket extends ViewRecord implements HasForms
                 ->visible(fn () => $this->record->status === TicketStatus::CLOSED || $this->record->status === TicketStatus::RESOLVED)
                 ->requiresConfirmation()
                 ->action(function () {
+                    if (! $this->canManageCurrentTicket(fresh: true) && (int) $this->record->user_id !== (int) auth()->id()) {
+                        throw new AuthorizationException(__('financial.errors.unauthorized_action'));
+                    }
+
                     $this->record->update([
                         'status' => TicketStatus::OPEN,
                         'closed_at' => null,
@@ -133,7 +145,7 @@ class ViewTicket extends ViewRecord implements HasForms
                 }),
 
             EditAction::make()
-                ->visible(fn () => $isManager),
+                ->visible(fn () => $this->canManageCurrentTicket()),
         ];
     }
 
@@ -143,8 +155,12 @@ class ViewTicket extends ViewRecord implements HasForms
             'replyMessage' => ['required', 'string', 'min:2'],
         ]);
 
-        $user = auth()->user();
-        $isManager = $user && ($user->isSuperAdminOrOwner() || $user->can('manage_tickets'));
+        $user = auth()->user() ?? throw new AuthorizationException;
+        $isManager = $this->canManageCurrentTicket(fresh: true);
+
+        if (! $isManager && (int) $this->record->user_id !== (int) $user->id) {
+            throw new AuthorizationException(__('financial.errors.unauthorized_action'));
+        }
 
         $message = TicketMessage::create([
             'ticket_id' => $this->record->id,
@@ -155,9 +171,13 @@ class ViewTicket extends ViewRecord implements HasForms
         ]);
 
         // Auto update status if selected
-        if (!empty($this->newStatus)) {
+        if (! empty($this->newStatus)) {
             $newStatusEnum = TicketStatus::tryFrom($this->newStatus);
-            if ($newStatusEnum && $newStatusEnum !== $this->record->status) {
+            $canApplyStatus = $newStatusEnum
+                && $newStatusEnum !== $this->record->status
+                && ($isManager || $newStatusEnum !== TicketStatus::RESOLVED);
+
+            if ($canApplyStatus) {
                 $updateData = ['status' => $newStatusEnum];
                 if ($newStatusEnum === TicketStatus::RESOLVED) {
                     $updateData['resolved_at'] = now();

@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Leaves\Schemas;
 use App\Enums\GeneralStatus;
 use App\Enums\LeaveStatus;
 use App\Filament\Resources\LeaveTypes\Schemas\LeaveTypeForm;
+use App\Models\Employee;
 use App\Models\Setting;
 use App\Services\Employees\EmployeeSelectionService;
 use App\Services\Leaves\LeaveBalanceService;
@@ -23,6 +24,19 @@ use Illuminate\Support\HtmlString;
 
 class LeaveForm
 {
+    private static function canOverrideBalanceForEmployee(mixed $employeeId): bool
+    {
+        $employee = is_numeric($employeeId)
+            ? Employee::query()->select(['id', 'company_id', 'branch_id'])->find((int) $employeeId)
+            : null;
+
+        return LeaveBalanceService::canUserOverrideLeaveBalance(
+            auth()->user(),
+            $employee?->company_id ? (int) $employee->company_id : null,
+            $employee?->branch_id ? (int) $employee->branch_id : null,
+        );
+    }
+
     public static function configure(Schema $schema): Schema
     {
         return $schema
@@ -117,7 +131,7 @@ class LeaveForm
                                     $typeId = $get('leave_type_id');
                                     if ($empId && $value) {
                                         $calc = LeaveBalanceService::calculateBalance($empId, $typeId, $record?->id);
-                                        if ($value > $calc['available_days'] && ! LeaveBalanceService::canUserOverrideLeaveBalance()) {
+                                        if ($value > $calc['available_days'] && ! static::canOverrideBalanceForEmployee($empId)) {
                                             $fail(__('leaves.validation.balance_exceeded_no_override', [
                                                 'days' => $value,
                                                 'available' => $calc['available_days'],
@@ -135,7 +149,7 @@ class LeaveForm
                                 }
                                 $calc = LeaveBalanceService::calculateBalance($empId, $typeId, $record?->id);
                                 if ($days > $calc['available_days']) {
-                                    if (LeaveBalanceService::canUserOverrideLeaveBalance()) {
+                                    if (static::canOverrideBalanceForEmployee($empId)) {
                                         $msg = __('leaves.notifications.manager_override_warning', [
                                             'days' => $days,
                                             'available' => $calc['available_days'],

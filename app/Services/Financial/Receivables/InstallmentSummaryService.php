@@ -4,6 +4,7 @@ namespace App\Services\Financial\Receivables;
 
 use App\Models\Installment;
 use App\Models\InstallmentPayment;
+use App\Services\CompanyAccessScopeService;
 use App\Services\Panel\FilterBarService;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -256,31 +257,7 @@ class InstallmentSummaryService
      */
     protected static function applyAccessScope(Builder $query): Builder
     {
-        $user = auth()->user();
-
-        if (! $user || $user->isSuperAdmin()) {
-            return $query;
-        }
-
-        if ($user->isOwner()) {
-            $accessibleIds = $user->getAccessibleCompanyIds();
-
-            return ! empty($accessibleIds)
-                ? $query->whereIn('company_id', $accessibleIds)
-                : $query->whereRaw('1 = 0');
-        }
-
-        if ($user->branch_id && ! $user->canAccessAllBranches()) {
-            return $query->whereHas('employee', fn (Builder $q) => $q->where('branch_id', $user->branch_id));
-        }
-
-        $accessibleIds = $user->getAccessibleCompanyIds();
-
-        if (! empty($accessibleIds)) {
-            $query->whereIn('company_id', $accessibleIds);
-        }
-
-        return $query;
+        return CompanyAccessScopeService::apply($query, ['view_any_installment']);
     }
 
     protected static function applyFilters(Builder $query, array $filters): Builder

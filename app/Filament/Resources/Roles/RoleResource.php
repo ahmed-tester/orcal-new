@@ -44,7 +44,14 @@ class RoleResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return auth()->user()?->can('view_any_role') ?? false;
+        $user = auth()->user();
+
+        if (! $user) {
+            return false;
+        }
+
+        return $user->isSuperAdmin()
+            || app(\App\Services\CompanyAuthorizationService::class)->hasExplicitPermission($user, 'view_any_role');
     }
 
     public static function form(Schema $schema): Schema

@@ -6,7 +6,6 @@ use App\Enums\FinancialHandoverStatus;
 use App\Enums\FinancialPaymentMethod;
 use App\Enums\FinancialReceiptStatus;
 use App\Enums\OperationWorkflowStatus;
-
 use App\Models\CashHandover;
 use App\Models\FinancialReceipt;
 use App\Models\ServiceTransaction;
@@ -14,6 +13,7 @@ use App\Models\UnifiedBatchDeposit;
 use App\Models\UnifiedBatchDepositItem;
 use App\Models\UnifiedSuspenseAmount;
 use App\Models\User;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Financial\CashHandoverService;
 use App\Services\Financial\FinancialReceiptService;
 use App\Services\ServiceTransactions\FinancialSummaryService;
@@ -115,13 +115,7 @@ class OperationsSettlementService
             return false;
         }
 
-        // Super Admin or Owner has complete override
-        if (method_exists($user, 'isSuperAdminOrOwner') && $user->isSuperAdminOrOwner()) {
-            return true;
-        }
-
-        // Only Operations Manager / Supervisor with escalation authority
-        if ($user->can('resolve_service_escalation')) {
+        if (app(CompanyAuthorizationService::class)->can($user, 'resolve_service_escalation', $transaction)) {
             return true;
         }
 
@@ -217,12 +211,17 @@ class OperationsSettlementService
             $tx = ServiceTransaction::where('id', $transaction->id)->lockForUpdate()->firstOrFail();
 
             $user = auth()->user();
-            if ($user && ! (method_exists($user, 'isSuperAdminOrOwner') && $user->isSuperAdminOrOwner())) {
-                $requesterId = (int) ($tx->metadata['approval_requested_by'] ?? 0);
-                if ($requesterId && $requesterId === $user->id) {
-                    throw ValidationException::withMessages([
-                        'approval_note' => __('services_tracking.disbursement.cannot_self_approve'),
-                    ]);
+            if ($user) {
+                $auth = app(CompanyAuthorizationService::class);
+                $auth->authorize($user, 'approve_self_paid_disbursement', $tx);
+
+                if (! ($user->isSuperAdmin() || $auth->managesCompany($user, $tx->company_id ? (int) $tx->company_id : null, fresh: true))) {
+                    $requesterId = (int) ($tx->metadata['approval_requested_by'] ?? 0);
+                    if ($requesterId && $requesterId === $user->id) {
+                        throw ValidationException::withMessages([
+                            'approval_note' => __('services_tracking.disbursement.cannot_self_approve'),
+                        ]);
+                    }
                 }
             }
 
@@ -364,6 +363,8 @@ class OperationsSettlementService
                         'suspense_amount_id' => __('financial.errors.surplus_exceeds_client_due'),
                     ]);
                 }
+            } elseif ($operator = ($operatorId ? User::find($operatorId) : auth()->user())) {
+                ServiceFinancialWorkflowService::authorize($tx, 'manage_suspense_amounts', $operator);
             }
 
             $suspenseRecord->update([
@@ -430,15 +431,20 @@ class OperationsSettlementService
         });
     }
 
-    public static function reverseCashSurplusAllocation(ServiceTransaction $transaction, FinancialReceipt $receipt, string $reason): void
-    {
-        $operator = ServiceFinancialWorkflowService::authorize($transaction, 'manage_suspense_amounts');
+    public static function reverseCashSurplusAllocation(
+        ServiceTransaction $transaction,
+        FinancialReceipt $receipt,
+        string $reason,
+        ?User $user = null,
+        bool $suppressSideEffects = false,
+    ): void {
+        $operator = ServiceFinancialWorkflowService::authorize($transaction, 'manage_suspense_amounts', $user);
 
         if (blank($reason) || ! $receipt->isAllocatedTreasuryCash()) {
             throw ValidationException::withMessages(['reason' => __('financial.errors.reversal_reason_required')]);
         }
 
-        DB::transaction(function () use ($transaction, $receipt, $reason, $operator) {
+        DB::transaction(function () use ($transaction, $receipt, $reason, $operator, $suppressSideEffects) {
             $suspense = UnifiedSuspenseAmount::whereKey($receipt->metadata['suspense_amount_id'])->lockForUpdate()->firstOrFail();
             $tx = ServiceTransaction::whereKey($transaction->id)->lockForUpdate()->firstOrFail();
             $locked = $tx->financialReceipts()->whereKey($receipt->id)->lockForUpdate()->firstOrFail();
@@ -476,8 +482,10 @@ class OperationsSettlementService
                 'approved_by' => null,
             ]);
 
-            ServiceFinancialWorkflowService::sync($tx);
-            OperationsReconciliationService::reconcile($tx);
+            if (! $suppressSideEffects) {
+                ServiceFinancialWorkflowService::sync($tx);
+                OperationsReconciliationService::reconcile($tx);
+            }
         });
     }
 
@@ -616,7 +624,14 @@ class OperationsSettlementService
     public static function processBatchDeposit(Collection $transactions, array $data): UnifiedBatchDeposit
     {
         $first = $transactions->first();
-        $companyId = $first?->company_id ?? auth()->user()?->company_id ?? 1;
+        $user = auth()->user();
+        if ($user) {
+            $auth = app(CompanyAuthorizationService::class);
+            foreach ($transactions as $tx) {
+                $auth->authorize($user, 'manage_batch_deposits', $tx);
+            }
+        }
+        $companyId = $first?->company_id ?? $user?->company_id ?? 1;
 
         $items = [];
         foreach ($transactions as $tx) {

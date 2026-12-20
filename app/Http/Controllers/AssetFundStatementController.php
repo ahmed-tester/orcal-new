@@ -26,9 +26,12 @@ class AssetFundStatementController extends Controller
         $fund = AssetFund::findOrFail($fundId);
 
         $user = auth()->user();
-        $hasPermission = $user?->isSuperAdminOrOwner()
-            || $user?->can('view_asset_fund_statement')
-            || $user?->can('view_any_asset_fund');
+        $auth = app(\App\Services\CompanyAuthorizationService::class);
+        $hasPermission = $user !== null && (
+            $user->isSuperAdmin()
+            || $auth->hasExplicitPermission($user, 'view_asset_fund_statement')
+            || $auth->hasExplicitPermission($user, 'view_any_asset_fund')
+        );
 
         if (! ($hasPermission && $fund->isAccessibleBy($user))) {
             abort(403, __('asset_funds.statement.unauthorized'));

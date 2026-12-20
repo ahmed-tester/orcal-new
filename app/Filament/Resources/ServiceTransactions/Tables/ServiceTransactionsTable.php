@@ -4,8 +4,10 @@ namespace App\Filament\Resources\ServiceTransactions\Tables;
 
 use App\Enums\OperationWorkflowStatus;
 use App\Filament\Components\OrgSelect;
+use App\Filament\Components\ServiceTransactionDeletionActions;
 use App\Filament\Resources\ServiceTransactions\ServiceTransactionResource;
 use App\Models\ServiceTransaction;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Operations\OperationsReconciliationService;
 use App\Services\Operations\OperationsSettlementService;
 use Filament\Actions\BulkAction;
@@ -176,6 +178,7 @@ class ServiceTransactionsTable
                         ServiceTransactionResource::canEdit($record) ? 'edit' : 'view',
                         ['record' => $record],
                     )),
+                ServiceTransactionDeletionActions::makeSingleAction(),
             ])
             ->bulkActions([
                 BulkActionGroup::make([
@@ -183,7 +186,8 @@ class ServiceTransactionsTable
                         ->label(__('services_tracking.batch_deposit.btn'))
                         ->icon('heroicon-o-building-library')
                         ->color('success')
-                        ->visible(fn () => auth()->user()?->can('manage_batch_deposits') || (method_exists(auth()->user(), 'isSuperAdminOrOwner') && auth()->user()->isSuperAdminOrOwner()))
+                        ->visible(fn (): bool => auth()->user() !== null
+                            && app(CompanyAuthorizationService::class)->canAccessAnyCompanyFor(auth()->user(), 'manage_batch_deposits'))
                         ->modalWidth('xl')
                         ->modalHeading(__('services_tracking.batch_deposit.modal_heading'))
                         ->modalDescription(__('services_tracking.batch_deposit.modal_desc'))
@@ -260,6 +264,7 @@ class ServiceTransactionsTable
                         }),
 
                     DeleteBulkAction::make()
+                        ->hidden(fn (): bool => ServiceTransactionDeletionActions::canUsePermanentDeletion())
                         ->before(function (Collection $records, DeleteBulkAction $action) {
                             $hasFinancial = $records->contains(fn (ServiceTransaction $tx) => $tx->hasFinancialRecords());
 
@@ -271,7 +276,20 @@ class ServiceTransactionsTable
 
                                 $action->halt();
                             }
+
+                            $hasLinked = $records->contains(fn (ServiceTransaction $tx) => $tx->hasLinkedRecordsBlockingStandardDelete());
+
+                            if ($hasLinked) {
+                                Notification::make()
+                                    ->title(__('financial.errors.cannot_delete_with_linked_records'))
+                                    ->danger()
+                                    ->send();
+
+                                $action->halt();
+                            }
                         }),
+
+                    ServiceTransactionDeletionActions::makeBulkAction(),
                 ]),
             ]);
     }

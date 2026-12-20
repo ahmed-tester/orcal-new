@@ -10,8 +10,8 @@ use App\Models\Employee;
 use App\Models\FinancialDisbursement;
 use App\Models\FinancialReceipt;
 use App\Models\ServiceTransaction;
-use App\Models\TreasuryTransaction;
 use App\Models\UnifiedSuspenseAmount;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Financial\CashHandoverService;
 use App\Services\Financial\FinancialDisbursementService;
 use App\Services\Financial\FinancialReceiptService;
@@ -78,7 +78,7 @@ class ServiceFinancialActions
                     ->label(__('financial.fields.collector'))
                     ->options(function (?ServiceTransaction $record): array {
                         $user = auth()->user();
-                        if ($user && ! $user->isSuperAdminOrOwner() && $user->employee) {
+                        if ($user && ! static::managesTransactionCompany($record) && $user->employee) {
                             return [
                                 $user->employee->id => $user->name ?? $user->employee->name ?? ('#'.$user->employee->id),
                             ];
@@ -88,15 +88,15 @@ class ServiceFinancialActions
                     })
                     ->default(function (?ServiceTransaction $record): ?int {
                         $user = auth()->user();
-                        if ($user && ! $user->isSuperAdminOrOwner() && $user->employee) {
+                        if ($user && ! static::managesTransactionCompany($record) && $user->employee) {
                             return $user->employee->id;
                         }
 
                         return $record?->executed_by;
                     })
-                    ->disabled(fn (): bool => ! (auth()->user()?->isSuperAdminOrOwner() ?? false))
+                    ->disabled(fn (?ServiceTransaction $record): bool => ! static::managesTransactionCompany($record))
                     ->dehydrated()
-                    ->searchable(fn (): bool => auth()->user()?->isSuperAdminOrOwner() ?? false),
+                    ->searchable(fn (?ServiceTransaction $record): bool => static::managesTransactionCompany($record)),
 
                 TextInput::make('payer_name')
                     ->label(__('financial.fields.payer_name'))
@@ -132,8 +132,8 @@ class ServiceFinancialActions
                 Toggle::make('confirm')
                     ->label(__('financial.actions.confirm_receipt'))
                     ->default(false)
-                    ->visible(fn (callable $get): bool => $get('payment_method') !== FinancialPaymentMethod::CASH->value
-                        && (auth()->user()?->can('confirm_service_receipt') ?? false)),
+                    ->visible(fn (callable $get, ?ServiceTransaction $record): bool => $get('payment_method') !== FinancialPaymentMethod::CASH->value
+                        && static::visible($record, 'confirm_service_receipt')),
 
                 Textarea::make('notes')
                     ->label(__('financial.fields.notes'))
@@ -563,7 +563,8 @@ class ServiceFinancialActions
             ->label(__('financial.actions.refund_surplus'))
             ->icon('heroicon-o-arrow-uturn-left')
             ->visible(fn (?ServiceTransaction $record) => static::visible($record, 'confirm_cash_handover')
-                && auth()->user()->can('create', TreasuryTransaction::class)
+                && auth()->user() !== null
+                && app(CompanyAuthorizationService::class)->can(auth()->user(), 'create_treasury_transaction', $record, delegatedByPolicy: true)
                 && FinancialSurplusRefundService::quote($record) !== null)
             ->modalDescription(__('financial.refund.description'))
             ->modalSubmitActionLabel(__('financial.actions.confirm_surplus_refund'))
@@ -694,9 +695,21 @@ class ServiceFinancialActions
 
     private static function visible(?ServiceTransaction $record, string $permission): bool
     {
+        $user = auth()->user();
+
         return $record instanceof ServiceTransaction
             && $record->isFinancialManaged()
-            && (auth()->user()?->can($permission) ?? false);
+            && $user !== null
+            && app(CompanyAuthorizationService::class)->can($user, $permission, $record);
+    }
+
+    private static function managesTransactionCompany(?ServiceTransaction $record): bool
+    {
+        $user = auth()->user();
+
+        return $record !== null
+            && $user !== null
+            && ($user->isSuperAdmin() || app(CompanyAuthorizationService::class)->managesCompany($user, $record->company_id ? (int) $record->company_id : null));
     }
 
     /**

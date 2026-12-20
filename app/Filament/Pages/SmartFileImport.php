@@ -35,7 +35,12 @@ class SmartFileImport extends Page implements HasForms
     {
         $user = auth()->user();
 
-        return $user && ($user->isSuperAdminOrOwner() || $user->can('manage_smart_import'));
+        if (! $user) {
+            return false;
+        }
+
+        return $user->isSuperAdmin()
+            || app(\App\Services\CompanyAuthorizationService::class)->hasExplicitPermission($user, 'manage_smart_import');
     }
 
     public ?array $data = [];

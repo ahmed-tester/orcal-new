@@ -5,12 +5,12 @@ namespace App\Services\Performance;
 use App\Enums\TaskStatus;
 use App\Models\Employee;
 use App\Models\ServiceTransaction;
-
 use App\Models\SupervisionShift;
 use App\Models\TaskAssignment;
 use App\Models\TaskAssignmentItem;
 use App\Models\User;
 use App\Services\CompanyAccessScopeService;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Panel\FilterBarService;
 use App\Services\Tasks\EmployeePerformanceAccessService;
 use App\Services\Tasks\TaskAssignmentSummaryService;
@@ -68,23 +68,7 @@ class SupervisorPerformanceService
      */
     public static function canViewReport(?User $user = null): bool
     {
-        $user ??= auth()->user();
-
-        if (! $user) {
-            return false;
-        }
-
-        if (! $user->can('view_supervisor_performance_report')) {
-            return false;
-        }
-
-        if (self::authorizedCompanyIds($user) === []) {
-            return false;
-        }
-
-        // SupervisionShift has no historical branch column, so the first
-        // version is limited to viewers without a branch restriction.
-        return CompanyDepartmentPerformanceService::resolveBranchId([], $user) === null;
+        return self::authorizedCompanyIds($user) !== [];
     }
 
     public static function canViewTeamTaskData(): bool
@@ -97,7 +81,33 @@ class SupervisorPerformanceService
      */
     public static function authorizedCompanyIds(?User $user = null): array
     {
-        return CompanyDepartmentPerformanceService::getAuthorizedCompanyIds($user);
+        $user ??= auth()->user();
+
+        if (! $user) {
+            return [];
+        }
+
+        if ($user->isSuperAdmin()) {
+            return CompanyDepartmentPerformanceService::getAuthorizedCompanyIds($user);
+        }
+
+        $auth = app(CompanyAuthorizationService::class);
+        $companyIds = $auth->managedCompanyIds($user);
+
+        // SupervisionShift has no historical branch column, so explicit-permission
+        // access to non-managed companies stays limited to viewers without a branch restriction.
+        $isBranchRestricted = $user->branch_id !== null && ! $user->canAccessAllBranches();
+        if (! $isBranchRestricted && $auth->hasExplicitPermission($user, 'view_supervisor_performance_report')) {
+            $companyIds = array_merge(
+                $companyIds,
+                CompanyDepartmentPerformanceService::getAuthorizedCompanyIds($user),
+            );
+        }
+
+        $companyIds = array_values(array_unique(array_filter(array_map('intval', $companyIds), fn (int $id) => $id > 0)));
+        sort($companyIds);
+
+        return $companyIds;
     }
 
     public static function normalizeMonth(?string $month): Carbon

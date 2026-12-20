@@ -3,6 +3,7 @@
 namespace App\Filament\Components;
 
 use App\Models\CashHandover;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Financial\CashHandoverService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Hidden;
@@ -29,7 +30,7 @@ class CashHandoverActions
             ->icon('heroicon-o-inbox-arrow-down')
             ->color('success')
             ->modalWidth('2xl')
-            ->visible(fn () => auth()->user()?->can('confirm_cash_handover') ?? false)
+            ->visible(fn (): bool => static::canConfirmAnyHandover())
             ->form([
                 Hidden::make('confirmation_key')->default(fn () => CashHandoverService::newConfirmationKey()),
 
@@ -172,12 +173,11 @@ class CashHandoverActions
             ->icon('heroicon-o-x-circle')
             ->color('danger')
             ->modalWidth('xl')
-            ->visible(fn () => auth()->user()?->can('confirm_cash_handover') ?? false)
+            ->visible(fn (): bool => static::canConfirmAnyHandover())
             ->form([
                 Select::make('cash_handover_id')
                     ->label(__('financial.fields.handover_receipts'))
-                    ->options(fn () => CashHandover::accessibleBy()
-                        ->submitted()
+                    ->options(fn () => static::confirmableSubmittedHandoversQuery()
                         ->orderBy('id')
                         ->get()
                         ->mapWithKeys(fn (CashHandover $handover) => [
@@ -192,7 +192,7 @@ class CashHandoverActions
                     ->rows(2),
             ])
             ->action(function (array $data) {
-                $handover = CashHandover::accessibleBy()->submitted()->findOrFail($data['cash_handover_id']);
+                $handover = static::confirmableSubmittedHandoversQuery()->findOrFail($data['cash_handover_id']);
                 CashHandoverService::reject($handover, $data['rejection_reason']);
 
                 Notification::make()
@@ -200,6 +200,26 @@ class CashHandoverActions
                     ->warning()
                     ->send();
             });
+    }
+
+    private static function canConfirmAnyHandover(): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null
+            && app(CompanyAuthorizationService::class)->canAccessAnyCompanyFor($user, 'confirm_cash_handover');
+    }
+
+    private static function confirmableSubmittedHandoversQuery()
+    {
+        $user = auth()->user();
+        $query = CashHandover::query()->submitted();
+
+        if (! $user) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return app(CompanyAuthorizationService::class)->scopeForAbility($query, $user, 'confirm_cash_handover');
     }
 
     /**

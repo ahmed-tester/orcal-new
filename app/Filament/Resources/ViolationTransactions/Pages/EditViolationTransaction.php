@@ -3,10 +3,10 @@
 namespace App\Filament\Resources\ViolationTransactions\Pages;
 
 use App\Filament\Resources\ViolationTransactions\ViolationTransactionResource;
-use App\Services\Violations\ViolationTransactionFormService;
+use App\Models\ViolationTransaction;
+use App\Services\Violations\ViolationApprovalService;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
 
 class EditViolationTransaction extends EditRecord
 {
@@ -26,13 +26,18 @@ class EditViolationTransaction extends EditRecord
         return $data;
     }
 
-    protected function mutateFormDataBeforeSave(array $data): array
-    {
-        return ViolationTransactionFormService::normalizeLinkData($data);
-    }
-
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
-        return DB::transaction(fn () => parent::handleRecordUpdate($record, $data));
+        /** @var ViolationTransaction $record */
+        $user = auth()->user();
+        if (! $user) {
+            abort(403);
+        }
+
+        return ViolationApprovalService::updateDescription(
+            transaction: $record,
+            newDescription: $data['description'] ?? null,
+            actor: $user,
+        );
     }
 }

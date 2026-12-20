@@ -34,21 +34,7 @@ class PayrollDisbursementService
      */
     public static function authorize(PayrollRecord $record, string $permission, ?User $user = null): User
     {
-        $user = $user ?? auth()->user();
-
-        if (! $user) {
-            throw new AuthorizationException(__('financial.errors.unauthenticated'));
-        }
-
-        ServiceFinancialWorkflowService::authorizeCompany($user, (int) $record->company_id, $permission);
-
-        $branchId = $record->metadata['branch_id_snapshot'] ?? $record->employee?->branch_id;
-        if ($branchId && $user->branch_id && ! $user->canAccessAllBranches()
-            && (int) $user->branch_id !== (int) $branchId) {
-            throw new AuthorizationException(__('financial.errors.out_of_branch_scope'));
-        }
-
-        return $user;
+        return ServiceFinancialWorkflowService::authorizeRecord($record, $permission, $user);
     }
 
     /**

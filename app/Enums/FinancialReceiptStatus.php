@@ -10,6 +10,7 @@ enum FinancialReceiptStatus: string implements HasColor, HasLabel
     case PENDING_CONFIRMATION = 'pending_confirmation';
     case CONFIRMED = 'confirmed';
     case REVERSED = 'reversed';
+    case CANCELLED = 'cancelled';
 
     public function getLabel(): string
     {
@@ -22,6 +23,7 @@ enum FinancialReceiptStatus: string implements HasColor, HasLabel
             self::PENDING_CONFIRMATION => 'warning',
             self::CONFIRMED => 'success',
             self::REVERSED => 'danger',
+            self::CANCELLED => 'gray',
         };
     }
 }

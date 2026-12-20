@@ -87,6 +87,8 @@ class CompanyViolationsPerformanceService
             ->toBase()
             ->get();
 
+        $collected = self::collectedReceipts($filters);
+
         $eligibleRateCount = (int) ($totals->eligible_rate_count ?? 0);
         $averagePaymentRate = $eligibleRateCount > 0
             ? round(((float) ($totals->payment_rate_sum ?? 0)) / $eligibleRateCount, 2)
@@ -101,6 +103,8 @@ class CompanyViolationsPerformanceService
                 'remaining' => (float) ($totals->total_remaining ?? 0),
                 'fully_paid_count' => (int) ($totals->fully_paid_count ?? 0),
                 'payment_count' => (int) ($totals->payment_count ?? 0),
+                'collected' => $collected['amount'],
+                'collected_count' => $collected['count'],
                 'eligible_rate_count' => $eligibleRateCount,
                 'average_payment_rate' => $averagePaymentRate,
             ],
@@ -178,6 +182,69 @@ class CompanyViolationsPerformanceService
         ])), ['date_column' => 'transaction_date']);
     }
 
+    /**
+     * Incoming violation-fund receipts for the card; null amount when the viewer may not see transactions.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array{amount: ?float, count: int}
+     */
+    /**
+     * Violation amounts and incoming receipts per company, or null when the viewer may not see both.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<int, array{amount: float, collected: float}>|null
+     */
+    public static function collectionTotalsByCompany(array $filters): ?array
+    {
+        if (CompanyDepartmentPerformanceService::isSupervisorViewer()
+            || ! Gate::allows('viewAny', Violation::class)
+            || ! Gate::allows('viewAny', ViolationTransaction::class)) {
+            return null;
+        }
+
+        $totals = [];
+
+        foreach (self::dashboardQuery($filters)->toBase()->reorder()
+            ->selectRaw('company_id, COALESCE(SUM(violation_amount), 0) as total_amount')
+            ->groupBy('company_id')->get() as $row) {
+            $totals[(int) $row->company_id] = ['amount' => (float) $row->total_amount, 'collected' => 0.0];
+        }
+
+        foreach (self::incomingReceipts($filters)->toBase()->reorder()
+            ->selectRaw('company_id, COALESCE(SUM(amount), 0) as total_amount')
+            ->groupBy('company_id')->get() as $row) {
+            $totals[(int) $row->company_id]['amount'] ??= 0.0;
+            $totals[(int) $row->company_id]['collected'] = (float) $row->total_amount;
+        }
+
+        return $totals;
+    }
+
+    /**
+     * Incoming violation-fund receipts for the card; null amount when the viewer may not see transactions.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array{amount: ?float, count: int}
+     */
+    private static function collectedReceipts(array $filters): array
+    {
+        if (! Gate::allows('viewAny', ViolationTransaction::class)
+            || CompanyDepartmentPerformanceService::isSupervisorViewer()) {
+            return ['amount' => null, 'count' => 0];
+        }
+
+        $row = self::incomingReceipts($filters)
+            ->toBase()
+            ->reorder()
+            ->selectRaw('COALESCE(SUM(amount), 0) as total_amount, COUNT(*) as total_count')
+            ->first();
+
+        return [
+            'amount' => (float) ($row->total_amount ?? 0),
+            'count' => (int) ($row->total_count ?? 0),
+        ];
+    }
+
     private static function dashboardQuery(array $filters): Builder
     {
         return ViolationSummaryService::filtered(array_intersect_key($filters, array_flip([
@@ -192,7 +259,7 @@ class CompanyViolationsPerformanceService
     {
         return [
             'has_data' => false,
-            'totals' => ['count' => 0, 'amount' => 0, 'paid' => 0, 'remaining' => 0, 'fully_paid_count' => 0, 'payment_count' => 0, 'eligible_rate_count' => 0, 'average_payment_rate' => null],
+            'totals' => ['count' => 0, 'amount' => 0, 'paid' => 0, 'remaining' => 0, 'fully_paid_count' => 0, 'payment_count' => 0, 'collected' => null, 'collected_count' => 0, 'eligible_rate_count' => 0, 'average_payment_rate' => null],
             'stages' => [
                 'objection' => ['count' => 0, 'amount' => 0],
                 'execution' => ['count' => 0, 'amount' => 0],

@@ -4,6 +4,7 @@ namespace App\Filament\Resources\FinancialApprovalRequests\Pages;
 
 use App\Enums\Payroll\FinancialApprovalStatus;
 use App\Filament\Resources\FinancialApprovalRequests\FinancialApprovalRequestResource;
+use App\Services\Financial\Approvals\ApprovalWorkflowService;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
 use Illuminate\Database\Eloquent\Builder;
@@ -14,22 +15,8 @@ class ListFinancialApprovalRequests extends ListRecords
 
     public function getDefaultActiveTab(): string|int|null
     {
-        $user = auth()->user();
-        if (! $user || $user->isSuperAdminOrOwner()) {
-            return 'all';
-        }
-
-        if ($user->hasPermissionTo('update_treasury_transaction')) {
-            return 'pending_treasury';
-        }
-
-        if ($user->hasPermissionTo('approve_financial_request')) {
-            return 'pending_manager';
-        }
-
-        return 'all';
+        return ApprovalWorkflowService::defaultActiveTab(auth()->user());
     }
-
 
     public function getTabs(): array
     {

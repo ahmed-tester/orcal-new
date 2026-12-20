@@ -10,6 +10,7 @@ use App\Filament\Resources\Leaves\Schemas\LeaveForm;
 use App\Filament\Resources\Leaves\Tables\LeavesTable;
 use App\Filament\Traits\HasCompanyScope;
 use App\Models\Leave;
+use App\Services\CompanyAccessScopeService;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -47,17 +48,7 @@ class LeaveResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        $user = auth()->user();
-        $query = Leave::where('status', 'pending');
-
-        if ($user && ! $user->isSuperAdmin()) {
-            if ($user->isOwner()) {
-                $companyIds = $user->getAccessibleCompanyIds();
-                $query->whereHas('employee', fn ($q) => $q->whereIn('company_id', ! empty($companyIds) ? $companyIds : [0]));
-            } elseif ($user->branch_id) {
-                $query->whereHas('employee', fn ($q) => $q->where('branch_id', $user->branch_id));
-            }
-        }
+        $query = CompanyAccessScopeService::apply(Leave::where('status', 'pending'), ['view_any_leave']);
 
         $pending = $query->count();
 

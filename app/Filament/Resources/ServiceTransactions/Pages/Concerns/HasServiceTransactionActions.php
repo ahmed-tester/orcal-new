@@ -5,8 +5,10 @@ namespace App\Filament\Resources\ServiceTransactions\Pages\Concerns;
 use App\Enums\OperationWorkflowStatus;
 use App\Filament\Components\ApprovalActions;
 use App\Filament\Components\ServiceFinancialActions;
+use App\Filament\Components\ServiceTransactionDeletionActions;
 use App\Filament\Components\UnifiedOperationsActions;
 use App\Models\ServiceTransaction;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Operations\OperationsReconciliationService;
 use App\Services\Operations\OperationsSettlementService;
 use Filament\Actions\Action;
@@ -65,11 +67,12 @@ trait HasServiceTransactionActions
             UnifiedOperationsActions::auditTrail(),
             UnifiedOperationsActions::escalate(),
             UnifiedOperationsActions::resolveEscalation(),
-            DeleteAction::make()->hidden(fn (ServiceTransaction $record) => $record->hasFinancialRecords()),
+            DeleteAction::make()->hidden(fn (ServiceTransaction $record): bool => ServiceTransactionDeletionActions::canUsePermanentDeletion() || $record->hasFinancialRecords() || $record->hasLinkedRecordsBlockingStandardDelete()),
+            ServiceTransactionDeletionActions::makeSingleAction(redirectToIndex: true),
         ];
 
         foreach ([...$workflowActions, ...$moreActions] as $action) {
-            if ($action instanceof DeleteAction) {
+            if ($action instanceof DeleteAction || $action->getName() === 'delete_permanently') {
                 continue;
             }
 
@@ -217,7 +220,8 @@ trait HasServiceTransactionActions
                 ->visible(fn (ServiceTransaction $record) => ! $record->isFinancialManaged()
                     && ($record->metadata['self_paid'] ?? false)
                     && ($record->metadata['self_paid_status'] ?? '') === 'pending_approval'
-                    && (auth()->user()?->can('resolve_service_escalation') || (method_exists(auth()->user(), 'isSuperAdminOrOwner') && auth()->user()->isSuperAdminOrOwner())))
+                    && auth()->user() !== null
+                    && app(CompanyAuthorizationService::class)->can(auth()->user(), 'approve_self_paid_disbursement', $record))
                 ->modalHeading(__('services_tracking.disbursement.approve_self_paid_heading'))
                 ->modalDescription(fn ($record) => __('services_tracking.disbursement.approve_self_paid_confirm', [
                     'amount' => number_format((float) ($record->metadata['self_paid_amount'] ?? 0), 2),
@@ -258,6 +262,7 @@ trait HasServiceTransactionActions
         foreach ($workflowActions as $action) {
             if ($primary === null && $action->isVisible()) {
                 $primary = $action;
+
                 continue;
             }
 

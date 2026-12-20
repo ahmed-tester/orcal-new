@@ -7,6 +7,7 @@ use App\Models\Employee;
 use App\Models\TaskAssignment;
 use App\Models\TaskAssignmentItem;
 use App\Models\User;
+use App\Services\CompanyAuthorizationService;
 use App\Services\CompanyFormService;
 use App\Services\Panel\FilterBarService;
 use Carbon\Carbon;
@@ -85,9 +86,15 @@ class TaskAssignmentSummaryService
 
         if (EmployeePerformanceAccessService::isSupervisor($user)) {
             $windows = self::teamWindows($user, $filters);
+            $managedIds = app(CompanyAuthorizationService::class)->managedCompanyIds($user);
 
-            $query->where(function (Builder $team) use ($user, $windows) {
+            $query->where(function (Builder $team) use ($user, $windows, $managedIds) {
                 $team->where('task_assignments.employee_id', $user->employee?->id ?? 0);
+
+                if ($managedIds !== []) {
+                    $team->orWhereHas('employee', fn (Builder $employee) => $employee->whereIn('employees.company_id', $managedIds))
+                        ->orWhereHas('items', fn (Builder $item) => $item->whereIn('task_assignment_items.company_id', $managedIds));
+                }
 
                 foreach ($windows as $window) {
                     $team->orWhere(function (Builder $assignment) use ($window) {
@@ -98,7 +105,14 @@ class TaskAssignmentSummaryService
                 }
             });
         } elseif (EmployeePerformanceAccessService::isFormerOrRevokedSupervisor($user)) {
-            $query->where('task_assignments.employee_id', $user->employee?->id ?? 0);
+            $managedIds = app(CompanyAuthorizationService::class)->managedCompanyIds($user);
+            $query->where(function (Builder $team) use ($user, $managedIds): void {
+                $team->where('task_assignments.employee_id', $user->employee?->id ?? 0);
+                if ($managedIds !== []) {
+                    $team->orWhereHas('employee', fn (Builder $employee) => $employee->whereIn('employees.company_id', $managedIds))
+                        ->orWhereHas('items', fn (Builder $item) => $item->whereIn('task_assignment_items.company_id', $managedIds));
+                }
+            });
         }
 
         return $query;
@@ -171,9 +185,14 @@ class TaskAssignmentSummaryService
 
         if ($user && EmployeePerformanceAccessService::isSupervisor($user)) {
             $windows = self::teamWindows($user, $filters);
+            $managedIds = app(CompanyAuthorizationService::class)->managedCompanyIds($user);
 
-            $query->where(function (Builder $team) use ($user, $windows) {
+            $query->where(function (Builder $team) use ($user, $windows, $managedIds) {
                 $team->whereKey($user->employee?->id ?? 0);
+
+                if ($managedIds !== []) {
+                    $team->orWhereIn('employees.company_id', $managedIds);
+                }
 
                 foreach ($windows as $window) {
                     $team->orWhere(fn (Builder $employee) => $employee
@@ -182,7 +201,13 @@ class TaskAssignmentSummaryService
                 }
             });
         } elseif ($user && EmployeePerformanceAccessService::isFormerOrRevokedSupervisor($user)) {
-            $query->whereKey($user->employee?->id ?? 0);
+            $managedIds = app(CompanyAuthorizationService::class)->managedCompanyIds($user);
+            $query->where(function (Builder $team) use ($user, $managedIds): void {
+                $team->whereKey($user->employee?->id ?? 0);
+                if ($managedIds !== []) {
+                    $team->orWhereIn('employees.company_id', $managedIds);
+                }
+            });
         }
 
         return $query;
@@ -204,7 +229,13 @@ class TaskAssignmentSummaryService
             }
 
             if ($user->branch_id && ! $user->canAccessAllBranches() && ! $user->isOwner()) {
-                $query->where('employees.branch_id', (int) $user->branch_id);
+                $managedIds = app(CompanyAuthorizationService::class)->managedCompanyIds($user);
+                if ($managedIds !== []) {
+                    $query->where(fn (Builder $bq) => $bq->whereIn('employees.company_id', $managedIds)
+                        ->orWhere('employees.branch_id', (int) $user->branch_id));
+                } else {
+                    $query->where('employees.branch_id', (int) $user->branch_id);
+                }
             }
 
             $query->where(function (Builder $cq) use ($authorizedCompanyIds): void {

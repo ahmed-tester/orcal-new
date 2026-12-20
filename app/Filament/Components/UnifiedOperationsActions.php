@@ -3,7 +3,9 @@
 namespace App\Filament\Components;
 
 use App\Enums\OperationWorkflowStatus;
+use App\Models\ServiceTransaction;
 use App\Models\UnifiedDeficiencyTask;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Operations\OperationsReconciliationService;
 use App\Services\Operations\OperationsSettlementService;
 use App\Services\Printing\BarcodeService;
@@ -12,6 +14,7 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 
 class UnifiedOperationsActions
@@ -53,7 +56,7 @@ class UnifiedOperationsActions
                 'record' => $record,
                 'tasks' => method_exists($record, 'deficiencyTasks') ? $record->deficiencyTasks()->excludingDocumentRenewals()->latest()->get() : collect(),
             ]))
-            ->modalSubmitAction(fn ($action) => (auth()->user()?->can('resolve_deficiency_task') || (method_exists(auth()->user(), 'isSuperAdminOrOwner') && auth()->user()->isSuperAdminOrOwner())) ? $action : false)
+            ->modalSubmitAction(fn ($action) => static::canPerformOnRecord($action->getRecord(), 'resolve_deficiency_task') ? $action : false)
             ->modalSubmitActionLabel(__('services_tracking.reconciliation.resolve_btn'))
             ->form(fn (Model $record) => [
                 Select::make('task_id')
@@ -65,16 +68,18 @@ class UnifiedOperationsActions
                     )
                     ->visible(fn () => method_exists($record, 'deficiencyTasks')
                         && $record->deficiencyTasks()->excludingDocumentRenewals()->open()->exists()
-                        && (auth()->user()?->can('resolve_deficiency_task') || (method_exists(auth()->user(), 'isSuperAdminOrOwner') && auth()->user()->isSuperAdminOrOwner())))
+                        && static::canPerformOnRecord($record, 'resolve_deficiency_task'))
                     ->required(),
                 Textarea::make('resolution_notes')
                     ->label(__('services_tracking.reconciliation.resolution_notes'))
                     ->rows(2)
                     ->visible(fn () => method_exists($record, 'deficiencyTasks')
                         && $record->deficiencyTasks()->excludingDocumentRenewals()->open()->exists()
-                        && (auth()->user()?->can('resolve_deficiency_task') || (method_exists(auth()->user(), 'isSuperAdminOrOwner') && auth()->user()->isSuperAdminOrOwner()))),
+                        && static::canPerformOnRecord($record, 'resolve_deficiency_task')),
             ])
             ->action(function (Model $record, array $data) {
+                static::authorizeOnRecord($record, 'resolve_deficiency_task');
+
                 if (! empty($data['task_id'])) {
                     $task = UnifiedDeficiencyTask::find($data['task_id']);
                     if ($task) {
@@ -102,7 +107,7 @@ class UnifiedOperationsActions
             ->label(__('services_tracking.custody.handover_barcode_btn'))
             ->icon('heroicon-o-qr-code')
             ->color('warning')
-            ->visible(fn (?Model $record = null) => ! ($record instanceof \App\Models\ServiceTransaction && $record->isFinancialManaged()))
+            ->visible(fn (?Model $record = null) => ! ($record instanceof ServiceTransaction && $record->isFinancialManaged()))
             ->modalWidth('3xl')
             ->modalHeading(__('services_tracking.custody.barcode_modal_title'))
             ->modalDescription(__('services_tracking.custody.barcode_modal_desc'))
@@ -141,7 +146,8 @@ class UnifiedOperationsActions
             ->color('danger')
             ->visible(fn (Model $record) => ! ($record->metadata['is_escalated'] ?? false)
                 && ($record->workflow_status ?? null) !== OperationWorkflowStatus::COMPLETED->value
-                && (auth()->user()?->can('escalate_service_transaction') || auth()->user()?->can('update_service_transaction') || (method_exists(auth()->user(), 'isSuperAdminOrOwner') && auth()->user()->isSuperAdminOrOwner())))
+                && (static::canPerformOnRecord($record, 'escalate_service_transaction')
+                    || static::canPerformOnRecord($record, 'update_service_transaction', delegatedByPolicy: true)))
             ->modalHeading(__('services_tracking.escalation.heading'))
             ->modalDescription(__('services_tracking.escalation.desc'))
             ->modalWidth('xl')
@@ -170,6 +176,15 @@ class UnifiedOperationsActions
                     ->maxSize(10240),
             ])
             ->action(function (Model $record, array $data) {
+                $user = auth()->user() ?? throw new AuthorizationException;
+                $auth = app(CompanyAuthorizationService::class);
+                $allowed = $auth->can($user, 'escalate_service_transaction', $record, fresh: true)
+                    || $auth->can($user, 'update_service_transaction', $record, fresh: true, delegatedByPolicy: true);
+
+                if (! $allowed) {
+                    throw new AuthorizationException(__('financial.errors.unauthorized_action'));
+                }
+
                 OperationsSettlementService::escalateToManagement(
                     transaction: $record,
                     data: $data,
@@ -193,7 +208,7 @@ class UnifiedOperationsActions
             ->icon('heroicon-o-check-badge')
             ->color('success')
             ->visible(fn (Model $record) => (bool) ($record->metadata['is_escalated'] ?? false)
-                && (auth()->user()?->can('resolve_service_escalation') || (method_exists(auth()->user(), 'isSuperAdminOrOwner') && auth()->user()->isSuperAdminOrOwner())))
+                && static::canPerformOnRecord($record, 'resolve_service_escalation'))
             ->modalHeading(__('services_tracking.escalation.resolve_heading'))
             ->modalDescription(__('services_tracking.escalation.resolve_confirm'))
             ->form([
@@ -203,6 +218,8 @@ class UnifiedOperationsActions
                     ->required(),
             ])
             ->action(function (Model $record, array $data) {
+                static::authorizeOnRecord($record, 'resolve_service_escalation');
+
                 OperationsSettlementService::resolveEscalation(
                     transaction: $record,
                     resolutionNotes: $data['resolution_notes'] ?? null,
@@ -215,5 +232,20 @@ class UnifiedOperationsActions
                     ->send();
             });
     }
-}
 
+    private static function canPerformOnRecord(?Model $record, string $permission, bool $delegatedByPolicy = false): bool
+    {
+        $user = auth()->user();
+
+        return $record !== null
+            && $user !== null
+            && app(CompanyAuthorizationService::class)->can($user, $permission, $record, delegatedByPolicy: $delegatedByPolicy);
+    }
+
+    private static function authorizeOnRecord(Model $record, string $permission, bool $delegatedByPolicy = false): void
+    {
+        $user = auth()->user() ?? throw new AuthorizationException;
+
+        app(CompanyAuthorizationService::class)->authorize($user, $permission, $record, delegatedByPolicy: $delegatedByPolicy);
+    }
+}

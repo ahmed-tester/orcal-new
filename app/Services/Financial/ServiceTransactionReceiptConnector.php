@@ -7,6 +7,7 @@ use App\Models\FinancialReceipt;
 use App\Models\ServiceTransaction;
 use App\Models\User;
 use App\Services\Financial\Contracts\FinancialReceiptSourceConnector;
+use App\Services\Layer3CompanySupervisionService;
 use App\Services\Notifications\OperationsNotificationDiagnostics;
 use App\Services\Operations\OperationsAuditService;
 use App\Services\Operations\OperationsNotificationService;
@@ -14,6 +15,7 @@ use App\Services\Operations\OperationsReconciliationService;
 use App\Services\ServiceTransactions\ServiceFinancialWorkflowService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ServiceTransactionReceiptConnector implements FinancialReceiptSourceConnector
 {
@@ -24,12 +26,28 @@ class ServiceTransactionReceiptConnector implements FinancialReceiptSourceConnec
 
     public function find(int $sourceId): Model
     {
-        return ServiceTransaction::findOrFail($sourceId);
+        $source = ServiceTransaction::find($sourceId);
+
+        if (! $source) {
+            throw ValidationException::withMessages([
+                'source_id' => __('financial.errors.source_transaction_deleted'),
+            ]);
+        }
+
+        return $source;
     }
 
     public function findLocked(int $sourceId): Model
     {
-        return ServiceTransaction::whereKey($sourceId)->lockForUpdate()->firstOrFail();
+        $source = ServiceTransaction::whereKey($sourceId)->lockForUpdate()->first();
+
+        if (! $source) {
+            throw ValidationException::withMessages([
+                'source_id' => __('financial.errors.source_transaction_deleted'),
+            ]);
+        }
+
+        return $source;
     }
 
     public function assertManaged(Model $source): void
@@ -66,7 +84,7 @@ class ServiceTransactionReceiptConnector implements FinancialReceiptSourceConnec
     public function defaultCollectorEmployeeId(Model $source, User $user, array $data): ?int
     {
         /** @var ServiceTransaction $source */
-        $collectorId = $user->isSuperAdminOrOwner()
+        $collectorId = Layer3CompanySupervisionService::hasOwnerPrivilegeForCompany($user, (int) $source->company_id)
             ? ($data['collector_employee_id'] ?? $source->executed_by ?? $user->employee?->id)
             : ($user->employee?->id ?? $source->executed_by);
 

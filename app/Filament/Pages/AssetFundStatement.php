@@ -7,6 +7,7 @@ use App\Filament\Components\SectionSubNavigationActions;
 use App\Filament\Resources\AssetFunds\AssetFundResource;
 use App\Models\AssetFund;
 use App\Models\AssetFundVoucher;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Financial\Funds\AssetFundStatementService;
 use App\Services\Panel\SectionNavigationService;
 use BackedEnum;
@@ -35,9 +36,11 @@ class AssetFundStatement extends Page
             return false;
         }
 
-        return $user->isSuperAdminOrOwner()
-            || $user->can('view_asset_fund_statement')
-            || $user->can('view_any_asset_fund');
+        $auth = app(CompanyAuthorizationService::class);
+
+        return $user->isSuperAdmin()
+            || $auth->hasExplicitPermission($user, 'view_asset_fund_statement')
+            || $auth->hasExplicitPermission($user, 'view_any_asset_fund');
     }
 
     // ─── Filter State ─────────────────────────────────────────────────────

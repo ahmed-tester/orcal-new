@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\Offer;
+use App\Services\CompanyAccessScopeService;
 use Illuminate\Http\Request;
-use Mpdf\Mpdf;
+use Illuminate\Support\Facades\Gate;
 use Mpdf\Config\ConfigVariables;
 use Mpdf\Config\FontVariables;
+use Mpdf\Mpdf;
 
 class OfferPdfController extends Controller
 {
@@ -16,11 +18,11 @@ class OfferPdfController extends Controller
     public function download(Request $request, Offer $offer)
     {
         $mpdf = $this->buildPdf($offer);
-        $filename = 'offer-' . $offer->offer_number . '.pdf';
+        $filename = 'offer-'.$offer->offer_number.'.pdf';
 
         return response($mpdf->Output($filename, 'S'), 200, [
-            'Content-Type'        => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
         ]);
     }
 
@@ -30,11 +32,11 @@ class OfferPdfController extends Controller
     public function preview(Request $request, Offer $offer)
     {
         $mpdf = $this->buildPdf($offer);
-        $filename = 'offer-' . $offer->offer_number . '.pdf';
+        $filename = 'offer-'.$offer->offer_number.'.pdf';
 
         return response($mpdf->Output($filename, 'S'), 200, [
-            'Content-Type'        => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="' . $filename . '"',
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.$filename.'"',
         ]);
     }
 
@@ -43,6 +45,12 @@ class OfferPdfController extends Controller
      */
     private function buildPdf(Offer $offer): Mpdf
     {
+        Gate::authorize('view', $offer);
+        abort_unless(
+            CompanyAccessScopeService::apply(Offer::query())->whereKey($offer->getKey())->exists(),
+            403
+        );
+
         $offer->load([
             'company',
             'customer',
@@ -55,31 +63,31 @@ class OfferPdfController extends Controller
         ]);
 
         // ─── إعداد mPDF مع دعم العربية ──────────────────────────────
-        $defaultConfig  = (new ConfigVariables())->getDefaults();
-        $defaultFonts   = (new FontVariables())->getDefaults();
+        $defaultConfig = (new ConfigVariables)->getDefaults();
+        $defaultFonts = (new FontVariables)->getDefaults();
 
         $mpdf = new Mpdf([
-            'mode'                  => 'utf-8',
-            'format'                => 'A4',
-            'margin_top'            => 8,
-            'margin_bottom'         => 8,
-            'margin_left'           => 10,
-            'margin_right'          => 10,
-            'default_font'          => 'dejavusans',
-            'autoScriptToLang'      => true,
-            'autoLangToFont'        => true,
-            'autoArabic'            => true,
-            'baseScript'            => 1,
-            'biDirectional'         => true,
-            'fontDir'               => array_merge($defaultConfig['fontDir'], [
+            'mode' => 'utf-8',
+            'format' => 'A4',
+            'margin_top' => 8,
+            'margin_bottom' => 8,
+            'margin_left' => 10,
+            'margin_right' => 10,
+            'default_font' => 'dejavusans',
+            'autoScriptToLang' => true,
+            'autoLangToFont' => true,
+            'autoArabic' => true,
+            'baseScript' => 1,
+            'biDirectional' => true,
+            'fontDir' => array_merge($defaultConfig['fontDir'], [
                 storage_path('fonts'),
             ]),
-            'fontdata'              => $defaultFonts['fontdata'],
+            'fontdata' => $defaultFonts['fontdata'],
         ]);
 
         $mpdf->SetDirectionality('rtl');
         $mpdf->autoScriptToLang = true;
-        $mpdf->autoLangToFont   = true;
+        $mpdf->autoLangToFont = true;
 
         // ─── توليد HTML من الـ Blade ──────────────────────────────────
         $html = view('offers.pdf', ['offer' => $offer])->render();

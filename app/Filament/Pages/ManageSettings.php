@@ -10,6 +10,7 @@ use App\Filament\Schemas\Settings\DatabaseResetTab;
 use App\Filament\Schemas\Settings\GeneralSettingsTabs;
 use App\Filament\Schemas\Settings\SystemToolsTab;
 use App\Models\Setting;
+use App\Services\CompanyAuthorizationService;
 use App\Services\DatabaseResetService;
 use App\Services\Mail\MailAccessService;
 use App\Services\Mail\MailSettingsService;
@@ -49,12 +50,48 @@ class ManageSettings extends Page implements HasForms
     {
         $user = auth()->user();
 
-        return $user && ($user->isSuperAdminOrOwner() || $user->can('view_any_setting') || $user->can('manage_settings') || $user->can('update_setting'));
+        if (! $user) {
+            return false;
+        }
+
+        $auth = app(CompanyAuthorizationService::class);
+
+        return $user->isSuperAdmin()
+            || $auth->hasExplicitPermission($user, 'view_any_setting')
+            || $auth->hasExplicitPermission($user, 'manage_settings')
+            || $auth->hasExplicitPermission($user, 'update_setting');
+    }
+
+    public static function canEditGeneralSettings(): bool
+    {
+        $user = auth()->user();
+
+        if (! $user) {
+            return false;
+        }
+
+        $auth = app(CompanyAuthorizationService::class);
+
+        return $user->isSuperAdmin()
+            || $auth->hasExplicitPermission($user, 'manage_settings')
+            || $auth->hasExplicitPermission($user, 'update_setting');
+    }
+
+    public static function canResetDatabase(): bool
+    {
+        $user = auth()->user();
+
+        if (! $user) {
+            return false;
+        }
+
+        return $user->isSuperAdmin()
+            || app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'reset_database');
     }
 
     public static function canAccessLogViewer(): bool
     {
-        return Route::has('log-viewer.index') && (auth()->user()?->isSuperAdminOrOwner() ?? false);
+        return Route::has('log-viewer.index') && (auth()->user()?->isSuperAdmin() ?? false);
     }
 
     public static function canAccessMailTab(): bool
@@ -123,9 +160,8 @@ class ManageSettings extends Page implements HasForms
 
     public function form(Schema $schema): Schema
     {
-        $user = auth()->user();
         $canAccessGeneralSettings = static::canAccessGeneralSettings();
-        $canEdit = $user && ($user->isSuperAdminOrOwner() || $user->can('manage_settings') || $user->can('update_setting'));
+        $canEdit = static::canEditGeneralSettings();
 
         return $schema
             ->components([
@@ -155,10 +191,7 @@ class ManageSettings extends Page implements HasForms
 
     public function getFormActions(): array
     {
-        $user = auth()->user();
-        $canEdit = $user && ($user->isSuperAdminOrOwner() || $user->can('manage_settings') || $user->can('update_setting'));
-
-        if (! $canEdit) {
+        if (! static::canEditGeneralSettings()) {
             return [];
         }
 
@@ -174,15 +207,29 @@ class ManageSettings extends Page implements HasForms
 
     public function saveSettings(): void
     {
+        $user = auth()->user();
+        $canEditGeneral = static::canEditGeneralSettings();
+        $canEditMail = $user && MailAccessService::canAdministerAllMail($user);
+
+        abort_unless($canEditGeneral || $canEditMail, 403);
+
         $formData = $this->form->getState();
 
         $mailKeys = array_keys(MailSettingsService::values());
         $mailData = Arr::only($formData, $mailKeys);
-        if ($mailData !== []) {
+        if ($canEditMail && $mailData !== []) {
             MailSettingsService::save($mailData);
         }
 
-        $user = auth()->user();
+        if (! $canEditGeneral) {
+            Notification::make()
+                ->title(__('settings.manage.save_success'))
+                ->success()
+                ->send();
+
+            return;
+        }
+
         if (array_key_exists('saudi_payroll_default_days', $formData) && SaudiPayrollPolicyService::canEditGlobalDefaultDays($user)) {
             SaudiPayrollPolicyService::setGlobalDefaultDays((int) $formData['saudi_payroll_default_days'], $user);
         }
@@ -302,9 +349,7 @@ class ManageSettings extends Page implements HasForms
      */
     public function performDatabaseReset(): void
     {
-        if (! ((auth()->user()?->isSuperAdmin() ?? false) || (auth()->user()?->can('reset_database') ?? false))) {
-            abort(403);
-        }
+        abort_unless(static::canResetDatabase(), 403);
 
         try {
             $result = DatabaseResetService::resetDatabase();
@@ -335,9 +380,7 @@ class ManageSettings extends Page implements HasForms
      */
     public function performModuleReset(string $moduleKey): void
     {
-        if (! ((auth()->user()?->isSuperAdmin() ?? false) || (auth()->user()?->can('reset_database') ?? false))) {
-            abort(403);
-        }
+        abort_unless(static::canResetDatabase(), 403);
 
         try {
             $result = DatabaseResetService::resetModule($moduleKey);

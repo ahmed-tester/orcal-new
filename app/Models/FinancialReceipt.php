@@ -6,6 +6,7 @@ use App\Enums\FinancialHandoverStatus;
 use App\Enums\FinancialPaymentMethod;
 use App\Enums\FinancialReceiptStatus;
 use App\Services\CodeGeneratorService;
+use App\Services\Installments\InstallmentApprovalData;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -22,6 +23,8 @@ class FinancialReceipt extends Model
 
     public const SOURCE_PAYROLL_COLLECTION = 'payroll_collection';
 
+    public const SOURCE_INSTALLMENT_APPROVAL = 'installment_approval';
+
     protected $fillable = [
         'company_id',
         'branch_id',
@@ -35,6 +38,7 @@ class FinancialReceipt extends Model
         'payment_method',
         'status',
         'reference_number',
+        'normalized_reference_number',
         'proof_path',
         'destination_type',
         'destination_reference',
@@ -77,6 +81,12 @@ class FinancialReceipt extends Model
             if (empty($receipt->status)) {
                 $receipt->status = FinancialReceiptStatus::PENDING_CONFIRMATION->value;
             }
+        });
+
+        static::saving(function (FinancialReceipt $receipt) {
+            $receipt->normalized_reference_number = InstallmentApprovalData::normalizeBankReference(
+                $receipt->reference_number
+            );
         });
     }
 

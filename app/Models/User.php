@@ -4,14 +4,20 @@ namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Enums\UserType;
+use App\Observers\CompanyAuthorizationCacheObserver;
+use App\Services\Authorization\AuthorizationRequestCache;
+use App\Services\CompanyAuthorizationService;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Spatie\Permission\PermissionRegistrar;
 use Spatie\Permission\Traits\HasRoles;
 
+#[ObservedBy(CompanyAuthorizationCacheObserver::class)]
 class User extends Authenticatable implements FilamentUser
 {
     /** @use HasFactory<UserFactory> */
@@ -119,11 +125,15 @@ class User extends Authenticatable implements FilamentUser
     public function isOwner(): bool
     {
         return $this->user_type === UserType::OWNER
-            || $this->owners()->exists();
+            || ($this->relationLoaded('owners') ? $this->owners->isNotEmpty() : $this->owners()->exists());
     }
 
     public function getOwnedCompanyIds(): array
     {
+        if ($this->relationLoaded('owners')) {
+            return $this->owners->pluck('company_id')->filter()->unique()->values()->toArray();
+        }
+
         return $this->owners()->pluck('company_id')->filter()->unique()->toArray();
     }
 
@@ -165,6 +175,19 @@ class User extends Authenticatable implements FilamentUser
         return array_values(array_unique(array_filter($accessibleIds)));
     }
 
+    /**
+     * @return list<int>
+     */
+    public function getManagedCompanyIds(bool $fresh = false): array
+    {
+        return app(CompanyAuthorizationService::class)->managedCompanyIds($this, $fresh);
+    }
+
+    public function managesCompany(?int $companyId, bool $fresh = false): bool
+    {
+        return app(CompanyAuthorizationService::class)->managesCompany($this, $companyId, $fresh);
+    }
+
     public function hasMultipleCompanies(): bool
     {
         if ($this->isSuperAdmin()) {
@@ -199,5 +222,24 @@ class User extends Authenticatable implements FilamentUser
         }
 
         return false;
+    }
+
+    public function forgetCachedPermissions(): void
+    {
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        if (app()->resolved(AuthorizationRequestCache::class)) {
+            app(AuthorizationRequestCache::class)->invalidate((int) $this->getKey());
+        }
+    }
+
+    public function unsetRelation($relation)
+    {
+        if (in_array($relation, ['permissions', 'roles'], true)
+            && app()->resolved(AuthorizationRequestCache::class)) {
+            app(AuthorizationRequestCache::class)->invalidate((int) $this->getKey());
+        }
+
+        return parent::unsetRelation($relation);
     }
 }

@@ -19,6 +19,7 @@ use App\Models\Department;
 use App\Models\ServiceTransaction;
 use App\Models\TaskAssignment;
 use App\Services\Attendance\AttendanceSummaryService;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Leaves\LeaveSummaryService;
 use App\Services\Performance\CompanyCompliancePerformanceService;
 use App\Services\Performance\CompanyDepartmentPerformanceService;
@@ -26,6 +27,7 @@ use App\Services\Performance\CompanyFinancialPerformanceService;
 use App\Services\Performance\CompanySummaryOverviewService;
 use App\Services\Performance\CompanyTicketsPerformanceService;
 use App\Services\Performance\CompanyViolationsPerformanceService;
+use App\Services\Performance\DepartmentCompositeIndicatorService;
 use App\Services\Performance\PerformanceDashboardCacheService;
 use App\Services\Performance\PerformanceDashboardDiagnostics;
 use App\Services\Performance\PerformanceDashboardReadContext;
@@ -293,7 +295,7 @@ class CompanyDepartmentPerformance extends Page
             return true;
         }
 
-        if ($user->isOwner()) {
+        if (app(CompanyAuthorizationService::class)->hasAnyManagedCompany($user)) {
             return CompanyDepartmentPerformanceService::getAuthorizedCompanyIds($user) !== [];
         }
 
@@ -1303,7 +1305,10 @@ class CompanyDepartmentPerformance extends Page
     #[Computed]
     public function departmentsOverview(): Collection
     {
-        return $this->cachedPerformance('departments-overview', fn () => CompanyDepartmentPerformanceService::getDepartmentsOverview($this->filters()));
+        return $this->cachedPerformance('departments-overview', fn () => DepartmentCompositeIndicatorService::apply(
+            CompanyDepartmentPerformanceService::getDepartmentsOverview($this->filters()),
+            $this->filters(),
+        ));
     }
 
     #[Computed]

@@ -64,7 +64,7 @@ class AssetFundVoucherResource extends Resource
         $user = auth()->user();
         $query = parent::getEloquentQuery();
 
-        if ($user && $user->isSuperAdminOrOwner()) {
+        if ($user && $user->isSuperAdmin()) {
             return $query;
         }
 

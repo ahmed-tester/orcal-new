@@ -9,6 +9,7 @@ use App\Models\Department;
 use App\Models\Employee;
 use App\Models\UnifiedDeficiencyTask;
 use App\Models\User;
+use App\Services\CompanyAuthorizationService;
 use App\Services\CompanyFormService;
 use App\Services\Operations\OperationsAuditService;
 use App\Services\Tasks\EmployeePerformanceAccessService;
@@ -374,9 +375,13 @@ class DocumentRenewalAccessService
         return $status === GeneralStatus::ACTIVE->value;
     }
 
-    public static function userRestrictedBranchId(User $user): ?int
+    public static function userRestrictedBranchId(User $user, ?int $companyId = null): ?int
     {
         if ($user->isSuperAdmin() || (method_exists($user, 'canAccessAllBranches') && $user->canAccessAllBranches())) {
+            return null;
+        }
+
+        if ($companyId !== null && app(CompanyAuthorizationService::class)->canAccessAllBranchesForCompany($user, $companyId)) {
             return null;
         }
 
@@ -405,7 +410,8 @@ class DocumentRenewalAccessService
             return false;
         }
 
-        $hasTreasuryPermission = $user->isSuperAdmin() || $user->can('update_treasury_transaction');
+        $hasTreasuryPermission = $user->isSuperAdmin()
+            || app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'update_treasury_transaction');
         if (! $hasTreasuryPermission) {
             return false;
         }
@@ -418,7 +424,7 @@ class DocumentRenewalAccessService
         $requestBranchId = filled($request->metadata['branch_id'] ?? null)
             ? (int) $request->metadata['branch_id']
             : null;
-        $userBranchId = self::userRestrictedBranchId($user);
+        $userBranchId = self::userRestrictedBranchId($user, (int) $request->company_id);
 
         if ($requestBranchId !== null && $userBranchId !== null && $userBranchId !== $requestBranchId) {
             return false;
@@ -444,7 +450,7 @@ class DocumentRenewalAccessService
             ->get();
 
         return $candidates->filter(function (User $candidate) use ($companyId, $branchId): bool {
-            if (! ($candidate->isSuperAdmin() || $candidate->can('update_treasury_transaction'))) {
+            if (! ($candidate->isSuperAdmin() || app(CompanyAuthorizationService::class)->hasExplicitPermission($candidate, 'update_treasury_transaction'))) {
                 return false;
             }
 
@@ -453,7 +459,7 @@ class DocumentRenewalAccessService
             }
 
             if ($branchId !== null) {
-                $userBranchId = self::userRestrictedBranchId($candidate);
+                $userBranchId = self::userRestrictedBranchId($candidate, $companyId);
                 if ($userBranchId !== null && $userBranchId !== $branchId) {
                     return false;
                 }
@@ -505,12 +511,12 @@ class DocumentRenewalAccessService
             return true;
         }
 
-        if (($user->isOwner() || $user->can('update_treasury_transaction'))
+        if (($user->isOwner() || app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'update_treasury_transaction'))
             && in_array((int) $request->company_id, CompanyFormService::getAuthorizedCompanyIds($user), true)) {
             $requestBranchId = filled($request->metadata['branch_id'] ?? null)
                 ? (int) $request->metadata['branch_id']
                 : null;
-            $userBranchId = self::userRestrictedBranchId($user);
+            $userBranchId = self::userRestrictedBranchId($user, (int) $request->company_id);
 
             if ($requestBranchId !== null && $userBranchId !== null && $userBranchId !== $requestBranchId) {
                 return false;

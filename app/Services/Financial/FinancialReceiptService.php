@@ -10,6 +10,7 @@ use App\Models\FinancialReceipt;
 use App\Models\ServiceTransaction;
 use App\Models\User;
 use App\Services\Financial\Contracts\FinancialReceiptSourceConnector;
+use App\Services\Installments\InstallmentApprovalData;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -115,6 +116,14 @@ class FinancialReceiptService
             $isCash = $method->isCash();
             $connector->validateRecordAmount($lockedSource, $amount);
 
+            $normalizedRef = ! $isCash
+                ? InstallmentApprovalData::normalizeBankReference($data['reference_number'] ?? null)
+                : ($data['reference_number'] ?? null);
+
+            if (! $isCash && $normalizedRef !== null) {
+                static::assertUniqueBankReference((int) $connector->companyId($lockedSource), $normalizedRef);
+            }
+
             $receipt = FinancialReceipt::create([
                 'company_id' => $connector->companyId($lockedSource),
                 'branch_id' => $connector->branchId($lockedSource),
@@ -126,7 +135,7 @@ class FinancialReceiptService
                 'amount' => $amount,
                 'payment_method' => $method->value,
                 'status' => $isCash ? FinancialReceiptStatus::CONFIRMED->value : FinancialReceiptStatus::PENDING_CONFIRMATION->value,
-                'reference_number' => $data['reference_number'] ?? null,
+                'reference_number' => $normalizedRef,
                 'proof_path' => $data['proof_path'] ?? null,
                 'destination_type' => $data['destination_type'] ?? null,
                 'destination_reference' => $data['destination_reference'] ?? null,
@@ -164,7 +173,7 @@ class FinancialReceiptService
         $source = $connector->find((int) $receipt->source_id);
         $user = $connector->authorize($source, 'confirm', $user);
 
-        return DB::transaction(function () use ($connector, $source, $receipt, $data, $user) {
+        return DB::transaction(function () use ($connector, $receipt, $data, $user) {
             DB::table('companies')->where('id', $receipt->company_id)->lockForUpdate()->first();
             $lockedSource = $connector->findLocked((int) $receipt->source_id);
             $locked = FinancialReceipt::whereKey($receipt->id)->lockForUpdate()->firstOrFail();
@@ -173,7 +182,10 @@ class FinancialReceiptService
                 return $locked;
             }
 
-            if ($locked->status === FinancialReceiptStatus::REVERSED) {
+            if (in_array($locked->status, [
+                FinancialReceiptStatus::REVERSED,
+                FinancialReceiptStatus::CANCELLED,
+            ], true)) {
                 throw ValidationException::withMessages([
                     'status' => __('financial.errors.receipt_reversed'),
                 ]);
@@ -187,11 +199,14 @@ class FinancialReceiptService
             $destinationReference = $data['destination_reference'] ?? $locked->destination_reference;
 
             if (! $locked->isCash()) {
+                $reference = InstallmentApprovalData::normalizeBankReference($reference);
                 if (empty($destinationType) || empty($destinationReference) || empty($reference) || empty($proof)) {
                     throw ValidationException::withMessages([
                         'destination_type' => __('financial.errors.non_cash_destination_required'),
                     ]);
                 }
+
+                static::assertUniqueBankReference((int) $locked->company_id, $reference, (int) $locked->id);
             }
 
             $meta = $locked->metadata ?? [];
@@ -250,8 +265,12 @@ class FinancialReceiptService
         static::fulfillPendingHandoverIntent($receipt);
     }
 
-    public static function reverse(FinancialReceipt $receipt, string $reason, ?User $user = null): FinancialReceipt
-    {
+    public static function reverse(
+        FinancialReceipt $receipt,
+        string $reason,
+        ?User $user = null,
+        bool $suppressSideEffects = false,
+    ): FinancialReceipt {
         $connector = FinancialReceiptConnectorRegistry::for((string) $receipt->source_type);
         $source = $connector->find((int) $receipt->source_id);
         $user = $connector->authorize($source, 'reverse', $user);
@@ -330,11 +349,58 @@ class FinancialReceiptService
             return $locked;
         });
 
-        if ($wasReversed) {
+        if ($wasReversed && ! $suppressSideEffects) {
             $connector->onReceiptReversed($source, $receipt, $reason, $user);
         }
 
         return $receipt->refresh();
+    }
+
+    /**
+     * Cancel an unconfirmed (pending_confirmation) receipt without creating any treasury movement.
+     */
+    public static function cancelPending(
+        FinancialReceipt $receipt,
+        string $reason,
+        ?User $user = null,
+    ): FinancialReceipt {
+        $connector = FinancialReceiptConnectorRegistry::for((string) $receipt->source_type);
+        $source = $connector->find((int) $receipt->source_id);
+        $user = $connector->authorize($source, 'reverse', $user);
+
+        if (trim($reason) === '') {
+            throw ValidationException::withMessages([
+                'reason' => __('financial.errors.reversal_reason_required'),
+            ]);
+        }
+
+        return DB::transaction(function () use ($connector, $receipt, $reason, $user): FinancialReceipt {
+            DB::table('companies')->where('id', $receipt->company_id)->lockForUpdate()->first();
+            $connector->findLocked((int) $receipt->source_id);
+            $locked = FinancialReceipt::whereKey($receipt->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status === FinancialReceiptStatus::CANCELLED) {
+                return $locked;
+            }
+
+            if ($locked->status !== FinancialReceiptStatus::PENDING_CONFIRMATION) {
+                throw ValidationException::withMessages([
+                    'status' => __('financial.errors.only_pending_receipt_can_be_cancelled'),
+                ]);
+            }
+
+            $meta = $locked->metadata ?? [];
+            $meta['cancellation_reason'] = $reason;
+            $meta['cancelled_at'] = now()->toDateTimeString();
+            $meta['cancelled_by'] = $user?->id ?? auth()->id();
+
+            $locked->update([
+                'status' => FinancialReceiptStatus::CANCELLED->value,
+                'metadata' => $meta,
+            ]);
+
+            return $locked->refresh();
+        });
     }
 
     /**
@@ -366,8 +432,89 @@ class FinancialReceiptService
             ->get();
 
         return $receipts
-            ->filter(fn (FinancialReceipt $receipt) => $receipt->availableForHandover() > 0)
+            ->filter(function (FinancialReceipt $receipt): bool {
+                if ($receipt->availableForHandover() <= 0) {
+                    return false;
+                }
+
+                return static::isConnectorHandoverAllowed($receipt);
+            })
             ->values();
+    }
+
+    /**
+     * Enforce bank transfer reference uniqueness across all non-reversed non-cash receipts within a company.
+     * Uses the indexed (company_id, normalized_reference_number) column under the held company row lock,
+     * with a narrow fallback only for un-backfilled legacy rows where normalized_reference_number is NULL.
+     */
+    public static function assertUniqueBankReference(int $companyId, ?string $referenceNumber, ?int $excludeReceiptId = null): void
+    {
+        $normalized = InstallmentApprovalData::normalizeBankReference($referenceNumber);
+        if ($normalized === null || $companyId <= 0) {
+            return;
+        }
+
+        $indexedMatch = FinancialReceipt::query()
+            ->where('company_id', $companyId)
+            ->where('normalized_reference_number', $normalized)
+            ->where('payment_method', '!=', FinancialPaymentMethod::CASH->value)
+            ->whereNotIn('status', [
+                FinancialReceiptStatus::REVERSED->value,
+                FinancialReceiptStatus::CANCELLED->value,
+            ])
+            ->when($excludeReceiptId !== null, fn ($q) => $q->where('id', '!=', $excludeReceiptId))
+            ->exists();
+
+        if ($indexedMatch) {
+            throw ValidationException::withMessages([
+                'reference_number' => __('financial.errors.duplicate_bank_reference'),
+            ]);
+        }
+
+        // Narrow fallback solely for rows inserted outside Eloquent without normalized_reference_number.
+        $unnormalizedRows = FinancialReceipt::query()
+            ->where('company_id', $companyId)
+            ->whereNull('normalized_reference_number')
+            ->whereNotNull('reference_number')
+            ->where('payment_method', '!=', FinancialPaymentMethod::CASH->value)
+            ->whereNotIn('status', [
+                FinancialReceiptStatus::REVERSED->value,
+                FinancialReceiptStatus::CANCELLED->value,
+            ])
+            ->when($excludeReceiptId !== null, fn ($q) => $q->where('id', '!=', $excludeReceiptId))
+            ->get(['id', 'reference_number']);
+
+        foreach ($unnormalizedRows as $row) {
+            if (InstallmentApprovalData::normalizeBankReference($row->reference_number) === $normalized) {
+                throw ValidationException::withMessages([
+                    'reference_number' => __('financial.errors.duplicate_bank_reference'),
+                ]);
+            }
+        }
+    }
+
+    public static function isConnectorHandoverAllowed(FinancialReceipt $receipt): bool
+    {
+        if (! $receipt->source_type || ! $receipt->source_id) {
+            return true;
+        }
+
+        if (! FinancialReceiptConnectorRegistry::has((string) $receipt->source_type)) {
+            return true;
+        }
+
+        $connector = FinancialReceiptConnectorRegistry::for((string) $receipt->source_type);
+        if (! method_exists($connector, 'isHandoverAllowed')) {
+            return true;
+        }
+
+        try {
+            $source = $connector->find((int) $receipt->source_id);
+        } catch (ValidationException) {
+            return false;
+        }
+
+        return (bool) $connector->isHandoverAllowed($source, $receipt);
     }
 
     /**
@@ -382,6 +529,11 @@ class FinancialReceiptService
         $intent = $meta['handover_intent'] ?? null;
 
         if (! is_array($intent) || ! empty($meta['handover_intent_handled_at']) || ! $receipt->isCash()) {
+            return;
+        }
+
+        // Do not execute or mark deferred handover intent as handled before the source is eligible for handover.
+        if (! static::isConnectorHandoverAllowed($receipt)) {
             return;
         }
 
@@ -423,7 +575,15 @@ class FinancialReceiptService
             ]);
         }
 
-        return ServiceTransaction::findOrFail($receipt->source_id);
+        $transaction = ServiceTransaction::find($receipt->source_id);
+
+        if (! $transaction) {
+            throw ValidationException::withMessages([
+                'source_id' => __('financial.errors.source_transaction_deleted'),
+            ]);
+        }
+
+        return $transaction;
     }
 
     /**

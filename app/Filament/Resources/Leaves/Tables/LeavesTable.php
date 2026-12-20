@@ -9,6 +9,7 @@ use App\Models\Leave;
 use App\Models\LeaveType;
 use App\Services\CompanyFormService;
 use App\Services\Leaves\LeaveBalanceService;
+use App\Services\Leaves\LeaveSummaryService;
 use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -119,7 +120,7 @@ class LeavesTable
                         ->label(__('leaves.actions.approve'))
                         ->icon('heroicon-m-check-circle')
                         ->color('success')
-                        ->visible(fn (Leave $record) => $record->status !== LeaveStatus::APPROVED && auth()->user()?->can('change_leave_status', $record))
+                        ->visible(fn (Leave $record) => $record->status !== LeaveStatus::APPROVED && LeaveSummaryService::canChangeStatus($record))
                         ->requiresConfirmation()
                         ->modalHeading(__('leaves.actions.approve_confirm_heading'))
                         ->modalDescription(__('leaves.actions.approve_confirm_description'))
@@ -159,7 +160,7 @@ class LeavesTable
                         ->label(__('leaves.actions.reject'))
                         ->icon('heroicon-m-x-circle')
                         ->color('danger')
-                        ->visible(fn (Leave $record) => $record->status !== LeaveStatus::REJECTED && auth()->user()?->can('change_leave_status', $record))
+                        ->visible(fn (Leave $record) => $record->status !== LeaveStatus::REJECTED && LeaveSummaryService::canChangeStatus($record))
                         ->modalHeading(__('leaves.actions.reject_confirm_heading'))
                         ->form([
                             TextInput::make('rejection_reason')

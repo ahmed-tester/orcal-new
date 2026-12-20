@@ -63,7 +63,7 @@
         </div>
         @endif
 
-        @if($operationType === 'collection' && (auth()->user()?->isSuperAdminOrOwner() ?? false))
+        @if($this->canSelectCollectionCollector)
         <div style="display: flex; align-items: center; gap: 0.45rem; background: #f8fafc; border: 1px solid #cbd5e1; padding: 0.35rem 0.65rem; border-radius: 0.6rem;" class="dark:bg-slate-800 dark:border-slate-700">
             <label for="collection-collector-select" style="font-size: 0.75rem; font-weight: 700; color: #334155; white-space: nowrap;" class="dark:text-slate-300">
                 {{ __('financial.fields.collector') }}:

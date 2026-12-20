@@ -7,6 +7,7 @@ use App\Models\CashHandover;
 use App\Models\Employee;
 use App\Models\FinancialReceipt;
 use App\Models\Invoice;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Financial\CashHandoverService;
 use App\Services\Financial\FinancialReceiptService;
 use App\Services\Financial\InvoiceFinancialService;
@@ -70,8 +71,8 @@ class InvoiceFinancialActions
                             ->label(__('financial.fields.collector'))
                             ->options(fn (?Invoice $record): array => static::employees($record))
                             ->default(fn (): ?int => auth()->user()?->employee?->id)
-                            ->disabled(fn (): bool => ! (auth()->user()?->isSuperAdminOrOwner() ?? false))
-                            ->searchable(fn (): bool => auth()->user()?->isSuperAdminOrOwner() ?? false)
+                            ->disabled(fn (?Invoice $record): bool => ! static::managesInvoiceCompany($record))
+                            ->searchable(fn (?Invoice $record): bool => static::managesInvoiceCompany($record))
                             ->required(fn (Get $get): bool => static::isCash($get))
                             ->dehydrated(),
 
@@ -131,7 +132,7 @@ class InvoiceFinancialActions
             ->modalWidth('xl')
             ->visible(fn (?Invoice $record): bool => $record !== null
                 && ! $record->isServiceMirror()
-                && static::canPerform('confirm_service_receipt')
+                && static::canPerform($record, 'confirm_service_receipt')
                 && static::pendingReceipts($record)->isNotEmpty())
             ->form([
                 Select::make('receipt_id')
@@ -187,7 +188,7 @@ class InvoiceFinancialActions
             ->modalWidth('xl')
             ->visible(fn (?Invoice $record): bool => $record !== null
                 && ! $record->isServiceMirror()
-                && static::canPerform('request_cash_handover')
+                && static::canPerform($record, 'request_cash_handover')
                 && static::availableHandoverReceipts($record)->isNotEmpty())
             ->form([
                 Hidden::make('request_key')->default(fn () => CashHandoverService::newRequestKey()),
@@ -265,7 +266,7 @@ class InvoiceFinancialActions
             ->modalWidth('lg')
             ->visible(fn (?Invoice $record): bool => $record !== null
                 && ! $record->isServiceMirror()
-                && static::canPerform('reverse_financial_transaction')
+                && static::canPerform($record, 'reverse_financial_transaction')
                 && static::confirmedReceipts($record)->isNotEmpty())
             ->form([
                 Select::make('receipt_id')
@@ -435,7 +436,7 @@ class InvoiceFinancialActions
             return false;
         }
 
-        if (! static::canPerform('record_service_receipt')) {
+        if (! static::canPerform($record, 'record_service_receipt')) {
             return false;
         }
 
@@ -446,11 +447,22 @@ class InvoiceFinancialActions
         return round((float) $record->remaining_amount, 2) > 0;
     }
 
-    private static function canPerform(string $permission): bool
+    private static function canPerform(?Invoice $record, string $permission): bool
     {
         $user = auth()->user();
 
-        return $user !== null && ($user->isSuperAdmin() || $user->can($permission));
+        return $record !== null
+            && $user !== null
+            && app(CompanyAuthorizationService::class)->can($user, $permission, $record);
+    }
+
+    private static function managesInvoiceCompany(?Invoice $record): bool
+    {
+        $user = auth()->user();
+
+        return $record !== null
+            && $user !== null
+            && ($user->isSuperAdmin() || app(CompanyAuthorizationService::class)->managesCompany($user, $record->company_id ? (int) $record->company_id : null));
     }
 
     private static function pendingReceipts(?Invoice $record)
@@ -484,7 +496,9 @@ class InvoiceFinancialActions
         }
 
         $user = auth()->user();
-        $collectorId = ($user && ! $user->isSuperAdminOrOwner()) ? $user->employee?->id : null;
+        $collectorId = ($user && ! static::managesInvoiceCompany($record))
+            ? $user->employee?->id
+            : null;
 
         return FinancialReceiptService::availableForSource(
             FinancialReceipt::SOURCE_INVOICE,

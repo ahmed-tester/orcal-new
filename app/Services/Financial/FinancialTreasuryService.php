@@ -9,6 +9,8 @@ use App\Models\CashHandover;
 use App\Models\FinancialDisbursement;
 use App\Models\FinancialDisbursementPayment;
 use App\Models\FinancialReceipt;
+use App\Models\Installment;
+use App\Models\InstallmentPayment;
 use App\Models\Invoice;
 use App\Models\PaymentCollectionItem;
 use App\Models\Payroll\PayrollPayment;
@@ -132,6 +134,8 @@ class FinancialTreasuryService
             || FinancialDisbursement::where('treasury_transaction_id', $transaction->id)->exists()
             || FinancialDisbursementPayment::where('treasury_transaction_id', $transaction->id)->exists()
             || PayrollPayment::where('treasury_transaction_id', $transaction->id)->exists()
+            || Installment::where('treasury_transaction_id', $transaction->id)->exists()
+            || InstallmentPayment::where('treasury_transaction_id', $transaction->id)->exists()
             || FinancialReceipt::where('metadata->treasury_transaction_id', $transaction->id)->exists()
             || Invoice::where('metadata->treasury_transaction_id', $transaction->id)->exists();
     }

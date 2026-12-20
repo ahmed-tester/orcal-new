@@ -157,7 +157,12 @@ class DashboardManagementStatsService
         if (! $scope['all']) {
             $query->whereIn('company_id', $scope['company_ids']);
             if ($scope['branch_id'] !== null) {
-                $query->where('id', $scope['branch_id']);
+                $supervisedIds = $scope['supervised_company_ids'] ?? [];
+                if ($supervisedIds !== []) {
+                    $query->where(fn ($q) => $q->whereIn('company_id', $supervisedIds)->orWhere('id', $scope['branch_id']));
+                } else {
+                    $query->where('id', $scope['branch_id']);
+                }
             }
         }
 

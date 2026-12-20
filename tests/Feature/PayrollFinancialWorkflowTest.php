@@ -106,7 +106,6 @@ class PayrollFinancialWorkflowTest extends TestCase
             'disburse_payroll_salary',
             'submit_financial_request',
             'update_treasury_transaction',
-            'approve_financial_request',
             'view_financial_request',
         ] as $perm) {
             Permission::firstOrCreate(['name' => $perm, 'guard_name' => 'web']);
@@ -121,7 +120,6 @@ class PayrollFinancialWorkflowTest extends TestCase
             'disburse_payroll_salary',
             'submit_financial_request',
             'update_treasury_transaction',
-            'approve_financial_request',
             'view_financial_request',
         ]);
 

@@ -29,7 +29,30 @@ class NavigationOrderPage extends Page
     {
         $user = auth()->user();
 
-        return $user && ($user->isSuperAdminOrOwner() || $user->can('manage_settings') || $user->can('view_any_setting'));
+        if (! $user) {
+            return false;
+        }
+
+        $auth = app(\App\Services\CompanyAuthorizationService::class);
+
+        return $user->isSuperAdmin()
+            || $auth->hasExplicitPermission($user, 'manage_settings')
+            || $auth->hasExplicitPermission($user, 'view_any_setting');
+    }
+
+    public static function canEdit(): bool
+    {
+        $user = auth()->user();
+
+        if (! $user) {
+            return false;
+        }
+
+        $auth = app(\App\Services\CompanyAuthorizationService::class);
+
+        return $user->isSuperAdmin()
+            || $auth->hasExplicitPermission($user, 'manage_settings')
+            || $auth->hasExplicitPermission($user, 'update_setting');
     }
 
     public function getMaxContentWidth(): Width|string|null
@@ -148,7 +171,7 @@ class NavigationOrderPage extends Page
 
     public function saveOrder(): void
     {
-        abort_unless(static::canAccess(), 403);
+        abort_unless(static::canEdit(), 403);
 
         $groups = [];
         $items = [];
@@ -181,7 +204,7 @@ class NavigationOrderPage extends Page
 
     public function resetOrder(): void
     {
-        abort_unless(static::canAccess(), 403);
+        abort_unless(static::canEdit(), 403);
 
         NavigationOrderService::reset();
 

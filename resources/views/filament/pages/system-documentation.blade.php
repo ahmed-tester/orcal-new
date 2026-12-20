@@ -1226,6 +1226,8 @@
                         </div>
                     </div>
 
+                    @include('filament.pages.documentation.permissions.section-link', ['module' => 'system_general'])
+
                     <div class="doc-screens-notice">
                         <span>ℹ️ {{ __('documentation.common.coming_soon_note') }}</span>
                     </div>
@@ -1539,14 +1541,24 @@
                     isCurrentView(item) {
                         const currentGroup = this.$wire?.activeGroup || null;
                         const currentSub = this.$wire?.activeSub || null;
+                        const currentPermissionsModule = this.$wire?.permissionsModule || null;
+
+                        if (item.g === 'permissions' && currentPermissionsModule) {
+                            return false;
+                        }
+
                         return item.g === currentGroup && (item.s || null) === (currentSub || null);
                     },
 
                     goToResult(item) {
                         this.open = false;
 
+                        if (item.g === 'permissions') {
+                            window.dispatchEvent(new CustomEvent('doc-permissions-reset-filters'));
+                        }
+
                         if (this.isCurrentView(item) && item.a) {
-                            scrollToDocAnchor(item.a);
+                            window.requestAnimationFrame(() => scrollToDocAnchor(item.a));
                             return;
                         }
 
