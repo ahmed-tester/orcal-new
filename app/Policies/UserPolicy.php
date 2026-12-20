@@ -2,8 +2,8 @@
 
 namespace App\Policies;
 
-use App\Enums\UserType;
 use App\Models\User;
+use App\Services\CompanyAuthorizationService;
 
 class UserPolicy
 {
@@ -14,7 +14,7 @@ class UserPolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->can('view_any_admin');
+        return app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'view_any_admin');
     }
 
     /**
@@ -22,7 +22,7 @@ class UserPolicy
      */
     public function view(User $user, User $model): bool
     {
-        return $user->can('view_any_admin');
+        return app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'view_any_admin');
     }
 
     /**
@@ -30,7 +30,7 @@ class UserPolicy
      */
     public function create(User $user): bool
     {
-        return $user->can('create_admin');
+        return app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'create_admin');
     }
 
     /**
@@ -38,7 +38,7 @@ class UserPolicy
      */
     public function update(User $user, User $model): bool
     {
-        return $user->can('update_admin');
+        return app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'update_admin');
     }
 
     /**
@@ -46,6 +46,6 @@ class UserPolicy
      */
     public function delete(User $user, User $model): bool
     {
-        return $user->can('delete_admin');
+        return app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'delete_admin');
     }
 }

@@ -5,45 +5,49 @@ namespace App\Policies;
 use App\Enums\UserType;
 use App\Models\Employee;
 use App\Models\User;
+use App\Policies\Concerns\AuthorizesCompanyManagement;
 
 class EmployeePolicy
 {
+    use AuthorizesCompanyManagement;
     use HasSuperAdminBypass;
 
     public function viewAny(User $user): bool
     {
-        return $user->can('view_any_saudi_employee') || $user->can('view_any_foreign_employee');
+        return $this->allowsCompanyViewAny($user, 'view_any_saudi_employee')
+            || $this->allowsCompanyViewAny($user, 'view_any_foreign_employee');
     }
 
     public function view(User $user, Employee $model): bool
     {
         if ($model->user?->user_type === UserType::FOREIGN_EMPLOYEE) {
-            return $user->can('view_any_foreign_employee');
+            return $this->allowsCompanyAction($user, 'view_any_foreign_employee', $model);
         }
 
-        return $user->can('view_any_saudi_employee');
+        return $this->allowsCompanyAction($user, 'view_any_saudi_employee', $model);
     }
 
     public function create(User $user): bool
     {
-        return $user->can('create_saudi_employee') || $user->can('create_foreign_employee');
+        return $this->allowsCompanyCreate($user, 'create_saudi_employee')
+            || $this->allowsCompanyCreate($user, 'create_foreign_employee');
     }
 
     public function update(User $user, Employee $model): bool
     {
         if ($model->user?->user_type === UserType::FOREIGN_EMPLOYEE) {
-            return $user->can('update_foreign_employee');
+            return $this->allowsCompanyAction($user, 'update_foreign_employee', $model);
         }
 
-        return $user->can('update_saudi_employee');
+        return $this->allowsCompanyAction($user, 'update_saudi_employee', $model);
     }
 
     public function delete(User $user, Employee $model): bool
     {
         if ($model->user?->user_type === UserType::FOREIGN_EMPLOYEE) {
-            return $user->can('delete_foreign_employee');
+            return $this->allowsCompanyAction($user, 'delete_foreign_employee', $model);
         }
 
-        return $user->can('delete_saudi_employee');
+        return $this->allowsCompanyAction($user, 'delete_saudi_employee', $model);
     }
 }

@@ -4,33 +4,35 @@ namespace App\Policies;
 
 use App\Models\InstallmentPayment;
 use App\Models\User;
+use App\Policies\Concerns\AuthorizesCompanyManagement;
 
 class InstallmentPaymentPolicy
 {
+    use AuthorizesCompanyManagement;
     use HasSuperAdminBypass;
 
     public function viewAny(User $user): bool
     {
-        return $user->can('view_any_installment_payment');
+        return $this->allowsCompanyViewAny($user, 'view_any_installment_payment');
     }
 
     public function view(User $user, InstallmentPayment $model): bool
     {
-        return $user->can('view_any_installment_payment');
+        return $this->allowsCompanyAction($user, 'view_any_installment_payment', $model);
     }
 
     public function create(User $user): bool
     {
-        return $user->can('create_installment_payment');
+        return $this->allowsCompanyCreate($user, 'create_installment_payment');
     }
 
     public function update(User $user, InstallmentPayment $model): bool
     {
-        return $user->can('update_installment_payment');
+        return $this->allowsCompanyAction($user, 'update_installment_payment', $model);
     }
 
     public function delete(User $user, InstallmentPayment $model): bool
     {
-        return $user->can('delete_installment_payment');
+        return $this->allowsCompanyAction($user, 'delete_installment_payment', $model);
     }
 }

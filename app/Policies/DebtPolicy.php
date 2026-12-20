@@ -4,33 +4,35 @@ namespace App\Policies;
 
 use App\Models\Debt;
 use App\Models\User;
+use App\Policies\Concerns\AuthorizesCompanyManagement;
 
 class DebtPolicy
 {
+    use AuthorizesCompanyManagement;
     use HasSuperAdminBypass;
 
     public function viewAny(User $user): bool
     {
-        return $user->can('view_any_debt');
+        return $this->allowsCompanyViewAny($user, 'view_any_debt');
     }
 
     public function view(User $user, Debt $model): bool
     {
-        return $user->can('view_any_debt');
+        return $this->allowsCompanyAction($user, 'view_any_debt', $model);
     }
 
     public function create(User $user): bool
     {
-        return $user->can('create_debt');
+        return $this->allowsCompanyCreate($user, 'create_debt');
     }
 
     public function update(User $user, Debt $model): bool
     {
-        return $user->can('update_debt');
+        return $this->allowsCompanyAction($user, 'update_debt', $model);
     }
 
     public function delete(User $user, Debt $model): bool
     {
-        return $user->can('delete_debt');
+        return $this->allowsCompanyAction($user, 'delete_debt', $model);
     }
 }
