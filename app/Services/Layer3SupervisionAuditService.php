@@ -2,13 +2,16 @@
 
 namespace App\Services;
 
+use App\Enums\GeneralStatus;
 use App\Enums\UserType;
 use App\Models\Department;
 use App\Models\Employee;
+use App\Models\Owner;
 use App\Models\UnifiedDeficiencyTask;
 use App\Models\User;
 use App\Services\Departments\DepartmentHierarchyService;
 use App\Services\Departments\DepartmentManagerResolverService;
+use App\Services\Tasks\EmployeePerformanceAccessService;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -185,8 +188,11 @@ class Layer3SupervisionAuditService
                 ->count();
         }
 
+        $ownersInventory = self::buildOwnersInventory($hasDetails);
+
         return [
             'layer3_departments' => $departmentRows,
+            'owners_inventory' => $ownersInventory,
             'totals' => [
                 'departments_count' => count($departmentRows),
                 'valid_departments_count' => $validDepartmentsCount,
@@ -197,7 +203,113 @@ class Layer3SupervisionAuditService
                 'missing_layer1_manager_departments_count' => $missingManagerDepartmentsCount,
                 'open_renewal_requests_count' => $openRenewalsCount,
                 'overlapping_open_renewal_requests_count' => $overlappingRenewalsCount,
+                'active_owners_count' => $ownersInventory['active_owners_count'],
+                'inactive_owners_count' => $ownersInventory['inactive_owners_count'],
+                'null_status_owners_count' => $ownersInventory['null_status_owners_count'],
+                'active_owners_without_eligible_employee_count' => $ownersInventory['active_owners_without_eligible_employee_count'],
             ],
+        ];
+    }
+
+    /**
+     * Read-only inventory of owner records: active vs inactive vs NULL status,
+     * and active owners lacking an eligible non-temporary Saudi employee profile.
+     *
+     * @return array{
+     *     active_owners_count: int,
+     *     inactive_owners_count: int,
+     *     null_status_owners_count: int,
+     *     null_status_owner_records: list<array<string, mixed>>,
+     *     active_owners_without_eligible_employee_count: int,
+     *     active_owners_without_eligible_employee: list<array<string, mixed>>
+     * }
+     */
+    protected static function buildOwnersInventory(bool $hasDetails): array
+    {
+        if (! Schema::hasTable('owners')) {
+            return [
+                'active_owners_count' => 0,
+                'inactive_owners_count' => 0,
+                'null_status_owners_count' => 0,
+                'null_status_owner_records' => [],
+                'active_owners_without_eligible_employee_count' => 0,
+                'active_owners_without_eligible_employee' => [],
+            ];
+        }
+
+        $relations = ['user', 'company:id,trade_name'];
+        if (Schema::hasTable('employees')) {
+            $relations[] = $hasDetails ? 'user.employee.details' : 'user.employee';
+        }
+
+        $owners = Owner::query()->with($relations)->orderBy('id')->get();
+        $activeCount = 0;
+        $inactiveCount = 0;
+        $nullRecords = [];
+        $activeOwnersWithoutEligibleEmployee = [];
+        $seenIneligibleUserCompany = [];
+
+        foreach ($owners as $owner) {
+            $rawStatus = $owner->getRawOriginal('status');
+
+            if ($rawStatus === null || $rawStatus === '') {
+                $nullRecords[] = [
+                    'owner_id' => (int) $owner->id,
+                    'user_id' => $owner->user_id ? (int) $owner->user_id : null,
+                    'user_name' => $owner->user?->name,
+                    'company_id' => $owner->company_id ? (int) $owner->company_id : null,
+                    'company_name' => $owner->company?->trade_name,
+                ];
+
+                continue;
+            }
+
+            if ((string) $rawStatus !== GeneralStatus::ACTIVE->value) {
+                $inactiveCount++;
+
+                continue;
+            }
+
+            $activeCount++;
+
+            $user = $owner->user;
+            if (! $user instanceof User || ! Layer3CompanySupervisionService::isActiveStatus($user->status)) {
+                continue;
+            }
+
+            $employee = $user->employee;
+            $reason = null;
+            if (! $employee instanceof Employee) {
+                $reason = 'missing_employee_profile';
+            } elseif ($employee->trashed() || ! Layer3CompanySupervisionService::isActiveStatus($employee->status)) {
+                $reason = 'employee_inactive_or_trashed';
+            } elseif (! EmployeePerformanceAccessService::isEligibleSaudiTaskEmployee($employee)) {
+                $reason = 'employee_temporary_or_non_saudi';
+            }
+
+            if ($reason !== null) {
+                $dedupKey = ((int) $user->id).':'.((int) ($owner->company_id ?? 0));
+                if (! isset($seenIneligibleUserCompany[$dedupKey])) {
+                    $seenIneligibleUserCompany[$dedupKey] = true;
+                    $activeOwnersWithoutEligibleEmployee[] = [
+                        'owner_id' => (int) $owner->id,
+                        'user_id' => (int) $user->id,
+                        'user_name' => $user->name,
+                        'company_id' => $owner->company_id ? (int) $owner->company_id : null,
+                        'company_name' => $owner->company?->trade_name,
+                        'reason' => $reason,
+                    ];
+                }
+            }
+        }
+
+        return [
+            'active_owners_count' => $activeCount,
+            'inactive_owners_count' => $inactiveCount,
+            'null_status_owners_count' => count($nullRecords),
+            'null_status_owner_records' => $nullRecords,
+            'active_owners_without_eligible_employee_count' => count($activeOwnersWithoutEligibleEmployee),
+            'active_owners_without_eligible_employee' => $activeOwnersWithoutEligibleEmployee,
         ];
     }
 }

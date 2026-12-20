@@ -11,6 +11,7 @@ use App\Services\Employees\EmployeeServiceDurationService;
 use App\Services\Layer3CompanySupervisionService;
 use App\Services\Operations\OperationsAuditService;
 use App\Services\PersonCapacityService;
+use App\Services\Tasks\Renewals\DocumentRenewalRequestService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Schema;
 
@@ -67,6 +68,7 @@ class EmployeeObserver
             'user_id',
         ])) {
             app(CompanyAuthorizationService::class)->invalidateCache();
+            DocumentRenewalRequestService::scheduleReevaluationAfterCommit();
         }
 
         if ($employee->wasChanged('department_id') && Schema::hasTable('unified_audit_logs')) {
@@ -92,6 +94,7 @@ class EmployeeObserver
     public function deleted(Employee $employee): void
     {
         app(CompanyAuthorizationService::class)->invalidateCache();
+        DocumentRenewalRequestService::scheduleReevaluationAfterCommit();
 
         if ($employee->isForceDeleting()) {
             PersonCapacityService::cleanupOrphanedUser($employee->user_id, 'employee', $employee->id);
@@ -101,11 +104,13 @@ class EmployeeObserver
     public function restored(Employee $employee): void
     {
         app(CompanyAuthorizationService::class)->invalidateCache();
+        DocumentRenewalRequestService::scheduleReevaluationAfterCommit();
     }
 
     public function forceDeleted(Employee $employee): void
     {
         app(CompanyAuthorizationService::class)->invalidateCache();
+        DocumentRenewalRequestService::scheduleReevaluationAfterCommit();
         PersonCapacityService::cleanupOrphanedUser($employee->user_id, 'employee', $employee->id);
     }
 

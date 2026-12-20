@@ -10,6 +10,7 @@ use App\Services\CompanyAccessScopeService;
 use App\Services\CompanyAuthorizationService;
 use App\Services\CompanyFormService;
 use App\Services\Operations\OperationsAuditService;
+use App\Services\Tasks\Renewals\DocumentRenewalRequestService;
 use Closure;
 use DomainException;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -153,6 +154,7 @@ class DepartmentHierarchyService
                 $record->save();
                 $record->companies()->sync($companyIds);
                 app(CompanyAuthorizationService::class)->invalidateCache();
+                DocumentRenewalRequestService::scheduleReevaluationAfterCommit();
                 if ($assignmentChanged && Schema::hasTable('unified_audit_logs')) {
                     $auditCompanyId = $companyIds[0] ?? static::companyIds($record)[0] ?? null;
                     if ($auditCompanyId) {

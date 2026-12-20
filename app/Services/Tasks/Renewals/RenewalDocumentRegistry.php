@@ -8,6 +8,7 @@ use App\Models\Employee;
 use App\Models\EmployeeDetail;
 use App\Models\Setting;
 use App\Models\Task;
+use App\Models\UnifiedDeficiencyTask;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
@@ -389,6 +390,89 @@ class RenewalDocumentRegistry
         $value = $source->{$def['number_field']} ?? null;
 
         return filled($value) ? (string) $value : null;
+    }
+
+    public static function configuredWorkflowVersion(): int
+    {
+        $version = (int) config('document_renewals.workflow_version', UnifiedDeficiencyTask::RENEWAL_WORKFLOW_V1);
+
+        return $version >= UnifiedDeficiencyTask::RENEWAL_WORKFLOW_V2
+            ? UnifiedDeficiencyTask::RENEWAL_WORKFLOW_V2
+            : UnifiedDeficiencyTask::RENEWAL_WORKFLOW_V1;
+    }
+
+    public static function isV2WorkflowEnabled(): bool
+    {
+        return self::configuredWorkflowVersion() >= UnifiedDeficiencyTask::RENEWAL_WORKFLOW_V2;
+    }
+
+    public static function extractSourceCompanyId(string $type, Model $source): ?int
+    {
+        $def = self::definition($type);
+        $expectedClass = $def['source_class'];
+
+        if (! $source instanceof $expectedClass) {
+            return null;
+        }
+
+        if ($source instanceof Company) {
+            return (int) $source->getKey();
+        }
+
+        if ($source instanceof Employee) {
+            return is_numeric($source->company_id) ? (int) $source->company_id : null;
+        }
+
+        if ($source instanceof EmployeeDetail) {
+            $employee = $source->employee()->first(['id', 'company_id', 'status', 'deleted_at']);
+
+            return ($employee && is_numeric($employee->company_id)) ? (int) $employee->company_id : null;
+        }
+
+        return null;
+    }
+
+    public static function isSourceActiveForCompany(string $type, Model $source, int $expectedCompanyId): bool
+    {
+        if ($expectedCompanyId <= 0) {
+            return false;
+        }
+
+        $def = self::definition($type);
+        $expectedClass = $def['source_class'];
+
+        if (! $source instanceof $expectedClass) {
+            return false;
+        }
+
+        if ($source instanceof Company) {
+            $status = $source->status instanceof GeneralStatus ? $source->status->value : (string) $source->status;
+
+            return (int) $source->getKey() === $expectedCompanyId
+                && $status === GeneralStatus::ACTIVE->value;
+        }
+
+        if ($source instanceof Employee) {
+            $status = $source->status instanceof GeneralStatus ? $source->status->value : (string) $source->status;
+
+            return ! $source->trashed()
+                && $status === GeneralStatus::ACTIVE->value
+                && (int) $source->company_id === $expectedCompanyId;
+        }
+
+        if ($source instanceof EmployeeDetail) {
+            $employee = $source->employee()->first(['id', 'company_id', 'status', 'deleted_at']);
+            if (! $employee instanceof Employee || $employee->trashed()) {
+                return false;
+            }
+
+            $status = $employee->status instanceof GeneralStatus ? $employee->status->value : (string) $employee->status;
+
+            return $status === GeneralStatus::ACTIVE->value
+                && (int) $employee->company_id === $expectedCompanyId;
+        }
+
+        return false;
     }
 
     public static function buildTaskKey(

@@ -2,6 +2,7 @@
 
 namespace App\Services\Notifications;
 
+use App\Filament\Pages\DocumentRenewals;
 use App\Filament\Pages\MyTasks;
 use App\Filament\Resources\FinancialApprovalRequests\FinancialApprovalRequestResource;
 use App\Filament\Resources\Invoices\InvoiceResource;
@@ -25,11 +26,13 @@ use App\Models\ServiceTransaction;
 use App\Models\Task;
 use App\Models\TaskAssignment;
 use App\Models\Ticket;
+use App\Models\UnifiedDeficiencyTask;
 use App\Models\User;
 use App\Models\Violation;
 use App\Notifications\BaseSystemNotification;
 use App\Services\CompanyAuthorizationService;
 use App\Services\Financial\Approvals\ApprovalWorkflowService;
+use App\Services\Tasks\Renewals\DocumentRenewalAccessService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Notification;
@@ -144,6 +147,24 @@ class NotificationDispatcher
 
             try {
                 return FinancialApprovalRequestResource::getUrl('view', ['record' => $request]);
+            } catch (\Throwable) {
+                return null;
+            }
+        }
+
+        if (($notification->context['routing_mode'] ?? null) === 'document_renewal_targeted' && $notifiable instanceof User) {
+            $request = $notification->recordId ? UnifiedDeficiencyTask::find($notification->recordId) : null;
+            if (! $request || ! DocumentRenewalAccessService::canViewRequest($notifiable, $request)) {
+                return null;
+            }
+
+            $event = (string) ($notification->context['renewal_event'] ?? '');
+            $preferMyTasks = in_array($event, ['available', 'auto_assigned', 'claimed', 'reassigned', 'returned', 'approved'], true)
+                && ($request->isRenewalV2() || in_array($event, ['auto_assigned', 'claimed', 'reassigned'], true))
+                && $notifiable->employee !== null;
+
+            try {
+                return $preferMyTasks ? MyTasks::getUrl() : DocumentRenewals::getUrl();
             } catch (\Throwable) {
                 return null;
             }

@@ -17,11 +17,17 @@ class UnifiedDeficiencyTask extends Model
 
     public const TYPE_DOCUMENT_RENEWAL = 'document_renewal';
 
+    public const RENEWAL_WORKFLOW_V1 = 1;
+
+    public const RENEWAL_WORKFLOW_V2 = 2;
+
     public const RENEWAL_STATUS_AVAILABLE = 'available';
 
     public const RENEWAL_STATUS_CLAIMED = 'claimed';
 
     public const RENEWAL_STATUS_PENDING_TREASURY = 'pending_treasury';
+
+    public const RENEWAL_STATUS_PENDING_MANAGER = 'pending_manager';
 
     public const RENEWAL_STATUS_RETURNED = 'returned';
 
@@ -99,6 +105,18 @@ class UnifiedDeficiencyTask extends Model
     public function isDocumentRenewal(): bool
     {
         return $this->deficiency_type === self::TYPE_DOCUMENT_RENEWAL;
+    }
+
+    public function renewalWorkflowVersion(): int
+    {
+        $version = (int) ($this->metadata['workflow_version'] ?? self::RENEWAL_WORKFLOW_V1);
+
+        return $version >= self::RENEWAL_WORKFLOW_V2 ? self::RENEWAL_WORKFLOW_V2 : self::RENEWAL_WORKFLOW_V1;
+    }
+
+    public function isRenewalV2(): bool
+    {
+        return $this->isDocumentRenewal() && $this->renewalWorkflowVersion() >= self::RENEWAL_WORKFLOW_V2;
     }
 
     public function taskAssignmentItem(): HasOne

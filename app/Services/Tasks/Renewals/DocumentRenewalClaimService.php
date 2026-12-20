@@ -4,8 +4,10 @@ namespace App\Services\Tasks\Renewals;
 
 use App\Enums\TaskStatus;
 use App\Models\Employee;
+use App\Models\Invoice;
 use App\Models\TaskAssignment;
 use App\Models\TaskAssignmentItem;
+use App\Models\TaskAssignmentItemReview;
 use App\Models\UnifiedDeficiencyTask;
 use App\Models\User;
 use App\Services\Operations\OperationsAuditService;
@@ -17,6 +19,35 @@ use Illuminate\Validation\ValidationException;
 
 class DocumentRenewalClaimService
 {
+    /** @var list<array{request_id: int, company_id: int, auto_assigned: bool}> */
+    private static array $assignmentContextStack = [];
+
+    /**
+     * @return array{request_id: int, company_id: int, auto_assigned: bool}|null
+     */
+    public static function activeAssignmentContext(): ?array
+    {
+        if (self::$assignmentContextStack === []) {
+            return null;
+        }
+
+        return self::$assignmentContextStack[count(self::$assignmentContextStack) - 1];
+    }
+
+    /**
+     * @param  array{request_id: int, company_id: int, auto_assigned: bool}  $context
+     */
+    private static function withTrustedAssignmentContext(array $context, callable $callback): mixed
+    {
+        self::$assignmentContextStack[] = $context;
+
+        try {
+            return TaskAssignment::withoutRenewalGuard($callback);
+        } finally {
+            array_pop(self::$assignmentContextStack);
+        }
+    }
+
     /**
      * Atomically claim an available document renewal request and create
      * one dedicated TaskAssignment with one TaskAssignmentItem.
@@ -46,6 +77,7 @@ class DocumentRenewalClaimService
                     UnifiedDeficiencyTask::RENEWAL_STATUS_CLAIMED,
                     UnifiedDeficiencyTask::RENEWAL_STATUS_RETURNED,
                     UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_TREASURY,
+                    UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_MANAGER,
                 ], true)
             ) {
                 $existingItem = TaskAssignmentItem::query()
@@ -69,105 +101,120 @@ class DocumentRenewalClaimService
                 throw new AuthorizationException(__('document_renewals.errors.not_eligible_to_claim'));
             }
 
-            $documentType = (string) ($locked->metadata['document_type'] ?? '');
-            $expectedExpiry = (string) ($locked->metadata['cycle_expiry_date'] ?? '');
+            self::assertSourceConsistent($locked);
 
-            // Re-verify source consistency before claiming
-            $source = $locked->taskable;
-            if (! $source) {
-                throw ValidationException::withMessages([
-                    'request' => __('document_renewals.errors.source_missing'),
-                ]);
+            return self::assignLockedRequest($locked, $employee, $user, autoAssigned: false);
+        }, 3);
+    }
+
+    /**
+     * Atomically assign a newly created v2 request inside the creator transaction
+     * when exactly one eligible claimant exists.
+     *
+     * @return array{request: UnifiedDeficiencyTask, item: TaskAssignmentItem, already_claimed_by_user: bool}
+     */
+    public static function assignCreatedRequestToSoleCandidate(UnifiedDeficiencyTask $lockedRequest, Employee $soleEmployee): array
+    {
+        return self::assignLockedRequest($lockedRequest, $soleEmployee, null, autoAssigned: true);
+    }
+
+    /**
+     * Re-evaluate an open available v2 request under lock:
+     * - 0 eligible claimants -> mark unassignable and alert admins (deduplicated)
+     * - 1 eligible claimant  -> auto-assign atomically (system assignment, no user impersonation)
+     * - 2+ eligible claimants -> keep available and notify newly eligible claimants (deduplicated)
+     *
+     * @return array{outcome: string, eligible_count: int, request: ?UnifiedDeficiencyTask, item: ?TaskAssignmentItem}
+     */
+    public static function autoAssignSoleCandidate(UnifiedDeficiencyTask $request): array
+    {
+        return DB::transaction(function () use ($request): array {
+            $locked = UnifiedDeficiencyTask::query()
+                ->lockForUpdate()
+                ->find($request->getKey());
+
+            if (
+                ! $locked instanceof UnifiedDeficiencyTask
+                || ! $locked->isRenewalV2()
+                || $locked->status !== UnifiedDeficiencyTask::RENEWAL_STATUS_AVAILABLE
+                || $locked->responsible_employee_id !== null
+            ) {
+                return [
+                    'outcome' => 'skipped',
+                    'eligible_count' => 0,
+                    'request' => $locked,
+                    'item' => null,
+                ];
             }
 
-            $currentExpiry = RenewalDocumentRegistry::extractExpiryDate($documentType, $source);
-            if ($currentExpiry !== $expectedExpiry) {
-                throw ValidationException::withMessages([
-                    'request' => __('document_renewals.errors.source_expiry_changed'),
-                ]);
-            }
-
-            $systemTask = RenewalDocumentRegistry::ensureSystemTask($documentType);
-
-            $snapshot = is_array($locked->metadata['settings_snapshot'] ?? null)
-                ? $locked->metadata['settings_snapshot']
-                : RenewalDocumentRegistry::settingsSnapshot();
-
-            $deadlineDays = max(1, (int) ($snapshot['deadline_days'] ?? RenewalDocumentRegistry::deadlineDays()));
-            $weight = max(0.01, round((float) ($snapshot['task_weight'] ?? RenewalDocumentRegistry::taskWeight()), 2));
-
-            $claimedAt = Carbon::now(config('app.timezone'));
-            $dueDate = $claimedAt->copy()->addDays($deadlineDays)->toDateString();
-
-            $assignment = TaskAssignment::query()->create([
-                'assignment_date' => $claimedAt->toDateString(),
-                'employee_id' => $employee->id,
-                'from_date' => $claimedAt->toDateString(),
-                'to_date' => $dueDate,
-                'created_by' => $user->id,
-                'notes' => $locked->title,
-                'metadata' => [
-                    'source' => 'document_renewal',
-                    'renewal_request_id' => $locked->id,
-                    'company_id' => $locked->company_id,
-                ],
-            ]);
-
-            $item = TaskAssignmentItem::withoutReviewGuard(fn (): TaskAssignmentItem => TaskAssignmentItem::query()->create([
-                'task_assignment_id' => $assignment->id,
-                'task_id' => $systemTask->id,
-                'renewal_request_id' => $locked->id,
-                'company_id' => $locked->company_id,
-                'status' => TaskStatus::IN_PROGRESS,
-                'requires_review' => true,
-                'weight' => $weight,
-                'score' => 0.00,
-                'due_date' => $dueDate,
-                'original_due_date' => $dueDate,
-                'notes' => $locked->description,
-                'metadata' => [
-                    'document_type' => $documentType,
-                    'cycle_expiry_date' => $expectedExpiry,
-                    'source_label' => $locked->metadata['source_label'] ?? null,
-                    'settings_snapshot' => $snapshot,
-                ],
-            ]));
-
+            $claimants = DocumentRenewalAccessService::eligibleClaimantsForCompany((int) $locked->company_id);
+            $count = $claimants->count();
             $meta = is_array($locked->metadata) ? $locked->metadata : [];
-            $meta['claimed_at'] = $claimedAt->toIso8601String();
-            $meta['claimed_by_user_id'] = $user->id;
-            $meta['task_assignment_id'] = $assignment->id;
-            $meta['task_assignment_item_id'] = $item->id;
-            $meta['unassignable'] = false;
 
-            $locked->update([
-                'responsible_employee_id' => $employee->id,
-                'assigned_by_user_id' => $user->id,
-                'status' => UnifiedDeficiencyTask::RENEWAL_STATUS_CLAIMED,
-                'due_date' => $dueDate,
-                'metadata' => $meta,
-            ]);
+            if ($count === 0) {
+                $wasUnassignable = ! empty($meta['unassignable']);
+                $meta['unassignable'] = true;
+                $meta['eligible_claimants_count'] = 0;
 
-            OperationsAuditService::record(
-                companyId: (int) $locked->company_id,
-                transactionId: null,
-                actionType: 'document_renewal_claimed',
-                oldStatus: UnifiedDeficiencyTask::RENEWAL_STATUS_AVAILABLE,
-                newStatus: UnifiedDeficiencyTask::RENEWAL_STATUS_CLAIMED,
-                payload: [
-                    'renewal_request_id' => $locked->id,
-                    'task_assignment_id' => $assignment->id,
-                    'task_assignment_item_id' => $item->id,
-                    'employee_id' => $employee->id,
-                    'due_date' => $dueDate,
-                ],
-                userId: $user->id,
-            );
+                if (! $wasUnassignable || (int) ($locked->metadata['eligible_claimants_count'] ?? -1) !== 0) {
+                    $locked->update(['metadata' => $meta]);
+                }
+
+                DB::afterCommit(function () use ($locked): void {
+                    DocumentRenewalNotificationService::notifyUnassignable($locked);
+                });
+
+                return [
+                    'outcome' => 'unassignable',
+                    'eligible_count' => 0,
+                    'request' => $locked->fresh(),
+                    'item' => null,
+                ];
+            }
+
+            if ($count > 1) {
+                $meta['unassignable'] = false;
+                $meta['eligible_claimants_count'] = $count;
+                $locked->update(['metadata' => $meta]);
+
+                DB::afterCommit(function () use ($locked, $claimants): void {
+                    DocumentRenewalNotificationService::notifyAvailable($locked, $claimants);
+                });
+
+                return [
+                    'outcome' => 'available_multiple',
+                    'eligible_count' => $count,
+                    'request' => $locked->fresh(),
+                    'item' => null,
+                ];
+            }
+
+            // Exactly 1 eligible claimant -> verify source consistency before auto-assigning
+            try {
+                self::assertSourceConsistent($locked);
+            } catch (ValidationException $e) {
+                $meta['source_conflict'] = true;
+                $meta['source_conflict_reason'] = $e->validator->errors()->first();
+                $meta['eligible_claimants_count'] = 1;
+                $locked->update(['metadata' => $meta]);
+
+                return [
+                    'outcome' => 'source_conflict',
+                    'eligible_count' => 1,
+                    'request' => $locked->fresh(),
+                    'item' => null,
+                ];
+            }
+
+            /** @var Employee $soleEmployee */
+            $soleEmployee = $claimants->first();
+            $assigned = self::assignLockedRequest($locked, $soleEmployee, null, autoAssigned: true);
 
             return [
-                'request' => $locked->fresh(),
-                'item' => $item->fresh(),
-                'already_claimed_by_user' => false,
+                'outcome' => 'auto_assigned',
+                'eligible_count' => 1,
+                'request' => $assigned['request'],
+                'item' => $assigned['item'],
             ];
         }, 3);
     }
@@ -221,40 +268,78 @@ class DocumentRenewalClaimService
                 ]);
             }
 
-            $documentType = (string) ($locked->metadata['document_type'] ?? '');
-            $targetUser = $targetEmployee->user;
-            if (
-                ! $targetUser instanceof User
-                || ! DocumentRenewalAccessService::userHasExplicitRenewalPermission($targetUser, RenewalDocumentRegistry::permissionFor($documentType))
-                || ! in_array((int) $locked->company_id, DocumentRenewalAccessService::coveredCompanyIdsForManager($targetEmployee), true)
-            ) {
+            if (! DocumentRenewalAccessService::canBeAssignedAsTarget($targetEmployee, $locked)) {
                 throw ValidationException::withMessages([
-                    'target_employee_id' => __('document_renewals.errors.target_missing_renewal_permission'),
+                    'target_employee_id' => $locked->isRenewalV2()
+                        ? __('document_renewals.errors.target_not_eligible_v2')
+                        : __('document_renewals.errors.target_missing_renewal_permission'),
                 ]);
             }
 
             $oldAssignment = $item->taskAssignment;
             $oldEmployeeId = $locked->responsible_employee_id;
+            $oldStatus = (string) $locked->status;
 
-            $newAssignment = TaskAssignment::query()->create([
-                'assignment_date' => Carbon::now(config('app.timezone'))->toDateString(),
-                'employee_id' => $targetEmployee->id,
-                'from_date' => $oldAssignment?->from_date,
-                'to_date' => $oldAssignment?->to_date,
-                'created_by' => $actor->id,
-                'notes' => $locked->title,
-                'metadata' => [
-                    'source' => 'document_renewal',
-                    'renewal_request_id' => $locked->id,
-                    'company_id' => $locked->company_id,
-                    'reassigned_from_assignment_id' => $oldAssignment?->id,
+            $newAssignment = self::withTrustedAssignmentContext(
+                [
+                    'request_id' => (int) $locked->id,
+                    'company_id' => (int) $locked->company_id,
+                    'auto_assigned' => false,
                 ],
-            ]);
+                fn (): TaskAssignment => TaskAssignment::query()->create([
+                    'assignment_date' => Carbon::now(config('app.timezone'))->toDateString(),
+                    'employee_id' => $targetEmployee->id,
+                    'from_date' => $oldAssignment?->from_date,
+                    'to_date' => $oldAssignment?->to_date,
+                    'created_by' => $actor->id,
+                    'notes' => $locked->title,
+                    'metadata' => [
+                        'source' => 'document_renewal',
+                        'renewal_request_id' => $locked->id,
+                        'company_id' => $locked->company_id,
+                        'reassigned_from_assignment_id' => $oldAssignment?->id,
+                    ],
+                ]),
+            );
 
-            TaskAssignmentItem::withoutReviewGuard(function () use ($item, $newAssignment): void {
-                $item->update([
+            $wasPendingReview = in_array($oldStatus, [
+                UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_TREASURY,
+                UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_MANAGER,
+            ], true);
+
+            if ($wasPendingReview) {
+                TaskAssignmentItemReview::query()
+                    ->where('task_assignment_item_id', $item->id)
+                    ->where('decision', TaskAssignmentItemReview::DECISION_PENDING)
+                    ->lockForUpdate()
+                    ->update([
+                        'decision' => TaskAssignmentItemReview::DECISION_RETURNED,
+                        'decided_by' => $actor->id,
+                        'decided_at' => now(),
+                        'return_category' => TaskAssignmentItemReview::RETURN_SCOPE_CHANGE,
+                        'decision_reason' => $cleanReason,
+                    ]);
+
+                $invoiceId = (int) ($locked->metadata['invoice_id'] ?? 0);
+                if ($invoiceId > 0) {
+                    $invoice = Invoice::query()->lockForUpdate()->find($invoiceId);
+                    if ($invoice instanceof Invoice && $invoice->isRenewalExpense()) {
+                        $invoiceMeta = is_array($invoice->metadata) ? $invoice->metadata : [];
+                        $invoiceMeta['renewal_workflow_status'] = 'draft';
+                        unset($invoiceMeta['treasury_approved_at'], $invoiceMeta['treasury_approved_by_user_id']);
+                        $invoice->update(['metadata' => $invoiceMeta]);
+                    }
+                }
+            }
+
+            TaskAssignmentItem::withoutReviewGuard(function () use ($item, $newAssignment, $wasPendingReview): void {
+                $updates = [
                     'task_assignment_id' => $newAssignment->id,
-                ]);
+                ];
+                if ($wasPendingReview) {
+                    $updates['status'] = TaskStatus::IN_PROGRESS;
+                }
+                $item->update($updates);
             });
 
             $meta = is_array($locked->metadata) ? $locked->metadata : [];
@@ -269,10 +354,25 @@ class DocumentRenewalClaimService
             $meta['reassignment_history'] = $history;
             $meta['task_assignment_id'] = $newAssignment->id;
 
-            $locked->update([
+            if ($wasPendingReview) {
+                unset(
+                    $meta['treasury_approved_at'],
+                    $meta['treasury_approved_by_user_id'],
+                    $meta['manager_user_id'],
+                    $meta['manager_department_id'],
+                    $meta['treasury_reviewer_department_id'],
+                );
+            }
+
+            $requestUpdates = [
                 'responsible_employee_id' => $targetEmployee->id,
                 'metadata' => $meta,
-            ]);
+            ];
+            if ($wasPendingReview) {
+                $requestUpdates['status'] = UnifiedDeficiencyTask::RENEWAL_STATUS_CLAIMED;
+            }
+
+            $locked->update($requestUpdates);
 
             $oldAssignment?->fresh()?->recalculateTotals();
             $newAssignment->fresh()?->recalculateTotals();
@@ -288,12 +388,162 @@ class DocumentRenewalClaimService
                     'task_assignment_item_id' => $item->id,
                     'old_assignment_id' => $oldAssignment?->id,
                     'new_assignment_id' => $newAssignment->id,
+                    'reset_pending_review' => $wasPendingReview,
                     'reason' => $cleanReason,
                 ],
                 userId: $actor->id,
             );
 
+            $reassignmentIndex = count($history);
+            DB::afterCommit(function () use ($locked, $targetEmployee, $cleanReason, $reassignmentIndex): void {
+                DocumentRenewalNotificationService::notifyReassigned($locked, $targetEmployee, $cleanReason, $reassignmentIndex);
+            });
+
             return $item->fresh();
         }, 3);
+    }
+
+    public static function assertSourceConsistent(UnifiedDeficiencyTask $locked): void
+    {
+        $documentType = (string) ($locked->metadata['document_type'] ?? '');
+        $expectedExpiry = (string) ($locked->metadata['cycle_expiry_date'] ?? '');
+
+        $source = $locked->taskable;
+        if (! $source) {
+            throw ValidationException::withMessages([
+                'request' => __('document_renewals.errors.source_missing'),
+            ]);
+        }
+
+        if (! RenewalDocumentRegistry::isSourceActiveForCompany($documentType, $source, (int) $locked->company_id)) {
+            throw ValidationException::withMessages([
+                'request' => __('document_renewals.errors.source_company_or_status_changed'),
+            ]);
+        }
+
+        $currentExpiry = RenewalDocumentRegistry::extractExpiryDate($documentType, $source);
+        if ($currentExpiry !== $expectedExpiry) {
+            throw ValidationException::withMessages([
+                'request' => __('document_renewals.errors.source_expiry_changed'),
+            ]);
+        }
+    }
+
+    /**
+     * Shared atomic assignment creation used by both manual claim and sole-candidate auto-assign.
+     *
+     * @return array{request: UnifiedDeficiencyTask, item: TaskAssignmentItem, already_claimed_by_user: bool}
+     */
+    private static function assignLockedRequest(
+        UnifiedDeficiencyTask $locked,
+        Employee $employee,
+        ?User $actorUser,
+        bool $autoAssigned,
+    ): array {
+        $documentType = (string) ($locked->metadata['document_type'] ?? '');
+        $expectedExpiry = (string) ($locked->metadata['cycle_expiry_date'] ?? '');
+
+        $systemTask = RenewalDocumentRegistry::ensureSystemTask($documentType);
+
+        $snapshot = is_array($locked->metadata['settings_snapshot'] ?? null)
+            ? $locked->metadata['settings_snapshot']
+            : RenewalDocumentRegistry::settingsSnapshot();
+
+        $deadlineDays = max(1, (int) ($snapshot['deadline_days'] ?? RenewalDocumentRegistry::deadlineDays()));
+        $weight = max(0.01, round((float) ($snapshot['task_weight'] ?? RenewalDocumentRegistry::taskWeight()), 2));
+
+        $claimedAt = Carbon::now(config('app.timezone'));
+        $dueDate = $claimedAt->copy()->addDays($deadlineDays)->toDateString();
+
+        $assignment = self::withTrustedAssignmentContext(
+            [
+                'request_id' => (int) $locked->id,
+                'company_id' => (int) $locked->company_id,
+                'auto_assigned' => $autoAssigned,
+            ],
+            fn (): TaskAssignment => TaskAssignment::query()->create([
+                'assignment_date' => $claimedAt->toDateString(),
+                'employee_id' => $employee->id,
+                'from_date' => $claimedAt->toDateString(),
+                'to_date' => $dueDate,
+                'created_by' => $autoAssigned ? null : $actorUser?->id,
+                'notes' => $locked->title,
+                'metadata' => [
+                    'source' => 'document_renewal',
+                    'renewal_request_id' => $locked->id,
+                    'company_id' => $locked->company_id,
+                    'assignment_mode' => $autoAssigned ? 'auto_sole_candidate' : 'manual_claim',
+                ],
+            ]),
+        );
+
+        $item = TaskAssignmentItem::withoutReviewGuard(fn (): TaskAssignmentItem => TaskAssignmentItem::query()->create([
+            'task_assignment_id' => $assignment->id,
+            'task_id' => $systemTask->id,
+            'renewal_request_id' => $locked->id,
+            'company_id' => $locked->company_id,
+            'status' => TaskStatus::IN_PROGRESS,
+            'requires_review' => true,
+            'weight' => $weight,
+            'score' => 0.00,
+            'due_date' => $dueDate,
+            'original_due_date' => $dueDate,
+            'notes' => $locked->description,
+            'metadata' => [
+                'document_type' => $documentType,
+                'cycle_expiry_date' => $expectedExpiry,
+                'source_label' => $locked->metadata['source_label'] ?? null,
+                'settings_snapshot' => $snapshot,
+                'assignment_mode' => $autoAssigned ? 'auto_sole_candidate' : 'manual_claim',
+            ],
+        ]));
+
+        $meta = is_array($locked->metadata) ? $locked->metadata : [];
+        $meta['claimed_at'] = $claimedAt->toIso8601String();
+        $meta['claimed_by_user_id'] = $autoAssigned ? null : $actorUser?->id;
+        $meta['assignment_mode'] = $autoAssigned ? 'auto_sole_candidate' : 'manual_claim';
+        $meta['task_assignment_id'] = $assignment->id;
+        $meta['task_assignment_item_id'] = $item->id;
+        $meta['unassignable'] = false;
+        unset($meta['source_conflict'], $meta['source_conflict_reason']);
+
+        $locked->update([
+            'responsible_employee_id' => $employee->id,
+            'assigned_by_user_id' => $autoAssigned ? null : $actorUser?->id,
+            'status' => UnifiedDeficiencyTask::RENEWAL_STATUS_CLAIMED,
+            'due_date' => $dueDate,
+            'metadata' => $meta,
+        ]);
+
+        OperationsAuditService::record(
+            companyId: (int) $locked->company_id,
+            transactionId: null,
+            actionType: $autoAssigned ? 'document_renewal_auto_assigned' : 'document_renewal_claimed',
+            oldStatus: UnifiedDeficiencyTask::RENEWAL_STATUS_AVAILABLE,
+            newStatus: UnifiedDeficiencyTask::RENEWAL_STATUS_CLAIMED,
+            payload: [
+                'renewal_request_id' => $locked->id,
+                'task_assignment_id' => $assignment->id,
+                'task_assignment_item_id' => $item->id,
+                'employee_id' => $employee->id,
+                'due_date' => $dueDate,
+                'assignment_mode' => $meta['assignment_mode'],
+            ],
+            userId: $autoAssigned ? null : $actorUser?->id,
+        );
+
+        DB::afterCommit(function () use ($locked, $autoAssigned): void {
+            if ($autoAssigned) {
+                DocumentRenewalNotificationService::notifyAutoAssigned($locked);
+            } else {
+                DocumentRenewalNotificationService::notifyClaimed($locked);
+            }
+        });
+
+        return [
+            'request' => $locked->fresh(),
+            'item' => $item->fresh(),
+            'already_claimed_by_user' => false,
+        ];
     }
 }

@@ -87,26 +87,7 @@ class DocumentRenewals extends Page implements HasTable
             return false;
         }
 
-        if ($user->isSuperAdmin()
-            || $user->isOwner()
-            || app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'update_treasury_transaction')) {
-            return true;
-        }
-
-        $employee = $user->employee;
-        if (! $employee instanceof Employee) {
-            return false;
-        }
-
-        if (DocumentRenewalAccessService::directRenewalPermissions($user) !== []
-            || DocumentRenewalAccessService::roleInheritedRenewalPermissions($user) !== []) {
-            return true;
-        }
-
-        return UnifiedDeficiencyTask::query()
-            ->documentRenewals()
-            ->where('responsible_employee_id', $employee->id)
-            ->exists();
+        return DocumentRenewalAccessService::canAccessPage($user);
     }
 
     public function table(Table $table): Table
@@ -125,7 +106,18 @@ class DocumentRenewals extends Page implements HasTable
                     ->weight('bold')
                     ->copyable()
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->description(function (UnifiedDeficiencyTask $record): string {
+                        $label = $record->isRenewalV2()
+                            ? __('document_renewals.workflow.v2_badge')
+                            : __('document_renewals.workflow.v1_badge');
+
+                        if (($record->metadata['assignment_mode'] ?? null) === 'auto_sole_candidate') {
+                            return $label.' · '.__('document_renewals.workflow.auto_assigned_badge');
+                        }
+
+                        return $label;
+                    }),
 
                 TextColumn::make('company.trade_name')
                     ->label(__('document_renewals.columns.company'))
@@ -166,14 +158,27 @@ class DocumentRenewals extends Page implements HasTable
                 TextColumn::make('status')
                     ->label(__('document_renewals.columns.status'))
                     ->badge()
-                    ->formatStateUsing(fn (?string $state): string => $state ? __('document_renewals.statuses.'.$state) : '—')
-                    ->color(fn (?string $state): string => match ($state) {
-                        UnifiedDeficiencyTask::RENEWAL_STATUS_AVAILABLE => 'warning',
-                        UnifiedDeficiencyTask::RENEWAL_STATUS_CLAIMED => 'info',
-                        UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_TREASURY => 'primary',
-                        UnifiedDeficiencyTask::RENEWAL_STATUS_RETURNED => 'danger',
-                        UnifiedDeficiencyTask::RENEWAL_STATUS_COMPLETED => 'success',
-                        default => 'gray',
+                    ->formatStateUsing(function (?string $state, UnifiedDeficiencyTask $record): string {
+                        if ($state === UnifiedDeficiencyTask::RENEWAL_STATUS_AVAILABLE && ! empty($record->metadata['unassignable'])) {
+                            return __('document_renewals.statuses.unassignable');
+                        }
+
+                        return $state ? __('document_renewals.statuses.'.$state) : '—';
+                    })
+                    ->color(function (?string $state, UnifiedDeficiencyTask $record): string {
+                        if ($state === UnifiedDeficiencyTask::RENEWAL_STATUS_AVAILABLE && ! empty($record->metadata['unassignable'])) {
+                            return 'danger';
+                        }
+
+                        return match ($state) {
+                            UnifiedDeficiencyTask::RENEWAL_STATUS_AVAILABLE => 'warning',
+                            UnifiedDeficiencyTask::RENEWAL_STATUS_CLAIMED => 'info',
+                            UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_TREASURY => 'primary',
+                            UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_MANAGER => 'info',
+                            UnifiedDeficiencyTask::RENEWAL_STATUS_RETURNED => 'danger',
+                            UnifiedDeficiencyTask::RENEWAL_STATUS_COMPLETED => 'success',
+                            default => 'gray',
+                        };
                     }),
 
                 TextColumn::make('responsibleEmployee.user.name')
@@ -206,6 +211,7 @@ class DocumentRenewals extends Page implements HasTable
                         UnifiedDeficiencyTask::RENEWAL_STATUS_AVAILABLE => __('document_renewals.statuses.available'),
                         UnifiedDeficiencyTask::RENEWAL_STATUS_CLAIMED => __('document_renewals.statuses.claimed'),
                         UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_TREASURY => __('document_renewals.statuses.pending_treasury'),
+                        UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_MANAGER => __('document_renewals.statuses.pending_manager'),
                         UnifiedDeficiencyTask::RENEWAL_STATUS_RETURNED => __('document_renewals.statuses.returned'),
                         UnifiedDeficiencyTask::RENEWAL_STATUS_COMPLETED => __('document_renewals.statuses.completed'),
                     ]),
@@ -356,7 +362,7 @@ class DocumentRenewals extends Page implements HasTable
                     ->icon('heroicon-o-check-badge')
                     ->color('success')
                     ->modalWidth('lg')
-                    ->visible(fn (UnifiedDeficiencyTask $record): bool => $this->canApproveRow($record))
+                    ->visible(fn (UnifiedDeficiencyTask $record): bool => ! $record->isRenewalV2() && $this->canApproveRow($record))
                     ->form([
                         Hidden::make('expected_version')
                             ->default(fn (UnifiedDeficiencyTask $record): int => (int) ($record->metadata['submission_version'] ?? 0)),
@@ -412,14 +418,13 @@ class DocumentRenewals extends Page implements HasTable
                     ->color('gray')
                     ->modalWidth('lg')
                     ->visible(fn (UnifiedDeficiencyTask $record): bool => $this->canReassignRow($record))
-                    ->form([
-                        CompanyFormService::makeEmployeeSelect(
-                            name: 'target_employee_id',
-                            label: __('document_renewals.fields.target_employee'),
-                            required: true,
-                            saudiOnly: true,
-                            ignoreCompanyScope: true,
-                        ),
+                    ->form(fn (UnifiedDeficiencyTask $record): array => [
+                        Select::make('target_employee_id')
+                            ->label(__('document_renewals.fields.target_employee'))
+                            ->options(fn (): array => DocumentRenewalAccessService::reassignTargetOptions($record))
+                            ->searchable()
+                            ->preload()
+                            ->required(),
                         Textarea::make('reason')
                             ->label(__('document_renewals.fields.reassignment_reason'))
                             ->required()
@@ -453,87 +458,7 @@ class DocumentRenewals extends Page implements HasTable
             return $query->whereRaw('1 = 0');
         }
 
-        if ($user->isSuperAdmin()) {
-            return $query;
-        }
-
-        $employee = $user->employee;
-        $coveredCompanyIds = $employee ? DocumentRenewalAccessService::coveredCompanyIdsForManager($employee) : [];
-        $ownerCompanyIds = $user->isOwner()
-            ? CompanyFormService::getAuthorizedCompanyIds($user)
-            : [];
-        $treasuryCompanyIds = (! $user->isOwner() && app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'update_treasury_transaction'))
-            ? CompanyFormService::getAuthorizedCompanyIds($user)
-            : [];
-        $userBranchId = DocumentRenewalAccessService::userRestrictedBranchId($user);
-
-        $allowedDocTypes = [];
-        foreach (RenewalDocumentRegistry::allTypes() as $type) {
-            if (DocumentRenewalAccessService::userHasExplicitRenewalPermission($user, RenewalDocumentRegistry::permissionFor($type))) {
-                $allowedDocTypes[] = $type;
-            }
-        }
-
-        return $query->where(function (Builder $q) use ($user, $employee, $coveredCompanyIds, $ownerCompanyIds, $treasuryCompanyIds, $userBranchId, $allowedDocTypes): void {
-            $hasCondition = false;
-
-            if ($employee) {
-                $q->orWhere('responsible_employee_id', $employee->id);
-                $hasCondition = true;
-            }
-
-            if ($coveredCompanyIds !== [] && $allowedDocTypes !== []) {
-                $q->orWhere(function (Builder $avail) use ($coveredCompanyIds, $allowedDocTypes): void {
-                    $avail->where('status', UnifiedDeficiencyTask::RENEWAL_STATUS_AVAILABLE)
-                        ->whereNull('responsible_employee_id')
-                        ->whereIn('company_id', $coveredCompanyIds)
-                        ->whereIn('metadata->document_type', $allowedDocTypes);
-                });
-                $hasCondition = true;
-            }
-
-            if ($ownerCompanyIds !== []) {
-                $q->orWhere(function (Builder $authQ) use ($ownerCompanyIds, $userBranchId): void {
-                    $authQ->whereIn('company_id', $ownerCompanyIds);
-                    if ($userBranchId !== null) {
-                        $authQ->where(function (Builder $bq) use ($userBranchId): void {
-                            $bq->whereNull('metadata->branch_id')
-                                ->orWhere('metadata->branch_id', $userBranchId);
-                        });
-                    }
-                });
-                $hasCondition = true;
-            }
-
-            if ($treasuryCompanyIds !== []) {
-                $q->orWhere(function (Builder $treasQ) use ($treasuryCompanyIds, $userBranchId, $user, $employee): void {
-                    $treasQ->where('status', UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_TREASURY)
-                        ->whereIn('company_id', $treasuryCompanyIds)
-                        ->where(function (Builder $nq) use ($user, $employee): void {
-                            if ($employee) {
-                                $nq->whereNull('responsible_employee_id')
-                                    ->orWhere('responsible_employee_id', '!=', $employee->id);
-                            }
-                            $nq->where(function (Builder $sq) use ($user): void {
-                                $sq->whereNull('metadata->submitted_by_user_id')
-                                    ->orWhere('metadata->submitted_by_user_id', '!=', $user->id);
-                            });
-                        });
-
-                    if ($userBranchId !== null) {
-                        $treasQ->where(function (Builder $bq) use ($userBranchId): void {
-                            $bq->whereNull('metadata->branch_id')
-                                ->orWhere('metadata->branch_id', $userBranchId);
-                        });
-                    }
-                });
-                $hasCondition = true;
-            }
-
-            if (! $hasCondition) {
-                $q->whereRaw('1 = 0');
-            }
-        });
+        return DocumentRenewalAccessService::scopeVisibleRequestsQuery($query, $user);
     }
 
     /**
@@ -545,9 +470,9 @@ class DocumentRenewals extends Page implements HasTable
      *     is_active: bool,
      *     is_saudi_eligible: bool,
      *     is_super_admin: bool,
-     *     is_owner: bool,
      *     has_treasury: bool,
      *     branch_id: ?int,
+     *     managed_companies: array<int, int>,
      *     authorized_companies: array<int, int>,
      *     covered_companies: array<int, int>,
      *     allowed_doc_types: array<string, bool>
@@ -563,9 +488,9 @@ class DocumentRenewals extends Page implements HasTable
                 'is_active' => false,
                 'is_saudi_eligible' => false,
                 'is_super_admin' => false,
-                'is_owner' => false,
                 'has_treasury' => false,
                 'branch_id' => null,
+                'managed_companies' => [],
                 'authorized_companies' => [],
                 'covered_companies' => [],
                 'allowed_doc_types' => [],
@@ -576,8 +501,10 @@ class DocumentRenewals extends Page implements HasTable
             return $this->rowContextCache;
         }
 
+        $isActive = DocumentRenewalAccessService::isUserActive($user);
         $employee = $user->employee;
-        $isSaudiEligible = $employee instanceof Employee
+        $isSaudiEligible = $isActive
+            && $employee instanceof Employee
             && EmployeePerformanceAccessService::isEligibleSaudiTaskEmployee($employee);
 
         $allowedDocTypes = [];
@@ -587,21 +514,21 @@ class DocumentRenewals extends Page implements HasTable
             }
         }
 
-        $isSuperAdmin = $user->isSuperAdmin();
-        $isOwner = $user->isOwner();
-        $hasTreasury = $isSuperAdmin
-            || app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'update_treasury_transaction');
+        $isSuperAdmin = $isActive && $user->isSuperAdmin();
+        $managedCompanies = $isActive ? DocumentRenewalAccessService::v2ResponsibleCompanyIdsForUser($user) : [];
+        $hasTreasury = $isActive && ($isSuperAdmin
+            || app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'update_treasury_transaction'));
 
         return $this->rowContextCache = [
             'user_id' => (int) $user->id,
             'employee_id' => $employee?->id ? (int) $employee->id : null,
-            'is_active' => DocumentRenewalAccessService::isUserActive($user),
+            'is_active' => $isActive,
             'is_saudi_eligible' => $isSaudiEligible,
             'is_super_admin' => $isSuperAdmin,
-            'is_owner' => $isOwner,
             'has_treasury' => $hasTreasury,
             'branch_id' => DocumentRenewalAccessService::userRestrictedBranchId($user),
-            'authorized_companies' => ($isOwner || $hasTreasury) ? CompanyFormService::getAuthorizedCompanyIds($user) : [],
+            'managed_companies' => $managedCompanies,
+            'authorized_companies' => $hasTreasury ? CompanyFormService::getAuthorizedCompanyIds($user) : [],
             'covered_companies' => ($isSaudiEligible && $employee) ? DocumentRenewalAccessService::coveredCompanyIdsForManager($employee) : [],
             'allowed_doc_types' => $allowedDocTypes,
         ];
@@ -614,11 +541,18 @@ class DocumentRenewals extends Page implements HasTable
         }
 
         $ctx = $this->rowContext();
-        if (! $ctx['is_saudi_eligible']) {
+        if (! $ctx['is_active'] || ! $ctx['is_saudi_eligible']) {
             return false;
         }
 
         $type = (string) ($record->metadata['document_type'] ?? '');
+        if (! RenewalDocumentRegistry::isValidType($type)) {
+            return false;
+        }
+
+        if ($record->isRenewalV2()) {
+            return in_array((int) $record->company_id, $ctx['managed_companies'], true);
+        }
 
         return isset($ctx['allowed_doc_types'][$type])
             && in_array((int) $record->company_id, $ctx['covered_companies'], true);
@@ -634,11 +568,18 @@ class DocumentRenewals extends Page implements HasTable
         }
 
         $ctx = $this->rowContext();
-        if (! $ctx['is_saudi_eligible'] || $ctx['employee_id'] !== (int) $record->responsible_employee_id) {
+        if (! $ctx['is_active'] || ! $ctx['is_saudi_eligible'] || $ctx['employee_id'] !== (int) $record->responsible_employee_id) {
             return false;
         }
 
         $type = (string) ($record->metadata['document_type'] ?? '');
+        if (! RenewalDocumentRegistry::isValidType($type)) {
+            return false;
+        }
+
+        if ($record->isRenewalV2()) {
+            return in_array((int) $record->company_id, $ctx['managed_companies'], true);
+        }
 
         return isset($ctx['allowed_doc_types'][$type])
             && in_array((int) $record->company_id, $ctx['covered_companies'], true);
@@ -663,8 +604,14 @@ class DocumentRenewals extends Page implements HasTable
             return false;
         }
 
-        if (! $ctx['is_super_admin'] && ! in_array((int) $record->company_id, $ctx['authorized_companies'], true)) {
+        $companyId = (int) $record->company_id;
+        if (! $ctx['is_super_admin'] && ! in_array($companyId, $ctx['authorized_companies'], true)) {
             return false;
+        }
+
+        // Owners and Layer 3 supervisors have all-branches access on their managed companies.
+        if ($ctx['is_super_admin'] || in_array($companyId, $ctx['managed_companies'], true)) {
+            return true;
         }
 
         $reqBranch = filled($record->metadata['branch_id'] ?? null) ? (int) $record->metadata['branch_id'] : null;
@@ -675,6 +622,7 @@ class DocumentRenewals extends Page implements HasTable
     private function canReassignRow(UnifiedDeficiencyTask $record): bool
     {
         if ($record->responsible_employee_id === null || in_array($record->status, [
+            UnifiedDeficiencyTask::RENEWAL_STATUS_AVAILABLE,
             UnifiedDeficiencyTask::RENEWAL_STATUS_COMPLETED,
             UnifiedDeficiencyTask::RENEWAL_STATUS_CANCELLED,
         ], true)) {
@@ -682,8 +630,11 @@ class DocumentRenewals extends Page implements HasTable
         }
 
         $ctx = $this->rowContext();
+        if (! $ctx['is_active']) {
+            return false;
+        }
 
         return $ctx['is_super_admin']
-            || ($ctx['is_owner'] && in_array((int) $record->company_id, $ctx['authorized_companies'], true));
+            || in_array((int) $record->company_id, $ctx['managed_companies'], true);
     }
 }

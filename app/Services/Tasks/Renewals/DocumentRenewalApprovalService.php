@@ -5,7 +5,6 @@ namespace App\Services\Tasks\Renewals;
 use App\Enums\FinancialCashDirection;
 use App\Enums\PaymentItemCategory;
 use App\Enums\TaskStatus;
-use App\Filament\Pages\DocumentRenewals;
 use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\TaskAssignmentItem;
@@ -13,15 +12,12 @@ use App\Models\TaskAssignmentItemReview;
 use App\Models\TreasuryTransaction;
 use App\Models\UnifiedDeficiencyTask;
 use App\Models\User;
-use App\Notifications\BaseSystemNotification;
 use App\Services\Financial\FinancialTreasuryService;
 use App\Services\Operations\OperationsAuditService;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 
 class DocumentRenewalApprovalService
@@ -105,7 +101,19 @@ class DocumentRenewalApprovalService
             }
 
             $source = $locked->taskable;
-            if (! $source || RenewalDocumentRegistry::extractExpiryDate($documentType, $source) !== $cycleExpiry) {
+            if (! $source) {
+                throw ValidationException::withMessages([
+                    'request' => __('document_renewals.errors.source_missing'),
+                ]);
+            }
+
+            if (! RenewalDocumentRegistry::isSourceActiveForCompany($documentType, $source, (int) $locked->company_id)) {
+                throw ValidationException::withMessages([
+                    'request' => __('document_renewals.errors.source_company_or_status_changed'),
+                ]);
+            }
+
+            if (RenewalDocumentRegistry::extractExpiryDate($documentType, $source) !== $cycleExpiry) {
                 throw ValidationException::withMessages([
                     'request' => __('document_renewals.errors.source_expiry_changed'),
                 ]);
@@ -284,6 +292,14 @@ class DocumentRenewalApprovalService
                 throw new AuthorizationException(__('document_renewals.errors.cannot_review_treasury'));
             }
 
+            // Safety guard: v2 renewal requests MUST NOT be deducted or closed directly
+            // by treasury without final Layer 1 manager approval (implemented in Batch 2B).
+            if ($locked->isRenewalV2()) {
+                throw ValidationException::withMessages([
+                    'request' => __('document_renewals.errors.v2_requires_manager_approval'),
+                ]);
+            }
+
             $currentVersion = (int) ($locked->metadata['submission_version'] ?? 0);
             if ($currentVersion !== $expectedVersion) {
                 throw ValidationException::withMessages([
@@ -400,6 +416,14 @@ class DocumentRenewalApprovalService
                 throw new AuthorizationException(__('document_renewals.errors.cannot_review_treasury'));
             }
 
+            // Safety guard: v2 renewal requests MUST NOT be deducted or closed directly
+            // by treasury without final Layer 1 manager approval (implemented in Batch 2B).
+            if ($locked->isRenewalV2()) {
+                throw ValidationException::withMessages([
+                    'request' => __('document_renewals.errors.v2_requires_manager_approval'),
+                ]);
+            }
+
             $meta = is_array($locked->metadata) ? $locked->metadata : [];
             $currentVersion = (int) ($meta['submission_version'] ?? 0);
             if ($currentVersion !== $expectedVersion) {
@@ -462,6 +486,12 @@ class DocumentRenewalApprovalService
             if (! $source) {
                 throw ValidationException::withMessages([
                     'request' => __('document_renewals.errors.source_missing'),
+                ]);
+            }
+
+            if (! RenewalDocumentRegistry::isSourceActiveForCompany($documentType, $source, (int) $locked->company_id)) {
+                throw ValidationException::withMessages([
+                    'request' => __('document_renewals.errors.source_company_or_status_changed'),
                 ]);
             }
 
@@ -705,50 +735,7 @@ class DocumentRenewalApprovalService
 
     private static function notifyTreasuryReviewers(UnifiedDeficiencyTask $request, User $submitter): void
     {
-        $fresh = $request->fresh();
-        if (! $fresh || $fresh->status !== UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_TREASURY) {
-            return;
-        }
-
-        $branchId = filled($fresh->metadata['branch_id'] ?? null) ? (int) $fresh->metadata['branch_id'] : null;
-
-        $recipients = DocumentRenewalAccessService::eligibleTreasuryReviewers(
-            companyId: (int) $fresh->company_id,
-            excludeUserId: (int) $submitter->id,
-            branchId: $branchId,
-        );
-
-        if ($recipients->isEmpty()) {
-            return;
-        }
-
-        $actionUrl = null;
-        try {
-            $actionUrl = DocumentRenewals::getUrl();
-        } catch (\Throwable) {
-            $actionUrl = null;
-        }
-
-        $notification = new BaseSystemNotification(
-            eventKey: 'document_renewal_pending_treasury',
-            customTitle: __('document_renewals.notifications.pending_treasury_title'),
-            customMessage: __('document_renewals.notifications.pending_treasury_body', [
-                'title' => $fresh->title,
-                'employee' => $submitter->name,
-            ]),
-            icon: 'heroicon-o-banknotes',
-            color: 'info',
-            actionUrl: $actionUrl,
-            recordType: UnifiedDeficiencyTask::class,
-            recordId: $fresh->getKey(),
-            context: [
-                'routing_mode' => 'document_renewal_targeted',
-                'renewal_event' => 'pending_treasury',
-                'exclude_user_ids' => [(int) $submitter->id],
-            ],
-        );
-
-        Notification::send($recipients, $notification);
+        DocumentRenewalNotificationService::notifyPendingTreasury($request, $submitter);
     }
 
     private static function notifyAssigneeResult(
@@ -759,35 +746,13 @@ class DocumentRenewalApprovalService
         string $icon,
         string $color,
     ): void {
-        $recipient = $request->responsibleEmployee?->user;
-        if (! $recipient instanceof User || ! DocumentRenewalAccessService::isUserActive($recipient)) {
-            return;
-        }
-
-        $actionUrl = null;
-        try {
-            $actionUrl = DocumentRenewals::getUrl();
-        } catch (\Throwable) {
-            $actionUrl = null;
-        }
-
-        $renewalEvent = $eventKey === 'document_renewal_returned' ? 'returned' : 'approved';
-
-        $notification = new BaseSystemNotification(
+        DocumentRenewalNotificationService::notifyAssigneeResult(
+            request: $request,
             eventKey: $eventKey,
-            customTitle: $title,
-            customMessage: $message,
+            title: $title,
+            message: $message,
             icon: $icon,
             color: $color,
-            actionUrl: $actionUrl,
-            recordType: UnifiedDeficiencyTask::class,
-            recordId: $request->getKey(),
-            context: [
-                'routing_mode' => 'document_renewal_targeted',
-                'renewal_event' => $renewalEvent,
-            ],
         );
-
-        Notification::send(Collection::make([$recipient]), $notification);
     }
 }

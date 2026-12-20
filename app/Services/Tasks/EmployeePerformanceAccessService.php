@@ -185,6 +185,13 @@ class EmployeePerformanceAccessService
         ?CarbonInterface $periodStart = null,
         ?CarbonInterface $periodEnd = null,
     ): bool {
+        if (self::isSelf($user, $employee)) {
+            return Employee::query()
+                ->nonTemporary()
+                ->whereKey($employee->getKey())
+                ->exists();
+        }
+
         $inScope = CompanyAccessScopeService::apply(Employee::query()->nonTemporary())
             ->whereKey($employee->getKey())
             ->exists();

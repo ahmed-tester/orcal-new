@@ -135,6 +135,10 @@ class TaskAssignmentItemReviewService
 
     public static function canExtendDueDate(User $user, TaskAssignmentItem $item): bool
     {
+        if ($item->isDocumentRenewal()) {
+            return false;
+        }
+
         if ($item->status === TaskStatus::COMPLETED) {
             return false;
         }
