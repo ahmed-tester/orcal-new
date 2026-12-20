@@ -900,6 +900,7 @@
 </style>
 
 <div class="carnet-wrapper">
+    @include('filament.pages.documentation.permissions.section-link', ['module' => 'violations'])
 
     @if(empty($activeSub) || !in_array($activeSub, ['violations-fund', 'violations', 'regulations', 'transactions', 'fund']))
         <!-- ==========================================================================

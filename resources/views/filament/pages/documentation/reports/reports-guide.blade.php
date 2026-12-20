@@ -549,6 +549,7 @@
 </style>
 
 <div class="carnet-wrapper" id="carnet-reports-hub">
+    @include('filament.pages.documentation.permissions.section-link', ['module' => 'reports'])
 
     <!-- شريط التبديل بين التقارير العامة ولوحة الأداء الشاملة -->
     <div class="carnet-sub-header-bar" style="margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; background: #ffffff; padding: 12px 18px; border-radius: 14px; border: 1px solid #e2e8f0; box-shadow: 0 2px 8px rgba(0,0,0,0.03);">

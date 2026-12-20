@@ -77,6 +77,7 @@
 @endphp
 
 <div class="task-guide" dir="{{ app()->getLocale() === 'ar' ? 'rtl' : 'ltr' }}">
+    @include('filament.pages.documentation.permissions.section-link', ['module' => 'tasks'])
     <div wire:key="task-guide-{{ $topic ?? 'home' }}" class="tg-stack tg-{{ $topic }}"
          x-data="{
             query: '', copied: false, empty: false,
