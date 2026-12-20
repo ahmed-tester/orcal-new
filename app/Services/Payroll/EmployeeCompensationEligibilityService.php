@@ -5,6 +5,7 @@ namespace App\Services\Payroll;
 use App\Models\Employee;
 use App\Models\UnifiedAuditLog;
 use App\Models\User;
+use App\Services\CompanyAuthorizationService;
 use App\Services\CompanyFormService;
 use App\Services\Operations\OperationsAuditService;
 use Carbon\Carbon;
@@ -45,7 +46,7 @@ class EmployeeCompensationEligibilityService
             return false;
         }
 
-        if ($user->branch_id && ! $user->canAccessAllBranches()) {
+        if ($user->branch_id && ! app(CompanyAuthorizationService::class)->canAccessAllBranchesForCompany($user, (int) $employee->company_id)) {
             return (int) $employee->branch_id === (int) $user->branch_id;
         }
 

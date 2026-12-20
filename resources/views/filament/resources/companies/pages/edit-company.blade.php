@@ -42,12 +42,16 @@
                             );
                             $isInactive = !empty($ownerItem->termination_date) || $ownerItem->status === 'inactive' || $ownerItem->status === \App\Enums\GeneralStatus::INACTIVE;
                             $ownershipPct = $ownerItem->ownership_percentage ? number_format($ownerItem->ownership_percentage, 0) . '%' : '—';
+                            $canEditOwner = auth()->user() !== null
+                                && \Illuminate\Support\Facades\Gate::forUser(auth()->user())->allows('update', $ownerItem);
                         @endphp
                         <tr
-                            style="border-bottom: 1px solid #f1f5f9; cursor: pointer; background: transparent;"
-                            onmouseover="this.style.background='#f8fafc'"
-                            onmouseout="this.style.background='transparent'"
-                            onclick="window.location='{{ \App\Filament\Resources\Owners\OwnerResource::getUrl('edit', ['record' => $ownerItem->id]) }}'"
+                            style="border-bottom: 1px solid #f1f5f9; {{ $canEditOwner ? 'cursor: pointer;' : 'cursor: default;' }} background: transparent;"
+                            @if($canEditOwner)
+                                onmouseover="this.style.background='#f8fafc'"
+                                onmouseout="this.style.background='transparent'"
+                                onclick="window.location='{{ \App\Filament\Resources\Owners\OwnerResource::getUrl('edit', ['record' => $ownerItem->id]) }}'"
+                            @endif
                         >
                             <td style="padding: 0.6rem 0.75rem; font-family: monospace; font-weight: 600; color: #2563eb; white-space: nowrap;">
                                 {{ $voucherCode }}

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Contracts\HasAuthorizationCompany;
 use App\Enums\InstallmentPaymentSource;
 use App\Models\Payroll\PayrollRecord;
 use App\Services\CodeGeneratorService;
@@ -11,7 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class InstallmentPayment extends Model
+class InstallmentPayment extends Model implements HasAuthorizationCompany
 {
     use HasApprovalStatus, HasFactory, HasHijriDates;
 
@@ -157,5 +158,46 @@ class InstallmentPayment extends Model
     public function payrollRecord(): BelongsTo
     {
         return $this->belongsTo(PayrollRecord::class);
+    }
+
+    public function authorizationCompanyId(bool $fresh = false): ?int
+    {
+        $attrs = $this->getAttributes();
+        $needsReload = $this->exists && (
+            $fresh
+            || ! array_key_exists('company_id', $attrs)
+            || ! array_key_exists('installment_id', $attrs)
+        );
+
+        $source = $needsReload
+            ? static::query()->select(['id', 'company_id', 'installment_id'])->find($this->getKey())
+            : $this;
+
+        if (! $source) {
+            return null;
+        }
+
+        $ownCompanyId = is_numeric($source->company_id) ? (int) $source->company_id : null;
+        $parentCompanyId = null;
+
+        if ($source->installment_id) {
+            $installment = (! $fresh && $source->relationLoaded('installment'))
+                ? $source->getRelation('installment')
+                : Installment::query()->select(['id', 'company_id'])->find($source->installment_id);
+
+            if (! $installment) {
+                return null;
+            }
+
+            $parentCompanyId = is_numeric($installment->company_id) ? (int) $installment->company_id : null;
+        }
+
+        if ($ownCompanyId !== null && $parentCompanyId !== null && $ownCompanyId !== $parentCompanyId) {
+            return null;
+        }
+
+        $resolved = $parentCompanyId ?? $ownCompanyId;
+
+        return $resolved !== null && $resolved > 0 ? $resolved : null;
     }
 }

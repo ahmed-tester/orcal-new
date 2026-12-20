@@ -5,6 +5,7 @@ namespace App\Services\Performance;
 use App\Enums\UserType;
 use App\Models\Company;
 use App\Models\Employee;
+use App\Services\CompanyAuthorizationService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
@@ -167,7 +168,22 @@ class CompanyCompliancePerformanceService
 
     private static function companyQuery(array $companyIds): Builder
     {
-        return Company::query()->whereIn('companies.id', $companyIds);
+        $user = auth()->user();
+        $query = Company::query()->whereIn('companies.id', $companyIds);
+
+        if (! $user) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return app(CompanyAuthorizationService::class)->scopeForAbility(
+            $query,
+            $user,
+            'view_any_company',
+            'companies.id',
+            null,
+            null,
+            delegatedByPolicy: true,
+        );
     }
 
     private static function employeeQuery(array $filters, array $companyIds): Builder
@@ -178,8 +194,12 @@ class CompanyCompliancePerformanceService
             ? CompanyDepartmentPerformanceService::supervisorTeamIds($user, ...CompanyDepartmentPerformanceService::resolveDateRange($filters))
             : null;
 
-        $canViewSaudi = $user->isSuperAdminOrOwner() || $user->can('view_any_saudi_employee');
-        $canViewForeign = $user->isSuperAdminOrOwner() || $user->can('view_any_foreign_employee');
+        $auth = app(CompanyAuthorizationService::class);
+        $managedIds = $user->isSuperAdmin()
+            ? $companyIds
+            : array_values(array_intersect($companyIds, $auth->managedCompanyIds($user)));
+        $canViewSaudi = $user->isSuperAdmin() || $auth->hasExplicitPermission($user, 'view_any_saudi_employee');
+        $canViewForeign = $user->isSuperAdmin() || $auth->hasExplicitPermission($user, 'view_any_foreign_employee');
 
         return Employee::query()
             ->join('employee_details', 'employees.id', '=', 'employee_details.employee_id')
@@ -187,8 +207,10 @@ class CompanyCompliancePerformanceService
             ->where('employees.status', 'active')
             ->when($branchId !== null, fn (Builder $query) => $query->where('employees.branch_id', $branchId))
             ->when($teamIds !== null, fn (Builder $query) => $query->whereIn('employees.id', $teamIds))
-            ->when(! $canViewSaudi, fn (Builder $query) => $query->whereHas('user', fn (Builder $userQuery) => $userQuery->where('user_type', UserType::FOREIGN_EMPLOYEE->value)))
-            ->when(! $canViewForeign, fn (Builder $query) => $query->whereHas('user', fn (Builder $userQuery) => $userQuery->where('user_type', '<>', UserType::FOREIGN_EMPLOYEE->value)));
+            ->when(! $canViewSaudi, fn (Builder $query) => $query->where(fn (Builder $scope) => $scope->whereIn('employees.company_id', $managedIds)
+                ->orWhereHas('user', fn (Builder $userQuery) => $userQuery->where('user_type', UserType::FOREIGN_EMPLOYEE->value))))
+            ->when(! $canViewForeign, fn (Builder $query) => $query->where(fn (Builder $scope) => $scope->whereIn('employees.company_id', $managedIds)
+                ->orWhereHas('user', fn (Builder $userQuery) => $userQuery->where('user_type', '<>', UserType::FOREIGN_EMPLOYEE->value))));
     }
 
     private static function documentBuckets(): array

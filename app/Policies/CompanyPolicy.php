@@ -4,33 +4,36 @@ namespace App\Policies;
 
 use App\Models\Company;
 use App\Models\User;
+use App\Policies\Concerns\AuthorizesCompanyManagement;
+use App\Services\CompanyAuthorizationService;
 
 class CompanyPolicy
 {
+    use AuthorizesCompanyManagement;
     use HasSuperAdminBypass;
 
     public function viewAny(User $user): bool
     {
-        return $user->can('view_any_company');
+        return $this->allowsCompanyViewAny($user, 'view_any_company');
     }
 
     public function view(User $user, Company $model): bool
     {
-        return $user->can('view_any_company');
+        return $this->allowsCompanyAction($user, 'view_any_company', $model);
     }
 
     public function create(User $user): bool
     {
-        return $user->can('create_company');
+        return app(CompanyAuthorizationService::class)->canCreateCompany($user);
     }
 
     public function update(User $user, Company $model): bool
     {
-        return $user->can('update_company');
+        return $this->allowsCompanyAction($user, 'update_company', $model);
     }
 
     public function delete(User $user, Company $model): bool
     {
-        return $user->can('delete_company');
+        return app(CompanyAuthorizationService::class)->canDeleteCompany($user, $model);
     }
 }

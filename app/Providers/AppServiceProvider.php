@@ -63,6 +63,7 @@ use App\Models\TreasuryTransaction;
 use App\Models\User;
 use App\Models\WeeklyNote;
 use App\Notifications\BaseSystemNotification;
+use App\Observers\CompanyAuthorizationCacheObserver;
 use App\Policies\AttendanceDevicePolicy;
 use App\Policies\AttendancePolicy;
 use App\Policies\BranchPolicy;
@@ -112,10 +113,14 @@ use App\Policies\TemporaryEmployeePolicy;
 use App\Policies\TreasuryTransactionPolicy;
 use App\Policies\UserPolicy;
 use App\Policies\WeeklyNotePolicy;
+use App\Services\Authorization\AuthorizationContextResolver;
+use App\Services\Authorization\AuthorizationRequestCache;
+use App\Services\Authorization\LivePermissionReader;
+use App\Services\CompanyAuthorizationService;
 use App\Services\HijriDateService;
+use App\Services\Layer3CompanySupervisionService;
 use App\Services\Notifications\OperationsNotificationDiagnostics;
 use App\Services\Notifications\SmsService;
-use App\Services\OwnerAuthorizationService;
 use App\Services\Panel\DashboardAccessService;
 use App\Services\Panel\SidebarBadgeService;
 use App\Services\Performance\PerformanceDashboardDiagnostics;
@@ -132,6 +137,9 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Opcodes\LogViewer\Facades\LogViewer;
 use Opcodes\LogViewer\LogViewerServiceProvider;
+use Spatie\Permission\Events\PermissionAttached;
+use Spatie\Permission\Events\PermissionDetached;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 class AppServiceProvider extends ServiceProvider
@@ -147,6 +155,11 @@ class AppServiceProvider extends ServiceProvider
         );
 
         $this->app->scoped(DashboardAccessService::class);
+        $this->app->scoped(AuthorizationRequestCache::class);
+        $this->app->scoped(LivePermissionReader::class);
+        $this->app->scoped(AuthorizationContextResolver::class);
+        $this->app->scoped(Layer3CompanySupervisionService::class);
+        $this->app->scoped(CompanyAuthorizationService::class);
 
         $this->app->scoped(
             NavigationManager::class,
@@ -214,7 +227,8 @@ class AppServiceProvider extends ServiceProvider
         //     ]);
         // }
 
-        // Super Admin has full bypass; Owners have bypass only for records in their owned companies
+        // Super Admin has full bypass (except global Treasury hard-denies and Mail/Department exceptions);
+        // company management authorization for Owners and Layer 3 supervisors is enforced in Policies via CompanyAuthorizationService.
         Gate::before(function ($user, $ability, $arguments = []) {
             if (in_array($ability, [
                 'view_mail_inbox', 'reply_mail', 'manage_mail_rules', 'manage_mail_accounts',
@@ -232,18 +246,35 @@ class AppServiceProvider extends ServiceProvider
                 return null;
             }
 
-            return OwnerAuthorizationService::beforeGate($user, $ability, $arguments);
-        });
+            if (! $user instanceof User) {
+                return null;
+            }
 
-        Gate::after(function ($user, $ability, $result, $arguments = []) {
-            OwnerAuthorizationService::afterGate($user, $ability, $result, $arguments);
+            if (TreasuryTransactionPolicy::isGloballyHardDenied($ability, $subject)) {
+                return false;
+            }
+
+            if ($user->isSuperAdmin()) {
+                return true;
+            }
+
+            return null;
         });
 
         DeleteBulkAction::configureUsing(function (DeleteBulkAction $action): void {
             $action->authorizeIndividualRecords('delete');
         });
 
+        // Role permission sync changes the pivot without saving the role, even for an empty sync.
+        Event::listen([PermissionAttached::class, PermissionDetached::class], static function (PermissionAttached|PermissionDetached $event): void {
+            if ($event->model instanceof Role && app()->resolved(AuthorizationRequestCache::class)) {
+                app(AuthorizationRequestCache::class)->invalidate();
+            }
+        });
+
         // Register Policies
+        Role::observe(CompanyAuthorizationCacheObserver::class);
+        Permission::observe(CompanyAuthorizationCacheObserver::class);
         Gate::policy(User::class, UserPolicy::class);
         Gate::policy(Role::class, RolePolicy::class);
         Gate::policy(Company::class, CompanyPolicy::class);
@@ -353,7 +384,7 @@ class AppServiceProvider extends ServiceProvider
                 LogViewer::auth(function ($request) {
                     $user = $request->user();
 
-                    return $user && ($user->isSuperAdminOrOwner() || $user->hasRole('super_admin'));
+                    return $user && ($user->isSuperAdmin() || $user->hasRole('super_admin'));
                 });
             }
         }, null, false);

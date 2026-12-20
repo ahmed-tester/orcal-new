@@ -7,6 +7,7 @@ use App\Models\FinancialReceipt;
 use App\Models\ServiceTransaction;
 use App\Models\User;
 use App\Services\Financial\Contracts\FinancialReceiptSourceConnector;
+use App\Services\Layer3CompanySupervisionService;
 use App\Services\Notifications\OperationsNotificationDiagnostics;
 use App\Services\Operations\OperationsAuditService;
 use App\Services\Operations\OperationsNotificationService;
@@ -66,7 +67,7 @@ class ServiceTransactionReceiptConnector implements FinancialReceiptSourceConnec
     public function defaultCollectorEmployeeId(Model $source, User $user, array $data): ?int
     {
         /** @var ServiceTransaction $source */
-        $collectorId = $user->isSuperAdminOrOwner()
+        $collectorId = Layer3CompanySupervisionService::hasOwnerPrivilegeForCompany($user, (int) $source->company_id)
             ? ($data['collector_employee_id'] ?? $source->executed_by ?? $user->employee?->id)
             : ($user->employee?->id ?? $source->executed_by);
 

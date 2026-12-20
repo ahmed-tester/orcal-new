@@ -7,6 +7,7 @@ use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Notifications\TicketNotificationService;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
@@ -20,6 +21,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 
 class TicketsTable
@@ -27,7 +29,8 @@ class TicketsTable
     public static function configure(Table $table): Table
     {
         $currentUser = auth()->user();
-        $isManager = $currentUser && ($currentUser->isSuperAdminOrOwner() || $currentUser->can('manage_tickets'));
+        $hasAnyTicketManagement = $currentUser !== null
+            && app(CompanyAuthorizationService::class)->canAccessAnyCompanyFor($currentUser, 'manage_tickets');
 
         return $table
             ->defaultSort('last_reply_at', 'desc')
@@ -55,7 +58,7 @@ class TicketsTable
                     ->sortable()
                     ->badge()
                     ->color('gray')
-                    ->visible($isManager),
+                    ->visible($hasAnyTicketManagement),
 
                 TextColumn::make('category')
                     ->label(__('tickets.fields.category'))
@@ -99,7 +102,7 @@ class TicketsTable
                 Filter::make('my_tickets')
                     ->label(__('tickets.filters.my_tickets'))
                     ->query(fn (Builder $query) => $query->where('user_id', auth()->id()))
-                    ->visible($isManager),
+                    ->visible($hasAnyTicketManagement),
 
                 /*
                 Filter::make('assigned_to_me')
@@ -161,7 +164,7 @@ class TicketsTable
                     ->label(__('tickets.actions.close_ticket'))
                     ->icon('heroicon-m-check-circle')
                     ->color('warning')
-                    ->visible(fn (Ticket $record) => $isManager && $record->status !== TicketStatus::CLOSED)
+                    ->visible(fn (Ticket $record) => $record->canBeManagedBy() && $record->status !== TicketStatus::CLOSED)
                     ->form([
                         Select::make('status')
                             ->label(__('tickets.fields.status'))
@@ -172,9 +175,12 @@ class TicketsTable
                         'status' => $record->status->value,
                     ])
                     ->action(function (Ticket $record, array $data) {
+                        $user = auth()->user() ?? throw new AuthorizationException;
+                        app(CompanyAuthorizationService::class)->authorize($user, 'manage_tickets', $record);
+
                         $oldStatus = $record->status;
                         $newStatus = TicketStatus::from($data['status']);
-                        
+
                         $updateData = ['status' => $newStatus];
                         if ($newStatus === TicketStatus::RESOLVED) {
                             $updateData['resolved_at'] = now();
@@ -195,15 +201,15 @@ class TicketsTable
                     }),
 
                 EditAction::make()
-                    ->visible(fn (Ticket $record) => $isManager),
+                    ->visible(fn (Ticket $record) => $record->canBeManagedBy()),
 
                 DeleteAction::make()
-                    ->visible(fn (Ticket $record) => $isManager),
+                    ->visible(fn (Ticket $record) => $record->canBeManagedBy()),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make()
-                        ->visible($isManager),
+                        ->visible($hasAnyTicketManagement),
                 ]),
             ]);
     }

@@ -8,12 +8,12 @@ use App\Models\Employee;
 use App\Models\FinancialReceipt;
 use App\Models\Payroll\PayrollRecord;
 use App\Models\User;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Financial\Contracts\FinancialReceiptSourceConnector;
 use App\Services\Notifications\NotificationDispatcher;
 use App\Services\Operations\OperationsAuditService;
 use App\Services\Payroll\PayrollRecordFinancialService;
 use App\Services\ServiceTransactions\ServiceFinancialWorkflowService;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -49,13 +49,6 @@ class PayrollCollectionReceiptConnector implements FinancialReceiptSourceConnect
 
     public function authorize(Model $source, string $action, ?User $user = null): User
     {
-        /** @var PayrollRecord $source */
-        $user = $user ?? auth()->user();
-
-        if (! $user) {
-            throw new AuthorizationException(__('financial.errors.unauthenticated'));
-        }
-
         $permission = match ($action) {
             'record' => 'record_service_receipt',
             'confirm' => 'confirm_service_receipt',
@@ -64,15 +57,7 @@ class PayrollCollectionReceiptConnector implements FinancialReceiptSourceConnect
             default => $action,
         };
 
-        ServiceFinancialWorkflowService::authorizeCompany($user, (int) $source->company_id, $permission);
-
-        $branchId = $this->branchId($source);
-        if ($branchId && $user->branch_id && ! $user->canAccessAllBranches()
-            && (int) $user->branch_id !== (int) $branchId) {
-            throw new AuthorizationException(__('financial.errors.out_of_branch_scope'));
-        }
-
-        return $user;
+        return ServiceFinancialWorkflowService::authorizeRecord($source, $permission, $user);
     }
 
     public function companyId(Model $source): int
@@ -91,7 +76,10 @@ class PayrollCollectionReceiptConnector implements FinancialReceiptSourceConnect
 
     public function defaultCollectorEmployeeId(Model $source, User $user, array $data): ?int
     {
-        $collectorId = $user->isSuperAdminOrOwner()
+        $hasPrivilegedCompany = $user->isSuperAdmin()
+            || app(CompanyAuthorizationService::class)->managesCompany($user, $this->companyId($source));
+
+        $collectorId = $hasPrivilegedCompany
             ? ($data['collector_employee_id'] ?? $user->employee?->id)
             : $user->employee?->id;
 
@@ -99,7 +87,7 @@ class PayrollCollectionReceiptConnector implements FinancialReceiptSourceConnect
             return null;
         }
 
-        if ($user->isSuperAdminOrOwner() && ! empty($data['collector_employee_id'])) {
+        if ($hasPrivilegedCompany && ! empty($data['collector_employee_id'])) {
             $inScope = Employee::query()
                 ->whereKey((int) $collectorId)
                 ->where('company_id', $this->companyId($source))

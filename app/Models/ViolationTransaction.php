@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Contracts\HasAuthorizationCompany;
 use App\Enums\ViolationTransactionType;
 use App\Services\Violations\ViolationTransactionService;
 use App\Traits\HasHijriDates;
@@ -9,7 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class ViolationTransaction extends Model
+class ViolationTransaction extends Model implements HasAuthorizationCompany
 {
     use HasFactory, HasHijriDates;
 
@@ -50,10 +51,10 @@ class ViolationTransaction extends Model
     {
         return [
             'transaction_date' => 'date',
-            'amount'           => 'decimal:2',
-            'balance_after'    => 'decimal:2',
+            'amount' => 'decimal:2',
+            'balance_after' => 'decimal:2',
             'transaction_type' => ViolationTransactionType::class,
-            'metadata'         => 'array',
+            'metadata' => 'array',
         ];
     }
 
@@ -114,5 +115,46 @@ class ViolationTransaction extends Model
     public function executor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'executed_by');
+    }
+
+    public function authorizationCompanyId(bool $fresh = false): ?int
+    {
+        $attrs = $this->getAttributes();
+        $needsReload = $this->exists && (
+            $fresh
+            || ! array_key_exists('company_id', $attrs)
+            || ! array_key_exists('violation_id', $attrs)
+        );
+
+        $source = $needsReload
+            ? static::query()->select(['id', 'company_id', 'violation_id'])->find($this->getKey())
+            : $this;
+
+        if (! $source) {
+            return null;
+        }
+
+        $ownCompanyId = is_numeric($source->company_id) ? (int) $source->company_id : null;
+        $parentCompanyId = null;
+
+        if ($source->violation_id) {
+            $violation = (! $fresh && $source->relationLoaded('violation'))
+                ? $source->getRelation('violation')
+                : Violation::query()->select(['id', 'company_id'])->find($source->violation_id);
+
+            if (! $violation) {
+                return null;
+            }
+
+            $parentCompanyId = is_numeric($violation->company_id) ? (int) $violation->company_id : null;
+        }
+
+        if ($ownCompanyId !== null && $parentCompanyId !== null && $ownCompanyId !== $parentCompanyId) {
+            return null;
+        }
+
+        $resolved = $parentCompanyId ?? $ownCompanyId;
+
+        return $resolved !== null && $resolved > 0 ? $resolved : null;
     }
 }

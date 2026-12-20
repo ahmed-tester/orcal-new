@@ -2,124 +2,101 @@
 
 namespace App\Services\Reports\Types;
 
-use App\Enums\UserType;
+use App\Enums\AttendanceStatus;
+use App\Enums\GeneralStatus;
+use App\Enums\InstallmentPaymentSource;
+use App\Enums\InstallmentStatus;
+use App\Enums\LeaveStatus;
+use App\Enums\OfferStatus;
+use App\Enums\OfferType;
+use App\Enums\PaymentStatus;
+use App\Enums\PosDeviceStatus;
+use App\Enums\PricingType;
+use App\Enums\RewardStatus;
+use App\Enums\TreasuryTransactionType;
+use App\Models\User;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Reports\Contracts\ReportInterface;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Lang;
 
 abstract class AbstractReport implements ReportInterface
 {
     /**
+     * Source permission that governs every report query and export.
+     */
+    protected const REPORT_VIEW_PERMISSION = 'view_general_reports';
+
+    /**
      * Get the currently authenticated user.
      */
-    protected function getAuthUser(): ?\App\Models\User
+    protected function getAuthUser(): ?User
     {
         return auth()->user();
     }
 
     /**
-     * Get company IDs the current user is authorized to see.
-     * - Super Admin: null (no restriction)
-     * - Owner: their company IDs
-     * - Employee: their company ID
-     */
-    protected function getAuthCompanyIds(): ?array
-    {
-        $user = $this->getAuthUser();
-        if (!$user) return [];
-
-        // Super Admin sees everything
-        if ($user->user_type === UserType::SUPER_ADMIN) {
-            return null;
-        }
-
-        // Owner sees their companies
-        if ($user->user_type === UserType::OWNER) {
-            return $user->owners()->pluck('company_id')->toArray();
-        }
-
-        // Employee/Supervisor/Admin sees their company only
-        $companyId = $user->employee?->company_id;
-        return $companyId ? [$companyId] : [];
-    }
-
-    /**
-     * Get the branch ID the current user is restricted to.
-     * - Super Admin / Owner: null (no restriction, or filtered by UI)
-     * - Employee: their branch_id
-     */
-    protected function getAuthBranchId(): ?int
-    {
-        $user = $this->getAuthUser();
-        if (!$user) return null;
-
-        // Super Admin and Owner are not restricted to a branch
-        if (in_array($user->user_type, [UserType::SUPER_ADMIN, UserType::OWNER])) {
-            return null;
-        }
-
-        // Employees are restricted to their branch
-        return $user->employee?->branch_id;
-    }
-
-    /**
-     * Apply company-level scoping to a query.
+     * Apply the unified company/branch scope for the report source permission.
      * For models that have a direct 'company_id' column.
+     *
+     * @param  string|array<int, string>|null  $permission
      */
-    protected function applyCompanyScope($query, string $companyColumn = 'company_id')
+    protected function applyCompanyScope($query, string $companyColumn = 'company_id', string|array|null $permission = null)
     {
-        $companyIds = $this->getAuthCompanyIds();
-
-        if ($companyIds === null) {
-            return $query; // Super Admin — no restriction
+        $user = $this->getAuthUser();
+        if (! $user) {
+            return $query->whereRaw('1 = 0');
         }
 
-        return $query->whereIn($companyColumn, $companyIds);
+        return app(CompanyAuthorizationService::class)->scopeForAbility(
+            $query,
+            $user,
+            $permission ?? self::REPORT_VIEW_PERMISSION,
+            $companyColumn,
+            null,
+            null,
+            delegatedByPolicy: true,
+        );
     }
 
     /**
-     * Apply company-level scoping via a relation (e.g., 'employee.company_id').
+     * Apply the unified company/branch scope via a relation (e.g., 'employee').
+     *
+     * @param  string|array<int, string>|null  $permission
      */
-    protected function applyCompanyScopeViaRelation($query, string $relation, string $companyColumn = 'company_id')
+    protected function applyCompanyScopeViaRelation($query, string $relation, string $companyColumn = 'company_id', string|array|null $permission = null)
     {
-        $companyIds = $this->getAuthCompanyIds();
-
-        if ($companyIds === null) {
-            return $query; // Super Admin
+        $user = $this->getAuthUser();
+        if (! $user) {
+            return $query->whereRaw('1 = 0');
         }
 
-        return $query->whereHas($relation, fn($q) => $q->whereIn($companyColumn, $companyIds));
+        return app(CompanyAuthorizationService::class)->scopeForAbility(
+            $query,
+            $user,
+            $permission ?? self::REPORT_VIEW_PERMISSION,
+            null,
+            null,
+            $relation,
+            delegatedByPolicy: true,
+        );
     }
 
     /**
-     * Apply branch-level scoping for employees.
-     * Uses auth branch if no branchId is provided from UI filter.
-     * For models with a direct 'branch_id' column.
+     * Apply the optional branch filter selected in the report UI.
+     * Authorization branch restrictions are already part of applyCompanyScope().
      */
-    protected function applyBranchScope($query, ?int $filterBranchId, string $branchColumn = 'branch_id')
+    protected function applyBranchScope($query, ?int $filterBranchId, string $branchColumn = 'branch_id', string $companyColumn = 'company_id')
     {
-        $authBranchId = $this->getAuthBranchId();
-
-        // Employee is restricted — always use their branch, ignore UI filter
-        if ($authBranchId) {
-            return $query->where($branchColumn, $authBranchId);
-        }
-
-        // Owner / Super Admin — use UI filter if provided
-        return $query->when($filterBranchId, fn($q) => $q->where($branchColumn, $filterBranchId));
+        return $query->when($filterBranchId, fn ($q) => $q->where($branchColumn, $filterBranchId));
     }
 
     /**
-     * Apply branch-level scoping via a relation (e.g., 'employee.branch_id').
+     * Apply the optional branch filter via a relation (e.g., 'employee.branch_id').
      */
-    protected function applyBranchScopeViaRelation($query, ?int $filterBranchId, string $relation = 'employee', string $branchColumn = 'branch_id')
+    protected function applyBranchScopeViaRelation($query, ?int $filterBranchId, string $relation = 'employee', string $branchColumn = 'branch_id', string $companyColumn = 'company_id')
     {
-        $authBranchId = $this->getAuthBranchId();
-
-        if ($authBranchId) {
-            return $query->whereHas($relation, fn($q) => $q->where($branchColumn, $authBranchId));
-        }
-
-        return $query->when($filterBranchId, fn($q) => $q->whereHas($relation, fn($eq) => $eq->where($branchColumn, $filterBranchId)));
+        return $query->when($filterBranchId, fn ($q) => $q->whereHas($relation, fn ($eq) => $eq->where($branchColumn, $filterBranchId)));
     }
 
     protected function parseDateFrom(?string $date): ?Carbon
@@ -141,8 +118,8 @@ abstract class AbstractReport implements ReportInterface
         $dateToCarbon = $this->parseDateTo($dateTo);
 
         return $query
-            ->when($dateFrom, fn($q) => $q->whereDate($dateColumn, '>=', $dateFromCarbon))
-            ->when($dateTo, fn($q) => $q->whereDate($dateColumn, '<=', $dateToCarbon));
+            ->when($dateFrom, fn ($q) => $q->whereDate($dateColumn, '>=', $dateFromCarbon))
+            ->when($dateTo, fn ($q) => $q->whereDate($dateColumn, '<=', $dateToCarbon));
     }
 
     /**
@@ -150,7 +127,7 @@ abstract class AbstractReport implements ReportInterface
      */
     protected function applyStatusFilter($query, string $status, string $column = 'status')
     {
-        return $query->when($status && $status !== 'all', fn($q) => $q->where($column, $status));
+        return $query->when($status && $status !== 'all', fn ($q) => $q->where($column, $status));
     }
 
     /**
@@ -158,7 +135,7 @@ abstract class AbstractReport implements ReportInterface
      */
     protected function applyBranchFilter($query, ?int $branchId, string $relation = 'employee')
     {
-        return $query->when($branchId, fn($q) => $q->whereHas($relation, fn($eq) => $eq->where('branch_id', $branchId)));
+        return $query->when($branchId, fn ($q) => $q->whereHas($relation, fn ($eq) => $eq->where('branch_id', $branchId)));
     }
 
     /**
@@ -195,18 +172,18 @@ abstract class AbstractReport implements ReportInterface
         // If it's a string, try to resolve it from known enums
         if (is_string($status)) {
             $enumClasses = [
-                \App\Enums\GeneralStatus::class,
-                \App\Enums\AttendanceStatus::class,
-                \App\Enums\LeaveStatus::class,
-                \App\Enums\PaymentStatus::class,
-                \App\Enums\InstallmentStatus::class,
-                \App\Enums\RewardStatus::class,
-                \App\Enums\OfferStatus::class,
-                \App\Enums\PosDeviceStatus::class,
-                \App\Enums\TreasuryTransactionType::class,
-                \App\Enums\OfferType::class,
-                \App\Enums\PricingType::class,
-                \App\Enums\InstallmentPaymentSource::class,
+                GeneralStatus::class,
+                AttendanceStatus::class,
+                LeaveStatus::class,
+                PaymentStatus::class,
+                InstallmentStatus::class,
+                RewardStatus::class,
+                OfferStatus::class,
+                PosDeviceStatus::class,
+                TreasuryTransactionType::class,
+                OfferType::class,
+                PricingType::class,
+                InstallmentPaymentSource::class,
             ];
 
             foreach ($enumClasses as $enumClass) {
@@ -216,8 +193,8 @@ abstract class AbstractReport implements ReportInterface
                 }
             }
 
-            if (\Illuminate\Support\Facades\Lang::has('reports.status.' . $status)) {
-                return __('reports.status.' . $status);
+            if (Lang::has('reports.status.'.$status)) {
+                return __('reports.status.'.$status);
             }
         }
 

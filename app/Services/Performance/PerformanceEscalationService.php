@@ -10,6 +10,7 @@ use App\Models\Department;
 use App\Models\Employee;
 use App\Models\PerformanceEscalation;
 use App\Models\User;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Notifications\NotificationDispatcher;
 use App\Services\Tasks\EmployeePerformanceAccessService;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -274,25 +275,46 @@ class PerformanceEscalationService
      */
     public static function canViewEscalations(?User $user = null): bool
     {
+        return self::authorizedEscalationCompanyIds($user) !== [];
+    }
+
+    /**
+     * Companies whose performance escalations the user is allowed to view.
+     * Managed companies (owned or Layer 3 supervised) are always covered;
+     * non-managed accessible companies require the explicit escalation view
+     * permission and full-department visibility (no shift-supervisor or branch
+     * restriction).
+     *
+     * @return list<int>
+     */
+    public static function authorizedEscalationCompanyIds(?User $user = null): array
+    {
         $user = $user ?? auth()->user();
 
         if ($user === null) {
-            return false;
+            return [];
         }
 
-        if ($user->isSuperAdminOrOwner()) {
-            return true;
+        if ($user->isSuperAdmin()) {
+            return CompanyDepartmentPerformanceService::getAuthorizedCompanyIds($user);
         }
 
-        if (EmployeePerformanceAccessService::isSupervisor($user)) {
-            return false;
+        $auth = app(CompanyAuthorizationService::class);
+        $companyIds = $auth->managedCompanyIds($user);
+
+        if (! EmployeePerformanceAccessService::isSupervisor($user)
+            && ! ($user->branch_id && ! $user->canAccessAllBranches())
+            && $auth->hasExplicitPermission($user, 'view_any_performance_escalation')) {
+            $companyIds = array_merge(
+                $companyIds,
+                CompanyDepartmentPerformanceService::getAuthorizedCompanyIds($user),
+            );
         }
 
-        if ($user->branch_id && ! $user->canAccessAllBranches()) {
-            return false;
-        }
+        $companyIds = array_values(array_unique(array_filter(array_map('intval', $companyIds), fn (int $id) => $id > 0)));
+        sort($companyIds);
 
-        return $user->can('view_any_performance_escalation');
+        return $companyIds;
     }
 
     /**

@@ -6,9 +6,11 @@ use App\Models\Company;
 use App\Models\Employee;
 use App\Models\Leave;
 use App\Models\LeaveType;
+use App\Services\CompanyAccessScopeService;
 use App\Services\Leaves\LeaveBalanceService;
 use App\Services\Leaves\LeaveSummaryService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 class LeavePrintController extends Controller
 {
@@ -81,6 +83,12 @@ class LeavePrintController extends Controller
      */
     public function print(Leave $leave)
     {
+        Gate::authorize('view', $leave);
+        abort_unless(
+            CompanyAccessScopeService::apply(Leave::query())->whereKey($leave->getKey())->exists(),
+            403
+        );
+
         $leave->load([
             'employee.user',
             'employee.details',
@@ -107,19 +115,21 @@ class LeavePrintController extends Controller
      */
     public function printReport(Request $request)
     {
+        Gate::authorize('viewAny', Leave::class);
+
         $dateFrom = $request->query('date_from');
         $dateTo = $request->query('date_to');
         $companyId = $request->query('company_id');
         $leaveTypeId = $request->query('leave_type_id');
         $status = $request->query('status', 'all');
 
-        $query = Leave::with([
+        $query = CompanyAccessScopeService::apply(Leave::with([
             'employee.user',
             'employee.details',
             'employee.company',
             'employee.branch',
             'leaveType',
-        ]);
+        ]));
 
         if ($dateFrom) {
             $query->whereDate('start_date', '>=', $dateFrom);

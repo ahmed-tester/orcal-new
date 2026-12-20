@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\CompanyAuthorizationService;
 
 class SettingPolicy
 {
@@ -11,26 +12,26 @@ class SettingPolicy
 
     public function viewAny(User $user): bool
     {
-        return $user->can('view_any_setting');
+        return app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'view_any_setting');
     }
 
     public function view(User $user, Setting $model): bool
     {
-        return $user->can('view_any_setting');
+        return app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'view_any_setting');
     }
 
     public function create(User $user): bool
     {
-        return $user->can('create_setting');
+        return app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'create_setting');
     }
 
     public function update(User $user, Setting $model): bool
     {
-        return $user->can('update_setting');
+        return app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'update_setting');
     }
 
     public function delete(User $user, Setting $model): bool
     {
-        return $user->can('delete_setting');
+        return app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'delete_setting');
     }
 }

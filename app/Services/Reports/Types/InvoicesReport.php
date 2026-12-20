@@ -36,10 +36,15 @@ class InvoicesReport extends AbstractReport
         $dateFromCarbon = $this->parseDateFrom($dateFrom);
         $dateToCarbon = $this->parseDateTo($dateTo);
 
-        $stats = Invoice::query()
+        $statsQuery = Invoice::query()
             ->excludingRenewalExpenses()
             ->when($dateFrom, fn ($q) => $q->whereDate('issue_date', '>=', $dateFromCarbon))
-            ->when($dateTo, fn ($q) => $q->whereDate('issue_date', '<=', $dateToCarbon))
+            ->when($dateTo, fn ($q) => $q->whereDate('issue_date', '<=', $dateToCarbon));
+
+        $this->applyCompanyScope($statsQuery);
+        $this->applyBranchScope($statsQuery, $branchId);
+
+        $stats = $statsQuery
             ->selectRaw("
                 COUNT(*) as total,
                 SUM(CASE WHEN payment_status = 'paid' THEN 1 ELSE 0 END) as paid_count,

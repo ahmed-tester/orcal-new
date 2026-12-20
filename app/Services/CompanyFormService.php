@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Enums\GeneralStatus;
-
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Department;
@@ -17,6 +16,7 @@ use App\Services\Employees\JobTitleService;
 use Filament\Forms\Components\Select;
 use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
 
 class CompanyFormService
@@ -458,13 +458,22 @@ class CompanyFormService
 
                 $query = Branch::query()->where('status', 'active');
 
-                // If user is restricted to a specific branch
-                if ($user && ! $user->canAccessAllBranches() && $user->branch_id) {
-                    return $query->where('id', $user->branch_id)->pluck('name', 'id');
-                }
+                $auth = app(CompanyAuthorizationService::class);
+                $managedIds = $user ? $auth->managedCompanyIds($user) : [];
 
                 if ($companyId) {
-                    $query->where('company_id', $companyId);
+                    $cid = (int) $companyId;
+                    if ($user && ! $user->canAccessAllBranches() && $user->branch_id && ! $auth->canAccessAllBranchesForCompany($user, $cid)) {
+                        return $query->where('company_id', $cid)->where('id', $user->branch_id)->pluck('name', 'id');
+                    }
+
+                    $query->where('company_id', $cid);
+                } elseif ($user && ! $user->canAccessAllBranches() && $user->branch_id) {
+                    if ($managedIds !== []) {
+                        $query->where(fn ($q) => $q->whereIn('company_id', $managedIds)->orWhere('id', $user->branch_id));
+                    } else {
+                        return $query->where('id', $user->branch_id)->pluck('name', 'id');
+                    }
                 } elseif ($user && ! $user->isSuperAdmin()) {
                     $companyIds = static::getAuthorizedCompanyIds($user);
                     $query->whereIn('company_id', ! empty($companyIds) ? $companyIds : [0]);
@@ -474,7 +483,7 @@ class CompanyFormService
             })
             ->default(function () {
                 $user = auth()->user();
-                if ($user && ! $user->canAccessAllBranches() && $user->branch_id) {
+                if ($user && ! $user->canAccessAllBranches() && $user->branch_id && ! app(CompanyAuthorizationService::class)->hasAnyManagedCompany($user)) {
                     return $user->branch_id;
                 }
 
@@ -623,9 +632,7 @@ class CompanyFormService
                     }
 
                     if (! $ignoreCompanyScope) {
-                        if ($user && method_exists($user, 'canAccessAllBranches') && ! $user->canAccessAllBranches() && $user->branch_id) {
-                            $query->where('branch_id', $user->branch_id);
-                        }
+                        static::applyRestrictedBranchScope($query, $user);
 
                         if ($companyId) {
                             $query->where('company_id', $companyId);
@@ -644,9 +651,7 @@ class CompanyFormService
                     ->where('status', 'active')
                     ->when($saudiOnly, fn ($q) => $q->saudi())
                     ->when($foreignOnly && ! $saudiOnly, fn ($q) => $q->foreign())
-                    ->when(! $ignoreCompanyScope && $user && method_exists($user, 'canAccessAllBranches') && ! $user->canAccessAllBranches() && $user->branch_id, function ($q) use ($user) {
-                        $q->where('branch_id', $user->branch_id);
-                    })
+                    ->when(! $ignoreCompanyScope && $user, fn ($q) => static::applyRestrictedBranchScope($q, $user))
                     ->when(! $ignoreCompanyScope && $companyId, function ($query, $cid) {
                         $query->where('company_id', $cid);
                     }, function ($query) use ($user, $ignoreCompanyScope) {
@@ -689,9 +694,7 @@ class CompanyFormService
                     $query->with('user')->where('employees.status', 'active');
 
                     if (! $ignoreCompanyScope) {
-                        if ($user && method_exists($user, 'canAccessAllBranches') && ! $user->canAccessAllBranches() && $user->branch_id) {
-                            $query->where('employees.branch_id', $user->branch_id);
-                        }
+                        static::applyRestrictedBranchScope($query, $user, 'employees.company_id', 'employees.branch_id');
 
                         if ($companyId) {
                             $query->where('employees.company_id', $companyId);
@@ -705,12 +708,9 @@ class CompanyFormService
             ->getSearchResultsUsing(function (Select $component, ?string $search) use ($companyFieldName, $ignoreCompanyScope) {
                 $user = auth()->user();
                 $companyId = (! $ignoreCompanyScope && $companyFieldName) ? $component->evaluate(fn (callable $get) => $get($companyFieldName)) : null;
-
                 $query = Employee::query()
                     ->where('status', 'active')
-                    ->when(! $ignoreCompanyScope && $user && method_exists($user, 'canAccessAllBranches') && ! $user->canAccessAllBranches() && $user->branch_id, function ($q) use ($user) {
-                        $q->where('branch_id', $user->branch_id);
-                    })
+                    ->when(! $ignoreCompanyScope && $user, fn ($q) => static::applyRestrictedBranchScope($q, $user))
                     ->when(! $ignoreCompanyScope && $companyId, function ($query, $cid) {
                         $query->where('company_id', $cid);
                     }, function ($query) use ($user, $ignoreCompanyScope) {
@@ -769,5 +769,27 @@ class CompanyFormService
                 $record->id => ($record->user?->name ?? __('employees.single')." #{$record->id}").($record->employee_number ? " ({$record->employee_number})" : ''),
             ])
             ->toArray();
+    }
+
+    /**
+     * Restrict a branch-bound user to managed companies (ownership or supervision) plus their own branch.
+     *
+     * @param  Builder<Model>  $query
+     */
+    protected static function applyRestrictedBranchScope($query, ?User $user, string $companyColumn = 'company_id', string $branchColumn = 'branch_id'): void
+    {
+        if (! $user || $user->canAccessAllBranches() || ! $user->branch_id) {
+            return;
+        }
+
+        $managedIds = app(CompanyAuthorizationService::class)->managedCompanyIds($user);
+
+        if ($managedIds === []) {
+            $query->where($branchColumn, $user->branch_id);
+
+            return;
+        }
+
+        $query->where(fn ($q) => $q->whereIn($companyColumn, $managedIds)->orWhere($branchColumn, $user->branch_id));
     }
 }

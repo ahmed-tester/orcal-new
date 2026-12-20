@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Payroll\PayrollRecord;
+use App\Services\CompanyAccessScopeService;
 use App\Services\Printing\ExportPdfService;
 use Illuminate\Http\Request;
 
@@ -11,6 +12,10 @@ class PayrollRecordPrintController extends Controller
     public function print(PayrollRecord $record)
     {
         abort_unless(auth()->user()?->can('view', $record), 403);
+        abort_unless(
+            CompanyAccessScopeService::apply(PayrollRecord::query())->whereKey($record->getKey())->exists(),
+            403
+        );
 
         $record->load([
             'company',
@@ -28,6 +33,10 @@ class PayrollRecordPrintController extends Controller
     public function pdf(Request $request, PayrollRecord $record)
     {
         abort_unless(auth()->user()?->can('view', $record), 403);
+        abort_unless(
+            CompanyAccessScopeService::apply(PayrollRecord::query())->whereKey($record->getKey())->exists(),
+            403
+        );
 
         $record->load([
             'company',

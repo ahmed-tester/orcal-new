@@ -8,7 +8,7 @@ use App\Models\Employee;
 use App\Models\Payroll\PayrollRecord;
 use App\Models\Setting;
 use App\Models\User;
-use App\Services\CompanyFormService;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Operations\OperationsAuditService;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -33,7 +33,7 @@ class SaudiPayrollPolicyService
         return ($days >= 1 && $days <= 31) ? $days : self::DEFAULT_CALCULATION_DAYS;
     }
 
-    public static function canEditGlobalDefaultDays(?User $user): bool
+    public static function canEditGlobalDefaultDays(?User $user, bool $fresh = false): bool
     {
         if (! $user) {
             return false;
@@ -43,10 +43,13 @@ class SaudiPayrollPolicyService
             return true;
         }
 
-        return $user->can('manage_settings') || $user->can('update_setting');
+        $auth = app(CompanyAuthorizationService::class);
+
+        return $auth->hasExplicitPermission($user, 'manage_settings', $fresh)
+            || $auth->hasExplicitPermission($user, 'update_setting', $fresh);
     }
 
-    public static function canManageCompanyPolicy(?User $user, Company $company): bool
+    public static function canManageCompanyPolicy(?User $user, Company $company, bool $fresh = false): bool
     {
         if (! $user) {
             return false;
@@ -56,18 +59,23 @@ class SaudiPayrollPolicyService
             return true;
         }
 
-        if (! ($user->isOwner() || $user->can('manage_settings') || $user->can('update_setting') || $user->can('update_payroll_record'))) {
-            return false;
+        $auth = app(CompanyAuthorizationService::class);
+        $companyId = (int) $company->id;
+
+        if ($auth->managesCompany($user, $companyId, $fresh)) {
+            return true;
         }
 
-        $authorizedIds = array_map('intval', CompanyFormService::getAuthorizedCompanyIds($user));
+        $hasPermission = $auth->hasExplicitPermission($user, 'manage_settings', $fresh)
+            || $auth->hasExplicitPermission($user, 'update_setting', $fresh)
+            || $auth->hasExplicitPermission($user, 'update_payroll_record', $fresh);
 
-        return in_array((int) $company->id, $authorizedIds, true);
+        return $hasPermission && in_array($companyId, $auth->accessibleCompanyIds($user, $fresh), true);
     }
 
     public static function setGlobalDefaultDays(int $days, ?User $actor = null): int
     {
-        if ($actor && ! self::canEditGlobalDefaultDays($actor)) {
+        if ($actor && ! self::canEditGlobalDefaultDays($actor, fresh: true)) {
             throw new AuthorizationException(__('settings.manage.payroll_attendance.errors.unauthorized_global_days'));
         }
 
@@ -150,7 +158,7 @@ class SaudiPayrollPolicyService
         ?string $overrideMonth = null,
         ?int $overrideDays = null,
     ): array {
-        if ($actor && ! self::canManageCompanyPolicy($actor, $company)) {
+        if ($actor && ! self::canManageCompanyPolicy($actor, $company, fresh: true)) {
             throw new AuthorizationException(__('settings.manage.payroll_attendance.errors.unauthorized_company_policy'));
         }
 

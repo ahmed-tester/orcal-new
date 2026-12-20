@@ -10,7 +10,6 @@ use App\Models\FinancialReceipt;
 use App\Models\Guarantor;
 use App\Models\Payroll\PayrollRecord;
 use App\Services\CompanyAccessScopeService;
-use App\Services\CompanyFormService;
 use App\Services\Financial\FinancialReceiptService;
 use App\Services\HijriDateService;
 use App\Services\Panel\FilterBarService;
@@ -22,9 +21,14 @@ use Illuminate\Validation\ValidationException;
 
 class PayrollSheetService
 {
+    private static function scopePayrollQuery(Builder $query): Builder
+    {
+        return CompanyAccessScopeService::apply($query, 'view_any_payroll_record');
+    }
+
     public static function savedRecordsInPeriod(array $filters, array $companyIds): Builder
     {
-        $query = CompanyAccessScopeService::apply(PayrollRecord::query())->whereIn('company_id', $companyIds);
+        $query = static::scopePayrollQuery(PayrollRecord::query())->whereIn('company_id', $companyIds);
         $dates = $filters;
         if (filled($dates['date_from'] ?? null)) {
             $dates['date_from'] = Carbon::parse($dates['date_from'])->startOfMonth()->toDateString();
@@ -67,9 +71,6 @@ class PayrollSheetService
         $searchQuery = trim($filters['searchQuery'] ?? '');
         $nationalityScope = $filters['nationalityScope'] ?? 'saudi';
         $traceId = $filters['traceId'] ?? null;
-        $user = auth()->user();
-        $authorizedIds = [];
-
         $query = Employee::query()
             ->where('status', 'active')
             ->whereHas('company')
@@ -82,12 +83,7 @@ class PayrollSheetService
             $query->saudi();
         }
 
-        if ($user && ! $user->isSuperAdmin()) {
-            $authorizedIds = CompanyFormService::getAuthorizedCompanyIds($user);
-            if (! empty($authorizedIds)) {
-                $query->whereIn('company_id', $authorizedIds);
-            }
-        }
+        static::scopePayrollQuery($query);
 
         // 1. Filter by Mode
         if ($filterMode === 'single_company') {
@@ -222,6 +218,7 @@ class PayrollSheetService
 
             $allRows[] = [
                 'employee_id' => $emp->id,
+                'company_id' => (int) $emp->company_id,
                 'name' => $emp->user?->name ?? 'موظف #'.$emp->id,
                 'email' => $emp->user?->email,
                 'phone' => $phone,
@@ -885,13 +882,7 @@ class PayrollSheetService
     {
         $query = PayrollRecord::query();
 
-        $user = auth()->user();
-        if ($user && ! $user->isSuperAdmin()) {
-            $authorizedIds = CompanyFormService::getAuthorizedCompanyIds($user);
-            if (! empty($authorizedIds)) {
-                $query->whereIn('company_id', $authorizedIds);
-            }
-        }
+        static::scopePayrollQuery($query);
 
         if ($companyId) {
             $query->where('company_id', $companyId);
@@ -930,13 +921,7 @@ class PayrollSheetService
             ->where('operation_type', $operationType)
             ->whereYear('payroll_month', $year);
 
-        $user = auth()->user();
-        if ($user && ! $user->isSuperAdmin()) {
-            $authorizedIds = CompanyFormService::getAuthorizedCompanyIds($user);
-            if (! empty($authorizedIds)) {
-                $query->whereIn('company_id', $authorizedIds);
-            }
-        }
+        static::scopePayrollQuery($query);
 
         if ($companyId) {
             $query->where('company_id', $companyId);

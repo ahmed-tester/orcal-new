@@ -3,8 +3,10 @@
 namespace App\Filament\Components;
 
 use App\Enums\ApprovalStatus;
+use App\Services\CompanyAuthorizationService;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 
 class ApprovalActions
@@ -30,11 +32,13 @@ class ApprovalActions
             ->label($finalLabel)
             ->icon('heroicon-o-check-circle')
             ->color('success')
-            ->visible(fn (Model $record) => auth()->user()?->can($permission)
+            ->visible(fn (?Model $record): bool => static::canAuthorize($record, $permission)
                 && method_exists($record, 'isApproved')
                 && ! $record->isApproved())
             ->requiresConfirmation()
-            ->action(function (Model $record) use ($finalSuccessTitle) {
+            ->action(function (Model $record) use ($permission, $finalSuccessTitle) {
+                static::authorizeLive($record, $permission);
+
                 if (method_exists($record, 'approve')) {
                     $record->approve();
                 } else {
@@ -70,11 +74,13 @@ class ApprovalActions
             ->label($finalLabel)
             ->icon('heroicon-o-arrow-path')
             ->color('gray')
-            ->visible(fn (Model $record) => auth()->user()?->can($permission)
+            ->visible(fn (?Model $record): bool => static::canAuthorize($record, $permission)
                 && method_exists($record, 'isApproved')
                 && $record->isApproved())
             ->requiresConfirmation()
-            ->action(function (Model $record) use ($finalWarningTitle) {
+            ->action(function (Model $record) use ($permission, $finalWarningTitle) {
+                static::authorizeLive($record, $permission);
+
                 if (method_exists($record, 'unapprove')) {
                     $record->unapprove();
                 } else {
@@ -112,5 +118,21 @@ class ApprovalActions
             static::approve($permission, $approveLabel, $approvedSuccessTitle, $translationKey),
             static::unapprove($permission, $unapproveLabel, $unapprovedSuccessTitle, $translationKey),
         ];
+    }
+
+    private static function canAuthorize(?Model $record, string $permission): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null
+            && $record !== null
+            && app(CompanyAuthorizationService::class)->can($user, $permission, $record);
+    }
+
+    private static function authorizeLive(Model $record, string $permission): void
+    {
+        $user = auth()->user() ?? throw new AuthorizationException;
+
+        app(CompanyAuthorizationService::class)->authorize($user, $permission, $record);
     }
 }

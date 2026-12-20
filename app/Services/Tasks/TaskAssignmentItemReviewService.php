@@ -9,6 +9,7 @@ use App\Models\TaskAssignmentItem;
 use App\Models\TaskAssignmentItemReview;
 use App\Models\User;
 use App\Notifications\BaseSystemNotification;
+use App\Services\CompanyAuthorizationService;
 use App\Services\CompanyFormService;
 use App\Services\Notifications\NotificationDispatcher;
 use Carbon\Carbon;
@@ -39,6 +40,10 @@ class TaskAssignmentItemReviewService
 
         if (! $assignment || ! $employee) {
             return false;
+        }
+
+        if (app(CompanyAuthorizationService::class)->managesCompany($user, (int) $employee->company_id)) {
+            return true;
         }
 
         if (EmployeePerformanceAccessService::isSupervisor($user)) {
@@ -121,7 +126,7 @@ class TaskAssignmentItemReviewService
             return false;
         }
 
-        if (! ($user->hasRole('super_admin') || $user->can('review_task_assignment'))) {
+        if (! app(CompanyAuthorizationService::class)->can($user, 'review_task_assignment', $item)) {
             return false;
         }
 
@@ -138,7 +143,7 @@ class TaskAssignmentItemReviewService
             return false;
         }
 
-        if (! ($user->hasRole('super_admin') || $user->can('extend_task_assignment_due_date'))) {
+        if (! app(CompanyAuthorizationService::class)->can($user, 'extend_task_assignment_due_date', $item)) {
             return false;
         }
 

@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Filament\Components\SectionSubNavigationActions;
 use App\Models\Setting;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Panel\SectionNavigationService;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -39,7 +40,30 @@ class RoscaFundPolicyPage extends Page implements HasForms
     {
         $user = auth()->user();
 
-        return $user && ($user->isSuperAdminOrOwner() || $user->can('view_any_rosca_fund') || $user->can('view_rosca_fund_policy'));
+        if (! $user) {
+            return false;
+        }
+
+        $auth = app(CompanyAuthorizationService::class);
+
+        return $user->isSuperAdmin()
+            || $auth->hasExplicitPermission($user, 'view_any_rosca_fund')
+            || $auth->hasExplicitPermission($user, 'view_rosca_fund_policy');
+    }
+
+    public static function canEdit(): bool
+    {
+        $user = auth()->user();
+
+        if (! $user) {
+            return false;
+        }
+
+        $auth = app(CompanyAuthorizationService::class);
+
+        return $user->isSuperAdmin()
+            || $auth->hasExplicitPermission($user, 'update_rosca_fund')
+            || $auth->hasExplicitPermission($user, 'manage_settings');
     }
 
     public function getMaxContentWidth(): Width|string|null
@@ -80,8 +104,7 @@ class RoscaFundPolicyPage extends Page implements HasForms
 
     public function form(Schema $schema): Schema
     {
-        $user = auth()->user();
-        $canEdit = $user && ($user->isSuperAdminOrOwner() || $user->can('manage_settings') || $user->can('update_setting'));
+        $canEdit = static::canEdit();
 
         return $schema
             ->components([
@@ -112,10 +135,7 @@ class RoscaFundPolicyPage extends Page implements HasForms
 
     public function getFormActions(): array
     {
-        $user = auth()->user();
-        $canEdit = $user && ($user->isSuperAdminOrOwner() || $user->can('manage_settings') || $user->can('update_setting'));
-
-        if (! $canEdit) {
+        if (! static::canEdit()) {
             return [];
         }
 
@@ -151,6 +171,8 @@ class RoscaFundPolicyPage extends Page implements HasForms
 
     public function savePolicy(): void
     {
+        abort_unless(static::canEdit(), 403);
+
         $formData = $this->form->getState();
 
         Setting::set('rosca_policy_title', $formData['title'], 'funds', 'rosca_policy_title');

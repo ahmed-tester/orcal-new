@@ -9,6 +9,7 @@ use App\Models\Employee;
 use App\Models\Leave;
 use App\Models\LeaveType;
 use App\Models\User;
+use App\Services\CompanyAuthorizationService;
 use Carbon\Carbon;
 
 class LeaveBalanceService
@@ -32,19 +33,25 @@ class LeaveBalanceService
     /**
      * Check if the current or given user has manager authority to override leave balances.
      */
-    public static function canUserOverrideLeaveBalance(?User $user = null): bool
-    {
+    public static function canUserOverrideLeaveBalance(
+        ?User $user = null,
+        ?int $companyId = null,
+        ?int $branchId = null,
+        bool $fresh = false,
+    ): bool {
         $user = $user ?? auth()->user();
 
         if (! $user) {
             return false;
         }
 
-        if ($user->isSuperAdmin() || $user->isOwner()) {
-            return true;
+        $auth = app(CompanyAuthorizationService::class);
+
+        if ($companyId !== null) {
+            return $auth->can($user, 'override_leave_balance', $companyId, $fresh, branchId: $branchId);
         }
 
-        return $user->can('override_leave_balance');
+        return $auth->canAccessAnyCompanyFor($user, 'override_leave_balance', $fresh);
     }
 
     /**
@@ -239,7 +246,7 @@ class LeaveBalanceService
      */
     public static function calculateEndDate(Carbon|string|null $startDate, int|float|null $days): ?string
     {
-        if (!$startDate || !$days || (int) $days < 1) {
+        if (! $startDate || ! $days || (int) $days < 1) {
             return null;
         }
 
@@ -255,7 +262,7 @@ class LeaveBalanceService
      */
     public static function calculateDays(Carbon|string|null $startDate, Carbon|string|null $endDate): ?int
     {
-        if (!$startDate || !$endDate) {
+        if (! $startDate || ! $endDate) {
             return null;
         }
 
@@ -313,4 +320,3 @@ class LeaveBalanceService
         return __('leaves.fields.return_diff_pending');
     }
 }
-

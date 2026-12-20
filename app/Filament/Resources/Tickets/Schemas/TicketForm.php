@@ -5,12 +5,13 @@ namespace App\Filament\Resources\Tickets\Schemas;
 use App\Enums\TicketCategory;
 use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
+use App\Models\Ticket;
 use App\Models\User;
+use App\Services\CompanyAuthorizationService;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
-use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 
@@ -18,9 +19,6 @@ class TicketForm
 {
     public static function configure(Schema $schema): Schema
     {
-        $user = auth()->user();
-        $isManager = $user && ($user->isSuperAdminOrOwner() || $user->can('manage_tickets'));
-
         return $schema
             ->columns(1)
             ->components([
@@ -81,15 +79,13 @@ class TicketForm
                 Section::make(__('tickets.sections.ticket_management'))
                     ->icon('heroicon-o-adjustments-horizontal')
                     ->columns(2)
-                    ->visible($isManager)
+                    ->visible(fn (?Ticket $record): bool => $record
+                        ? $record->canBeManagedBy()
+                        : (auth()->user() !== null && app(CompanyAuthorizationService::class)->canAccessAnyCompanyFor(auth()->user(), 'manage_tickets')))
                     ->schema([
                         Select::make('assigned_to')
                             ->label(__('tickets.fields.assigned_to'))
-                            ->options(function () {
-                                return User::all()->mapWithKeys(function (User $u) {
-                                    return [$u->id => "{$u->name} ({$u->email})"];
-                                });
-                            })
+                            ->options(fn (?Ticket $record): array => static::assigneeOptions($record))
                             ->searchable()
                             ->nullable(),
 
@@ -100,5 +96,30 @@ class TicketForm
                             ->required(),
                     ]),
             ]);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private static function assigneeOptions(?Ticket $record): array
+    {
+        $user = auth()->user();
+        if (! $user) {
+            return [];
+        }
+
+        $query = User::query()->where('status', 'active');
+        if (! $user->isSuperAdmin()) {
+            $companyId = $record?->authorizationCompanyId();
+            $companyIds = $companyId !== null
+                ? [$companyId]
+                : app(CompanyAuthorizationService::class)->managedCompanyIds($user);
+
+            $query->whereHas('employee', fn ($e) => $e->whereIn('company_id', $companyIds !== [] ? $companyIds : [0]));
+        }
+
+        return $query->get(['id', 'name', 'email'])
+            ->mapWithKeys(fn (User $u) => [$u->id => "{$u->name} ({$u->email})"])
+            ->all();
     }
 }

@@ -3,7 +3,6 @@
 namespace App\Services\Tasks;
 
 use App\Enums\EmploymentType;
-
 use App\Enums\UserType;
 use App\Models\Employee;
 use App\Models\ServiceTransaction;
@@ -11,6 +10,7 @@ use App\Models\SupervisionShift;
 use App\Models\TaskAssignment;
 use App\Models\User;
 use App\Services\CompanyAccessScopeService;
+use App\Services\CompanyAuthorizationService;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
@@ -63,13 +63,43 @@ class EmployeePerformanceAccessService
             ->exists();
     }
 
+    /**
+     * Batch equivalent of isEligibleSaudiTaskEmployee() using the exact same
+     * Employee::nonTemporary() and Employee::saudi() scopes in a single query.
+     *
+     * @param  list<int>  $employeeIds
+     * @return array<int, true>
+     */
+    public static function filterEligibleSaudiTaskEmployeeIds(array $employeeIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $employeeIds), fn (int $id): bool => $id > 0)));
+        if ($ids === []) {
+            return [];
+        }
+
+        $eligibleIds = Employee::query()
+            ->whereIn('id', $ids)
+            ->where('status', 'active')
+            ->nonTemporary()
+            ->saudi()
+            ->whereDoesntHave('user', fn (Builder $q) => $q->where('user_type', UserType::FOREIGN_EMPLOYEE->value))
+            ->pluck('id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
+        return array_fill_keys($eligibleIds, true);
+    }
+
     public static function isEligibleSupervisorCandidate(?Employee $employee): bool
     {
         if (! self::isEligibleSaudiTaskEmployee($employee)) {
             return false;
         }
 
-        return $employee?->user?->can(self::SUPERVISE_PERMISSION) ?? false;
+        $user = $employee?->user;
+
+        return $user instanceof User
+            && app(CompanyAuthorizationService::class)->hasExplicitPermission($user, self::SUPERVISE_PERMISSION);
     }
 
     public static function isSupervisor(User $user): bool
@@ -78,7 +108,7 @@ class EmployeePerformanceAccessService
             return false;
         }
 
-        return $user->can(self::SUPERVISE_PERMISSION)
+        return app(CompanyAuthorizationService::class)->hasExplicitPermission($user, self::SUPERVISE_PERMISSION)
             && self::isEligibleSaudiTaskEmployee($user->employee);
     }
 
@@ -221,6 +251,10 @@ class EmployeePerformanceAccessService
         ?CarbonInterface $periodEnd = null,
     ): bool {
         if (self::isSelf($user, $employee)) {
+            return true;
+        }
+
+        if ($employee->company_id && app(CompanyAuthorizationService::class)->managesCompany($user, (int) $employee->company_id)) {
             return true;
         }
 

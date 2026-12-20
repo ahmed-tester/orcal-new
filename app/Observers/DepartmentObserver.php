@@ -4,6 +4,7 @@ namespace App\Observers;
 
 use App\Models\Department;
 use App\Services\Departments\DepartmentHierarchyService;
+use App\Services\CompanyAuthorizationService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
 
@@ -143,6 +144,7 @@ class DepartmentObserver
     public function saved(Department $department): void
     {
         DepartmentHierarchyService::clearDisplayCache();
+        app(CompanyAuthorizationService::class)->invalidateCache();
         if ($department->pendingCompanyIds !== null) {
             return;
         }
@@ -155,6 +157,7 @@ class DepartmentObserver
             }
         } elseif ($department->company_id) {
             $department->companies()->syncWithoutDetaching([$department->company_id]);
+            app(CompanyAuthorizationService::class)->invalidateCache();
         }
     }
 
@@ -170,5 +173,12 @@ class DepartmentObserver
     public function deleted(Department $department): void
     {
         DepartmentHierarchyService::clearDisplayCache();
+        app(CompanyAuthorizationService::class)->invalidateCache();
+    }
+
+    public function restored(Department $department): void
+    {
+        DepartmentHierarchyService::clearDisplayCache();
+        app(CompanyAuthorizationService::class)->invalidateCache();
     }
 }
