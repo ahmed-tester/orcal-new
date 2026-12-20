@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Contracts\HasAuthorizationCompany;
 use App\Enums\TaskStatus;
 use App\Observers\TaskAssignmentItemObserver;
 use App\Traits\HasHijriDates;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[ObservedBy([TaskAssignmentItemObserver::class])]
-class TaskAssignmentItem extends Model
+class TaskAssignmentItem extends Model implements HasAuthorizationCompany
 {
     use HasFactory, HasHijriDates;
 
@@ -154,5 +155,52 @@ class TaskAssignmentItem extends Model
     public function dueDateExtender(): BelongsTo
     {
         return $this->belongsTo(User::class, 'due_date_extended_by');
+    }
+
+    public function authorizationCompanyId(bool $fresh = false): ?int
+    {
+        $attrs = $this->getAttributes();
+        $needsReload = $this->exists && (
+            $fresh
+            || ! array_key_exists('company_id', $attrs)
+            || ! array_key_exists('task_assignment_id', $attrs)
+        );
+
+        $source = $needsReload
+            ? static::query()->select(['id', 'company_id', 'task_assignment_id'])->find($this->getKey())
+            : $this;
+
+        if (! $source) {
+            return null;
+        }
+
+        $ownCompanyId = is_numeric($source->company_id) ? (int) $source->company_id : null;
+        $parentCompanyId = null;
+
+        if ($source->task_assignment_id) {
+            $assignment = (! $fresh && $source->relationLoaded('taskAssignment'))
+                ? $source->getRelation('taskAssignment')
+                : TaskAssignment::query()->with('employee:id,company_id')->find($source->task_assignment_id);
+
+            if (! $assignment) {
+                return null;
+            }
+
+            $employee = (! $fresh && $assignment->relationLoaded('employee'))
+                ? $assignment->getRelation('employee')
+                : ($assignment->employee_id ? Employee::query()->select(['id', 'company_id'])->find($assignment->employee_id) : null);
+
+            $parentCompanyId = ($employee && is_numeric($employee->company_id))
+                ? (int) $employee->company_id
+                : null;
+        }
+
+        if ($ownCompanyId !== null && $parentCompanyId !== null && $ownCompanyId !== $parentCompanyId) {
+            return null;
+        }
+
+        $resolved = $parentCompanyId ?? $ownCompanyId;
+
+        return $resolved !== null && $resolved > 0 ? $resolved : null;
     }
 }

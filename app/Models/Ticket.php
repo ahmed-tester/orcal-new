@@ -2,18 +2,19 @@
 
 namespace App\Models;
 
-
-use App\Traits\HasHijriDates;
+use App\Contracts\HasAuthorizationCompany;
 use App\Enums\TicketCategory;
 use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
+use App\Services\CompanyAuthorizationService;
+use App\Traits\HasHijriDates;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-class Ticket extends Model
+class Ticket extends Model implements HasAuthorizationCompany
 {
     use HasFactory, HasHijriDates;
 
@@ -25,7 +26,6 @@ class Ticket extends Model
             'closed_at',
         ];
     }
-
 
     protected $fillable = [
         'ticket_number',
@@ -106,25 +106,63 @@ class Ticket extends Model
     {
         $user = $user ?? auth()->user();
 
-        if (!$user) {
+        if (! $user) {
             return $query->whereRaw('1 = 0');
         }
 
-        if ($user->isSuperAdminOrOwner() || $user->can('manage_tickets')) {
+        if ($user->isSuperAdmin()) {
             return $query;
         }
 
-        return $query->where('user_id', $user->id);
+        return $query->where(function (Builder $q) use ($user): void {
+            $q->where('tickets.user_id', $user->id)
+                ->orWhere(fn (Builder $managed) => app(CompanyAuthorizationService::class)->scopeForAbility($managed, $user, 'manage_tickets'));
+        });
     }
 
     /**
      * Helper to check if user can manage this ticket.
      */
-    public function canBeManagedBy(?User $user = null): bool
+    public function canBeManagedBy(?User $user = null, bool $fresh = false): bool
     {
         $user = $user ?? auth()->user();
-        if (!$user) return false;
 
-        return $user->isSuperAdminOrOwner() || $user->can('manage_tickets');
+        return $user !== null
+            && app(CompanyAuthorizationService::class)->can($user, 'manage_tickets', $this, $fresh);
+    }
+
+    public function authorizationCompanyId(bool $fresh = false): ?int
+    {
+        $attrs = $this->getAttributes();
+        $needsReload = $this->exists && (
+            $fresh
+            || ! array_key_exists('company_id', $attrs)
+            || ! array_key_exists('user_id', $attrs)
+        );
+
+        $source = $needsReload
+            ? static::query()->select(['id', 'company_id', 'user_id'])->find($this->getKey())
+            : $this;
+
+        if (! $source) {
+            return null;
+        }
+
+        $ownCompanyId = is_numeric($source->company_id) ? (int) $source->company_id : null;
+        if ($ownCompanyId !== null && $ownCompanyId > 0) {
+            return $ownCompanyId;
+        }
+
+        if ($source->user_id) {
+            $employee = (! $fresh && $source->relationLoaded('user') && $source->getRelation('user')?->relationLoaded('employee'))
+                ? $source->getRelation('user')?->getRelation('employee')
+                : Employee::query()->select(['id', 'user_id', 'company_id'])->where('user_id', $source->user_id)->first();
+
+            if ($employee && is_numeric($employee->company_id) && (int) $employee->company_id > 0) {
+                return (int) $employee->company_id;
+            }
+        }
+
+        return null;
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Contracts\HasAuthorizationCompany;
 use App\Services\CodeGeneratorService;
 use App\Traits\HasApprovalStatus;
 use App\Traits\HasHijriDates;
@@ -9,7 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class DebtCollection extends Model
+class DebtCollection extends Model implements HasAuthorizationCompany
 {
     use HasApprovalStatus, HasFactory, HasHijriDates;
 
@@ -110,5 +111,46 @@ class DebtCollection extends Model
     public function executor(): BelongsTo
     {
         return $this->belongsTo(Employee::class, 'executed_by');
+    }
+
+    public function authorizationCompanyId(bool $fresh = false): ?int
+    {
+        $attrs = $this->getAttributes();
+        $needsReload = $this->exists && (
+            $fresh
+            || ! array_key_exists('company_id', $attrs)
+            || ! array_key_exists('debt_id', $attrs)
+        );
+
+        $source = $needsReload
+            ? static::query()->select(['id', 'company_id', 'debt_id'])->find($this->getKey())
+            : $this;
+
+        if (! $source) {
+            return null;
+        }
+
+        $ownCompanyId = is_numeric($source->company_id) ? (int) $source->company_id : null;
+        $parentCompanyId = null;
+
+        if ($source->debt_id) {
+            $debt = (! $fresh && $source->relationLoaded('debt'))
+                ? $source->getRelation('debt')
+                : Debt::query()->select(['id', 'company_id'])->find($source->debt_id);
+
+            if (! $debt) {
+                return null;
+            }
+
+            $parentCompanyId = is_numeric($debt->company_id) ? (int) $debt->company_id : null;
+        }
+
+        if ($ownCompanyId !== null && $parentCompanyId !== null && $ownCompanyId !== $parentCompanyId) {
+            return null;
+        }
+
+        $resolved = $parentCompanyId ?? $ownCompanyId;
+
+        return $resolved !== null && $resolved > 0 ? $resolved : null;
     }
 }
