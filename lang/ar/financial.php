@@ -15,6 +15,7 @@ return [
         'pending_confirmation' => 'بانتظار التأكيد',
         'confirmed' => 'مؤكد',
         'reversed' => 'معكوس',
+        'cancelled' => 'ملغي',
     ],
 
     'handover_statuses' => [
@@ -36,6 +37,7 @@ return [
         'approved' => 'معتمد ومستحق للموظف',
         'partially_reimbursed' => 'معوض جزئياً',
         'fully_reimbursed' => 'معوض بالكامل',
+        'cancelled' => 'ملغي',
     ],
 
     'cash_directions' => [
@@ -139,6 +141,25 @@ return [
         'exceeds_employee_due' => 'المبلغ يتجاوز المستحق المتبقي للموظف (:amount ر.س).',
         'only_direct_can_be_reversed_here' => 'هذا الإجراء لعكس السداد المباشر فقط.',
         'cannot_delete_with_financial_records' => 'لا يمكن حذف معاملة مرتبطة بسندات أو حركات مالية؛ استخدم الإلغاء أو العكس المعتمد.',
+        'super_admin_only_permanent_deletion' => 'الحذف النهائي الشامل لمعاملات الخدمات مقصور على السوبر أدمن النشط فقط.',
+        'transaction_ids_required' => 'يجب تحديد معاملة خدمة واحدة على الأقل.',
+        'transactions_not_found' => 'تعذر العثور على بعض المعاملات المحددة: :ids.',
+        'deletion_reason_required' => 'يجب إدخال سبب واضح للحذف النهائي.',
+        'deletion_preview_stale' => 'تغيرت بيانات المعاملات منذ المعاينة؛ أعد فتح نافذة الحذف لمعاينة محدثة.',
+        'deletion_blocked' => 'تعذر إتمام الحذف النهائي لوجود موانع مالية أو تشغيلية.',
+        'deletion_open_financial_effect_remains' => 'لا يمكن حذف المعاملة لوجود أثر مالي مفتوح لم يُعكس أو يُغلق بعد.',
+        'deletion_unmatched_legacy_payment' => 'يوجد مبلغ مدفوع تاريخي بلا سند قبض أو مبلغ معلق مطابق له.',
+        'deletion_company_mismatch' => 'المستند المالي (:document) يتبع شركة مختلفة عن شركة المعاملة.',
+        'deletion_surplus_already_refunded' => 'تم تنفيذ رد فائض سابق على السند (:receipt) ولا يوجد مسار موثق لعكس الرد.',
+        'deletion_debt_has_independent_collections' => 'الدين المرتبط (:debt) يحتوي على تحصيلات مستقلة ويجب تسويتها أولاً.',
+        'deletion_invoice_has_independent_receipts' => 'الفاتورة المرتبطة (:invoice) تحتوي على سندات قبض مستقلة ويجب تسويتها أولاً.',
+        'deletion_partial_shared_handover' => 'وصل التوريد المشترك (:handover) يضم معاملات أخرى خارج التحديد (:transactions)؛ حددها معًا أو اعكس التوريد أولاً.',
+        'deletion_handover_surplus_allocated_elsewhere' => 'فائض وصل التوريد (:handover) مخصص لمعاملة أخرى خارج التحديد.',
+        'deletion_insufficient_treasury_balance' => 'رصيد خزينة (:company) الحالي (:balance ر.س) لا يكفي لتغطية صافي العكس (:delta ر.س).',
+        'deletion_treasury_mismatch' => 'اختلاف في مطابقة رصيد الخزينة بعد العكس (المتوقع :expected ر.س، الفعلي :actual ر.س).',
+        'only_pending_receipt_can_be_cancelled' => 'لا يمكن إلغاء إلا سندات القبض المعلقة بانتظار التأكيد.',
+        'cannot_cancel_reimbursed_claim' => 'لا يمكن إغلاق مطالبة تعويض ما زالت عليها دفعات صرف غير معكوسة.',
+        'source_transaction_deleted' => 'المعاملة الأصلية المرتبطة بهذا المستند حُذفت نهائيًا ولا يمكن تنفيذ إجراءات مالية جديدة عليها.',
         'cannot_reverse_allocated_surplus' => 'لا يمكن عكس وصل التوريد لأن فائض العد تم تخصيصه بالفعل؛ يجب عكس التخصيص أولاً.',
         'pending_receipt_required' => 'يجب اختيار سند قبض معلق لتأكيده.',
         'duplicate_submission' => 'تم إرسال هذا الطلب مسبقاً ولا يمكن تكراره.',
@@ -298,6 +319,7 @@ return [
         'scan_handover_qr' => 'رقم وصل التوريد أو مسح QR',
         'custody_available' => 'العهدة المتاحة للتوريد',
         'receipt' => 'سند القبض',
+        'receipt_number' => 'رقم الإيصال',
     ],
 
     'destination_types' => [

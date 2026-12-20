@@ -15,6 +15,7 @@ return [
         'pending_confirmation' => 'Pending confirmation',
         'confirmed' => 'Confirmed',
         'reversed' => 'Reversed',
+        'cancelled' => 'Cancelled',
     ],
 
     'handover_statuses' => [
@@ -36,6 +37,7 @@ return [
         'approved' => 'Approved and due to employee',
         'partially_reimbursed' => 'Partially reimbursed',
         'fully_reimbursed' => 'Fully reimbursed',
+        'cancelled' => 'Cancelled',
     ],
 
     'cash_directions' => [
@@ -139,6 +141,25 @@ return [
         'exceeds_employee_due' => 'The amount exceeds the remaining employee entitlement (:amount SAR).',
         'only_direct_can_be_reversed_here' => 'This action only reverses direct payments.',
         'cannot_delete_with_financial_records' => 'Cannot delete a transaction linked to confirmed financial receipts or movements; use approved cancellation or reversal instead.',
+        'super_admin_only_permanent_deletion' => 'Permanent deletion of service transactions with financial reversal is restricted to active super admins only.',
+        'transaction_ids_required' => 'At least one service transaction must be selected.',
+        'transactions_not_found' => 'Some selected transactions could not be found: :ids.',
+        'deletion_reason_required' => 'A clear reason is required for permanent deletion.',
+        'deletion_preview_stale' => 'Transaction data changed since preview; reopen the deletion dialog for an updated preview.',
+        'deletion_blocked' => 'Permanent deletion cannot proceed due to financial or operational blockers.',
+        'deletion_open_financial_effect_remains' => 'Cannot delete the transaction while an open financial effect remains unreversed.',
+        'deletion_unmatched_legacy_payment' => 'A legacy paid amount exists without a matching receipt or allocated suspense record.',
+        'deletion_company_mismatch' => 'Financial document (:document) belongs to a different company than the transaction.',
+        'deletion_surplus_already_refunded' => 'A surplus refund was already executed on receipt (:receipt) with no documented refund reversal path.',
+        'deletion_debt_has_independent_collections' => 'Linked debt (:debt) has independent collections that must be settled first.',
+        'deletion_invoice_has_independent_receipts' => 'Linked invoice (:invoice) has independent receipts that must be settled first.',
+        'deletion_partial_shared_handover' => 'Shared cash handover (:handover) includes transactions outside the selection (:transactions); select them together or reverse the handover first.',
+        'deletion_handover_surplus_allocated_elsewhere' => 'Cash surplus from handover (:handover) is allocated to another transaction outside the selection.',
+        'deletion_insufficient_treasury_balance' => 'Current treasury balance for (:company) (:balance SAR) is insufficient for net reversal (:delta SAR).',
+        'deletion_treasury_mismatch' => 'Treasury balance verification mismatch after reversal (expected :expected SAR, actual :actual SAR).',
+        'only_pending_receipt_can_be_cancelled' => 'Only pending receipts awaiting confirmation can be cancelled.',
+        'cannot_cancel_reimbursed_claim' => 'Cannot close a reimbursement claim while non-reversed payments still exist.',
+        'source_transaction_deleted' => 'The source service transaction for this document was permanently deleted; no further financial actions are allowed.',
         'cannot_reverse_allocated_surplus' => 'Cannot reverse handover because the extra cash surplus has already been allocated; its allocation must be reversed first.',
         'pending_receipt_required' => 'A pending receipt must be selected for confirmation.',
         'duplicate_submission' => 'This submission was already sent and cannot be repeated.',
@@ -298,6 +319,7 @@ return [
         'scan_handover_qr' => 'Handover voucher number or QR scan',
         'custody_available' => 'Custody available for handover',
         'receipt' => 'Receipt',
+        'receipt_number' => 'Receipt #',
     ],
 
     'destination_types' => [

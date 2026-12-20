@@ -5,6 +5,7 @@ namespace App\Filament\Resources\ServiceTransactions\Pages\Concerns;
 use App\Enums\OperationWorkflowStatus;
 use App\Filament\Components\ApprovalActions;
 use App\Filament\Components\ServiceFinancialActions;
+use App\Filament\Components\ServiceTransactionDeletionActions;
 use App\Filament\Components\UnifiedOperationsActions;
 use App\Models\ServiceTransaction;
 use App\Services\CompanyAuthorizationService;
@@ -66,11 +67,12 @@ trait HasServiceTransactionActions
             UnifiedOperationsActions::auditTrail(),
             UnifiedOperationsActions::escalate(),
             UnifiedOperationsActions::resolveEscalation(),
-            DeleteAction::make()->hidden(fn (ServiceTransaction $record) => $record->hasFinancialRecords()),
+            DeleteAction::make()->hidden(fn (ServiceTransaction $record): bool => ServiceTransactionDeletionActions::canUsePermanentDeletion() || $record->hasFinancialRecords()),
+            ServiceTransactionDeletionActions::makeSingleAction(redirectToIndex: true),
         ];
 
         foreach ([...$workflowActions, ...$moreActions] as $action) {
-            if ($action instanceof DeleteAction) {
+            if ($action instanceof DeleteAction || $action->getName() === 'delete_permanently') {
                 continue;
             }
 

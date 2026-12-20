@@ -144,7 +144,7 @@ class FinancialDisbursement extends Model
      */
     public function settledCost(): float
     {
-        if ($this->isReversed()) {
+        if ($this->isReversed() || $this->status === FinancialDisbursementStatus::CANCELLED) {
             return 0.0;
         }
 

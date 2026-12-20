@@ -230,6 +230,10 @@ class AppServiceProvider extends ServiceProvider
         // Super Admin has full bypass (except global Treasury hard-denies and Mail/Department exceptions);
         // company management authorization for Owners and Layer 3 supervisors is enforced in Policies via CompanyAuthorizationService.
         Gate::before(function ($user, $ability, $arguments = []) {
+            if ($ability === 'deletePermanently') {
+                return null;
+            }
+
             if (in_array($ability, [
                 'view_mail_inbox', 'reply_mail', 'manage_mail_rules', 'manage_mail_accounts',
                 'run_mail_sync', 'review_mail', 'delete_mail',
