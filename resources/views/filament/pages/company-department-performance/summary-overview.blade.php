@@ -350,6 +350,15 @@
             @else
                 <div class="perf-summary-dept-grid">
                     @foreach($departments as $dept)
+                        @php
+                            $compositeRate = $dept->composite_rate ?? null;
+                            $compositeColor = $compositeRate === null
+                                ? 'inherit'
+                                : ($compositeRate >= 80 ? '#059669' : ($compositeRate >= \App\Services\Performance\PerformanceScoreService::REVIEW_THRESHOLD ? '#d97706' : '#e11d48'));
+                            $rateColor = fn (?float $rate): string => $rate === null
+                                ? 'var(--mu)'
+                                : ($rate >= 80 ? '#059669' : ($rate >= \App\Services\Performance\PerformanceScoreService::REVIEW_THRESHOLD ? '#d97706' : '#e11d48'));
+                        @endphp
                         <button
                             type="button"
                             class="perf-summary-dept-card"
@@ -357,13 +366,34 @@
                         >
                             <div class="perf-summary-dept-top">
                                 <strong>{{ $dept->department_name }}</strong>
-                                <span class="perf-summary-dept-score">
-                                    {{ $dept->score->available ? $dept->score->score : '—' }}
-                                </span>
+                                <x-performance.rate-ring
+                                    :rate="$dept->score->available ? $dept->score->score : null"
+                                    :label="__('performance.department_ranking.score')"
+                                    :color="$dept->score->available ? $rateColor((float) $dept->score->score) : null"
+                                    size="s"
+                                    :show-percent="false"
+                                />
                             </div>
                             <div class="perf-summary-dept-meta">
                                 <span>{{ __('performance.summary.employees_in_scope') }}: <bdi>{{ number_format($dept->employees_count) }}</bdi></span>
                                 <span>{{ __('performance.columns.on_time_rate') }}: <bdi>{{ $dept->on_time_rate !== null ? round($dept->on_time_rate, 1).'%' : '—' }}</bdi></span>
+                            </div>
+                            <div class="perf-summary-dept-composite" title="{{ __('performance.summary.composite_hint') }}">
+                                <div class="perf-summary-dept-composite-head">
+                                    <span>{{ __('performance.summary.composite_indicator') }}</span>
+                                    <strong style="color: {{ $compositeColor }};"><bdi>{{ $compositeRate !== null ? $compositeRate.'%' : '—' }}</bdi></strong>
+                                </div>
+                                <div class="perf-summary-dept-composite-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $compositeRate ?? 0 }}">
+                                    <span style="width: {{ $compositeRate ?? 0 }}%; background: {{ $compositeColor }};"></span>
+                                </div>
+                                <div class="perf-summary-dept-composite-parts">
+                                    @foreach(($dept->composite_parts ?? []) as $part => $partRate)
+                                        <span class="{{ $partRate === null ? 'is-empty' : '' }}">
+                                            {{ __('performance.summary.composite_part_'.$part) }}
+                                            <bdi style="color: {{ $rateColor($partRate) }};">{{ $partRate !== null ? round($partRate, 1).'%' : '—' }}</bdi>
+                                        </span>
+                                    @endforeach
+                                </div>
                             </div>
                         </button>
                     @endforeach

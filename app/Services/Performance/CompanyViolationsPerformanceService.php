@@ -188,6 +188,44 @@ class CompanyViolationsPerformanceService
      * @param  array<string, mixed>  $filters
      * @return array{amount: ?float, count: int}
      */
+    /**
+     * Violation amounts and incoming receipts per company, or null when the viewer may not see both.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<int, array{amount: float, collected: float}>|null
+     */
+    public static function collectionTotalsByCompany(array $filters): ?array
+    {
+        if (CompanyDepartmentPerformanceService::isSupervisorViewer()
+            || ! Gate::allows('viewAny', Violation::class)
+            || ! Gate::allows('viewAny', ViolationTransaction::class)) {
+            return null;
+        }
+
+        $totals = [];
+
+        foreach (self::dashboardQuery($filters)->toBase()->reorder()
+            ->selectRaw('company_id, COALESCE(SUM(violation_amount), 0) as total_amount')
+            ->groupBy('company_id')->get() as $row) {
+            $totals[(int) $row->company_id] = ['amount' => (float) $row->total_amount, 'collected' => 0.0];
+        }
+
+        foreach (self::incomingReceipts($filters)->toBase()->reorder()
+            ->selectRaw('company_id, COALESCE(SUM(amount), 0) as total_amount')
+            ->groupBy('company_id')->get() as $row) {
+            $totals[(int) $row->company_id]['amount'] ??= 0.0;
+            $totals[(int) $row->company_id]['collected'] = (float) $row->total_amount;
+        }
+
+        return $totals;
+    }
+
+    /**
+     * Incoming violation-fund receipts for the card; null amount when the viewer may not see transactions.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array{amount: ?float, count: int}
+     */
     private static function collectedReceipts(array $filters): array
     {
         if (! Gate::allows('viewAny', ViolationTransaction::class)
