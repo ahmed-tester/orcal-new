@@ -98,6 +98,8 @@ return [
         'payer_required' => 'The payer name is required for cash receipts.',
         'non_cash_destination_required' => 'Non-cash receipts require an approved destination, reference and proof before confirmation.',
         'invalid_payment_reference' => 'The payment reference is invalid.',
+        'duplicate_bank_reference' => 'This bank transfer reference is already used by another active receipt in this company.',
+        'handover_requires_executed_approval' => 'Cash custody linked to an approval request cannot be handed over before final execution.',
         'receipt_reversed' => 'This receipt is reversed and cannot be confirmed.',
         'only_confirmed_receipt_can_be_reversed' => 'Only a confirmed receipt can be reversed.',
         'receipt_in_handover' => 'This receipt belongs to an active handover and cannot be reversed.',
@@ -387,6 +389,7 @@ return [
         'sources' => [
             'payroll' => 'Payroll',
             'violation_transaction' => 'Violation Fund',
+            'installment' => 'Installments & Advances',
         ],
         'tabs' => [
             'pending_treasury' => 'Pending First Review',
@@ -458,6 +461,9 @@ return [
             'returned' => 'Returned for Revision',
             'rejected' => 'Rejected',
             'cancelled' => 'Cancelled',
+            'receipt_transferred' => 'Receipt & Custody Transferred on Resubmission',
+            'rejected_cash_custody_settled' => 'Rejected Cash Custody Settled',
+            'rejected_bank_receipt_cancelled' => 'Rejected Pending Bank Receipt Cancelled',
         ],
         'notifications' => [
             'treasury_approved' => 'Treasury review approved and routed to department manager.',

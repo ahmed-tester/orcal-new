@@ -4,6 +4,7 @@ namespace App\Services\Financial\Approvals;
 
 use App\Models\Payroll\FinancialApprovalRequest;
 use App\Services\Financial\Approvals\Contracts\FinancialApprovalSourceHandler;
+use App\Services\Installments\InstallmentApprovalSourceHandler;
 use App\Services\Payroll\PayrollApprovalSourceHandler;
 use App\Services\Violations\ViolationApprovalSourceHandler;
 use Illuminate\Validation\ValidationException;
@@ -18,6 +19,7 @@ class ApprovalHandlerRegistry
     private static array $handlers = [
         FinancialApprovalRequest::SOURCE_PAYROLL => PayrollApprovalSourceHandler::class,
         FinancialApprovalRequest::SOURCE_VIOLATION_TRANSACTION => ViolationApprovalSourceHandler::class,
+        FinancialApprovalRequest::SOURCE_INSTALLMENT => InstallmentApprovalSourceHandler::class,
     ];
 
     public static function has(string $sourceType): bool

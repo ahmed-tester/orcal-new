@@ -3,7 +3,11 @@
         $request = $this->getApprovalRecord();
         $isPayroll = $request->isPayroll();
         $isViolation = $request->isViolationTransaction();
+        $isInstallment = $request->isInstallment();
         $violationPayload = $this->violationPayload;
+        $installmentPayload = $this->installmentPayload;
+        $installmentReceipt = $this->installmentReceipt;
+        $installmentBalanceSummary = $this->installmentBalanceSummary;
         $overall = $this->overallTotals;
         $filtered = $this->filteredTotals;
         $items = $isPayroll ? $this->paginatedItems : null;
@@ -54,7 +58,7 @@
                 <div style="font-weight: 600;">{{ $request->submitter?->name ?? '-' }}</div>
             </div>
             <div>
-                <div style="font-size: 0.72rem; color: #64748b; margin-bottom: 0.2rem;">{{ $isViolation ? __('violations.transactions.approval.columns.reviewer') : __('financial.approval.columns.treasury_reviewer') }}</div>
+                <div style="font-size: 0.72rem; color: #64748b; margin-bottom: 0.2rem;">{{ \App\Services\Financial\Approvals\ApprovalWorkflowService::firstStageReviewerColumnLabel($request) }}</div>
                 <div style="font-weight: 600;">{{ $request->treasuryReviewer?->name ?? '-' }}</div>
             </div>
             <div>
@@ -67,6 +71,18 @@
                     <div style="font-weight: 800; font-family: monospace; color: #1d4ed8;">{{ $request->violationTransaction->voucher_number }}</div>
                 </div>
             @endif
+            @if($isInstallment && $request->disbursedInstallment)
+                <div>
+                    <div style="font-size: 0.72rem; color: #64748b; margin-bottom: 0.2rem;">{{ __('finance.installments.fields.installment_number') }}</div>
+                    <div style="font-weight: 800; font-family: monospace; color: #1d4ed8;">{{ $request->disbursedInstallment->installment_number }}</div>
+                </div>
+            @endif
+            @if($isInstallment && $request->installmentPayment)
+                <div>
+                    <div style="font-size: 0.72rem; color: #64748b; margin-bottom: 0.2rem;">{{ __('finance.installment_payments.fields.voucher_number') }}</div>
+                    <div style="font-weight: 800; font-family: monospace; color: #15803d;">{{ $request->installmentPayment->voucher_number }}</div>
+                </div>
+            @endif
             <div style="grid-column: 1 / -1; padding-top: 0.5rem; border-top: 1px dashed #cbd5e1;">
                 <span style="font-size: 0.75rem; color: #64748b;">{{ __('financial.approval.columns.companies') }}:</span>
                 <span style="font-weight: 700;">{{ $request->companies->pluck('trade_name')->join('، ') ?: '-' }}</span>
@@ -77,6 +93,119 @@
             <div style="padding: 0.85rem 1.1rem; border-radius: 0.75rem; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 0.82rem;">
                 <strong>{{ __('financial.approval.fields.last_error') }}:</strong> {{ $request->last_error }}
             </div>
+        @endif
+
+        @if($isInstallment && $installmentPayload)
+            {{-- Installment Advance / Repayment Request Details --}}
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.85rem; padding: 1.1rem 1.25rem; border-radius: 0.85rem; background: #ffffff; border: 1px solid #e2e8f0;" class="dark:bg-gray-900 dark:border-gray-700">
+                <div>
+                    <div style="font-size: 0.72rem; color: #64748b; margin-bottom: 0.2rem;">{{ __('finance.installments.approval.fields.operation_type') }}</div>
+                    <div style="font-weight: 700;">{{ __('finance.installments.approval.operations.' . $installmentPayload->operationType) }}</div>
+                </div>
+                <div>
+                    <div style="font-size: 0.72rem; color: #64748b; margin-bottom: 0.2rem;">{{ __('finance.installments.fields.beneficiary') }}</div>
+                    <div style="font-weight: 700;">{{ $installmentPayload->beneficiaryName }}</div>
+                </div>
+                <div>
+                    <div style="font-size: 0.72rem; color: #64748b; margin-bottom: 0.2rem;">{{ __('financial.approval.item_columns.method') }}</div>
+                    <div style="font-weight: 700;">{{ $methodLabels[$installmentPayload->paymentMethod] ?? $installmentPayload->paymentMethod }}</div>
+                </div>
+                <div>
+                    <div style="font-size: 0.72rem; color: #64748b; margin-bottom: 0.2rem;">{{ __('finance.installments.fields.installment_date') }}</div>
+                    <div style="font-weight: 700; font-family: monospace;">{{ $installmentPayload->transactionDate }}</div>
+                </div>
+                @if($request->installment)
+                    <div>
+                        <div style="font-size: 0.72rem; color: #64748b; margin-bottom: 0.2rem;">{{ __('finance.installments.fields.installment_number') }}</div>
+                        <div style="font-weight: 700; font-family: monospace;">{{ $request->installment->installment_number }}</div>
+                    </div>
+                @endif
+                @if($request->installmentSchedule)
+                    <div>
+                        <div style="font-size: 0.72rem; color: #64748b; margin-bottom: 0.2rem;">{{ __('finance.installments.approval.fields.schedule') }}</div>
+                        <div style="font-weight: 700;">#{{ $request->installmentSchedule->installment_order }} ({{ $request->installmentSchedule->due_date?->format('Y-m-d') }})</div>
+                    </div>
+                @endif
+                @if($installmentPayload->isAdvanceDisbursement())
+                    <div>
+                        <div style="font-size: 0.72rem; color: #64748b; margin-bottom: 0.2rem;">{{ __('finance.installments.fields.months_count') }}</div>
+                        <div style="font-weight: 700;">{{ $installmentPayload->details['months_count'] ?? 1 }}</div>
+                    </div>
+                @endif
+                @if($installmentBalanceSummary)
+                    <div>
+                        <div style="font-size: 0.72rem; color: #64748b; margin-bottom: 0.2rem;">{{ __('finance.installments.fields.remaining_amount') }}</div>
+                        <div style="font-weight: 700; font-variant-numeric: tabular-nums;">{{ number_format($installmentBalanceSummary['remaining'], 2) }}</div>
+                    </div>
+                    <div>
+                        <div style="font-size: 0.72rem; color: #64748b; margin-bottom: 0.2rem;">{{ __('finance.installments.approval.fields.reserved_amount') }}</div>
+                        <div style="font-weight: 700; color: #b45309; font-variant-numeric: tabular-nums;">{{ number_format($installmentBalanceSummary['reserved'], 2) }}</div>
+                    </div>
+                @endif
+                @if(! empty($installmentPayload->details['reference_number']))
+                    <div>
+                        <div style="font-size: 0.72rem; color: #64748b; margin-bottom: 0.2rem;">{{ __('financial.fields.reference_number') }}</div>
+                        <div style="font-weight: 700; font-family: monospace;">{{ $installmentPayload->details['reference_number'] }}</div>
+                    </div>
+                @endif
+                @if(! empty($installmentPayload->details['destination_reference']))
+                    <div>
+                        <div style="font-size: 0.72rem; color: #64748b; margin-bottom: 0.2rem;">{{ __('financial.fields.destination_reference') }}</div>
+                        <div style="font-weight: 700; font-family: monospace;">{{ $installmentPayload->details['destination_reference'] }}</div>
+                    </div>
+                @endif
+                @if(! empty($installmentPayload->details['proof_path']) || ! empty($installmentReceipt?->proof_path))
+                    <div>
+                        <div style="font-size: 0.72rem; color: #64748b; margin-bottom: 0.2rem;">{{ __('financial.fields.proof') }}</div>
+                        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                            <a href="{{ route('financial-approvals.proof', ['financialApprovalRequest' => $request, 'kind' => 'request']) }}" target="_blank" rel="noopener noreferrer" style="color: #1d4ed8; font-weight: 700; text-decoration: underline;">
+                                {{ __('finance.installments.approval.actions.view_proof') }}
+                            </a>
+                            <a href="{{ route('financial-approvals.proof', ['financialApprovalRequest' => $request, 'kind' => 'request', 'download' => 1]) }}" style="color: #475569; font-weight: 600; text-decoration: underline;">
+                                {{ __('finance.installments.approval.actions.download_proof') }}
+                            </a>
+                        </div>
+                    </div>
+                @endif
+                <div style="grid-column: 1 / -1;">
+                    <div style="font-size: 0.72rem; color: #64748b; margin-bottom: 0.2rem;">{{ __('finance.installments.fields.description') }}</div>
+                    <div style="font-weight: 600;">{{ $installmentPayload->description ?: '-' }}</div>
+                </div>
+            </div>
+
+            @if($installmentReceipt)
+                <div style="padding: 1rem 1.25rem; border-radius: 0.85rem; background: #f0fdf4; border: 1px solid #bbf7d0;" class="dark:bg-gray-900 dark:border-green-800">
+                    <div style="font-weight: 800; color: #166534; margin-bottom: 0.5rem;">{{ __('finance.installments.approval.fields.receipt_and_custody') }}</div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.65rem; font-size: 0.82rem;">
+                        <div><strong>{{ __('financial.fields.receipt_number') }}:</strong> {{ $installmentReceipt->receipt_number }}</div>
+                        <div><strong>{{ __('financial.approval.columns.status') }}:</strong> {{ $installmentReceipt->status?->getLabel() }}</div>
+                        <div><strong>{{ __('financial.fields.collector') }}:</strong> {{ $installmentReceipt->collector?->user?->name ?? '-' }}</div>
+                        @if($installmentReceipt->isCash())
+                            <div><strong>{{ __('finance.installments.approval.fields.handed_over_amount') }}:</strong> {{ number_format($installmentReceipt->handedOverAmount(), 2) }}</div>
+                            <div><strong>{{ __('finance.installments.approval.fields.remaining_custody') }}:</strong> {{ number_format($installmentReceipt->availableForHandover(), 2) }}</div>
+                            @if(! empty($installmentReceipt->metadata['rejected_cash_settlement']['proof_path']))
+                                <div>
+                                    <strong>{{ __('finance.installments.approval.fields.refund_proof') }}:</strong>
+                                    <a href="{{ route('financial-approvals.proof', ['financialApprovalRequest' => $request, 'kind' => 'refund']) }}" target="_blank" rel="noopener noreferrer" style="color: #1d4ed8; font-weight: 700; text-decoration: underline;">
+                                        {{ __('finance.installments.approval.actions.view_proof') }}
+                                    </a>
+                                </div>
+                            @endif
+                        @else
+                            <div><strong>{{ __('financial.fields.reference_number') }}:</strong> {{ $installmentReceipt->reference_number ?? '-' }}</div>
+                            <div><strong>{{ __('financial.fields.destination_reference') }}:</strong> {{ $installmentReceipt->destination_reference ?? '-' }}</div>
+                            @if(! empty($installmentReceipt->proof_path))
+                                <div>
+                                    <strong>{{ __('financial.fields.proof') }}:</strong>
+                                    <a href="{{ route('financial-approvals.proof', ['financialApprovalRequest' => $request, 'kind' => 'request']) }}" target="_blank" rel="noopener noreferrer" style="color: #1d4ed8; font-weight: 700; text-decoration: underline;">
+                                        {{ __('finance.installments.approval.actions.view_proof') }}
+                                    </a>
+                                </div>
+                            @endif
+                        @endif
+                    </div>
+                </div>
+            @endif
         @endif
 
         @if($isViolation && $violationPayload)

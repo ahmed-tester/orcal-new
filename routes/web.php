@@ -11,6 +11,7 @@ use App\Http\Controllers\DocumentationController;
 use App\Http\Controllers\DocumentationSearchIndexController;
 use App\Http\Controllers\EmployeePortalController;
 use App\Http\Controllers\ExportPdfController;
+use App\Http\Controllers\FinancialApprovalProofController;
 use App\Http\Controllers\InvoicePrintController;
 use App\Http\Controllers\LeavePrintController;
 use App\Http\Controllers\OfferPdfController;
@@ -87,6 +88,12 @@ Route::middleware('auth')->group(function () {
 
     // Universal Dynamic Print Route
     Route::get('/print/{type}/{id}', [UniversalPrintController::class, 'print'])->name('system.print');
+
+    // Secure Financial Approval Proof Preview / Download
+    Route::get('/financial-approval-requests/{financialApprovalRequest}/proof/{kind?}', [FinancialApprovalProofController::class, 'show'])
+        ->whereNumber('financialApprovalRequest')
+        ->whereIn('kind', ['request', 'refund'])
+        ->name('financial-approvals.proof');
 
     // Individual Payroll Records Print & PDF Routes
     Route::get('/payroll-records/{record}/print', [PayrollRecordPrintController::class, 'print'])->name('payroll-records.print');

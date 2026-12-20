@@ -2,19 +2,13 @@
 
 namespace App\Filament\Resources\InstallmentPayments\Tables;
 
-use App\Enums\ApprovalStatus;
-use App\Enums\InstallmentPaymentSource;
-use App\Filament\Components\ApprovalActions;
 use App\Filament\Components\OrgSelect;
 use App\Filament\Resources\InstallmentPayments\InstallmentPaymentResource;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
-use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
-use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
 class InstallmentPaymentsTable
@@ -101,8 +95,6 @@ class InstallmentPaymentsTable
                 // Handled by top Filter Bar
             ])
             ->recordActions([
-                ...ApprovalActions::make('approve_installment_payment', translationKey: 'finance.installment_payments.actions'),
-
                 Action::make('print_voucher')
                     ->label(__('finance.installment_payments.actions.print_voucher'))
                     ->icon('heroicon-o-printer')
@@ -117,15 +109,14 @@ class InstallmentPaymentsTable
                         ->url(fn ($record) => route('system.print', ['type' => 'installment-payment', 'id' => $record->id]))
                         ->openUrlInNewTab(),
                     EditAction::make(),
-                    DeleteAction::make(),
+                    DeleteAction::make()
+                        ->visible(fn ($record): bool => $record->financial_approval_request_id === null
+                            && $record->financial_receipt_id === null
+                            && $record->treasury_transaction_id === null),
                 ])
                     ->icon('heroicon-m-ellipsis-vertical'),
             ])
-            ->bulkActions([
-                BulkActionGroup::make([
-                    DeleteBulkAction::make(),
-                ]),
-            ])
+            ->bulkActions([])
             ->defaultSort('id', 'desc');
     }
 }

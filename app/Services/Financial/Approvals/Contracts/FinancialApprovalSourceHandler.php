@@ -12,6 +12,12 @@ interface FinancialApprovalSourceHandler
 
     public function sourceLabel(): string;
 
+    public function sourceColor(): string;
+
+    public function detailsHeading(FinancialApprovalRequest $request): string;
+
+    public function resubmitUrl(FinancialApprovalRequest $request): ?string;
+
     /**
      * Permissions that allow a user to enter the shared approvals screen for this source.
      *

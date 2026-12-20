@@ -2,14 +2,16 @@
 
 namespace App\Filament\Resources\InstallmentPayments\Schemas;
 
-use App\Enums\ApprovalStatus;
 use App\Enums\InstallmentPaymentSource;
 use App\Enums\InstallmentStatus;
 use App\Filament\Components\OrgSelect;
 use App\Models\Employee;
 use App\Models\Installment;
+use App\Models\InstallmentSchedule;
 use App\Services\CompanyFormService;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -92,29 +94,50 @@ class InstallmentPaymentForm
                             ->dehydrated(false)
                             ->visible(fn ($record) => $record !== null),
 
-                        ToggleButtons::make('status')
-                            ->label(__('finance.installment_payments.fields.status'))
-                            ->options(ApprovalStatus::class)
-                            ->default(ApprovalStatus::UNAPPROVED->value)
-                            ->inline()
-                            ->grouped()
-                            ->disabled(fn () => ! (auth()->user()?->can('approve_installment_payment') ?? false))
-                            ->dehydrated()
-                            ->extraAttributes([
-                                'class' => '!w-full !max-w-full',
-                            ]),
-
                         DatePicker::make('payment_date')
                             ->label(__('finance.installment_payments.fields.payment_date'))
                             ->default(now())
+                            ->disabled(fn ($record) => $record !== null)
                             ->required(),
 
                         OrgSelect::company('company_id', __('finance.installment_payments.fields.company'), ['employee_id', 'installment_id'])
-                            ->visible(fn (callable $get) => ($get('beneficiary_type') ?? 'internal') === 'internal'),
+                            ->disabled()
+                            ->dehydrated(false)
+                            ->visible(fn (callable $get) => ($get('beneficiary_type') ?? 'internal') === 'internal' || filled($get('company_id'))),
 
-                        static::getEmployeeSelect(),
+                        static::getEmployeeSelect()
+                            ->disabled(fn ($record) => $record !== null),
 
-                        static::getInstallmentSelect(),
+                        static::getInstallmentSelect()
+                            ->disabled(fn ($record) => $record !== null),
+
+                        Select::make('installment_schedule_id')
+                            ->label(__('finance.installments.approval.fields.schedule'))
+                            ->options(function (callable $get): array {
+                                $installmentId = $get('installment_id');
+                                if (! $installmentId) {
+                                    return [];
+                                }
+
+                                return InstallmentSchedule::query()
+                                    ->where('installment_id', $installmentId)
+                                    ->where('remaining_amount', '>', 0)
+                                    ->orderBy('installment_order')
+                                    ->get()
+                                    ->mapWithKeys(fn (InstallmentSchedule $s) => [
+                                        $s->id => "#{$s->installment_order} — {$s->due_date?->format('Y-m-d')} — ".number_format((float) $s->remaining_amount, 2),
+                                    ])
+                                    ->all();
+                            })
+                            ->visible(fn (callable $get): bool => filled($get('installment_id')) && InstallmentSchedule::where('installment_id', $get('installment_id'))->exists())
+                            ->required(fn ($record, callable $get): bool => $record === null && filled($get('installment_id')) && InstallmentSchedule::where('installment_id', $get('installment_id'))->exists())
+                            ->disabled(fn ($record) => $record !== null)
+                            ->reactive()
+                            ->afterStateUpdated(function ($state, callable $set): void {
+                                if ($state && ($sched = InstallmentSchedule::find($state))) {
+                                    $set('amount', (float) $sched->remaining_amount);
+                                }
+                            }),
 
                         TextInput::make('amount')
                             ->label(__('finance.installment_payments.fields.amount'))
@@ -122,28 +145,69 @@ class InstallmentPaymentForm
                             ->prefix('SAR')
                             ->default(0)
                             ->required()
+                            ->disabled(fn ($record) => $record !== null)
                             ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0)),
 
                         Select::make('payment_source')
                             ->label(__('finance.installment_payments.fields.payment_source'))
-                            ->options(InstallmentPaymentSource::class)
+                            ->options([
+                                InstallmentPaymentSource::CASH->value => InstallmentPaymentSource::CASH->getLabel(),
+                                InstallmentPaymentSource::BANK->value => InstallmentPaymentSource::BANK->getLabel(),
+                            ])
                             ->default(InstallmentPaymentSource::CASH->value)
+                            ->disabled(fn ($record) => $record !== null)
                             ->required()
                             ->reactive(),
 
-                        Select::make('treasury_transaction_id')
-                            ->label(__('finance.installment_payments.fields.treasury_transaction'))
-                            ->relationship('treasuryTransaction', 'voucher_number', fn ($query) => $query->where('transaction_type', 'incoming'))
-                            ->searchable()
-                            ->preload()
-                            ->visible(fn (callable $get) => ($get('payment_source') instanceof InstallmentPaymentSource ? $get('payment_source')->value : $get('payment_source')) === 'cash'),
+                        CompanyFormService::makeEmployeeSelect(
+                            name: 'collector_employee_id',
+                            label: __('financial.fields.collector'),
+                            required: false,
+                        )
+                            ->default(fn () => auth()->user()?->employee?->id)
+                            ->visible(fn ($record, callable $get): bool => $record === null && ($get('payment_source') instanceof InstallmentPaymentSource ? $get('payment_source')->value : $get('payment_source')) === 'cash')
+                            ->required(fn ($record, callable $get): bool => $record === null && ($get('payment_source') instanceof InstallmentPaymentSource ? $get('payment_source')->value : $get('payment_source')) === 'cash'),
 
-                        Select::make('payroll_record_id')
-                            ->label(__('finance.installment_payments.fields.payroll_record'))
-                            ->relationship('payrollRecord', 'record_number')
-                            ->searchable()
-                            ->preload()
-                            ->visible(fn (callable $get) => ($get('payment_source') instanceof InstallmentPaymentSource ? $get('payment_source')->value : $get('payment_source')) === 'payroll_deduction'),
+                        TextInput::make('payer_name')
+                            ->label(__('financial.fields.payer_name'))
+                            ->maxLength(255)
+                            ->visible(fn ($record, callable $get): bool => $record === null && ($get('payment_source') instanceof InstallmentPaymentSource ? $get('payment_source')->value : $get('payment_source')) === 'cash')
+                            ->required(fn ($record, callable $get): bool => $record === null && ($get('payment_source') instanceof InstallmentPaymentSource ? $get('payment_source')->value : $get('payment_source')) === 'cash'),
+
+                        DateTimePicker::make('received_at')
+                            ->label(__('violations.transactions.approval.received_at'))
+                            ->default(now())
+                            ->visible(fn ($record, callable $get): bool => $record === null && ($get('payment_source') instanceof InstallmentPaymentSource ? $get('payment_source')->value : $get('payment_source')) === 'cash'),
+
+                        Select::make('destination_type')
+                            ->label(__('financial.fields.destination_type'))
+                            ->options([
+                                'company_bank' => __('financial.destination_types.company_bank'),
+                                'pos' => __('financial.payment_methods.pos'),
+                            ])
+                            ->default('company_bank')
+                            ->visible(fn ($record, callable $get): bool => $record === null && ($get('payment_source') instanceof InstallmentPaymentSource ? $get('payment_source')->value : $get('payment_source')) === 'bank')
+                            ->required(fn ($record, callable $get): bool => $record === null && ($get('payment_source') instanceof InstallmentPaymentSource ? $get('payment_source')->value : $get('payment_source')) === 'bank'),
+
+                        TextInput::make('destination_reference')
+                            ->label(__('financial.fields.destination_reference'))
+                            ->maxLength(150)
+                            ->visible(fn ($record, callable $get): bool => $record === null && ($get('payment_source') instanceof InstallmentPaymentSource ? $get('payment_source')->value : $get('payment_source')) === 'bank')
+                            ->required(fn ($record, callable $get): bool => $record === null && ($get('payment_source') instanceof InstallmentPaymentSource ? $get('payment_source')->value : $get('payment_source')) === 'bank'),
+
+                        TextInput::make('reference_number')
+                            ->label(__('financial.fields.reference_number'))
+                            ->maxLength(100)
+                            ->visible(fn ($record, callable $get): bool => $record === null && ($get('payment_source') instanceof InstallmentPaymentSource ? $get('payment_source')->value : $get('payment_source')) === 'bank')
+                            ->required(fn ($record, callable $get): bool => $record === null && ($get('payment_source') instanceof InstallmentPaymentSource ? $get('payment_source')->value : $get('payment_source')) === 'bank'),
+
+                        FileUpload::make('proof_path')
+                            ->label(__('financial.fields.proof'))
+                            ->disk('local')
+                            ->directory('private/installment-repayment-proofs')
+                            ->visibility('private')
+                            ->visible(fn ($record, callable $get): bool => $record === null && ($get('payment_source') instanceof InstallmentPaymentSource ? $get('payment_source')->value : $get('payment_source')) === 'bank')
+                            ->required(fn ($record, callable $get): bool => $record === null && ($get('payment_source') instanceof InstallmentPaymentSource ? $get('payment_source')->value : $get('payment_source')) === 'bank'),
 
                         CompanyFormService::makeEmployeeSelect(
                             name: 'executed_by',
@@ -152,8 +216,8 @@ class InstallmentPaymentForm
                             relationshipName: 'executor',
                         )
                             ->default(fn () => auth()->user()?->employee?->id)
-                            ->disabled(fn () => ! (auth()->user()?->isSuperAdmin() ?? false))
-                            ->dehydrated(),
+                            ->disabled()
+                            ->dehydrated(false),
 
                         Textarea::make('description')
                             ->label(__('finance.installment_payments.fields.description'))

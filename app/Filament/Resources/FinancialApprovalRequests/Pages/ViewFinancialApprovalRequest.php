@@ -2,14 +2,23 @@
 
 namespace App\Filament\Resources\FinancialApprovalRequests\Pages;
 
+use App\Enums\FinancialReceiptStatus;
 use App\Enums\Payroll\FinancialApprovalStatus;
 use App\Filament\Resources\FinancialApprovalRequests\FinancialApprovalRequestResource;
 use App\Filament\Resources\FinancialApprovalRequests\Tables\FinancialApprovalRequestsTable;
-use App\Filament\Resources\ViolationTransactions\ViolationTransactionResource;
+use App\Models\FinancialReceipt;
 use App\Models\Payroll\FinancialApprovalRequest;
 use App\Services\Financial\Approvals\ApprovalWorkflowService;
+use App\Services\Installments\InstallmentApprovalData;
+use App\Services\Installments\InstallmentApprovalReservationService;
+use App\Services\Installments\InstallmentApprovalScopeService;
+use App\Services\Installments\InstallmentApprovalService;
 use App\Services\Violations\ViolationApprovalData;
 use Filament\Actions\Action;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -48,6 +57,10 @@ class ViewFinancialApprovalRequest extends ViewRecord
             'managerDepartment',
             'managerUser',
             'violationTransaction',
+            'installment',
+            'installmentSchedule',
+            'disbursedInstallment',
+            'installmentPayment',
             'parentRequest:id,request_number',
             'logs.actor',
         ]);
@@ -55,13 +68,7 @@ class ViewFinancialApprovalRequest extends ViewRecord
 
     public function getTitle(): string
     {
-        $request = $this->getApprovalRecord();
-
-        if ($request->isViolationTransaction()) {
-            return __('violations.transactions.approval.details_heading', ['number' => $request->request_number]);
-        }
-
-        return __('financial.approval.modals.details_heading', ['number' => $request->request_number]);
+        return ApprovalWorkflowService::detailsHeading($this->getApprovalRecord());
     }
 
     public function updatedSearch(): void
@@ -91,24 +98,176 @@ class ViewFinancialApprovalRequest extends ViewRecord
     {
         $request = $this->getApprovalRecord();
 
-        $resubmitAction = Action::make('resubmit_violation_request')
+        $resubmitUrl = ApprovalWorkflowService::resubmitUrl($request);
+
+        $resubmitAction = Action::make('resubmit_request')
             ->label(__('violations.transactions.approval.actions.resubmit'))
             ->icon('heroicon-o-arrow-path')
             ->color('primary')
-            ->visible(fn (): bool => $request->isViolationTransaction()
+            ->visible(fn (): bool => $resubmitUrl !== null
                 && $request->status === FinancialApprovalStatus::RETURNED
                 && auth()->id() === $request->submitted_by
                 && ! $request->childRequests()->where('status', '!=', FinancialApprovalStatus::CANCELLED->value)->exists())
-            ->url(fn (): string => ViolationTransactionResource::getUrl('create', ['resubmit_request_id' => $request->id]));
+            ->url(fn (): string => (string) $resubmitUrl);
+
+        $settleCashAction = Action::make('settle_rejected_cash_custody')
+            ->label(__('finance.installments.approval.actions.settle_rejected_cash'))
+            ->icon('heroicon-o-banknotes')
+            ->color('warning')
+            ->visible(function () use ($request): bool {
+                $user = auth()->user();
+                $receipt = $this->installmentReceipt;
+
+                return $user !== null
+                    && $request->isInstallment()
+                    && $receipt !== null
+                    && $receipt->isCash()
+                    && $receipt->status === FinancialReceiptStatus::CONFIRMED
+                    && InstallmentApprovalScopeService::canSettleRejectedReceipt($user, $request);
+            })
+            ->form([
+                TextInput::make('recipient_name')
+                    ->label(__('finance.installments.approval.fields.refund_recipient'))
+                    ->required()
+                    ->maxLength(255),
+                FileUpload::make('proof_path')
+                    ->label(__('finance.installments.approval.fields.refund_proof'))
+                    ->disk('local')
+                    ->directory('private/installment-refund-proofs')
+                    ->visibility('private')
+                    ->required(),
+                Textarea::make('reason')
+                    ->label(__('financial.approval.fields.reason'))
+                    ->required()
+                    ->rows(3),
+            ])
+            ->action(function (array $data) use ($request): void {
+                try {
+                    InstallmentApprovalService::settleRejectedCashReceipt(
+                        request: $request,
+                        actor: auth()->user(),
+                        reason: (string) $data['reason'],
+                        recipientName: (string) $data['recipient_name'],
+                        proofPath: (string) $data['proof_path'],
+                    );
+
+                    Notification::make()
+                        ->title(__('finance.installments.approval.notifications.cash_custody_settled'))
+                        ->success()
+                        ->send();
+
+                    $this->redirect(FinancialApprovalRequestResource::getUrl('view', ['record' => $request]));
+                } catch (\Throwable $e) {
+                    Notification::make()
+                        ->title(__('financial.approval.notifications.action_failed'))
+                        ->body($e->getMessage())
+                        ->danger()
+                        ->send();
+                }
+            });
+
+        $cancelBankAction = Action::make('cancel_rejected_bank_receipt')
+            ->label(__('finance.installments.approval.actions.cancel_rejected_bank'))
+            ->icon('heroicon-o-x-circle')
+            ->color('danger')
+            ->visible(function () use ($request): bool {
+                $user = auth()->user();
+                $receipt = $this->installmentReceipt;
+
+                return $user !== null
+                    && $request->isInstallment()
+                    && $receipt !== null
+                    && ! $receipt->isCash()
+                    && $receipt->status === FinancialReceiptStatus::PENDING_CONFIRMATION
+                    && InstallmentApprovalScopeService::canSettleRejectedReceipt($user, $request);
+            })
+            ->form([
+                Textarea::make('reason')
+                    ->label(__('financial.approval.fields.reason'))
+                    ->required()
+                    ->rows(3),
+            ])
+            ->action(function (array $data) use ($request): void {
+                try {
+                    InstallmentApprovalService::cancelRejectedPendingBankReceipt(
+                        request: $request,
+                        actor: auth()->user(),
+                        reason: (string) $data['reason'],
+                    );
+
+                    Notification::make()
+                        ->title(__('finance.installments.approval.notifications.bank_receipt_cancelled'))
+                        ->success()
+                        ->send();
+
+                    $this->redirect(FinancialApprovalRequestResource::getUrl('view', ['record' => $request]));
+                } catch (\Throwable $e) {
+                    Notification::make()
+                        ->title(__('financial.approval.notifications.action_failed'))
+                        ->body($e->getMessage())
+                        ->danger()
+                        ->send();
+                }
+            });
 
         return [
             ...FinancialApprovalRequestsTable::workflowActions(),
             $resubmitAction,
+            $settleCashAction,
+            $cancelBankAction,
             Action::make('back_to_list')
                 ->label(__('financial.approval.actions.back_to_list'))
                 ->icon('heroicon-o-arrow-right')
                 ->color('gray')
                 ->url(FinancialApprovalRequestResource::getUrl('index')),
+        ];
+    }
+
+    #[Computed]
+    public function installmentPayload(): ?InstallmentApprovalData
+    {
+        $request = $this->getApprovalRecord();
+        if (! $request->isInstallment()) {
+            return null;
+        }
+
+        try {
+            return InstallmentApprovalData::fromRequest($request);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    #[Computed]
+    public function installmentReceipt(): ?FinancialReceipt
+    {
+        $request = $this->getApprovalRecord();
+        if (! $request->isInstallment()) {
+            return null;
+        }
+
+        return FinancialReceipt::query()
+            ->with(['collector.user', 'handoverItems.handover'])
+            ->forSource(FinancialReceipt::SOURCE_INSTALLMENT_APPROVAL, (int) $request->id)
+            ->first();
+    }
+
+    /**
+     * @return array{remaining: float, reserved: float}|null
+     */
+    #[Computed]
+    public function installmentBalanceSummary(): ?array
+    {
+        $request = $this->getApprovalRecord();
+        if (! $request->isInstallment() || ! $request->installment) {
+            return null;
+        }
+
+        $reservedHalalas = InstallmentApprovalReservationService::reservedForInstallmentHalalas((int) $request->installment->id);
+
+        return [
+            'remaining' => (float) $request->installment->remaining_amount,
+            'reserved' => InstallmentApprovalData::fromHalalas($reservedHalalas),
         ];
     }
 

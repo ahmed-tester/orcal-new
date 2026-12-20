@@ -4,13 +4,17 @@ namespace App\Models;
 
 use App\Contracts\HasAuthorizationCompany;
 use App\Enums\InstallmentPaymentSource;
+use App\Models\Payroll\FinancialApprovalRequest;
 use App\Models\Payroll\PayrollRecord;
 use App\Services\CodeGeneratorService;
+use App\Services\Installments\InstallmentApprovalExecutionService;
+use App\Services\Installments\InstallmentApprovalService;
 use App\Traits\HasApprovalStatus;
 use App\Traits\HasHijriDates;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Validation\ValidationException;
 
 class InstallmentPayment extends Model implements HasAuthorizationCompany
 {
@@ -37,6 +41,8 @@ class InstallmentPayment extends Model implements HasAuthorizationCompany
         'payroll_record_id',
         'description',
         'executed_by',
+        'financial_approval_request_id',
+        'financial_receipt_id',
         'status',
         'metadata',
     ];
@@ -54,6 +60,26 @@ class InstallmentPayment extends Model implements HasAuthorizationCompany
     protected static function booted(): void
     {
         static::creating(function (InstallmentPayment $payment) {
+            $source = $payment->payment_source instanceof InstallmentPaymentSource
+                ? $payment->payment_source
+                : InstallmentPaymentSource::tryFrom((string) $payment->payment_source);
+
+            if ($source === InstallmentPaymentSource::PAYROLL_DEDUCTION || $payment->payroll_record_id !== null) {
+                throw ValidationException::withMessages([
+                    'payment_source' => __('finance.installments.approval.errors.payroll_deduction_disabled'),
+                ]);
+            }
+
+            $approvalRequestId = $payment->financial_approval_request_id
+                ? (int) $payment->financial_approval_request_id
+                : null;
+
+            if (! InstallmentApprovalExecutionService::isExecutingRequest($approvalRequestId)) {
+                throw ValidationException::withMessages([
+                    'financial_approval_request_id' => __('finance.installments.approval.errors.direct_payment_blocked'),
+                ]);
+            }
+
             if ($payment->installment) {
                 if (empty($payment->payment_type)) {
                     $payment->payment_type = $payment->installment->transaction_type ?? 'installment';
@@ -89,40 +115,87 @@ class InstallmentPayment extends Model implements HasAuthorizationCompany
             }
         });
 
+        static::updating(function (InstallmentPayment $payment) {
+            $dirtyKeys = array_keys($payment->getDirty());
+            $allowedKeys = ['description', 'updated_at'];
+
+            if (InstallmentApprovalService::isUpdatingDescription((int) $payment->id)) {
+                $allowedKeys[] = 'metadata';
+            }
+
+            $disallowed = array_diff($dirtyKeys, $allowedKeys);
+            if ($disallowed !== []) {
+                throw ValidationException::withMessages([
+                    'description' => __('finance.installments.approval.errors.payment_immutable'),
+                ]);
+            }
+
+            if (in_array('metadata', $dirtyKeys, true)) {
+                $oldMetaRaw = $payment->getOriginal('metadata');
+                $oldMeta = is_string($oldMetaRaw) ? (json_decode($oldMetaRaw, true) ?? []) : ($oldMetaRaw ?? []);
+                $newMeta = is_array($payment->metadata) ? $payment->metadata : [];
+
+                unset($oldMeta['description_audit'], $newMeta['description_audit']);
+                if ($oldMeta !== $newMeta) {
+                    throw ValidationException::withMessages([
+                        'description' => __('finance.installments.approval.errors.payment_immutable'),
+                    ]);
+                }
+            }
+        });
+
+        static::deleting(function (InstallmentPayment $payment) {
+            if ($payment->financial_approval_request_id !== null
+                || $payment->financial_receipt_id !== null
+                || $payment->treasury_transaction_id !== null) {
+                throw ValidationException::withMessages([
+                    'payment' => __('finance.installments.approval.errors.approved_payment_cannot_delete'),
+                ]);
+            }
+        });
+
         static::saving(function (InstallmentPayment $payment) {
             $payment->amount = (float) ($payment->amount ?? 0);
         });
 
         static::saved(function (InstallmentPayment $payment) {
-            $installment = $payment->installment;
-            if ($installment) {
-                $totalPaid = $installment->payments()->sum('amount');
-                $installment->paid_amount = $totalPaid;
-                $installment->save();
+            if (InstallmentApprovalService::isUpdatingDescription((int) $payment->id)) {
+                return;
             }
 
-            $schedule = $payment->schedule;
-            if ($schedule) {
-                $schedulePaid = $schedule->payments()->sum('amount');
-                $schedule->paid_amount = $schedulePaid;
-                $schedule->remaining_amount = max(0, (float) $schedule->amount - $schedulePaid);
-                if ($schedule->remaining_amount <= 0) {
-                    $schedule->status = 'paid';
-                } elseif ($schedulePaid > 0) {
-                    $schedule->status = 'partial';
-                }
-                $schedule->save();
-            }
+            static::syncBalancesFor($payment);
         });
 
         static::deleted(function (InstallmentPayment $payment) {
-            $installment = $payment->installment;
-            if ($installment) {
-                $totalPaid = $installment->payments()->sum('amount');
+            static::syncBalancesFor($payment);
+        });
+    }
+
+    public static function syncBalancesFor(InstallmentPayment $payment): void
+    {
+        $installment = $payment->installment()->first();
+        if ($installment) {
+            InstallmentApprovalExecutionService::withRecalculatingInstallment((int) $installment->id, function () use ($installment): void {
+                $totalPaid = round((float) $installment->payments()->sum('amount'), 2);
                 $installment->paid_amount = $totalPaid;
                 $installment->save();
+            });
+        }
+
+        $schedule = $payment->schedule()->first();
+        if ($schedule) {
+            $schedulePaid = round((float) $schedule->payments()->sum('amount'), 2);
+            $schedule->paid_amount = $schedulePaid;
+            $schedule->remaining_amount = round(max(0, (float) $schedule->amount - $schedulePaid), 2);
+            if ($schedule->remaining_amount <= 0) {
+                $schedule->status = 'paid';
+            } elseif ($schedulePaid > 0) {
+                $schedule->status = 'partial';
+            } else {
+                $schedule->status = 'pending';
             }
-        });
+            $schedule->save();
+        }
     }
 
     public function company(): BelongsTo
@@ -158,6 +231,16 @@ class InstallmentPayment extends Model implements HasAuthorizationCompany
     public function payrollRecord(): BelongsTo
     {
         return $this->belongsTo(PayrollRecord::class);
+    }
+
+    public function financialApprovalRequest(): BelongsTo
+    {
+        return $this->belongsTo(FinancialApprovalRequest::class, 'financial_approval_request_id');
+    }
+
+    public function financialReceipt(): BelongsTo
+    {
+        return $this->belongsTo(FinancialReceipt::class, 'financial_receipt_id');
     }
 
     public function authorizationCompanyId(bool $fresh = false): ?int
