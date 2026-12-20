@@ -7,6 +7,7 @@ use App\Filament\Components\ApprovalActions;
 use App\Filament\Components\ServiceFinancialActions;
 use App\Filament\Components\UnifiedOperationsActions;
 use App\Models\ServiceTransaction;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Operations\OperationsReconciliationService;
 use App\Services\Operations\OperationsSettlementService;
 use Filament\Actions\Action;
@@ -217,7 +218,8 @@ trait HasServiceTransactionActions
                 ->visible(fn (ServiceTransaction $record) => ! $record->isFinancialManaged()
                     && ($record->metadata['self_paid'] ?? false)
                     && ($record->metadata['self_paid_status'] ?? '') === 'pending_approval'
-                    && (auth()->user()?->can('resolve_service_escalation') || (method_exists(auth()->user(), 'isSuperAdminOrOwner') && auth()->user()->isSuperAdminOrOwner())))
+                    && auth()->user() !== null
+                    && app(CompanyAuthorizationService::class)->can(auth()->user(), 'approve_self_paid_disbursement', $record))
                 ->modalHeading(__('services_tracking.disbursement.approve_self_paid_heading'))
                 ->modalDescription(fn ($record) => __('services_tracking.disbursement.approve_self_paid_confirm', [
                     'amount' => number_format((float) ($record->metadata['self_paid_amount'] ?? 0), 2),
@@ -258,6 +260,7 @@ trait HasServiceTransactionActions
         foreach ($workflowActions as $action) {
             if ($primary === null && $action->isVisible()) {
                 $primary = $action;
+
                 continue;
             }
 

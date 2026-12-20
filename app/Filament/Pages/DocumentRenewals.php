@@ -7,6 +7,7 @@ use App\Filament\Resources\Tasks\TaskResource;
 use App\Models\Employee;
 use App\Models\Invoice;
 use App\Models\UnifiedDeficiencyTask;
+use App\Services\CompanyAuthorizationService;
 use App\Services\CompanyFormService;
 use App\Services\Panel\SectionNavigationService;
 use App\Services\Tasks\EmployeePerformanceAccessService;
@@ -86,7 +87,9 @@ class DocumentRenewals extends Page implements HasTable
             return false;
         }
 
-        if ($user->isSuperAdmin() || $user->isOwner() || $user->can('update_treasury_transaction')) {
+        if ($user->isSuperAdmin()
+            || $user->isOwner()
+            || app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'update_treasury_transaction')) {
             return true;
         }
 
@@ -459,7 +462,7 @@ class DocumentRenewals extends Page implements HasTable
         $ownerCompanyIds = $user->isOwner()
             ? CompanyFormService::getAuthorizedCompanyIds($user)
             : [];
-        $treasuryCompanyIds = (! $user->isOwner() && $user->can('update_treasury_transaction'))
+        $treasuryCompanyIds = (! $user->isOwner() && app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'update_treasury_transaction'))
             ? CompanyFormService::getAuthorizedCompanyIds($user)
             : [];
         $userBranchId = DocumentRenewalAccessService::userRestrictedBranchId($user);
@@ -586,7 +589,8 @@ class DocumentRenewals extends Page implements HasTable
 
         $isSuperAdmin = $user->isSuperAdmin();
         $isOwner = $user->isOwner();
-        $hasTreasury = $isSuperAdmin || $user->can('update_treasury_transaction');
+        $hasTreasury = $isSuperAdmin
+            || app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'update_treasury_transaction');
 
         return $this->rowContextCache = [
             'user_id' => (int) $user->id,

@@ -6,6 +6,7 @@ use App\Enums\OperationWorkflowStatus;
 use App\Filament\Components\OrgSelect;
 use App\Filament\Resources\ServiceTransactions\ServiceTransactionResource;
 use App\Models\ServiceTransaction;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Operations\OperationsReconciliationService;
 use App\Services\Operations\OperationsSettlementService;
 use Filament\Actions\BulkAction;
@@ -183,7 +184,8 @@ class ServiceTransactionsTable
                         ->label(__('services_tracking.batch_deposit.btn'))
                         ->icon('heroicon-o-building-library')
                         ->color('success')
-                        ->visible(fn () => auth()->user()?->can('manage_batch_deposits') || (method_exists(auth()->user(), 'isSuperAdminOrOwner') && auth()->user()->isSuperAdminOrOwner()))
+                        ->visible(fn (): bool => auth()->user() !== null
+                            && app(CompanyAuthorizationService::class)->canAccessAnyCompanyFor(auth()->user(), 'manage_batch_deposits'))
                         ->modalWidth('xl')
                         ->modalHeading(__('services_tracking.batch_deposit.modal_heading'))
                         ->modalDescription(__('services_tracking.batch_deposit.modal_desc'))

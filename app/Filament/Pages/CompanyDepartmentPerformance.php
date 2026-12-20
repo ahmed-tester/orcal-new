@@ -19,6 +19,7 @@ use App\Models\Department;
 use App\Models\ServiceTransaction;
 use App\Models\TaskAssignment;
 use App\Services\Attendance\AttendanceSummaryService;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Leaves\LeaveSummaryService;
 use App\Services\Performance\CompanyCompliancePerformanceService;
 use App\Services\Performance\CompanyDepartmentPerformanceService;
@@ -293,7 +294,7 @@ class CompanyDepartmentPerformance extends Page
             return true;
         }
 
-        if ($user->isOwner()) {
+        if (app(CompanyAuthorizationService::class)->hasAnyManagedCompany($user)) {
             return CompanyDepartmentPerformanceService::getAuthorizedCompanyIds($user) !== [];
         }
 

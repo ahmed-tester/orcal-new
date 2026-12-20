@@ -25,6 +25,8 @@ class SaudiEmployeeResource extends Resource
 
     protected static ?string $model = Employee::class;
 
+    protected static ?string $companyScopeViewPermission = 'view_any_saudi_employee';
+
     public static function getEloquentQuery(): Builder
     {
         return static::getCompanyScopedQuery()->nonTemporary();

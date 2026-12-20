@@ -15,31 +15,10 @@ use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
 
 class ServiceResource extends Resource
 {
     use HasCompanyScope;
-
-    public static function getEloquentQuery(): Builder
-    {
-        $query = parent::getEloquentQuery();
-        $user = auth()->user();
-
-        if (! $user || $user->isSuperAdmin()) {
-            return $query;
-        }
-
-        $accessibleCompanyIds = $user->getAccessibleCompanyIds();
-        if (! empty($accessibleCompanyIds)) {
-            return $query->where(function ($q) use ($accessibleCompanyIds) {
-                $q->whereIn('services.company_id', $accessibleCompanyIds)
-                    ->orWhereNull('services.company_id');
-            });
-        }
-
-        return $query;
-    }
 
     protected static ?string $model = Service::class;
 

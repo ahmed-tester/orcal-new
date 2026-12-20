@@ -44,7 +44,14 @@ class UserResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return auth()->user()?->can('view_any_admin') ?? false;
+        $user = auth()->user();
+
+        if (! $user) {
+            return false;
+        }
+
+        return $user->isSuperAdmin()
+            || app(\App\Services\CompanyAuthorizationService::class)->hasExplicitPermission($user, 'view_any_admin');
     }
 
     public static function canCreate(): bool

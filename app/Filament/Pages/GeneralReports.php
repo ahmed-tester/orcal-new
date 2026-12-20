@@ -24,7 +24,13 @@ class GeneralReports extends Page
     public static function canAccess(): bool
     {
         $user = auth()->user();
-        return $user && ($user->isSuperAdminOrOwner() || $user->can('view_general_reports'));
+
+        if (! $user) {
+            return false;
+        }
+
+        return $user->isSuperAdmin()
+            || app(\App\Services\CompanyAuthorizationService::class)->hasExplicitPermission($user, 'view_general_reports');
     }
 
     public function getMaxContentWidth(): Width|string|null

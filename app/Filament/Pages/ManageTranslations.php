@@ -26,7 +26,12 @@ class ManageTranslations extends Page
     {
         $user = auth()->user();
 
-        return $user && ($user->isSuperAdminOrOwner() || $user->can('manage_translations'));
+        if (! $user) {
+            return false;
+        }
+
+        return $user->isSuperAdmin()
+            || app(\App\Services\CompanyAuthorizationService::class)->hasExplicitPermission($user, 'manage_translations');
     }
 
     public string $search = '';

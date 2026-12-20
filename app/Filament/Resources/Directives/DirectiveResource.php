@@ -11,7 +11,7 @@ use App\Filament\Resources\Directives\Schemas\DirectiveForm;
 use App\Filament\Resources\Directives\Tables\DirectivesTable;
 use App\Models\Directives\Directive;
 use App\Models\User;
-use App\Services\CompanyFormService;
+use App\Services\CompanyAuthorizationService;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -61,7 +61,7 @@ class DirectiveResource extends Resource
             return $query->withCount(['recipients', 'acknowledgedRecipients']);
         }
 
-        $accessibleCompanyIds = CompanyFormService::getAuthorizedCompanyIds($user);
+        $accessibleCompanyIds = static::directiveScopeCompanyIds($user);
 
         $scopeRecipients = fn (Builder $recipientQuery) => static::scopeRecipientsQuery($recipientQuery, $user);
 
@@ -70,17 +70,29 @@ class DirectiveResource extends Resource
             'acknowledgedRecipients' => $scopeRecipients,
         ]);
 
-        if ($user->isOwner()) {
+        if ($accessibleCompanyIds !== []) {
             return $query->where(function (Builder $q) use ($user, $accessibleCompanyIds): void {
-                $q->where('created_by', $user->id);
-
-                if ($accessibleCompanyIds !== []) {
-                    $q->orWhereHas('recipients.employee', fn (Builder $emp) => $emp->whereIn('company_id', $accessibleCompanyIds));
-                }
+                $q->where('created_by', $user->id)
+                    ->orWhereHas('recipients.employee', fn (Builder $emp) => $emp->whereIn('company_id', $accessibleCompanyIds));
             });
         }
 
         return $query->where('created_by', $user->id);
+    }
+
+    /**
+     * @return list<int>
+     */
+    protected static function directiveScopeCompanyIds(User $user): array
+    {
+        $auth = app(CompanyAuthorizationService::class);
+        $ids = $auth->managedCompanyIds($user);
+
+        if ($auth->hasExplicitPermission($user, 'view_any_directive')) {
+            $ids = array_merge($ids, $auth->accessibleCompanyIds($user));
+        }
+
+        return array_values(array_unique(array_map('intval', $ids)));
     }
 
     /**
@@ -101,7 +113,7 @@ class DirectiveResource extends Resource
             return $query;
         }
 
-        $accessibleCompanyIds = CompanyFormService::getAuthorizedCompanyIds($user);
+        $accessibleCompanyIds = static::directiveScopeCompanyIds($user);
 
         if ($directive !== null) {
             if ($accessibleCompanyIds === []) {

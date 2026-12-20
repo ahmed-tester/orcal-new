@@ -5,6 +5,9 @@ namespace App\Filament\Components;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Employee;
+use App\Services\CompanyAccessScopeService;
+use App\Services\CompanyAuthorizationService;
+use App\Services\CompanyFormService;
 use Closure;
 use Filament\Forms\Components\Select;
 use Filament\Tables\Columns\TextColumn;
@@ -16,10 +19,7 @@ class OrgSelect
      * Reusable Company Select form field.
      * Handles visibility, auto-defaulting, multi-tenancy requirements and cascading resets.
      *
-     * @param string $name
-     * @param string|null $label
-     * @param array|string|callable|null $afterUpdated Field name(s) to reset on company change, or custom closure.
-     * @return Select
+     * @param  array|string|callable|null  $afterUpdated  Field name(s) to reset on company change, or custom closure.
      */
     public static function company(
         string $name = 'company_id',
@@ -33,7 +33,7 @@ class OrgSelect
                 if (! $user || $user->isSuperAdmin()) {
                     return;
                 }
-                $accessibleIds = \App\Services\CompanyFormService::getAuthorizedCompanyIds($user);
+                $accessibleIds = CompanyFormService::getAuthorizedCompanyIds($user);
                 $query->whereIn('companies.id', ! empty($accessibleIds) ? $accessibleIds : [0]);
             })
             ->searchable()
@@ -46,7 +46,7 @@ class OrgSelect
 
         if (is_callable($afterUpdated)) {
             $field->afterStateUpdated($afterUpdated);
-        } elseif (!empty($afterUpdated)) {
+        } elseif (! empty($afterUpdated)) {
             $fieldsToReset = (array) $afterUpdated;
             $field->afterStateUpdated(function (callable $set) use ($fieldsToReset) {
                 foreach ($fieldsToReset as $f) {
@@ -62,12 +62,6 @@ class OrgSelect
      * Reusable Branch Select form field.
      * Filters branches dynamically according to the selected company or logged-in user's company.
      * Accessible & selectable by managers / super admins / owners, locked for single-branch employees.
-     *
-     * @param string $name
-     * @param string|null $label
-     * @param string $companyField
-     * @param bool $required
-     * @return Select
      */
     public static function branch(
         string $name = 'branch_id',
@@ -81,7 +75,19 @@ class OrgSelect
             ->searchable()
             ->preload()
             ->default(fn (callable $get) => static::getDefaultBranchId($get, $companyField))
-            ->disabled(fn () => ! (auth()->user()?->canAccessAllBranches() ?? false))
+            ->disabled(function (callable $get) use ($companyField): bool {
+                $user = auth()->user();
+                if (! $user) {
+                    return true;
+                }
+
+                $companyId = $get($companyField) ?? $user->company_id ?? $user->employee?->company_id ?? static::getDefaultCompanyId();
+                if ($companyId && app(CompanyAuthorizationService::class)->canAccessAllBranchesForCompany($user, (int) $companyId)) {
+                    return false;
+                }
+
+                return ! $user->canAccessAllBranches() && ! app(CompanyAuthorizationService::class)->hasAnyManagedCompany($user);
+            })
             ->dehydrated();
 
         if ($required) {
@@ -99,8 +105,8 @@ class OrgSelect
         $user = auth()->user();
         $companyId = $get($companyField) ?? $user?->company_id ?? $user?->employee?->company_id ?? static::getDefaultCompanyId();
 
-        // If user is restricted to a branch, verify it belongs to this company
-        if ($user && ! $user->canAccessAllBranches() && $user->branch_id) {
+        // If user is restricted to a branch (and does not supervise this company), verify it belongs to this company
+        if ($user && $user->branch_id && ! app(CompanyAuthorizationService::class)->canAccessAllBranchesForCompany($user, $companyId ? (int) $companyId : null)) {
             $userBranch = Branch::where('company_id', $companyId)->where('id', $user->branch_id)->first();
             if ($userBranch) {
                 return $userBranch->id;
@@ -121,9 +127,12 @@ class OrgSelect
         $query = Branch::query();
         if ($companyId) {
             $query->where('company_id', $companyId);
+        } elseif ($user && ! $user->isSuperAdmin()) {
+            $authorizedIds = CompanyFormService::getAuthorizedCompanyIds($user);
+            $query->whereIn('company_id', ! empty($authorizedIds) ? $authorizedIds : [0]);
         }
 
-        if ($user && ! $user->canAccessAllBranches() && $user->branch_id) {
+        if ($user && $user->branch_id && ! app(CompanyAuthorizationService::class)->canAccessAllBranchesForCompany($user, $companyId ? (int) $companyId : null)) {
             $query->where('id', $user->branch_id);
         }
 
@@ -182,15 +191,16 @@ class OrgSelect
     protected static function getCompanyEmployeeOptions(callable $get, string $companyField, string $valueKey = 'id'): array
     {
         $companyId = $get($companyField) ?? auth()->user()?->company_id ?? auth()->user()?->employee?->company_id ?? static::getDefaultCompanyId();
-        $query = Employee::with(['user', 'detail']);
+        $query = CompanyAccessScopeService::apply(Employee::with(['user', 'detail']));
 
         if ($companyId) {
             $query->where('company_id', $companyId);
         }
 
         return $query->get()->mapWithKeys(function ($emp) use ($valueKey) {
-            $val = $valueKey === 'id' ? $emp->id : ($emp->user?->name ?? (string)$emp->id);
+            $val = $valueKey === 'id' ? $emp->id : ($emp->user?->name ?? (string) $emp->id);
             $lbl = $emp->user?->name ?? "موظف #{$emp->id}";
+
             return [$val => $lbl];
         })->toArray();
     }
@@ -276,9 +286,9 @@ class OrgSelect
             ->label($label ?? __('organization.companies.single'))
             ->relationship('company', 'trade_name', function ($query) {
                 $user = auth()->user();
-                if ($user && !$user->isSuperAdmin()) {
-                    $companyIds = \App\Services\CompanyFormService::getAuthorizedCompanyIds($user);
-                    $query->whereIn('companies.id', !empty($companyIds) ? $companyIds : [0]);
+                if ($user && ! $user->isSuperAdmin()) {
+                    $companyIds = CompanyFormService::getAuthorizedCompanyIds($user);
+                    $query->whereIn('companies.id', ! empty($companyIds) ? $companyIds : [0]);
                 }
             })
             ->searchable()
@@ -295,11 +305,16 @@ class OrgSelect
             ->label($label ?? __('organization.branches.single'))
             ->relationship('branch', 'name', function ($query) {
                 $user = auth()->user();
-                if ($user && !$user->isSuperAdmin()) {
-                    $companyIds = \App\Services\CompanyFormService::getAuthorizedCompanyIds($user);
-                    $query->whereIn('company_id', !empty($companyIds) ? $companyIds : [0]);
-                    if (!$user->canAccessAllBranches() && $user->branch_id) {
-                        $query->where('id', $user->branch_id);
+                if ($user && ! $user->isSuperAdmin()) {
+                    $companyIds = CompanyFormService::getAuthorizedCompanyIds($user);
+                    $query->whereIn('company_id', ! empty($companyIds) ? $companyIds : [0]);
+                    if (! $user->canAccessAllBranches() && $user->branch_id) {
+                        $managedIds = app(CompanyAuthorizationService::class)->managedCompanyIds($user);
+                        if ($managedIds !== []) {
+                            $query->where(fn ($q) => $q->whereIn('company_id', $managedIds)->orWhere('id', $user->branch_id));
+                        } else {
+                            $query->where('id', $user->branch_id);
+                        }
                     }
                 }
             })
@@ -323,6 +338,7 @@ class OrgSelect
 
         if ($user->isOwner()) {
             $owned = $user->getOwnedCompanyIds();
+
             return ! empty($owned) ? reset($owned) : Company::first()?->id;
         }
 

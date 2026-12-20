@@ -81,7 +81,10 @@ class DatabaseResetTab
         return Tab::make('database_reset')
             ->label(__('settings.manage.database_reset.tab_label'))
             ->icon('heroicon-m-trash')
-            ->visible(fn (): bool => (auth()->user()?->isSuperAdmin() ?? false) || (auth()->user()?->can('reset_database') ?? false))
+            ->visible(fn (): bool => auth()->user() !== null && (
+                auth()->user()->isSuperAdmin()
+                || app(\App\Services\CompanyAuthorizationService::class)->hasExplicitPermission(auth()->user(), 'reset_database')
+            ))
             ->schema([
                 Section::make(__('settings.manage.database_reset.modular_section_title'))
                     ->description(__('settings.manage.database_reset.modular_section_desc'))

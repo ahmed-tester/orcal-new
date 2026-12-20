@@ -8,6 +8,7 @@ use App\Models\CashHandover;
 use App\Models\FinancialReceipt;
 use App\Models\Payroll\PayrollPayment;
 use App\Models\Payroll\PayrollRecord;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Financial\CashHandoverService;
 use App\Services\Financial\FinancialReceiptService;
 use App\Services\Payroll\EmployeeSalaryProfileService;
@@ -95,7 +96,7 @@ class PayrollFinancialActions
             ->modalWidth('xl')
             ->visible(fn (?PayrollRecord $record): bool => $record !== null
                 && $record->isCollection()
-                && static::canPerform('confirm_service_receipt')
+                && static::canPerform($record, 'confirm_service_receipt')
                 && static::pendingCollectionReceipts($record)->isNotEmpty())
             ->form([
                 Select::make('receipt_id')
@@ -151,7 +152,7 @@ class PayrollFinancialActions
             ->modalWidth('xl')
             ->visible(fn (?PayrollRecord $record): bool => $record !== null
                 && $record->isCollection()
-                && static::canPerform('request_cash_handover')
+                && static::canPerform($record, 'request_cash_handover')
                 && static::availableHandoverReceipts($record)->isNotEmpty())
             ->form([
                 Hidden::make('request_key')->default(fn () => CashHandoverService::newRequestKey()),
@@ -229,7 +230,7 @@ class PayrollFinancialActions
             ->modalWidth('lg')
             ->visible(fn (?PayrollRecord $record): bool => $record !== null
                 && $record->isCollection()
-                && static::canPerform('reverse_financial_transaction')
+                && static::canPerform($record, 'reverse_financial_transaction')
                 && static::confirmedCollectionReceipts($record)->isNotEmpty())
             ->form([
                 Select::make('receipt_id')
@@ -270,7 +271,7 @@ class PayrollFinancialActions
             ->modalWidth('lg')
             ->visible(fn (?PayrollRecord $record): bool => $record !== null
                 && $record->isCollection()
-                && static::canPerform('disburse_payroll_salary')
+                && static::canPerform($record, 'disburse_payroll_salary')
                 && (float) PayrollRecordFinancialService::collectionSummary($record)['available_to_settle'] > 0
                 && static::openPayrollOptions($record) !== [])
             ->form([
@@ -386,7 +387,7 @@ class PayrollFinancialActions
             ->visible(fn (?PayrollRecord $record): bool => $record !== null
                 && $record->isPayroll()
                 && $record->isManaged()
-                && static::canPerform('reverse_financial_transaction')
+                && static::canPerform($record, 'reverse_financial_transaction')
                 && static::activePayrollPayments($record)->isNotEmpty())
             ->form([
                 Select::make('payment_id')
@@ -584,11 +585,22 @@ class PayrollFinancialActions
         }
     }
 
-    private static function canPerform(string $permission): bool
+    private static function canPerform(?PayrollRecord $record, string $permission): bool
     {
         $user = auth()->user();
 
-        return $user !== null && ($user->isSuperAdmin() || $user->can($permission));
+        return $record !== null
+            && $user !== null
+            && app(CompanyAuthorizationService::class)->can($user, $permission, $record);
+    }
+
+    private static function managesPayrollCompany(?PayrollRecord $record): bool
+    {
+        $user = auth()->user();
+
+        return $record !== null
+            && $user !== null
+            && ($user->isSuperAdmin() || app(CompanyAuthorizationService::class)->managesCompany($user, $record->company_id ? (int) $record->company_id : null));
     }
 
     private static function pendingCollectionReceipts(?PayrollRecord $record)
@@ -628,7 +640,9 @@ class PayrollFinancialActions
         }
 
         $user = auth()->user();
-        $collectorId = ($user && ! $user->isSuperAdminOrOwner()) ? $user->employee?->id : null;
+        $collectorId = ($user && ! static::managesPayrollCompany($record))
+            ? $user->employee?->id
+            : null;
 
         return FinancialReceiptService::availableForSource(
             FinancialReceipt::SOURCE_PAYROLL_COLLECTION,

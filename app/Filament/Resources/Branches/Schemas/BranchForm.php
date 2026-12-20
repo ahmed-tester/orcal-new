@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\Branches\Schemas;
 
+use App\Models\Branch;
+use App\Services\CompanyAuthorizationService;
 use App\Services\CompanyFormService;
 use App\Services\PhoneService;
 use Filament\Forms\Components\Select;
@@ -12,6 +14,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Builder;
 
 class BranchForm
 {
@@ -23,7 +26,12 @@ class BranchForm
                 Section::make(__('organization.branches.sections.info'))
                     ->columns(3)
                     ->schema([
-                        CompanyFormService::makeCompanySelect('company_id', __('organization.branches.fields.company')),
+                        CompanyFormService::makeCompanySelect('company_id', __('organization.branches.fields.company'))
+                            ->relationship(
+                                name: 'company',
+                                titleAttribute: 'trade_name',
+                                modifyQueryUsing: fn (Builder $query, ?Branch $record) => static::scopeCompanyOptions($query, $record),
+                            ),
 
                         TextInput::make('name')
                             ->label(__('organization.branches.fields.name'))
@@ -127,5 +135,23 @@ class BranchForm
                             ]),
                     ]),
             ]);
+    }
+
+    public static function scopeCompanyOptions(Builder $query, ?Branch $record = null): void
+    {
+        $user = auth()->user();
+
+        if (! $user) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+
+        app(CompanyAuthorizationService::class)->scopeForAbility(
+            $query,
+            $user,
+            $record !== null ? 'update_branch' : 'create_branch',
+            delegatedByPolicy: true,
+        );
     }
 }

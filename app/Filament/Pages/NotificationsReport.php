@@ -44,7 +44,12 @@ class NotificationsReport extends Page
     {
         $user = auth()->user();
 
-        return $user && ($user->isSuperAdminOrOwner() || $user->can('view_notifications_report'));
+        if (! $user) {
+            return false;
+        }
+
+        return $user->isSuperAdmin()
+            || app(\App\Services\CompanyAuthorizationService::class)->hasExplicitPermission($user, 'view_notifications_report');
     }
 
     public function getMaxContentWidth(): Width|string|null
