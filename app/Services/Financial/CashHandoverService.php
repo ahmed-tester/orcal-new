@@ -114,6 +114,12 @@ class CashHandoverService
                     ]);
                 }
 
+                if (! FinancialReceiptService::isConnectorHandoverAllowed($receipt)) {
+                    throw ValidationException::withMessages([
+                        'items' => __('financial.errors.handover_requires_executed_approval'),
+                    ]);
+                }
+
                 if ($amount <= 0) {
                     throw ValidationException::withMessages([
                         'items' => __('financial.errors.invalid_amount'),
@@ -272,6 +278,12 @@ class CashHandoverService
                 if (! $receipt || $receipt->status !== FinancialReceiptStatus::CONFIRMED) {
                     throw ValidationException::withMessages([
                         'items' => __('financial.errors.handover_receipt_mismatch'),
+                    ]);
+                }
+
+                if (! FinancialReceiptService::isConnectorHandoverAllowed($receipt)) {
+                    throw ValidationException::withMessages([
+                        'items' => __('financial.errors.handover_requires_executed_approval'),
                     ]);
                 }
 
@@ -575,30 +587,36 @@ class CashHandoverService
             static::authorizeHandover($handover, 'confirm_cash_handover', $user);
         }
 
-        if ($handover->status !== FinancialHandoverStatus::CONFIRMED) {
-            throw ValidationException::withMessages([
-                'status' => __('financial.errors.link_requires_confirmed_document'),
-            ]);
-        }
+        return DB::transaction(function () use ($handover, $treasury): CashHandover {
+            DB::table('companies')->where('id', $handover->company_id)->lockForUpdate()->first();
+            $lockedHandover = CashHandover::whereKey($handover->id)->lockForUpdate()->firstOrFail();
+            $lockedTreasury = TreasuryTransaction::whereKey($treasury->id)->lockForUpdate()->firstOrFail();
 
-        if (! empty($handover->treasury_transaction_id)) {
-            throw ValidationException::withMessages([
-                'treasury_transaction_id' => __('financial.errors.posting_already_linked'),
-            ]);
-        }
+            if ($lockedHandover->status !== FinancialHandoverStatus::CONFIRMED) {
+                throw ValidationException::withMessages([
+                    'status' => __('financial.errors.link_requires_confirmed_document'),
+                ]);
+            }
 
-        $amount = round((float) $handover->total_confirmed_amount + (float) ($handover->metadata['extra_amount'] ?? 0), 2);
+            if (! empty($lockedHandover->treasury_transaction_id)) {
+                throw ValidationException::withMessages([
+                    'treasury_transaction_id' => __('financial.errors.posting_already_linked'),
+                ]);
+            }
 
-        FinancialTreasuryService::assertLinkable(
-            $treasury,
-            (int) $handover->company_id,
-            FinancialCashDirection::INCOMING,
-            $amount,
-        );
+            $amount = round((float) $lockedHandover->total_confirmed_amount + (float) ($lockedHandover->metadata['extra_amount'] ?? 0), 2);
 
-        $handover->update(['treasury_transaction_id' => $treasury->id]);
+            FinancialTreasuryService::assertLinkable(
+                $lockedTreasury,
+                (int) $lockedHandover->company_id,
+                FinancialCashDirection::INCOMING,
+                $amount,
+            );
 
-        return $handover->refresh();
+            $lockedHandover->update(['treasury_transaction_id' => $lockedTreasury->id]);
+
+            return $lockedHandover->refresh();
+        });
     }
 
     public static function newRequestKey(): string

@@ -20,6 +20,21 @@ class PayrollApprovalSourceHandler implements FinancialApprovalSourceHandler
         return __('financial.approval.sources.payroll');
     }
 
+    public function sourceColor(): string
+    {
+        return 'info';
+    }
+
+    public function detailsHeading(FinancialApprovalRequest $request): string
+    {
+        return __('financial.approval.modals.details_heading', ['number' => $request->request_number]);
+    }
+
+    public function resubmitUrl(FinancialApprovalRequest $request): ?string
+    {
+        return null;
+    }
+
     public function entryPermissions(): array
     {
         return [

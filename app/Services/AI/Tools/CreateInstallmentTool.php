@@ -3,12 +3,18 @@
 namespace App\Services\AI\Tools;
 
 use App\Enums\InstallmentStatus;
+use App\Models\Company;
 use App\Models\Employee;
 use App\Models\Installment;
 use App\Models\InstallmentType;
+use App\Models\User;
 use App\Services\AI\Contracts\GeminiToolInterface;
 use App\Services\AI\EmployeeNameMatcher;
 use App\Services\CompanyFormService;
+use App\Services\Departments\DepartmentManagerResolverService;
+use App\Services\Installments\InstallmentApprovalService;
+use Carbon\Carbon;
+use Illuminate\Support\Str;
 
 class CreateInstallmentTool implements GeminiToolInterface
 {
@@ -21,25 +27,25 @@ class CreateInstallmentTool implements GeminiToolInterface
     {
         return [
             'name' => $this->getName(),
-            'description' => 'إضافة قسط مالي أو كفالة أو سلفة جديدة (دين/مطالبة على الموظف) مسجل مسبقاً في النظام مع حساب الأقساط والمتبقي تلقائياً. تنبيه حاسم: يُمنع منعاً باتاً استدعاء هذه الدالة إذا كان المبلغ يقع في عمود (المبلغ المسدد) أو إذا كان البيان (تسديد أقساط / سداد / دفعة مسددة) — في تلك الحالة استدعِ دالة create_installment_payment حصراً.',
+            'description' => 'إضافة قسط مالي أو التزام قائم سابق على الموظف ضمن صلاحيات ونطاق المستخدم، أو إرسال طلب اعتماد صرف سلفة جديدة عند تحديد خيار الصرف الجديد. تنبيه: لا تستخدم هذه الأداة لتسجيل سداد/دفعة مسددة — استخدم create_installment_payment حصراً.',
             'parameters' => [
                 'type' => 'OBJECT',
                 'properties' => [
                     'employee_identifier' => [
                         'type' => 'STRING',
-                        'description' => 'اسم الموظف كما هو في الكشف (إذا كان ثنائي اللغة بالعربي والإنجليزي مثل "محمد حسين MOHAMMAD HOSSAIN" استخرجه كاملاً باللغتين دون حذف أي جزء)، أو رقم الهوية/الإقامة',
+                        'description' => 'اسم الموظف كما هو في الكشف أو رقم الهوية/الإقامة',
                     ],
                     'employee_name_ar' => [
                         'type' => 'STRING',
-                        'description' => 'اسم الموظف باللغة العربية إن وجد في الكشف (مثال: محمد حسين)',
+                        'description' => 'اسم الموظف باللغة العربية إن وجد',
                     ],
                     'employee_name_en' => [
                         'type' => 'STRING',
-                        'description' => 'اسم الموظف باللغة الإنجليزية إن وجد في الكشف (مثال: MOHAMMAD HOSSAIN)',
+                        'description' => 'اسم الموظف باللغة الإنجليزية إن وجد',
                     ],
                     'total_amount' => [
                         'type' => 'NUMBER',
-                        'description' => 'إجمالي مبلغ السلفة أو القسط بالريال السعودي',
+                        'description' => 'إجمالي مبلغ القسط أو السلفة بالريال السعودي',
                     ],
                     'company_name' => [
                         'type' => 'STRING',
@@ -55,11 +61,11 @@ class CreateInstallmentTool implements GeminiToolInterface
                     ],
                     'down_payment' => [
                         'type' => 'NUMBER',
-                        'description' => 'الدفعة المقدمة إن وجدت (الافتراضي 0)',
+                        'description' => 'الدفعة المقدمة الافتتاحية للالتزام السابق فقط (الافتراضي 0)',
                     ],
                     'installment_type' => [
                         'type' => 'STRING',
-                        'description' => 'نوع السلفة أو القسط (مثال: كفالات شهرية، تجديد إقامة، مخالفات، سلفة شخصية)',
+                        'description' => 'نوع القسط أو السلفة (مثال: كفالات شهرية، تجديد إقامة، سلفة شخصية)',
                     ],
                     'installment_date' => [
                         'type' => 'STRING',
@@ -67,11 +73,31 @@ class CreateInstallmentTool implements GeminiToolInterface
                     ],
                     'description' => [
                         'type' => 'STRING',
-                        'description' => 'البيان أو الملاحظات الواردة في الكشف (مثال: كفالة شهر 5/2026)',
+                        'description' => 'البيان أو الملاحظات الواردة في الكشف',
                     ],
                     'company_id' => [
                         'type' => 'INTEGER',
                         'description' => 'معرف المؤسسة المحددة من شاشة الاستيراد (لا تمرره من الملف)',
+                    ],
+                    'entry_mode' => [
+                        'type' => 'STRING',
+                        'description' => 'prior_obligation للالتزام السابق (الافتراضي) أو new_advance_disbursement لإرسال طلب صرف سلفة جديدة للاعتماد',
+                    ],
+                    'payment_method' => [
+                        'type' => 'STRING',
+                        'description' => 'طريقة الصرف عند طلب سلفة جديدة: cash أو bank',
+                    ],
+                    'reference_number' => [
+                        'type' => 'STRING',
+                        'description' => 'مرجع التحويل عند الصرف البنكي',
+                    ],
+                    'destination_reference' => [
+                        'type' => 'STRING',
+                        'description' => 'وجهة التحويل عند الصرف البنكي',
+                    ],
+                    'proof_path' => [
+                        'type' => 'STRING',
+                        'description' => 'مسار إثبات التحويل عند الصرف البنكي',
                     ],
                 ],
                 'required' => ['employee_identifier', 'total_amount'],
@@ -82,9 +108,18 @@ class CreateInstallmentTool implements GeminiToolInterface
     public function execute(array $arguments): array
     {
         try {
-            $identifier = trim($arguments['employee_identifier'] ?? $arguments['name'] ?? '');
-            $explicitNameAr = trim($arguments['employee_name_ar'] ?? $arguments['name_ar'] ?? '');
-            $explicitNameEn = trim($arguments['employee_name_en'] ?? $arguments['name_en'] ?? '');
+            $user = auth()->user();
+            if (! $user instanceof User || ! DepartmentManagerResolverService::isActiveStatus($user->status)) {
+                return ['success' => false, 'message' => __('financial.errors.unauthenticated')];
+            }
+
+            if (! $user->can('create', Installment::class)) {
+                return ['success' => false, 'message' => __('finance.installments.approval.errors.unauthorized_submit')];
+            }
+
+            $identifier = trim((string) ($arguments['employee_identifier'] ?? $arguments['name'] ?? ''));
+            $explicitNameAr = trim((string) ($arguments['employee_name_ar'] ?? $arguments['name_ar'] ?? ''));
+            $explicitNameEn = trim((string) ($arguments['employee_name_en'] ?? $arguments['name_en'] ?? ''));
 
             if ($explicitNameAr !== '' && ! str_contains($identifier, $explicitNameAr)) {
                 $identifier = trim($identifier.' '.$explicitNameAr);
@@ -93,109 +128,141 @@ class CreateInstallmentTool implements GeminiToolInterface
                 $identifier = trim($identifier.' '.$explicitNameEn);
             }
 
-            $totalAmount = (float) ($arguments['total_amount'] ?? 0);
+            $totalAmount = round((float) ($arguments['total_amount'] ?? 0), 2);
             $monthsCount = max(1, (int) ($arguments['months_count'] ?? 1));
-            $downPayment = (float) ($arguments['down_payment'] ?? 0);
+            $downPayment = round((float) ($arguments['down_payment'] ?? 0), 2);
             $rawDate = trim((string) ($arguments['installment_date'] ?? $arguments['date'] ?? $arguments['transaction_date'] ?? ''));
-            if ($rawDate !== '') {
-                try {
-                    $date = \Carbon\Carbon::parse($rawDate)->format('Y-m-d');
-                } catch (\Throwable $e) {
-                    $date = $rawDate;
-                }
-            } else {
-                $date = date('Y-m-d');
-            }
-            $companyName = trim($arguments['company_name'] ?? '');
-            $operatorName = trim($arguments['operator_name'] ?? $arguments['executed_by'] ?? '');
-            $typeName = trim($arguments['installment_type'] ?? 'كفالات');
-            $desc = trim($arguments['description'] ?? '');
+            $date = $rawDate !== '' ? Carbon::parse($rawDate)->format('Y-m-d') : now()->toDateString();
 
-            if (empty($identifier) && empty($explicitNameAr) && empty($explicitNameEn)) {
-                return ['success' => false, 'message' => 'اسم أو معرف الموظف مطلوب للقسط.'];
+            $companyName = trim((string) ($arguments['company_name'] ?? ''));
+            $operatorName = trim((string) ($arguments['operator_name'] ?? $arguments['executed_by'] ?? ''));
+            $typeName = trim((string) ($arguments['installment_type'] ?? 'كفالات'));
+            $desc = trim((string) ($arguments['description'] ?? ''));
+            $entryMode = trim((string) ($arguments['entry_mode'] ?? 'prior_obligation'));
+
+            if ($identifier === '' && $explicitNameAr === '' && $explicitNameEn === '') {
+                return ['success' => false, 'message' => __('finance.installments.approval.errors.employee_required')];
             }
 
             if ($totalAmount <= 0) {
-                return ['success' => false, 'message' => 'تم تخطي السطر لأن مبلغ القسط يساوي صفراً أو غير محدد.'];
+                return ['success' => false, 'message' => __('financial.errors.invalid_amount')];
             }
 
-            // Safety Guard: If the line explicitly indicates a payment/settlement, it must not be created as debt
-            if (preg_match('/^(وذلك عن\s+)?(تسديد|سداد)(\s+أقساط|\s+قسط|\s+سلفة)?$/u', trim($desc))) {
+            // Safety guard: reject payment lines routed to debt creation.
+            if (preg_match('/^(وذلك عن\s+)?(تسديد|سداد)(\s+أقساط|\s+قسط|\s+سلفة)?$/u', $desc)) {
                 return [
                     'success' => false,
-                    'message' => 'تم تخطي السطر لأن البيان يشير لسداد قسط/دفعة مسددة وليس قسطاً جديداً (يجب تسجيله عبر أداة سداد الأقساط).',
+                    'message' => __('finance.installments.approval.errors.payment_line_use_repayment_tool'),
                 ];
             }
 
-            // 1. Resolve or CREATE the company first. A statement whose company is
-            //    missing must always get a real company record — never a silent
-            //    fallback under an unrelated company.
+            // 1. Resolve company strictly within user's authorized scope before any write.
             $explicitCompanyId = ! empty($arguments['company_id']) ? (int) $arguments['company_id'] : null;
-            $companyId = null;
-            if ($companyName !== '') {
-                $companyRes = CompanyFormService::resolveOrCreateCompanyByName($companyName, $explicitCompanyId);
-                $companyId = ! empty($companyRes['company_id']) ? (int) $companyRes['company_id'] : null;
+            $companyId = $this->resolveAuthorizedCompanyId($user, $companyName, $explicitCompanyId);
+            if ($companyId === null) {
+                return ['success' => false, 'message' => __('financial.errors.out_of_company_scope')];
             }
 
-            // 2. Employee exists → attach the installment to him; missing → create him.
-            $employee = EmployeeNameMatcher::findOrCreate(
-                $identifier,
-                $companyId ?? $explicitCompanyId,
-                null,
-                $explicitNameAr !== '' ? $explicitNameAr : null,
-                $explicitNameEn !== '' ? $explicitNameEn : null
+            // 2. Resolve employee within scope; create missing employee only if explicitly authorized.
+            $employee = $this->resolveAuthorizedEmployee(
+                user: $user,
+                identifier: $identifier,
+                companyId: $companyId,
+                explicitNameAr: $explicitNameAr !== '' ? $explicitNameAr : null,
+                explicitNameEn: $explicitNameEn !== '' ? $explicitNameEn : null,
             );
-            $isNewEmployee = $employee->wasRecentlyCreated;
-
-            // 3. Company: statement company, otherwise the employee's own company.
-            $companyId ??= $employee->company_id ?? $explicitCompanyId;
-
-            if ($companyId && $employee->company_id !== $companyId) {
-                $employee->update(['company_id' => $companyId]);
+            if (! $employee) {
+                return ['success' => false, 'message' => __('finance.installments.approval.errors.employee_out_of_scope_or_unauthorized')];
             }
 
-            // 4. Resolve operator
-            $executedById = $this->resolveOperator($operatorName);
+            // 3. Resolve installment type within scope; create missing type only if authorized.
+            $type = $this->resolveAuthorizedInstallmentType($user, $companyId, $typeName !== '' ? $typeName : 'كفالات');
+            if (! $type) {
+                return ['success' => false, 'message' => __('finance.installments.approval.errors.installment_type_unauthorized')];
+            }
 
-            // 5. Resolve or create installment type
-            $type = InstallmentType::firstOrCreate(
-                ['company_id' => $companyId, 'name' => $typeName ?: 'كفالات'],
-                ['category' => 'advances', 'status' => 'active']
-            );
+            // 4. Route new advance disbursements through the unified approval workflow.
+            if ($entryMode === 'new_advance_disbursement') {
+                $request = InstallmentApprovalService::submitAdvanceDisbursement(
+                    input: [
+                        'beneficiary_type' => 'internal',
+                        'company_id' => $companyId,
+                        'employee_id' => $employee->id,
+                        'installment_type_id' => $type->id,
+                        'installment_date' => $date,
+                        'total_amount' => $totalAmount,
+                        'down_payment' => $downPayment,
+                        'months_count' => $monthsCount,
+                        'payment_method' => $arguments['payment_method'] ?? 'cash',
+                        'reference_number' => $arguments['reference_number'] ?? null,
+                        'destination_reference' => $arguments['destination_reference'] ?? null,
+                        'proof_path' => $arguments['proof_path'] ?? null,
+                        'description' => $desc !== '' ? $desc : null,
+                    ],
+                    submitter: $user,
+                    notes: $desc !== '' ? $desc : null,
+                    attemptKey: 'ai-adv:'.Str::uuid()->toString(),
+                );
 
-            // 6. Prevent duplicates with smart period and content detection
-            $duplicate = $this->findDuplicate($employee, $totalAmount, $date, $desc, $type->id);
+                return [
+                    'success' => true,
+                    'message' => __('finance.installments.approval.notifications.submitted_toast', [
+                        'number' => $request->request_number,
+                    ]),
+                    'details' => [
+                        'request_number' => $request->request_number,
+                        'status' => $request->status?->value,
+                        'amount' => number_format($totalAmount, 2),
+                    ],
+                ];
+            }
 
+            // 5. Prior obligation direct registration (no disbursement, paid_amount forced to 0).
+            $duplicate = $this->findDuplicate($employee, $totalAmount, $date, $desc);
             if ($duplicate) {
                 return [
                     'success' => false,
-                    'message' => "تنبيه (مكرر): قسط/سلفة للموظف ({$employee->user?->name}) بمبلغ ".number_format($totalAmount, 2)." ر.س مسجلة مسبقاً برقم #{$duplicate->installment_number}، تم تخطيها.",
+                    'message' => __('finance.installments.approval.errors.duplicate_prior_obligation', [
+                        'number' => $duplicate->installment_number,
+                    ]),
                 ];
             }
 
-            // 7. Create installment
+            $executedById = $operatorName !== '' ? EmployeeNameMatcher::find($operatorName)?->id : null;
+
             $installment = Installment::create([
+                'transaction_type' => 'installment',
+                'beneficiary_type' => 'internal',
                 'company_id' => $companyId,
                 'employee_id' => $employee->id,
                 'installment_type_id' => $type->id,
                 'installment_date' => $date,
                 'total_amount' => $totalAmount,
-                'down_payment' => $downPayment,
+                'down_payment' => max(0, $downPayment),
+                'paid_amount' => 0,
                 'months_count' => $monthsCount,
                 'status' => InstallmentStatus::OPEN,
-                'executed_by' => $executedById ?: auth()->user()?->employee?->id,
-                'description' => $desc !== '' ? $desc : "قسط للموظف {$employee->user?->name}",
+                'executed_by' => $executedById ?: $user->employee?->id,
+                'description' => $desc !== '' ? $desc : ($employee->user?->name ?? 'Installment'),
+                'metadata' => [
+                    'origin' => 'prior_obligation',
+                    'prior_registration' => [
+                        'source' => 'ai_tool',
+                        'recorded_by_user_id' => $user->id,
+                        'recorded_at' => now()->toDateTimeString(),
+                    ],
+                ],
             ]);
-
-            $newNotice = $isNewEmployee ? ' (تم إنشاء حساب الموظف وتعيينه تلقائياً)' : '';
 
             return [
                 'success' => true,
-                'message' => "تم تسجيل قسط/سلفة جديدة بنجاح للموظف ({$employee->user?->name}) بمبلغ ".number_format($totalAmount, 2)." ر.س برقم #{$installment->installment_number}".$newNotice,
-                'record_name' => $employee->user?->name ?? "قسط #{$installment->id}",
+                'message' => __('finance.installments.approval.notifications.prior_obligation_recorded', [
+                    'number' => $installment->installment_number,
+                ]),
+                'record_name' => $employee->user?->name ?? '#'.$installment->id,
                 'details' => [
-                    'amount' => number_format($totalAmount, 2).' ر.س',
-                    'monthly_amount' => number_format($installment->monthly_amount, 2).' ر.س',
+                    'amount' => number_format($totalAmount, 2),
+                    'monthly_amount' => number_format((float) $installment->monthly_amount, 2),
                     'months_count' => $monthsCount,
                     'installment_number' => $installment->installment_number,
                 ],
@@ -203,130 +270,133 @@ class CreateInstallmentTool implements GeminiToolInterface
         } catch (\Throwable $e) {
             return [
                 'success' => false,
-                'message' => 'حدث خطأ أثناء حفظ القسط: '.$e->getMessage(),
+                'message' => $e->getMessage(),
             ];
         }
     }
 
-    protected function resolveOperator(string $operatorName): ?int
+    protected function resolveAuthorizedCompanyId(User $user, string $companyName, ?int $explicitCompanyId): ?int
     {
-        if (empty($operatorName)) {
+        $authorizedIds = $user->isSuperAdmin()
+            ? null
+            : array_map('intval', CompanyFormService::getAuthorizedCompanyIds($user));
+
+        if ($companyName !== '') {
+            $existing = Company::query()->where('trade_name', $companyName)->first();
+            if ($existing) {
+                $id = (int) $existing->id;
+                if ($authorizedIds !== null && ! in_array($id, $authorizedIds, true)) {
+                    return null;
+                }
+
+                return $id;
+            }
+
+            // Never create a replacement for an out-of-scope company or without explicit create permission.
+            if (! $user->can('create', Company::class)) {
+                return null;
+            }
+
+            $res = CompanyFormService::resolveOrCreateCompanyByName($companyName, $explicitCompanyId);
+            $createdId = ! empty($res['company_id']) ? (int) $res['company_id'] : null;
+            if (! $createdId) {
+                return null;
+            }
+
+            if ($authorizedIds !== null) {
+                $freshAuthorized = array_map('intval', CompanyFormService::getAuthorizedCompanyIds($user));
+                if (! in_array($createdId, $freshAuthorized, true)) {
+                    return null;
+                }
+            }
+
+            return $createdId;
+        }
+
+        if ($explicitCompanyId !== null && $explicitCompanyId > 0) {
+            if ($authorizedIds !== null && ! in_array($explicitCompanyId, $authorizedIds, true)) {
+                return null;
+            }
+
+            return $explicitCompanyId;
+        }
+
+        return null;
+    }
+
+    protected function resolveAuthorizedEmployee(
+        User $user,
+        string $identifier,
+        int $companyId,
+        ?string $explicitNameAr,
+        ?string $explicitNameEn,
+    ): ?Employee {
+        $found = EmployeeNameMatcher::find($identifier);
+
+        if ($found) {
+            if ((int) $found->company_id !== $companyId) {
+                return null;
+            }
+
+            if ($user->branch_id && ! $user->canAccessAllBranches() && $found->branch_id && (int) $found->branch_id !== (int) $user->branch_id) {
+                return null;
+            }
+
+            return $found;
+        }
+
+        if (! $user->can('create', Employee::class)) {
             return null;
         }
 
-        return EmployeeNameMatcher::find($operatorName)?->id;
+        $created = EmployeeNameMatcher::findOrCreate($identifier, $companyId, null, $explicitNameAr, $explicitNameEn);
+        if ((int) $created->company_id !== $companyId) {
+            return null;
+        }
+
+        return $created;
     }
 
-    /**
-     * Duplicate detection based on Date as primary filter:
-     * 1. If no installment exists for this employee on this date -> Record immediately!
-     * 2. If an installment exists on the exact same date -> check value and description:
-     *    - If amount is different -> Record!
-     *    - If amount is same and periods/descriptions differ -> Record!
-     *    - If amount is same and period/description matches -> Duplicate!
-     */
-    protected function findDuplicate(Employee $employee, float $totalAmount, string $date, string $desc, int $typeId): ?Installment
+    protected function resolveAuthorizedInstallmentType(User $user, int $companyId, string $typeName): ?InstallmentType
     {
-        // 1. Primary rule: check if any installment exists on this exact date for this employee
-        $candidatesOnSameDate = Installment::where('employee_id', $employee->id)
+        $existing = InstallmentType::query()
+            ->where('name', $typeName)
+            ->where(fn ($q) => $q->where('company_id', $companyId)->orWhereNull('company_id'))
+            ->first();
+
+        if ($existing) {
+            return $existing;
+        }
+
+        if (! $user->can('create', InstallmentType::class)) {
+            return null;
+        }
+
+        return InstallmentType::create([
+            'company_id' => $companyId,
+            'name' => $typeName,
+            'category' => 'advances',
+            'status' => 'active',
+        ]);
+    }
+
+    protected function findDuplicate(Employee $employee, float $totalAmount, string $date, string $desc): ?Installment
+    {
+        $candidatesOnSameDate = Installment::query()
+            ->where('employee_id', $employee->id)
             ->whereDate('installment_date', $date)
             ->get();
 
-        if ($candidatesOnSameDate->isEmpty()) {
-            return null; // Different day -> Not a duplicate, record immediately!
-        }
-
-        // 2. An installment exists on the exact same date -> check amount and description
-        $incomingPeriod = $this->extractPeriod($desc, $date);
-        $incomingNormalizedDesc = $this->normalizeText($desc);
-
         foreach ($candidatesOnSameDate as $cand) {
-            // If amount is different -> not duplicate
             if (abs((float) $cand->total_amount - $totalAmount) > 0.01) {
                 continue;
             }
 
-            $candPeriod = $this->extractPeriod($cand->description ?? '', $date);
-            $candNormalizedDesc = $this->normalizeText($cand->description ?? '');
-
-            // Case A: Both specify a distinct period (e.g. Month 5 vs Month 4 recorded on same day)
-            if ($incomingPeriod !== null && $candPeriod !== null) {
-                if ($incomingPeriod === $candPeriod) {
-                    return $cand; // Same date + same amount + same period -> Duplicate!
-                }
-                // Different periods on the same day -> Not duplicate!
-                continue;
-            }
-
-            // Case B: Descriptions match or are generic
-            if ($incomingNormalizedDesc === $candNormalizedDesc || empty($incomingNormalizedDesc) || empty($candNormalizedDesc)) {
-                return $cand;
-            }
-
-            // Case C: Long phrase overlap (min 6 chars)
-            if (mb_strlen($incomingNormalizedDesc) >= 6 && mb_strlen($candNormalizedDesc) >= 6) {
-                if (str_contains($incomingNormalizedDesc, $candNormalizedDesc) || str_contains($candNormalizedDesc, $incomingNormalizedDesc)) {
-                    return $cand;
-                }
-            }
-
-            // Fallback: Same day + same amount without distinct period -> Duplicate!
-            if ($incomingPeriod === null && $candPeriod === null) {
+            if (trim((string) $cand->description) === $desc || $desc === '' || trim((string) $cand->description) === '') {
                 return $cand;
             }
         }
 
         return null;
-    }
-
-    /**
-     * Extract period in standard YYYY-MM format from description text.
-     * Examples: 5/2026 -> 2026-05, 2025/12 -> 2025-12, 10/2025 -> 2025-10
-     * If year is omitted (e.g. شهر 8, كفالات 11), falls back to the year from $fallbackDate.
-     */
-    protected function extractPeriod(string $text, ?string $fallbackDate = null): ?string
-    {
-        if (preg_match('/(\d{1,2})[\/\-](\d{4})/', $text, $m)) {
-            $month = str_pad($m[1], 2, '0', STR_PAD_LEFT);
-            $year = $m[2];
-
-            return "{$year}-{$month}";
-        }
-
-        if (preg_match('/(\d{4})[\/\-](\d{1,2})/', $text, $m)) {
-            $year = $m[1];
-            $month = str_pad($m[2], 2, '0', STR_PAD_LEFT);
-
-            return "{$year}-{$month}";
-        }
-
-        if ($fallbackDate && preg_match('/(?:شهر|كفالات|كفالة)\s+(\d{1,2})\b/u', $text, $m)) {
-            $monthNum = (int) $m[1];
-            if ($monthNum >= 1 && $monthNum <= 12) {
-                $month = str_pad((string) $monthNum, 2, '0', STR_PAD_LEFT);
-                $year = substr($fallbackDate, 0, 4);
-
-                return "{$year}-{$month}";
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * Normalize Arabic description text by removing filler words, punctuation, and extra whitespace.
-     */
-    protected function normalizeText(string $text): string
-    {
-        $text = mb_strtolower(trim($text));
-
-        $fillers = ['وذلك عن', 'وذلك', 'عن', 'شهر', 'سداد', 'قسط', 'كفالة', 'كفالات'];
-        foreach ($fillers as $f) {
-            $text = str_replace($f, ' ', $text);
-        }
-
-        $text = preg_replace('/[^\p{L}\p{N}\/]/u', ' ', $text);
-
-        return trim(preg_replace('/\s+/', ' ', $text));
     }
 }

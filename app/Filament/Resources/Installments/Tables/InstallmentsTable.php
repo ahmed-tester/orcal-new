@@ -2,16 +2,12 @@
 
 namespace App\Filament\Resources\Installments\Tables;
 
-use App\Enums\InstallmentCategory;
-use App\Enums\InstallmentStatus;
 use App\Filament\Components\OrgSelect;
+use App\Filament\Resources\Installments\InstallmentResource;
 use Filament\Actions\ActionGroup;
-use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
-use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
 class InstallmentsTable
@@ -20,7 +16,7 @@ class InstallmentsTable
     {
         return $table
             ->heading(fn () => __('finance.installments.table_heading', [
-                'count' => \App\Filament\Resources\Installments\InstallmentResource::getEloquentQuery()->count(),
+                'count' => InstallmentResource::getEloquentQuery()->count(),
             ]))
             ->columns([
                 TextColumn::make('installment_number')
@@ -62,8 +58,10 @@ class InstallmentsTable
                         if ($record->beneficiary_type === 'external') {
                             $idText = $record->external_national_id ? "{$record->external_national_id}" : '';
                             $phoneText = $record->external_phone ? "{$record->external_phone}" : '';
-                            return trim("{$idText} | {$phoneText}", " |");
+
+                            return trim("{$idText} | {$phoneText}", ' |');
                         }
+
                         return $record->employee?->employee_number ? $record->employee->employee_number : null;
                     }),
 
@@ -112,15 +110,15 @@ class InstallmentsTable
             ->recordActions([
                 ActionGroup::make([
                     EditAction::make(),
-                    DeleteAction::make(),
+                    DeleteAction::make()
+                        ->visible(fn ($record): bool => $record->financial_approval_request_id === null
+                            && $record->treasury_transaction_id === null
+                            && ! $record->payments()->exists()
+                            && ! $record->approvalRequests()->exists()),
                 ])
-                ->icon('heroicon-m-ellipsis-vertical'),
+                    ->icon('heroicon-m-ellipsis-vertical'),
             ])
-            ->bulkActions([
-                BulkActionGroup::make([
-                    DeleteBulkAction::make(),
-                ]),
-            ])
+            ->bulkActions([])
             ->defaultSort('id', 'desc');
     }
 }

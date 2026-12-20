@@ -3,6 +3,7 @@
 namespace App\Services\Violations;
 
 use App\Enums\Payroll\FinancialApprovalStatus;
+use App\Filament\Resources\ViolationTransactions\ViolationTransactionResource;
 use App\Models\Payroll\FinancialApprovalRequest;
 use App\Models\User;
 use App\Services\Financial\Approvals\Contracts\FinancialApprovalSourceHandler;
@@ -18,6 +19,21 @@ class ViolationApprovalSourceHandler implements FinancialApprovalSourceHandler
     public function sourceLabel(): string
     {
         return __('financial.approval.sources.violation_transaction');
+    }
+
+    public function sourceColor(): string
+    {
+        return 'warning';
+    }
+
+    public function detailsHeading(FinancialApprovalRequest $request): string
+    {
+        return __('violations.transactions.approval.details_heading', ['number' => $request->request_number]);
+    }
+
+    public function resubmitUrl(FinancialApprovalRequest $request): ?string
+    {
+        return ViolationTransactionResource::getUrl('create', ['resubmit_request_id' => $request->id]);
     }
 
     public function entryPermissions(): array

@@ -170,6 +170,42 @@ class ApprovalWorkflowService
         return ApprovalHandlerRegistry::for($request->source_type)->sourceLabel();
     }
 
+    public static function sourceColor(FinancialApprovalRequest $request): string
+    {
+        if (! ApprovalHandlerRegistry::has((string) $request->source_type)) {
+            return 'gray';
+        }
+
+        return ApprovalHandlerRegistry::for($request->source_type)->sourceColor();
+    }
+
+    public static function detailsHeading(FinancialApprovalRequest $request): string
+    {
+        if (! ApprovalHandlerRegistry::has((string) $request->source_type)) {
+            return __('financial.approval.modals.details_heading', ['number' => $request->request_number]);
+        }
+
+        return ApprovalHandlerRegistry::for($request->source_type)->detailsHeading($request);
+    }
+
+    public static function resubmitUrl(FinancialApprovalRequest $request): ?string
+    {
+        if (! ApprovalHandlerRegistry::has((string) $request->source_type)) {
+            return null;
+        }
+
+        return ApprovalHandlerRegistry::for($request->source_type)->resubmitUrl($request);
+    }
+
+    public static function firstStageReviewerColumnLabel(FinancialApprovalRequest $request): string
+    {
+        if (! ApprovalHandlerRegistry::has((string) $request->source_type)) {
+            return __('financial.approval.columns.treasury_reviewer');
+        }
+
+        return ApprovalHandlerRegistry::for($request->source_type)->firstStageReviewerColumnLabel();
+    }
+
     public static function statusLabel(FinancialApprovalRequest $request): string
     {
         if (! ApprovalHandlerRegistry::has((string) $request->source_type)) {

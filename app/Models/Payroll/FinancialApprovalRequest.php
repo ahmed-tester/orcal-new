@@ -6,6 +6,9 @@ use App\Enums\Payroll\FinancialApprovalStatus;
 use App\Models\Company;
 use App\Models\Department;
 use App\Models\Employee;
+use App\Models\Installment;
+use App\Models\InstallmentPayment;
+use App\Models\InstallmentSchedule;
 use App\Models\User;
 use App\Models\ViolationTransaction;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -23,10 +26,14 @@ class FinancialApprovalRequest extends Model
 
     public const SOURCE_VIOLATION_TRANSACTION = 'violation_transaction';
 
+    public const SOURCE_INSTALLMENT = 'installment';
+
     protected $fillable = [
         'request_number',
         'source_type',
         'parent_request_id',
+        'installment_id',
+        'installment_schedule_id',
         'payroll_month',
         'version',
         'status',
@@ -124,6 +131,26 @@ class FinancialApprovalRequest extends Model
         return $this->hasOne(ViolationTransaction::class, 'financial_approval_request_id');
     }
 
+    public function installment(): BelongsTo
+    {
+        return $this->belongsTo(Installment::class, 'installment_id');
+    }
+
+    public function installmentSchedule(): BelongsTo
+    {
+        return $this->belongsTo(InstallmentSchedule::class, 'installment_schedule_id');
+    }
+
+    public function disbursedInstallment(): HasOne
+    {
+        return $this->hasOne(Installment::class, 'financial_approval_request_id');
+    }
+
+    public function installmentPayment(): HasOne
+    {
+        return $this->hasOne(InstallmentPayment::class, 'financial_approval_request_id');
+    }
+
     public function isPayroll(): bool
     {
         return $this->source_type === self::SOURCE_PAYROLL;
@@ -132,5 +159,10 @@ class FinancialApprovalRequest extends Model
     public function isViolationTransaction(): bool
     {
         return $this->source_type === self::SOURCE_VIOLATION_TRANSACTION;
+    }
+
+    public function isInstallment(): bool
+    {
+        return $this->source_type === self::SOURCE_INSTALLMENT;
     }
 }

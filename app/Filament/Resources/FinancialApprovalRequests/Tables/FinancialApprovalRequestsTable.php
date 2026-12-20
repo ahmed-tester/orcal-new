@@ -88,7 +88,7 @@ class FinancialApprovalRequestsTable
                 ->label(__('financial.approval.columns.source_type'))
                 ->badge()
                 ->formatStateUsing(fn (FinancialApprovalRequest $record): string => ApprovalWorkflowService::sourceLabel($record))
-                ->color(fn (FinancialApprovalRequest $record): string => $record->isViolationTransaction() ? 'warning' : 'info'),
+                ->color(fn (FinancialApprovalRequest $record): string => ApprovalWorkflowService::sourceColor($record)),
 
             TextColumn::make('payroll_month')
                 ->label(__('financial.approval.columns.payroll_month'))
@@ -232,8 +232,7 @@ class FinancialApprovalRequestsTable
             ->modalDescription(fn (FinancialApprovalRequest $record): string => ApprovalHandlerRegistry::has((string) $record->source_type)
                 ? ApprovalHandlerRegistry::for($record->source_type)->rerouteDescription()
                 : __('financial.approval.modals.reroute_desc'))
-            ->visible(fn (FinancialApprovalRequest $record): bool => auth()->user() !== null
-                && ApprovalWorkflowService::canReroute(auth()->user(), $record))
+            ->hidden()
             ->form([
                 Textarea::make('reason')
                     ->label(__('financial.approval.fields.reason'))

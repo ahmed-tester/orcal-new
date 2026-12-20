@@ -10,7 +10,9 @@ use App\Models\Guarantor;
 use App\Services\CompanyFormService;
 use App\Services\Installments\InstallmentTypeService;
 use App\Services\PhoneService;
+use Carbon\Carbon;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -34,6 +36,38 @@ class InstallmentForm
                         'lg' => 2,
                     ])
                     ->schema([
+                        ToggleButtons::make('entry_mode')
+                            ->label(__('finance.installments.approval.fields.entry_mode'))
+                            ->options([
+                                'prior_obligation' => __('finance.installments.approval.entry_modes.prior_obligation'),
+                                'new_advance_disbursement' => __('finance.installments.approval.entry_modes.new_advance_disbursement'),
+                            ])
+                            ->icons([
+                                'prior_obligation' => 'heroicon-m-document-text',
+                                'new_advance_disbursement' => 'heroicon-m-banknotes',
+                            ])
+                            ->colors([
+                                'prior_obligation' => 'info',
+                                'new_advance_disbursement' => 'success',
+                            ])
+                            ->default('prior_obligation')
+                            ->inline()
+                            ->grouped()
+                            ->required()
+                            ->reactive()
+                            ->visible(fn ($record) => $record === null)
+                            ->afterStateUpdated(function ($state, callable $set, callable $get): void {
+                                if ($state === 'new_advance_disbursement') {
+                                    $set('transaction_type', 'advance');
+                                    $set('down_payment', 0);
+                                    static::syncComputedFinalDueDate($set, $get);
+                                }
+                            })
+                            ->columnSpanFull()
+                            ->extraAttributes([
+                                'class' => '!w-full !max-w-full',
+                            ]),
+
                         ToggleButtons::make('transaction_type')
                             ->label(__('finance.installments.fields.transaction_type'))
                             ->options([
@@ -53,6 +87,8 @@ class InstallmentForm
                             ->grouped()
                             ->required()
                             ->reactive()
+                            ->disabled(fn ($record, callable $get): bool => $record !== null || $get('entry_mode') === 'new_advance_disbursement')
+                            ->dehydrated()
                             ->afterStateUpdated(function ($state, callable $get, callable $set): void {
                                 $companyId = ($get('beneficiary_type') ?? 'internal') === 'internal'
                                     ? $get('company_id')
@@ -157,6 +193,9 @@ class InstallmentForm
                     ->columns(3)
                     ->visible(fn (callable $get) => $get('beneficiary_type') === 'external')
                     ->schema([
+                        OrgSelect::company('company_id', __('finance.installments.fields.company'))
+                            ->required(fn (callable $get) => $get('beneficiary_type') === 'external'),
+
                         TextInput::make('external_name')
                             ->label(__('finance.installments.fields.external_name'))
                             ->placeholder(__('finance.installments.placeholders.external_name'))
@@ -279,6 +318,7 @@ class InstallmentForm
                             ->default(0)
                             ->placeholder('0.00')
                             ->minValue(0)
+                            ->hidden(fn ($record, callable $get): bool => $record === null && $get('entry_mode') === 'new_advance_disbursement')
                             ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0))
                             ->reactive()
                             ->afterStateUpdated(fn ($state, callable $set, callable $get) => static::recalculateLoan($set, $get)),
@@ -305,9 +345,49 @@ class InstallmentForm
                             ->numeric()
                             ->prefix('SAR')
                             ->default(0)
-                            ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0))
+                            ->disabled()
+                            ->dehydrated(false),
+
+                        Select::make('payment_method')
+                            ->label(__('financial.approval.item_columns.method'))
+                            ->options([
+                                'cash' => __('financial.payment_methods.cash'),
+                                'bank' => __('financial.payment_methods.bank_transfer'),
+                            ])
+                            ->default('cash')
                             ->reactive()
-                            ->afterStateUpdated(fn ($state, callable $set, callable $get) => static::recalculateLoan($set, $get)),
+                            ->required(fn ($record, callable $get): bool => $record === null && $get('entry_mode') === 'new_advance_disbursement')
+                            ->visible(fn ($record, callable $get): bool => $record === null && $get('entry_mode') === 'new_advance_disbursement'),
+
+                        TextInput::make('reference_number')
+                            ->label(__('financial.fields.reference_number'))
+                            ->maxLength(100)
+                            ->required(fn ($record, callable $get): bool => $record === null && $get('entry_mode') === 'new_advance_disbursement' && $get('payment_method') === 'bank')
+                            ->visible(fn ($record, callable $get): bool => $record === null && $get('entry_mode') === 'new_advance_disbursement' && $get('payment_method') === 'bank'),
+
+                        TextInput::make('destination_reference')
+                            ->label(__('financial.fields.destination_reference'))
+                            ->maxLength(150)
+                            ->required(fn ($record, callable $get): bool => $record === null && $get('entry_mode') === 'new_advance_disbursement' && $get('payment_method') === 'bank')
+                            ->visible(fn ($record, callable $get): bool => $record === null && $get('entry_mode') === 'new_advance_disbursement' && $get('payment_method') === 'bank'),
+
+                        FileUpload::make('proof_path')
+                            ->label(__('financial.fields.proof'))
+                            ->disk('local')
+                            ->directory('private/installment-disbursement-proofs')
+                            ->visibility('private')
+                            ->required(fn ($record, callable $get): bool => $record === null && $get('entry_mode') === 'new_advance_disbursement' && $get('payment_method') === 'bank')
+                            ->visible(fn ($record, callable $get): bool => $record === null && $get('entry_mode') === 'new_advance_disbursement' && $get('payment_method') === 'bank'),
+
+                        TextInput::make('prior_reference')
+                            ->label(__('finance.installments.approval.fields.prior_reference'))
+                            ->maxLength(120)
+                            ->visible(fn ($record, callable $get): bool => $record === null && ($get('entry_mode') ?? 'prior_obligation') === 'prior_obligation'),
+
+                        TextInput::make('prior_reason')
+                            ->label(__('finance.installments.approval.fields.prior_reason'))
+                            ->maxLength(255)
+                            ->visible(fn ($record, callable $get): bool => $record === null && ($get('entry_mode') ?? 'prior_obligation') === 'prior_obligation'),
 
                         TextInput::make('remaining_amount')
                             ->label(__('finance.installments.fields.remaining_amount'))
@@ -321,10 +401,14 @@ class InstallmentForm
 
                         DatePicker::make('start_due_date')
                             ->label(__('finance.installments.fields.start_due_date'))
-                            ->default(now()),
+                            ->default(now())
+                            ->reactive()
+                            ->afterStateUpdated(fn ($state, callable $set, callable $get) => static::syncComputedFinalDueDate($set, $get)),
 
                         DatePicker::make('final_due_date')
-                            ->label(__('finance.installments.fields.final_due_date')),
+                            ->label(__('finance.installments.fields.final_due_date'))
+                            ->disabled(fn ($record, callable $get): bool => $record === null && $get('entry_mode') === 'new_advance_disbursement')
+                            ->dehydrated(fn ($record, callable $get): bool => ! ($record === null && $get('entry_mode') === 'new_advance_disbursement')),
 
                         CompanyFormService::makeEmployeeSelect(
                             name: 'executed_by',
@@ -375,6 +459,25 @@ class InstallmentForm
 
         $set('monthly_amount', $monthly);
         $set('remaining_amount', $remaining);
+
+        static::syncComputedFinalDueDate($set, $get);
+    }
+
+    public static function syncComputedFinalDueDate(callable $set, callable $get): void
+    {
+        if ($get('entry_mode') !== 'new_advance_disbursement') {
+            return;
+        }
+
+        $startRaw = $get('start_due_date') ?: $get('installment_date') ?: now()->toDateString();
+        $months = max(1, (int) ($get('months_count') ?: 1));
+
+        try {
+            $computed = Carbon::parse((string) $startRaw)->addMonthsNoOverflow($months - 1)->toDateString();
+            $set('final_due_date', $computed);
+        } catch (\Throwable) {
+            // Ignore invalid transient date input while typing.
+        }
     }
 
     public static function getInstallmentTypeSelect(bool $isRequired = true): Select

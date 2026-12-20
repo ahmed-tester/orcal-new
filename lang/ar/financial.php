@@ -98,6 +98,8 @@ return [
         'payer_required' => 'اسم الدافع مطلوب للقبض النقدي.',
         'non_cash_destination_required' => 'القبض غير النقدي يتطلب وجهة معتمدة ومرجعاً وإثباتاً قبل التأكيد.',
         'invalid_payment_reference' => 'مرجع عملية القبض غير صالح.',
+        'duplicate_bank_reference' => 'مرجع التحويل البنكي مستخدم مسبقاً في إيصال آخر قائم لهذه الشركة.',
+        'handover_requires_executed_approval' => 'لا يمكن توريد عهدة نقدية مرتبطة بطلب اعتماد قبل اكتمال اعتماده النهائي.',
         'receipt_reversed' => 'سند القبض معكوس ولا يمكن تأكيده.',
         'only_confirmed_receipt_can_be_reversed' => 'لا يمكن عكس سند قبض غير مؤكد.',
         'receipt_in_handover' => 'سند القبض مرتبط بطلب توريد قائم ولا يمكن عكسه.',
@@ -387,6 +389,7 @@ return [
         'sources' => [
             'payroll' => 'الرواتب',
             'violation_transaction' => 'صندوق المخالفات',
+            'installment' => 'الأقساط والسلف',
         ],
         'tabs' => [
             'pending_treasury' => 'بانتظار المراجعة الأولى',
@@ -458,6 +461,9 @@ return [
             'returned' => 'إرجاع الطلب للتعديل',
             'rejected' => 'رفض الطلب',
             'cancelled' => 'إلغاء الطلب',
+            'receipt_transferred' => 'نقل ارتباط الإيصال والعهدة عند إعادة الإرسال',
+            'rejected_cash_custody_settled' => 'تسوية عهدة نقدية لطلب مرفوض',
+            'rejected_bank_receipt_cancelled' => 'إلغاء إيصال بنكي معلق لطلب مرفوض',
         ],
         'notifications' => [
             'treasury_approved' => 'تم اعتماد مراجعة الخزنة وإحالة الطلب لمدير الإدارة.',
