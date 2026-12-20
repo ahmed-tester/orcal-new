@@ -129,7 +129,6 @@ class ServiceTransactionDeletionAnalyzer
         $suspenseAmounts = self::loadSuspenseAmounts($transactions, $receipts, $handovers, $ids);
 
         $batchDepositItems = UnifiedBatchDepositItem::query()
-            ->with('batchDeposit')
             ->whereIn('service_transaction_id', $ids)
             ->orderBy('id')
             ->get();
@@ -594,7 +593,7 @@ class ServiceTransactionDeletionAnalyzer
             $projected = round($impact['current_treasury_balance'] + $impact['treasury_delta'], 2);
             $companyImpacts[$companyId]['projected_treasury_balance'] = $projected;
 
-            if ($projected < -0.009) {
+            if ($impact['treasury_delta'] < -0.009 && $projected < -0.009) {
                 $blockers[] = [
                     'transaction_id' => null,
                     'transaction_number' => $impact['company_name'],
