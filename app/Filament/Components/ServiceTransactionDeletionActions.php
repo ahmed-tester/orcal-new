@@ -75,7 +75,7 @@ class ServiceTransactionDeletionActions
                         transactionIds: [(int) $record->id],
                         reason: (string) ($data['deletion_reason'] ?? ''),
                         user: auth()->user(),
-                        expectedFingerprint: $data['preview_fingerprint'] ?? null,
+                        expectedFingerprint: (string) ($data['preview_fingerprint'] ?? ''),
                     );
                 } catch (ValidationException $e) {
                     Notification::make()
@@ -167,7 +167,7 @@ class ServiceTransactionDeletionActions
                         transactionIds: $ids,
                         reason: (string) ($data['deletion_reason'] ?? ''),
                         user: auth()->user(),
-                        expectedFingerprint: $data['preview_fingerprint'] ?? null,
+                        expectedFingerprint: (string) ($data['preview_fingerprint'] ?? ''),
                     );
                 } catch (ValidationException $e) {
                     Notification::make()

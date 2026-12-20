@@ -146,6 +146,7 @@ return [
         'transaction_ids_required' => 'At least one service transaction must be selected.',
         'transactions_not_found' => 'Some selected transactions could not be found: :ids.',
         'deletion_reason_required' => 'A clear reason is required for permanent deletion.',
+        'deletion_preview_required' => 'A deletion preview and valid preview fingerprint are required before executing permanent deletion.',
         'deletion_preview_stale' => 'Transaction data changed since preview; reopen the deletion dialog for an updated preview.',
         'deletion_blocked' => 'Permanent deletion cannot proceed due to financial or operational blockers.',
         'deletion_open_financial_effect_remains' => 'Cannot delete the transaction while an open financial effect remains unreversed.',

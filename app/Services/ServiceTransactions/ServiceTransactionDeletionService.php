@@ -45,14 +45,23 @@ class ServiceTransactionDeletionService
     private static array $authorizedTransactionIds = [];
 
     /**
+     * Financial proof metadata file keys that must never be auto-deleted
+     * and must be preserved in audit logs before deleting the source transaction.
+     *
+     * @var array<int, string>
+     */
+    private const FINANCIAL_PROOF_ATTACHMENT_KEYS = [
+        'payment_proof',
+        'gov_payment_receipt',
+        'bank_deposit_receipt',
+    ];
+
+    /**
      * Operational metadata file keys eligible for post-commit cleanup if exclusive.
      *
      * @var array<int, string>
      */
     private const OPERATIONAL_ATTACHMENT_KEYS = [
-        'payment_proof',
-        'gov_payment_receipt',
-        'bank_deposit_receipt',
         'escalation_attachment',
     ];
 
@@ -106,12 +115,19 @@ class ServiceTransactionDeletionService
         array $transactionIds,
         string $reason,
         User $user,
-        ?string $expectedFingerprint = null,
+        string $expectedFingerprint,
     ): array {
         $reason = trim($reason);
         if ($reason === '') {
             throw ValidationException::withMessages([
                 'deletion_reason' => __('financial.errors.deletion_reason_required'),
+            ]);
+        }
+
+        $expectedFingerprint = trim($expectedFingerprint);
+        if ($expectedFingerprint === '') {
+            throw ValidationException::withMessages([
+                'fingerprint' => __('financial.errors.deletion_preview_required'),
             ]);
         }
 
@@ -130,7 +146,7 @@ class ServiceTransactionDeletionService
         ): array {
             $actor = self::assertActiveSuperAdmin($actor);
             [$companyIds, $transactions] = self::lockCompaniesAndTransactions($ids);
-            self::lockFinancialDependents($ids);
+            self::lockFinancialDependents($ids, $transactions);
 
             $analysis = ServiceTransactionDeletionAnalyzer::analyze($transactions);
             self::assertAnalysisValid($analysis, $expectedFingerprint);
@@ -147,12 +163,12 @@ class ServiceTransactionDeletionService
 
             self::settleInvoices($models['invoices_by_tx'], $operationId, $reason, $actor, $auditRefsByTx);
             self::settleDebts($models['debts_by_tx'], $operationId, $reason, $actor, $auditRefsByTx);
-            self::settleBatchDeposits($models['batch_deposits'], $ids, $auditRefsByTx);
+            $batchDepositProtectedProofs = self::settleBatchDeposits($models['batch_deposits'], $ids, $auditRefsByTx);
             self::closeDeficiencyTasks($models['tasks'], $reason, $actor, $auditRefsByTx);
 
             $balancesAfter = self::verifyTreasuryDeltas($companyIds, $balancesBefore, $analysis['company_impacts']);
 
-            [$auditLogIds, $deleted, $candidateFiles] = self::recordAuditLogs(
+            [$auditLogIds, $deleted, $candidateFiles, $auditProtectedProofs] = self::recordAuditLogs(
                 $transactions,
                 $operationId,
                 $reason,
@@ -163,7 +179,10 @@ class ServiceTransactionDeletionService
             );
 
             self::deleteTransactions($transactions, $ids);
-            $filesToClean = self::filterExclusiveFiles(array_values(array_unique($candidateFiles)));
+            $filesToClean = self::filterExclusiveFiles(
+                array_values(array_unique($candidateFiles)),
+                array_values(array_unique(array_merge($batchDepositProtectedProofs, $auditProtectedProofs))),
+            );
 
             return [
                 'operation_id' => $operationId,
@@ -215,8 +234,9 @@ class ServiceTransactionDeletionService
 
     /**
      * @param  array<int, int>  $ids
+     * @param  Collection<int, ServiceTransaction>  $transactions
      */
-    private static function lockFinancialDependents(array $ids): void
+    private static function lockFinancialDependents(array $ids, Collection $transactions): void
     {
         $receiptIds = FinancialReceipt::query()
             ->where('source_type', FinancialReceipt::SOURCE_SERVICE_TRANSACTION)
@@ -258,8 +278,10 @@ class ServiceTransactionDeletionService
 
         $batchDepositIds = UnifiedBatchDepositItem::query()
             ->whereIn('service_transaction_id', $ids)
-            ->lockForUpdate()
             ->pluck('batch_deposit_id')
+            ->merge($transactions->map(fn (ServiceTransaction $tx) => $tx->metadata['batch_deposit_id'] ?? null))
+            ->filter()
+            ->map(fn ($id) => (int) $id)
             ->unique()
             ->sort()
             ->values()
@@ -271,15 +293,29 @@ class ServiceTransactionDeletionService
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get();
+
+            UnifiedBatchDepositItem::query()
+                ->whereIn('batch_deposit_id', $batchDepositIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
         }
     }
 
     /**
      * @param  array<string, mixed>  $analysis
      */
-    private static function assertAnalysisValid(array $analysis, ?string $expectedFingerprint): void
+    private static function assertAnalysisValid(array $analysis, string $expectedFingerprint): void
     {
-        if ($expectedFingerprint !== null && ! hash_equals($expectedFingerprint, $analysis['fingerprint'])) {
+        $expectedFingerprint = trim($expectedFingerprint);
+
+        if ($expectedFingerprint === '') {
+            throw ValidationException::withMessages([
+                'fingerprint' => __('financial.errors.deletion_preview_required'),
+            ]);
+        }
+
+        if (! hash_equals($analysis['fingerprint'], $expectedFingerprint)) {
             throw ValidationException::withMessages([
                 'fingerprint' => __('financial.errors.deletion_preview_stale'),
             ]);
@@ -610,32 +646,47 @@ class ServiceTransactionDeletionService
     }
 
     /**
-     * Settle fully-selected batch deposits by removing their items and the deposit record.
+     * Settle fully-selected batch deposits by removing their items and the deposit record,
+     * while preserving financial proof references for audit logs and file protection.
      *
      * @param  Collection<int, UnifiedBatchDeposit>  $batchDeposits
      * @param  array<int, int>  $ids
      * @param  array<int, array<string, mixed>>  $auditRefsByTx
+     * @return array<int, string>
      */
     private static function settleBatchDeposits(
         Collection $batchDeposits,
         array $ids,
         array &$auditRefsByTx,
-    ): void {
+    ): array {
+        $protectedProofs = [];
+
         foreach ($batchDeposits->sortBy('id') as $deposit) {
             $deposit->refresh();
-            $affectedTxIds = $deposit->items()
-                ->pluck('service_transaction_id')
-                ->filter(fn ($id) => in_array((int) $id, $ids, true))
-                ->map(fn ($id) => (int) $id)
-                ->unique()
-                ->values()
-                ->all();
+            $items = $deposit->items()->orderBy('id')->get();
 
-            foreach ($affectedTxIds as $txId) {
+            if (! empty($deposit->receipt_path) && is_string($deposit->receipt_path)) {
+                $protectedProofs[] = $deposit->receipt_path;
+            }
+
+            $amountsByTx = [];
+            foreach ($items as $item) {
+                $txId = (int) $item->service_transaction_id;
+                if (in_array($txId, $ids, true)) {
+                    $amountsByTx[$txId] = round(($amountsByTx[$txId] ?? 0.0) + (float) $item->amount, 2);
+                }
+            }
+
+            foreach ($amountsByTx as $txId => $allocatedAmount) {
                 $auditRefsByTx[$txId]['settled_batch_deposits'][] = [
                     'batch_deposit_id' => $deposit->id,
                     'deposit_number' => $deposit->deposit_number,
+                    'deposit_date' => $deposit->deposit_date?->toDateString(),
+                    'bank_name' => $deposit->bank_name,
+                    'reference_number' => $deposit->reference_number,
                     'total_amount' => (float) $deposit->total_amount,
+                    'allocated_amount' => $allocatedAmount,
+                    'receipt_path' => $deposit->receipt_path,
                     'action' => 'deleted',
                 ];
             }
@@ -643,6 +694,8 @@ class ServiceTransactionDeletionService
             $deposit->items()->delete();
             $deposit->delete();
         }
+
+        return array_values(array_unique($protectedProofs));
     }
 
     /**
@@ -711,7 +764,7 @@ class ServiceTransactionDeletionService
      * @param  array<int, float>  $balancesBefore
      * @param  array<int, float>  $balancesAfter
      * @param  array<int, array<string, mixed>>  $auditRefsByTx
-     * @return array{0: array<int, int>, 1: array<int, array<string, mixed>>, 2: array<int, string>}
+     * @return array{0: array<int, int>, 1: array<int, array<string, mixed>>, 2: array<int, string>, 3: array<int, string>}
      */
     private static function recordAuditLogs(
         Collection $transactions,
@@ -725,11 +778,34 @@ class ServiceTransactionDeletionService
         $auditLogIds = [];
         $deleted = [];
         $candidateFiles = [];
+        $protectedProofs = [];
 
         foreach ($transactions->sortBy('id') as $transaction) {
             $txId = (int) $transaction->id;
             $companyId = (int) ($transaction->company_id ?? 0);
             $meta = $transaction->metadata ?? [];
+            $preservedFinancialProofs = [];
+
+            foreach (self::FINANCIAL_PROOF_ATTACHMENT_KEYS as $key) {
+                if (! empty($meta[$key]) && is_string($meta[$key])) {
+                    $preservedFinancialProofs[$key] = $meta[$key];
+                    $protectedProofs[] = $meta[$key];
+                }
+            }
+
+            $batchDepositProofs = collect($auditRefsByTx[$txId]['settled_batch_deposits'] ?? [])
+                ->pluck('receipt_path')
+                ->filter(fn ($path) => is_string($path) && $path !== '')
+                ->unique()
+                ->values()
+                ->all();
+
+            if ($batchDepositProofs !== []) {
+                $preservedFinancialProofs['batch_deposit_receipts'] = $batchDepositProofs;
+                foreach ($batchDepositProofs as $path) {
+                    $protectedProofs[] = $path;
+                }
+            }
 
             foreach (self::OPERATIONAL_ATTACHMENT_KEYS as $key) {
                 if (! empty($meta[$key]) && is_string($meta[$key])) {
@@ -761,6 +837,7 @@ class ServiceTransactionDeletionService
                     'treasury_delta' => $companyId > 0
                         ? round(($balancesAfter[$companyId] ?? 0.0) - ($balancesBefore[$companyId] ?? 0.0), 2)
                         : 0.0,
+                    'preserved_financial_proofs' => $preservedFinancialProofs,
                     'reversals' => $auditRefsByTx[$txId],
                 ],
                 'ip_address' => request()?->ip(),
@@ -775,7 +852,7 @@ class ServiceTransactionDeletionService
             ];
         }
 
-        return [$auditLogIds, $deleted, $candidateFiles];
+        return [$auditLogIds, $deleted, $candidateFiles, array_values(array_unique($protectedProofs))];
     }
 
     /**
@@ -871,25 +948,33 @@ class ServiceTransactionDeletionService
 
     /**
      * @param  array<int, string>  $paths
+     * @param  array<int, string>  $protectedPaths
      * @return array<int, string>
      */
-    private static function filterExclusiveFiles(array $paths): array
+    private static function filterExclusiveFiles(array $paths, array $protectedPaths = []): array
     {
+        $paths = array_values(array_diff($paths, $protectedPaths));
+
         if ($paths === []) {
             return [];
         }
 
+        $allTxAttachmentKeys = array_values(array_unique(array_merge(
+            self::OPERATIONAL_ATTACHMENT_KEYS,
+            self::FINANCIAL_PROOF_ATTACHMENT_KEYS,
+        )));
+
         $txShared = ServiceTransaction::query()
-            ->where(function ($query) use ($paths): void {
-                foreach (self::OPERATIONAL_ATTACHMENT_KEYS as $key) {
+            ->where(function ($query) use ($paths, $allTxAttachmentKeys): void {
+                foreach ($allTxAttachmentKeys as $key) {
                     $query->orWhereIn("metadata->{$key}", $paths);
                 }
             })
             ->get(['metadata'])
-            ->flatMap(function (ServiceTransaction $tx): array {
+            ->flatMap(function (ServiceTransaction $tx) use ($allTxAttachmentKeys): array {
                 $meta = $tx->metadata ?? [];
                 $found = [];
-                foreach (self::OPERATIONAL_ATTACHMENT_KEYS as $key) {
+                foreach ($allTxAttachmentKeys as $key) {
                     if (! empty($meta[$key]) && is_string($meta[$key])) {
                         $found[] = $meta[$key];
                     }

@@ -938,8 +938,17 @@ class ServiceTransactionDeletionAnalyzer
             'batch_deposits' => $deps['batch_deposits']->sortBy('id')->map(fn (UnifiedBatchDeposit $b) => [
                 'id' => $b->id,
                 'total_amount' => (string) $b->total_amount,
+                'receipt_path' => $b->receipt_path,
                 'items_count' => $b->items->count(),
                 'updated_at' => $b->updated_at?->toDateTimeString(),
+                'items' => $b->items->sortBy('id')->map(fn (UnifiedBatchDepositItem $item) => [
+                    'id' => $item->id,
+                    'service_transaction_id' => $item->service_transaction_id,
+                    'depositable_type' => $item->depositable_type,
+                    'depositable_id' => $item->depositable_id,
+                    'amount' => (string) $item->amount,
+                    'updated_at' => $item->updated_at?->toDateTimeString(),
+                ])->values()->all(),
             ])->values()->all(),
             'tasks' => $deps['tasks']->sortBy('id')->map(fn (UnifiedDeficiencyTask $t) => [
                 'id' => $t->id,
