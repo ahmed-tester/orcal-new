@@ -159,7 +159,7 @@ class NotificationDispatcher
             }
 
             $event = (string) ($notification->context['renewal_event'] ?? '');
-            $preferMyTasks = in_array($event, ['available', 'auto_assigned', 'claimed', 'reassigned', 'returned', 'approved'], true)
+            $preferMyTasks = in_array($event, ['available', 'auto_assigned', 'claimed', 'reassigned', 'returned', 'approved', 'treasury_reviewed'], true)
                 && ($request->isRenewalV2() || in_array($event, ['auto_assigned', 'claimed', 'reassigned'], true))
                 && $notifiable->employee !== null;
 

@@ -234,6 +234,8 @@ return [
         'unassignable_body' => 'تعذر إيجاد مالك أو مشرف مؤهل لطلب :type في :company (:target).',
         'pending_treasury_title' => 'طلب تجديد بانتظار اعتماد الخزنة',
         'pending_treasury_body' => 'قام :employee بتقديم طلب :title للمراجعة والاعتماد المالي.',
+        'treasury_reviewed_title' => 'تمت مراجعة طلب التجديد من الخزنة',
+        'treasury_reviewed_body' => 'اعتمدت الخزنة مراجعة طلب :title وهو الآن بانتظار اعتماد مدير الإدارة.',
         'pending_manager_title' => 'طلب تجديد بانتظار اعتماد مدير الإدارة',
         'pending_manager_body' => 'اجتاز طلب :title (:company) مراجعة الخزنة وبانتظار اعتمادك النهائي.',
         'manager_blocked_title' => 'تعذر إرسال طلب تجديد لمدير الإدارة',

@@ -234,6 +234,8 @@ return [
         'unassignable_body' => 'No eligible owner or supervisor found for :type in :company (:target).',
         'pending_treasury_title' => 'Document Renewal Pending Treasury Approval',
         'pending_treasury_body' => ':employee submitted :title for treasury review and approval.',
+        'treasury_reviewed_title' => 'Document Renewal Reviewed by Treasury',
+        'treasury_reviewed_body' => 'Treasury reviewed :title and it is now awaiting administration manager approval.',
         'pending_manager_title' => 'Document Renewal Pending Administration Manager Approval',
         'pending_manager_body' => ':title (:company) passed treasury review and awaits your final approval.',
         'manager_blocked_title' => 'Document Renewal Manager Route Blocked',

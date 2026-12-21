@@ -23,5 +23,5 @@ return [
     |     approval) is complete and verified.
     |
     */
-    'workflow_version' => 1,
+    'workflow_version' => 2,
 ];

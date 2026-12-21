@@ -677,6 +677,8 @@ class DocumentRenewalApprovalService
             $blockerReason = $route['ok'] ? null : (string) ($route['error'] ?? 'root_manager_invalid');
 
             DB::afterCommit(function () use ($locked, $managerUser, $blockerReason): void {
+                DocumentRenewalNotificationService::notifyAssigneeTreasuryReviewed($locked);
+
                 if ($managerUser instanceof User) {
                     DocumentRenewalNotificationService::notifyPendingManager($locked, $managerUser);
                 } elseif ($blockerReason !== null) {

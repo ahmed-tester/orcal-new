@@ -33,9 +33,11 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 class DocumentRenewals extends Page implements HasTable
 {
@@ -274,15 +276,17 @@ class DocumentRenewals extends Page implements HasTable
                     ->size('sm')
                     ->requiresConfirmation()
                     ->visible(fn (UnifiedDeficiencyTask $record): bool => $this->canClaimRow($record))
-                    ->action(function (UnifiedDeficiencyTask $record): void {
-                        $result = DocumentRenewalClaimService::claim(auth()->user(), $record);
+                    ->action(function (UnifiedDeficiencyTask $record, Action $action): void {
+                        $this->runRenewalAction($action, function () use ($record): void {
+                            $result = DocumentRenewalClaimService::claim(auth()->user(), $record);
 
-                        Notification::make()
-                            ->title($result['already_claimed_by_user']
-                                ? __('document_renewals.actions.claim_already_yours')
-                                : __('document_renewals.actions.claim_success'))
-                            ->success()
-                            ->send();
+                            Notification::make()
+                                ->title($result['already_claimed_by_user']
+                                    ? __('document_renewals.actions.claim_already_yours')
+                                    : __('document_renewals.actions.claim_success'))
+                                ->success()
+                                ->send();
+                        });
                     }),
 
                 Action::make('submit_treasury')
@@ -337,7 +341,7 @@ class DocumentRenewals extends Page implements HasTable
                                     ->default($record->metadata['latest_submission']['already_paid_treasury_transaction_id'] ?? null)
                                     ->searchable()
                                     ->nullable()
-                                    ->visible(fn ($get): bool => $record->isRenewalV2() && $get('fee_mode') === Invoice::RENEWAL_FEE_WITH_FEE)
+                                    ->hidden()
                                     ->columnSpanFull(),
 
                                 Select::make('payment_method')
@@ -371,29 +375,31 @@ class DocumentRenewals extends Page implements HasTable
                                     ->columnSpanFull(),
                             ]),
                     ])
-                    ->action(function (UnifiedDeficiencyTask $record, array $data): void {
-                        DocumentRenewalApprovalService::submitForTreasury(
-                            user: auth()->user(),
-                            request: $record,
-                            payload: [
-                                'fee_mode' => $data['fee_mode'],
-                                'amount' => $data['fee_mode'] === Invoice::RENEWAL_FEE_NO_FEE ? 0 : ($data['amount'] ?? 0),
-                                'new_expiry_date' => $data['new_expiry_date'],
-                                'payment_method' => $data['payment_method'] ?? null,
-                                'reference_number' => $data['reference_number'] ?? null,
-                                'proof_path' => $data['proof_path'] ?? null,
-                                'document_attachment' => $data['document_attachment'] ?? null,
-                                'notes' => $data['notes'] ?? null,
-                                'already_paid_treasury_transaction_id' => $record->isRenewalV2() && $data['fee_mode'] === Invoice::RENEWAL_FEE_WITH_FEE
-                                    ? ($data['already_paid_treasury_transaction_id'] ?? null)
-                                    : null,
-                            ],
-                        );
+                    ->action(function (UnifiedDeficiencyTask $record, array $data, Action $action): void {
+                        $this->runRenewalAction($action, function () use ($record, $data): void {
+                            DocumentRenewalApprovalService::submitForTreasury(
+                                user: auth()->user(),
+                                request: $record,
+                                payload: [
+                                    'fee_mode' => $data['fee_mode'],
+                                    'amount' => $data['fee_mode'] === Invoice::RENEWAL_FEE_NO_FEE ? 0 : ($data['amount'] ?? 0),
+                                    'new_expiry_date' => $data['new_expiry_date'],
+                                    'payment_method' => $data['payment_method'] ?? null,
+                                    'reference_number' => $data['reference_number'] ?? null,
+                                    'proof_path' => $data['proof_path'] ?? null,
+                                    'document_attachment' => $data['document_attachment'] ?? null,
+                                    'notes' => $data['notes'] ?? null,
+                                    'already_paid_treasury_transaction_id' => $record->isRenewalV2() && $data['fee_mode'] === Invoice::RENEWAL_FEE_WITH_FEE
+                                        ? ($data['already_paid_treasury_transaction_id'] ?? null)
+                                        : null,
+                                ],
+                            );
 
-                        Notification::make()
-                            ->title(__('document_renewals.actions.submit_success'))
-                            ->success()
-                            ->send();
+                            Notification::make()
+                                ->title(__('document_renewals.actions.submit_success'))
+                                ->success()
+                                ->send();
+                        });
                     }),
 
                 Action::make('approve_treasury')
@@ -409,18 +415,20 @@ class DocumentRenewals extends Page implements HasTable
                             ->label(__('document_renewals.fields.approval_note'))
                             ->rows(2),
                     ])
-                    ->action(function (UnifiedDeficiencyTask $record, array $data): void {
-                        DocumentRenewalApprovalService::approve(
-                            reviewer: auth()->user(),
-                            request: $record,
-                            expectedVersion: (int) ($data['expected_version'] ?? 0),
-                            note: $data['note'] ?? null,
-                        );
+                    ->action(function (UnifiedDeficiencyTask $record, array $data, Action $action): void {
+                        $this->runRenewalAction($action, function () use ($record, $data): void {
+                            DocumentRenewalApprovalService::approve(
+                                reviewer: auth()->user(),
+                                request: $record,
+                                expectedVersion: (int) ($data['expected_version'] ?? 0),
+                                note: $data['note'] ?? null,
+                            );
 
-                        Notification::make()
-                            ->title(__('document_renewals.actions.approve_success'))
-                            ->success()
-                            ->send();
+                            Notification::make()
+                                ->title(__('document_renewals.actions.approve_success'))
+                                ->success()
+                                ->send();
+                        });
                     }),
 
                 Action::make('approve_treasury_v2')
@@ -436,18 +444,20 @@ class DocumentRenewals extends Page implements HasTable
                             ->label(__('document_renewals.fields.approval_note'))
                             ->rows(2),
                     ])
-                    ->action(function (UnifiedDeficiencyTask $record, array $data): void {
-                        DocumentRenewalApprovalService::approveTreasuryReview(
-                            reviewer: auth()->user(),
-                            request: $record,
-                            expectedVersion: (int) ($data['expected_version'] ?? 0),
-                            note: $data['note'] ?? null,
-                        );
+                    ->action(function (UnifiedDeficiencyTask $record, array $data, Action $action): void {
+                        $this->runRenewalAction($action, function () use ($record, $data): void {
+                            DocumentRenewalApprovalService::approveTreasuryReview(
+                                reviewer: auth()->user(),
+                                request: $record,
+                                expectedVersion: (int) ($data['expected_version'] ?? 0),
+                                note: $data['note'] ?? null,
+                            );
 
-                        Notification::make()
-                            ->title(__('document_renewals.actions.approve_treasury_v2_success'))
-                            ->success()
-                            ->send();
+                            Notification::make()
+                                ->title(__('document_renewals.actions.approve_treasury_v2_success'))
+                                ->success()
+                                ->send();
+                        });
                     }),
 
                 Action::make('approve_manager')
@@ -463,18 +473,20 @@ class DocumentRenewals extends Page implements HasTable
                             ->label(__('document_renewals.fields.approval_note'))
                             ->rows(2),
                     ])
-                    ->action(function (UnifiedDeficiencyTask $record, array $data): void {
-                        DocumentRenewalApprovalService::approveByManager(
-                            manager: auth()->user(),
-                            request: $record,
-                            expectedVersion: (int) ($data['expected_version'] ?? 0),
-                            note: $data['note'] ?? null,
-                        );
+                    ->action(function (UnifiedDeficiencyTask $record, array $data, Action $action): void {
+                        $this->runRenewalAction($action, function () use ($record, $data): void {
+                            DocumentRenewalApprovalService::approveByManager(
+                                manager: auth()->user(),
+                                request: $record,
+                                expectedVersion: (int) ($data['expected_version'] ?? 0),
+                                note: $data['note'] ?? null,
+                            );
 
-                        Notification::make()
-                            ->title(__('document_renewals.actions.approve_manager_success'))
-                            ->success()
-                            ->send();
+                            Notification::make()
+                                ->title(__('document_renewals.actions.approve_manager_success'))
+                                ->success()
+                                ->send();
+                        });
                     }),
 
                 Action::make('return_treasury')
@@ -491,18 +503,20 @@ class DocumentRenewals extends Page implements HasTable
                             ->required()
                             ->rows(3),
                     ])
-                    ->action(function (UnifiedDeficiencyTask $record, array $data): void {
-                        DocumentRenewalApprovalService::returnForCorrection(
-                            reviewer: auth()->user(),
-                            request: $record,
-                            reason: (string) $data['reason'],
-                            expectedVersion: (int) ($data['expected_version'] ?? 0),
-                        );
+                    ->action(function (UnifiedDeficiencyTask $record, array $data, Action $action): void {
+                        $this->runRenewalAction($action, function () use ($record, $data): void {
+                            DocumentRenewalApprovalService::returnForCorrection(
+                                reviewer: auth()->user(),
+                                request: $record,
+                                reason: (string) $data['reason'],
+                                expectedVersion: (int) ($data['expected_version'] ?? 0),
+                            );
 
-                        Notification::make()
-                            ->title(__('document_renewals.actions.return_success'))
-                            ->warning()
-                            ->send();
+                            Notification::make()
+                                ->title(__('document_renewals.actions.return_success'))
+                                ->warning()
+                                ->send();
+                        });
                     }),
 
                 Action::make('reassign')
@@ -523,21 +537,46 @@ class DocumentRenewals extends Page implements HasTable
                             ->required()
                             ->rows(2),
                     ])
-                    ->action(function (UnifiedDeficiencyTask $record, array $data): void {
-                        $target = Employee::with('user')->findOrFail((int) $data['target_employee_id']);
-                        DocumentRenewalClaimService::reassign(
-                            actor: auth()->user(),
-                            request: $record,
-                            targetEmployee: $target,
-                            reason: (string) $data['reason'],
-                        );
+                    ->action(function (UnifiedDeficiencyTask $record, array $data, Action $action): void {
+                        $this->runRenewalAction($action, function () use ($record, $data): void {
+                            $target = Employee::with('user')->findOrFail((int) $data['target_employee_id']);
+                            DocumentRenewalClaimService::reassign(
+                                actor: auth()->user(),
+                                request: $record,
+                                targetEmployee: $target,
+                                reason: (string) $data['reason'],
+                            );
 
-                        Notification::make()
-                            ->title(__('document_renewals.actions.reassign_success'))
-                            ->success()
-                            ->send();
+                            Notification::make()
+                                ->title(__('document_renewals.actions.reassign_success'))
+                                ->success()
+                                ->send();
+                        });
                     }),
             ]);
+    }
+
+    private function runRenewalAction(Action $action, callable $callback): void
+    {
+        try {
+            $callback();
+        } catch (ValidationException $e) {
+            $message = collect($e->errors())->flatten()->filter()->first() ?: $e->getMessage();
+
+            Notification::make()
+                ->title((string) $message)
+                ->danger()
+                ->send();
+
+            $action->halt();
+        } catch (AuthorizationException $e) {
+            Notification::make()
+                ->title($e->getMessage() ?: __('document_renewals.errors.cannot_submit'))
+                ->danger()
+                ->send();
+
+            $action->halt();
+        }
     }
 
     protected function getTableQuery(): Builder

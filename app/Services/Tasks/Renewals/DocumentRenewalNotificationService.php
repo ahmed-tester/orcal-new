@@ -451,6 +451,40 @@ class DocumentRenewalNotificationService
         );
     }
 
+    public static function notifyAssigneeTreasuryReviewed(UnifiedDeficiencyTask $request): void
+    {
+        $fresh = $request->fresh(['responsibleEmployee.user']);
+        $recipient = $fresh?->responsibleEmployee?->user;
+        if (
+            ! $fresh
+            || $fresh->status !== UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_MANAGER
+            || ! $recipient instanceof User
+            || ! DocumentRenewalAccessService::isUserActive($recipient)
+        ) {
+            return;
+        }
+
+        $version = (int) ($fresh->metadata['submission_version'] ?? 0);
+
+        self::sendToRecipients(
+            recipients: Collection::make([$recipient]),
+            request: $fresh,
+            eventKey: 'document_renewal_treasury_reviewed',
+            renewalEvent: 'treasury_reviewed',
+            version: $version,
+            title: __('document_renewals.notifications.treasury_reviewed_title'),
+            body: __('document_renewals.notifications.treasury_reviewed_body', [
+                'title' => (string) $fresh->title,
+            ]),
+            icon: 'heroicon-o-check-circle',
+            color: 'info',
+            actionUrl: self::safeMyTasksOrRenewalsUrl(preferMyTasks: $fresh->isRenewalV2()),
+            extraContext: [
+                'expected_employee_id' => (int) $fresh->responsible_employee_id,
+            ],
+        );
+    }
+
     public static function notifyAssigneeResult(
         UnifiedDeficiencyTask $request,
         string $eventKey,
