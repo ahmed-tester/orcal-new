@@ -129,7 +129,8 @@ class DepartmentForm
                             ->options(fn (): array => RenewalDocumentRegistry::permissionOptions())
                             ->columns(3)
                             ->columnSpanFull()
-                            ->visible(fn ($get, $livewire, ?Department $record): bool => (auth()->user()?->isSuperAdmin() ?? false)
+                            ->visible(fn ($get, $livewire, ?Department $record): bool => ! RenewalDocumentRegistry::isV2WorkflowEnabled()
+                                && (auth()->user()?->isSuperAdmin() ?? false)
                                 && static::contextParentId($get, $livewire) === null
                                 && filled($get('manager_id'))
                                 && ($record === null || DepartmentScopeService::resolveScope($record) === DepartmentScope::FAWAZ_GROUP)),
