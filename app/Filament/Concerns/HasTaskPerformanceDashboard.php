@@ -86,6 +86,8 @@ trait HasTaskPerformanceDashboard
 
     public ?string $renewalReferenceNumber = null;
 
+    public ?int $renewalAlreadyPaidTxId = null;
+
     public ?string $renewalNotes = null;
 
     abstract protected function performanceEmployee(): ?Employee;
@@ -685,6 +687,9 @@ trait HasTaskPerformanceDashboard
             : null;
         $this->renewalPaymentMethod = (string) ($latest['payment_method'] ?? 'cash');
         $this->renewalReferenceNumber = $latest['reference_number'] ?? null;
+        $this->renewalAlreadyPaidTxId = filled($latest['already_paid_treasury_transaction_id'] ?? null)
+            ? (int) $latest['already_paid_treasury_transaction_id']
+            : null;
         $this->renewalNotes = $latest['notes'] ?? null;
 
         $this->resetValidation();
@@ -722,6 +727,7 @@ trait HasTaskPerformanceDashboard
                     'new_expiry_date' => (string) ($this->renewalNewExpiryDate ?? ''),
                     'payment_method' => $this->renewalFeeMode === Invoice::RENEWAL_FEE_WITH_FEE ? $this->renewalPaymentMethod : null,
                     'reference_number' => $this->renewalFeeMode === Invoice::RENEWAL_FEE_WITH_FEE ? $this->renewalReferenceNumber : null,
+                    'already_paid_treasury_transaction_id' => $request->isRenewalV2() && $this->renewalFeeMode === Invoice::RENEWAL_FEE_WITH_FEE ? $this->renewalAlreadyPaidTxId : null,
                     'notes' => $this->renewalNotes,
                 ],
             );
@@ -761,8 +767,28 @@ trait HasTaskPerformanceDashboard
         $this->renewalAmount = null;
         $this->renewalPaymentMethod = 'cash';
         $this->renewalReferenceNumber = null;
+        $this->renewalAlreadyPaidTxId = null;
         $this->renewalNotes = null;
-        unset($this->activeRenewalRequest, $this->availableRenewalRequests, $this->performance, $this->performanceItems);
+        unset($this->activeRenewalRequest, $this->availableRenewalRequests, $this->renewalLinkableTransactions, $this->performance, $this->performanceItems);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    #[Computed]
+    public function renewalLinkableTransactions(): array
+    {
+        $user = auth()->user();
+        $request = $this->activeRenewalRequest;
+        if (! $user || ! $request instanceof UnifiedDeficiencyTask || ! $request->isRenewalV2()) {
+            return [];
+        }
+
+        $amount = is_numeric($this->renewalAmount) && (float) $this->renewalAmount > 0
+            ? (float) $this->renewalAmount
+            : null;
+
+        return DocumentRenewalAccessService::linkableTreasuryTransactionOptions($user, $request, $amount);
     }
 
     #[Computed]

@@ -392,6 +392,10 @@ class DocumentRenewalClaimService
             ], true);
 
             if ($wasPendingReview) {
+                if ($locked->isRenewalV2()) {
+                    DocumentRenewalApprovalService::releaseTreasuryReservation($locked);
+                }
+
                 TaskAssignmentItemReview::query()
                     ->where('task_assignment_item_id', $item->id)
                     ->where('decision', TaskAssignmentItemReview::DECISION_PENDING)
@@ -442,8 +446,16 @@ class DocumentRenewalClaimService
                 unset(
                     $meta['treasury_approved_at'],
                     $meta['treasury_approved_by_user_id'],
+                    $meta['treasury_approved_version'],
+                    $meta['treasury_note'],
                     $meta['manager_user_id'],
+                    $meta['manager_employee_id'],
                     $meta['manager_department_id'],
+                    $meta['manager_root_department_id'],
+                    $meta['assignee_department_id'],
+                    $meta['manager_path_ids'],
+                    $meta['manager_blocker_reason'],
+                    $meta['reserved_treasury_transaction_id'],
                     $meta['treasury_reviewer_department_id'],
                 );
             }

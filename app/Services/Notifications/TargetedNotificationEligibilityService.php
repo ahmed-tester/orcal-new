@@ -122,6 +122,48 @@ class TargetedNotificationEligibilityService
             return true;
         }
 
+        if ($event === 'pending_manager') {
+            if ($expectedVersion !== null && $expectedVersion > 0 && $currentVersion !== $expectedVersion) {
+                $denialReason = 'renewal_version_changed';
+
+                return false;
+            }
+
+            if ($record->status !== UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_MANAGER) {
+                $denialReason = 'renewal_stage_changed';
+
+                return false;
+            }
+
+            if (! DocumentRenewalAccessService::canApproveManager($user, $record)) {
+                $denialReason = 'renewal_manager_not_eligible';
+
+                return false;
+            }
+
+            return true;
+        }
+
+        if ($event === 'manager_blocked') {
+            if ($expectedVersion !== null && $expectedVersion > 0 && $currentVersion !== $expectedVersion) {
+                $denialReason = 'renewal_version_changed';
+
+                return false;
+            }
+
+            if (
+                $record->status !== UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_MANAGER
+                || empty($record->metadata['manager_blocker_reason'])
+                || ! $user->isSuperAdmin()
+            ) {
+                $denialReason = 'renewal_manager_blocker_resolved_or_unauthorized';
+
+                return false;
+            }
+
+            return true;
+        }
+
         if (in_array($event, ['returned', 'approved'], true)) {
             if (! DocumentRenewalAccessService::isUserActive($user)) {
                 $denialReason = 'recipient_inactive';

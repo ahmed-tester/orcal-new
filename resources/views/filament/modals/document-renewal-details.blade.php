@@ -65,6 +65,13 @@
         </div>
     @endif
 
+    @if($record->status === \App\Models\UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_MANAGER && ! empty($meta['manager_blocker_reason']))
+        <div style="padding:10px 12px; border-radius:8px; border:1px solid rgba(239,68,68,0.45); background:rgba(239,68,68,0.08);">
+            <div style="font-weight:700; color:#dc2626; margin-bottom:2px;">{{ __('document_renewals.details.manager_blocker_title') }}</div>
+            <div>{{ __('document_renewals.manager_blockers.'.$meta['manager_blocker_reason']) }}</div>
+        </div>
+    @endif
+
     <div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px;">
         <div style="padding:10px 12px; border-radius:8px; border:1px solid rgba(148,163,184,0.25);">
             <div style="font-size:0.75rem; opacity:0.7; margin-bottom:2px;">{{ __('document_renewals.columns.company') }}</div>
@@ -99,7 +106,32 @@
         <div style="grid-column:1 / -1; padding:10px 12px; border-radius:8px; border:1px solid rgba(148,163,184,0.25);">
             <div style="font-size:0.75rem; opacity:0.7; margin-bottom:2px;">{{ __('document_renewals.columns.fee_summary') }}</div>
             <div style="font-weight:600;">{{ $feeText }}</div>
+            @if(! empty($meta['treasury_transaction_id']) || ! empty($meta['reserved_treasury_transaction_id']))
+                <div style="font-size:0.78rem; opacity:0.8; margin-top:4px;">
+                    {{ __('document_renewals.details.linked_treasury_tx') }}: #{{ $meta['treasury_transaction_id'] ?? $meta['reserved_treasury_transaction_id'] }}
+                </div>
+            @endif
         </div>
+
+        @if(! empty($meta['treasury_approved_at']))
+            @php
+                $treasuryReviewer = ! empty($meta['treasury_approved_by_user_id'])
+                    ? \App\Models\User::query()->find((int) $meta['treasury_approved_by_user_id'])
+                    : null;
+            @endphp
+            <div style="grid-column:1 / -1; padding:10px 12px; border-radius:8px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
+                <div style="font-weight:700; color:#047857; margin-bottom:4px;">{{ __('document_renewals.details.treasury_review_heading') }}</div>
+                <div style="font-size:0.82rem;">
+                    {{ __('document_renewals.details.treasury_approved_by') }}: <strong>{{ $treasuryReviewer?->name ?? '—' }}</strong>
+                    · {{ __('document_renewals.details.treasury_approved_at') }}: <bdi>{{ $meta['treasury_approved_at'] }}</bdi>
+                </div>
+                @if(! empty($meta['treasury_note']))
+                    <div style="font-size:0.82rem; margin-top:4px;">
+                        {{ __('document_renewals.details.treasury_note') }}: {{ $meta['treasury_note'] }}
+                    </div>
+                @endif
+            </div>
+        @endif
 
         @if(! empty($meta['latest_submission']['notes']))
             <div style="grid-column:1 / -1; padding:10px 12px; border-radius:8px; border:1px solid rgba(148,163,184,0.25);">

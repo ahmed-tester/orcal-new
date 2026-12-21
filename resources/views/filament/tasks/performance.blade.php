@@ -1416,7 +1416,7 @@
                         @if($this->renewalFeeMode === \App\Models\Invoice::RENEWAL_FEE_WITH_FEE)
                             <div>
                                 <label class="tp-modal-field-label">{{ __('document_renewals.fields.amount') }} <span style="color:#dc2626;">*</span></label>
-                                <input type="number" step="0.01" min="0" wire:model="renewalAmount" class="tp-modal-input" />
+                                <input type="number" step="0.01" min="0" wire:model.live.debounce.300ms="renewalAmount" class="tp-modal-input" />
                                 @error('amount') <p style="color:#dc2626; font-size:0.75rem; margin-top:0.25rem;">{{ $message }}</p> @enderror
                             </div>
 
@@ -1432,6 +1432,19 @@
                                 <label class="tp-modal-field-label">{{ __('document_renewals.fields.reference_number') }}</label>
                                 <input type="text" wire:model="renewalReferenceNumber" class="tp-modal-input" />
                             </div>
+
+                            @if($activeReq?->isRenewalV2())
+                                <div style="grid-column:1 / -1;">
+                                    <label class="tp-modal-field-label">{{ __('document_renewals.fields.already_paid_treasury_transaction_id') }}</label>
+                                    <select wire:model="renewalAlreadyPaidTxId" class="tp-modal-input">
+                                        <option value="">{{ __('document_renewals.fields.already_paid_treasury_transaction_placeholder') }}</option>
+                                        @foreach($this->renewalLinkableTransactions as $txId => $txLabel)
+                                            <option value="{{ $txId }}">{{ $txLabel }}</option>
+                                        @endforeach
+                                    </select>
+                                    @error('treasury_transaction_id') <p style="color:#dc2626; font-size:0.75rem; margin-top:0.25rem;">{{ $message }}</p> @enderror
+                                </div>
+                            @endif
                         @endif
                     </div>
 

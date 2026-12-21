@@ -378,6 +378,79 @@ class DocumentRenewalNotificationService
         );
     }
 
+    public static function notifyPendingManager(UnifiedDeficiencyTask $request, User $managerUser): void
+    {
+        $fresh = $request->fresh(['company']);
+        if (
+            ! $fresh
+            || ! $fresh->isRenewalV2()
+            || $fresh->status !== UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_MANAGER
+        ) {
+            return;
+        }
+
+        if (! DocumentRenewalAccessService::canApproveManager($managerUser, $fresh)) {
+            return;
+        }
+
+        $version = (int) ($fresh->metadata['submission_version'] ?? 0);
+
+        self::sendToRecipients(
+            recipients: Collection::make([$managerUser]),
+            request: $fresh,
+            eventKey: 'document_renewal_pending_manager',
+            renewalEvent: 'pending_manager',
+            version: $version,
+            title: __('document_renewals.notifications.pending_manager_title'),
+            body: __('document_renewals.notifications.pending_manager_body', [
+                'title' => (string) $fresh->title,
+                'company' => (string) ($fresh->company?->trade_name ?? ('#'.$fresh->company_id)),
+            ]),
+            icon: 'heroicon-o-shield-check',
+            color: 'info',
+            actionUrl: self::safeRenewalsUrl(),
+            dedupSuffix: 'mgr:'.((int) $managerUser->id),
+        );
+    }
+
+    public static function notifyManagerRouteBlocked(UnifiedDeficiencyTask $request, string $reason): void
+    {
+        $fresh = $request->fresh(['company']);
+        if (
+            ! $fresh
+            || ! $fresh->isRenewalV2()
+            || $fresh->status !== UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_MANAGER
+            || empty($fresh->metadata['manager_blocker_reason'])
+        ) {
+            return;
+        }
+
+        $superAdmins = self::activeSuperAdmins();
+        if ($superAdmins->isEmpty()) {
+            return;
+        }
+
+        $version = (int) ($fresh->metadata['submission_version'] ?? 0);
+
+        self::sendToRecipients(
+            recipients: $superAdmins,
+            request: $fresh,
+            eventKey: 'document_renewal_manager_blocked',
+            renewalEvent: 'manager_blocked',
+            version: $version,
+            title: __('document_renewals.notifications.manager_blocked_title'),
+            body: __('document_renewals.notifications.manager_blocked_body', [
+                'title' => (string) $fresh->title,
+                'company' => (string) ($fresh->company?->trade_name ?? ('#'.$fresh->company_id)),
+                'reason' => __('document_renewals.manager_blockers.'.$reason),
+            ]),
+            icon: 'heroicon-o-exclamation-triangle',
+            color: 'danger',
+            actionUrl: self::safeRenewalsUrl(),
+            dedupSuffix: $reason,
+        );
+    }
+
     public static function notifyAssigneeResult(
         UnifiedDeficiencyTask $request,
         string $eventKey,
