@@ -13,6 +13,7 @@ use App\Services\Financial\Approvals\ApprovalWorkflowService;
 use App\Services\Payroll\FinancialApprovalNotificationService;
 use App\Services\Performance\PerformanceEscalationService;
 use App\Services\Tasks\Renewals\DocumentRenewalAccessService;
+use App\Services\Tasks\Renewals\DocumentRenewalNotificationService;
 use Illuminate\Database\Eloquent\Model as EloquentModel;
 
 /**
@@ -36,7 +37,16 @@ class TargetedNotificationEligibilityService
             return false;
         }
 
+        $dedupKey = (string) ($context['dedup_key'] ?? '');
+        if ($dedupKey !== '' && DocumentRenewalNotificationService::alreadyDelivered((int) $user->id, $dedupKey)) {
+            $denialReason = 'duplicate_notification_prevented';
+
+            return false;
+        }
+
         $event = (string) ($context['renewal_event'] ?? '');
+        $expectedVersion = isset($context['submission_version']) ? (int) $context['submission_version'] : null;
+        $currentVersion = (int) ($record->metadata['submission_version'] ?? 0);
 
         if ($event === 'available') {
             if (! DocumentRenewalAccessService::canClaim($user, $record)) {
@@ -48,7 +58,61 @@ class TargetedNotificationEligibilityService
             return true;
         }
 
+        if ($event === 'unassignable') {
+            if (
+                $record->status !== UnifiedDeficiencyTask::RENEWAL_STATUS_AVAILABLE
+                || $record->responsible_employee_id !== null
+                || empty($record->metadata['unassignable'])
+                || ! $user->isSuperAdmin()
+            ) {
+                $denialReason = 'renewal_unassignable_resolved_or_unauthorized';
+
+                return false;
+            }
+
+            return true;
+        }
+
+        if (in_array($event, ['auto_assigned', 'claimed', 'reassigned'], true)) {
+            $expectedEmployeeId = (int) ($context['expected_employee_id'] ?? 0);
+            if ($expectedEmployeeId > 0 && (int) $record->responsible_employee_id !== $expectedEmployeeId) {
+                $denialReason = 'renewal_assignee_changed';
+
+                return false;
+            }
+
+            if (in_array($record->status, [
+                UnifiedDeficiencyTask::RENEWAL_STATUS_COMPLETED,
+                UnifiedDeficiencyTask::RENEWAL_STATUS_CANCELLED,
+            ], true)) {
+                $denialReason = 'renewal_already_closed';
+
+                return false;
+            }
+
+            $record->loadMissing('responsibleEmployee');
+            if ((int) ($record->responsibleEmployee?->user_id ?? 0) !== (int) $user->id) {
+                $denialReason = 'renewal_assignee_changed';
+
+                return false;
+            }
+
+            if ($record->isRenewalV2() && ! DocumentRenewalAccessService::isActiveOwnerOrLayer3Supervisor($user, (int) $record->company_id, fresh: true)) {
+                $denialReason = 'renewal_scope_revoked';
+
+                return false;
+            }
+
+            return true;
+        }
+
         if ($event === 'pending_treasury') {
+            if ($expectedVersion !== null && $expectedVersion > 0 && $currentVersion !== $expectedVersion) {
+                $denialReason = 'renewal_version_changed';
+
+                return false;
+            }
+
             if (! DocumentRenewalAccessService::canApproveTreasury($user, $record)) {
                 $denialReason = 'renewal_treasury_not_eligible';
 
@@ -58,10 +122,87 @@ class TargetedNotificationEligibilityService
             return true;
         }
 
+        if ($event === 'pending_manager') {
+            if ($expectedVersion !== null && $expectedVersion > 0 && $currentVersion !== $expectedVersion) {
+                $denialReason = 'renewal_version_changed';
+
+                return false;
+            }
+
+            if ($record->status !== UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_MANAGER) {
+                $denialReason = 'renewal_stage_changed';
+
+                return false;
+            }
+
+            if (! DocumentRenewalAccessService::canApproveManager($user, $record)) {
+                $denialReason = 'renewal_manager_not_eligible';
+
+                return false;
+            }
+
+            return true;
+        }
+
+        if ($event === 'manager_blocked') {
+            if ($expectedVersion !== null && $expectedVersion > 0 && $currentVersion !== $expectedVersion) {
+                $denialReason = 'renewal_version_changed';
+
+                return false;
+            }
+
+            if (
+                $record->status !== UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_MANAGER
+                || empty($record->metadata['manager_blocker_reason'])
+                || ! $user->isSuperAdmin()
+            ) {
+                $denialReason = 'renewal_manager_blocker_resolved_or_unauthorized';
+
+                return false;
+            }
+
+            return true;
+        }
+
         if (in_array($event, ['returned', 'approved'], true)) {
+            if (! DocumentRenewalAccessService::isUserActive($user)) {
+                $denialReason = 'recipient_inactive';
+
+                return false;
+            }
+
+            if ($expectedVersion !== null && $expectedVersion > 0 && $currentVersion !== $expectedVersion) {
+                $denialReason = 'renewal_version_changed';
+
+                return false;
+            }
+
+            $expectedStatus = $event === 'returned'
+                ? UnifiedDeficiencyTask::RENEWAL_STATUS_RETURNED
+                : UnifiedDeficiencyTask::RENEWAL_STATUS_COMPLETED;
+
+            if ($record->status !== $expectedStatus) {
+                $denialReason = 'renewal_stage_changed';
+
+                return false;
+            }
+
+            $expectedEmployeeId = (int) ($context['expected_employee_id'] ?? 0);
+            if ($expectedEmployeeId > 0 && (int) $record->responsible_employee_id !== $expectedEmployeeId) {
+                $denialReason = 'renewal_assignee_changed';
+
+                return false;
+            }
+
             $record->loadMissing('responsibleEmployee');
             if ((int) ($record->responsibleEmployee?->user_id ?? 0) !== (int) $user->id) {
                 $denialReason = 'renewal_assignee_changed';
+
+                return false;
+            }
+
+            if ($record->isRenewalV2() && ! DocumentRenewalAccessService::isActiveOwnerOrLayer3Supervisor($user, (int) $record->company_id, fresh: true)) {
+                $denialReason = 'renewal_scope_revoked';
 
                 return false;
             }

@@ -127,17 +127,126 @@ class FinancialTreasuryService
         };
     }
 
-    public static function isAlreadyLinked(TreasuryTransaction $transaction): bool
-    {
-        return ($transaction->metadata['source'] ?? null) === FinancialSurplusRefundService::TREASURY_SOURCE
-            || CashHandover::where('treasury_transaction_id', $transaction->id)->exists()
-            || FinancialDisbursement::where('treasury_transaction_id', $transaction->id)->exists()
-            || FinancialDisbursementPayment::where('treasury_transaction_id', $transaction->id)->exists()
-            || PayrollPayment::where('treasury_transaction_id', $transaction->id)->exists()
-            || Installment::where('treasury_transaction_id', $transaction->id)->exists()
-            || InstallmentPayment::where('treasury_transaction_id', $transaction->id)->exists()
-            || FinancialReceipt::where('metadata->treasury_transaction_id', $transaction->id)->exists()
-            || Invoice::where('metadata->treasury_transaction_id', $transaction->id)->exists();
+    /**
+     * Batch-resolve which of the given TreasuryTransaction models are already linked
+     * or reserved, using O(1) queries instead of per-row checks.
+     *
+     * @param  iterable<int, TreasuryTransaction>  $transactions
+     * @return array<int, true> Keyed by treasury_transaction_id
+     */
+    public static function linkedTransactionIds(
+        iterable $transactions,
+        int $companyId,
+        ?int $excludeRenewalRequestId = null,
+    ): array {
+        $ids = [];
+        $linked = [];
+
+        foreach ($transactions as $tx) {
+            $id = (int) $tx->id;
+            if ($id <= 0) {
+                continue;
+            }
+            $ids[] = $id;
+
+            $meta = is_array($tx->metadata) ? $tx->metadata : [];
+            $reservedByRenewalId = (int) ($meta['reserved_by_renewal_request_id'] ?? 0);
+            if ($reservedByRenewalId > 0 && $reservedByRenewalId !== ($excludeRenewalRequestId ?? 0)) {
+                $linked[$id] = true;
+
+                continue;
+            }
+
+            if ((int) ($meta['linked_renewal_request_id'] ?? 0) > 0
+                || ($meta['source'] ?? null) === FinancialSurplusRefundService::TREASURY_SOURCE) {
+                $linked[$id] = true;
+            }
+        }
+
+        $remainingIds = array_values(array_diff($ids, array_keys($linked)));
+        if ($remainingIds === []) {
+            return $linked;
+        }
+
+        $directSources = [
+            CashHandover::query()->whereIn('treasury_transaction_id', $remainingIds)->pluck('treasury_transaction_id'),
+            FinancialDisbursement::query()->whereIn('treasury_transaction_id', $remainingIds)->pluck('treasury_transaction_id'),
+            FinancialDisbursementPayment::query()->whereIn('treasury_transaction_id', $remainingIds)->pluck('treasury_transaction_id'),
+            PayrollPayment::query()->whereIn('treasury_transaction_id', $remainingIds)->pluck('treasury_transaction_id'),
+            Installment::query()->whereIn('treasury_transaction_id', $remainingIds)->pluck('treasury_transaction_id'),
+            InstallmentPayment::query()->whereIn('treasury_transaction_id', $remainingIds)->pluck('treasury_transaction_id'),
+        ];
+
+        foreach ($directSources as $matchedIds) {
+            foreach ($matchedIds as $txId) {
+                $linked[(int) $txId] = true;
+            }
+        }
+
+        $remainingIds = array_values(array_diff($ids, array_keys($linked)));
+        if ($remainingIds === []) {
+            return $linked;
+        }
+
+        $remainingIdsForJson = array_values(array_unique(array_merge(
+            $remainingIds,
+            array_map('strval', $remainingIds),
+        )));
+
+        $receipts = FinancialReceipt::query()
+            ->where('company_id', $companyId)
+            ->whereIn('metadata->treasury_transaction_id', $remainingIdsForJson)
+            ->get(['metadata']);
+        foreach ($receipts as $receipt) {
+            $txId = (int) ($receipt->metadata['treasury_transaction_id'] ?? 0);
+            if ($txId > 0) {
+                $linked[$txId] = true;
+            }
+        }
+
+        $invoices = Invoice::query()
+            ->where('company_id', $companyId)
+            ->whereIn('metadata->treasury_transaction_id', $remainingIdsForJson)
+            ->get(['metadata']);
+        foreach ($invoices as $invoice) {
+            $txId = (int) ($invoice->metadata['treasury_transaction_id'] ?? 0);
+            if ($txId > 0) {
+                $linked[$txId] = true;
+            }
+        }
+
+        return $linked;
+    }
+
+    public static function isAlreadyLinked(
+        TreasuryTransaction $transaction,
+        ?int $excludeRenewalRequestId = null,
+        bool $currentRead = false,
+    ): bool {
+        $reservedByRenewalId = (int) ($transaction->metadata['reserved_by_renewal_request_id'] ?? 0);
+        if ($reservedByRenewalId > 0 && $reservedByRenewalId !== ($excludeRenewalRequestId ?? 0)) {
+            return true;
+        }
+
+        $linkedRenewalId = (int) ($transaction->metadata['linked_renewal_request_id'] ?? 0);
+        if ($linkedRenewalId > 0) {
+            return true;
+        }
+
+        if (($transaction->metadata['source'] ?? null) === FinancialSurplusRefundService::TREASURY_SOURCE) {
+            return true;
+        }
+
+        $lock = static fn ($query) => $currentRead ? $query->sharedLock() : $query;
+
+        return $lock(CashHandover::query()->where('treasury_transaction_id', $transaction->id))->exists()
+            || $lock(FinancialDisbursement::query()->where('treasury_transaction_id', $transaction->id))->exists()
+            || $lock(FinancialDisbursementPayment::query()->where('treasury_transaction_id', $transaction->id))->exists()
+            || $lock(PayrollPayment::query()->where('treasury_transaction_id', $transaction->id))->exists()
+            || $lock(Installment::query()->where('treasury_transaction_id', $transaction->id))->exists()
+            || $lock(InstallmentPayment::query()->where('treasury_transaction_id', $transaction->id))->exists()
+            || $lock(FinancialReceipt::query()->where('metadata->treasury_transaction_id', $transaction->id))->exists()
+            || $lock(Invoice::query()->where('metadata->treasury_transaction_id', $transaction->id))->exists();
     }
 
     /**
@@ -149,6 +258,7 @@ class FinancialTreasuryService
         int $companyId,
         FinancialCashDirection $direction,
         float $amount,
+        ?int $excludeRenewalRequestId = null,
     ): void {
         if ((int) $transaction->company_id !== $companyId
             || static::directionOf($transaction) !== $direction
@@ -158,7 +268,7 @@ class FinancialTreasuryService
             ]);
         }
 
-        if (static::isAlreadyLinked($transaction)) {
+        if (static::isAlreadyLinked($transaction, $excludeRenewalRequestId, currentRead: true)) {
             throw ValidationException::withMessages([
                 'treasury_transaction_id' => __('financial.errors.posting_already_linked'),
             ]);

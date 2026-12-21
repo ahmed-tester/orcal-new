@@ -60,6 +60,11 @@ class MyTasks extends Page
         return auth()->user()?->employee;
     }
 
+    public function supportsRenewalSelfService(): bool
+    {
+        return (bool) config('document_renewals.enabled', false);
+    }
+
     protected function authorizePerformance(Employee $employee): void
     {
         abort_unless((int) $employee->user_id === (int) auth()->id(), 403);

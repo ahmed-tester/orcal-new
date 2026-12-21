@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Contracts\HasAuthorizationCompany;
 use App\Enums\TaskStatus;
 use App\Observers\TaskAssignmentItemObserver;
+use App\Services\Authorization\AuthorizationRequestCache;
 use App\Traits\HasHijriDates;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -159,15 +160,22 @@ class TaskAssignmentItem extends Model implements HasAuthorizationCompany
 
     public function authorizationCompanyId(bool $fresh = false): ?int
     {
+        $hasRenewalColumn = app(AuthorizationRequestCache::class)->hasColumn('task_assignment_items', 'renewal_request_id');
         $attrs = $this->getAttributes();
         $needsReload = $this->exists && (
             $fresh
             || ! array_key_exists('company_id', $attrs)
             || ! array_key_exists('task_assignment_id', $attrs)
+            || ($hasRenewalColumn && ! array_key_exists('renewal_request_id', $attrs))
         );
 
+        $columns = ['id', 'company_id', 'task_assignment_id'];
+        if ($hasRenewalColumn) {
+            $columns[] = 'renewal_request_id';
+        }
+
         $source = $needsReload
-            ? static::query()->select(['id', 'company_id', 'task_assignment_id'])->find($this->getKey())
+            ? static::query()->select($columns)->find($this->getKey())
             : $this;
 
         if (! $source) {
@@ -175,6 +183,13 @@ class TaskAssignmentItem extends Model implements HasAuthorizationCompany
         }
 
         $ownCompanyId = is_numeric($source->company_id) ? (int) $source->company_id : null;
+
+        // Cross-company document renewal items are authoritative on the document's company_id,
+        // even when the executing employee's home company differs.
+        if ($source->renewal_request_id !== null && $ownCompanyId !== null && $ownCompanyId > 0) {
+            return $ownCompanyId;
+        }
+
         $parentCompanyId = null;
 
         if ($source->task_assignment_id) {

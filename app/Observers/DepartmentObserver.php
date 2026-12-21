@@ -3,8 +3,9 @@
 namespace App\Observers;
 
 use App\Models\Department;
-use App\Services\Departments\DepartmentHierarchyService;
 use App\Services\CompanyAuthorizationService;
+use App\Services\Departments\DepartmentHierarchyService;
+use App\Services\Tasks\Renewals\DocumentRenewalRequestService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
 
@@ -159,6 +160,10 @@ class DepartmentObserver
             $department->companies()->syncWithoutDetaching([$department->company_id]);
             app(CompanyAuthorizationService::class)->invalidateCache();
         }
+
+        if ($department->wasRecentlyCreated || $department->wasChanged(['parent_id', 'status', 'company_id', 'is_global'])) {
+            DocumentRenewalRequestService::scheduleReevaluationAfterCommit();
+        }
     }
 
     public function deleting(Department $department): bool
@@ -174,11 +179,13 @@ class DepartmentObserver
     {
         DepartmentHierarchyService::clearDisplayCache();
         app(CompanyAuthorizationService::class)->invalidateCache();
+        DocumentRenewalRequestService::scheduleReevaluationAfterCommit();
     }
 
     public function restored(Department $department): void
     {
         DepartmentHierarchyService::clearDisplayCache();
         app(CompanyAuthorizationService::class)->invalidateCache();
+        DocumentRenewalRequestService::scheduleReevaluationAfterCommit();
     }
 }

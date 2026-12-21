@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\TaskStatus;
 use App\Observers\TaskAssignmentObserver;
+use App\Services\Authorization\AuthorizationRequestCache;
 use App\Traits\HasHijriDates;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -15,6 +16,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class TaskAssignment extends Model
 {
     use HasFactory, HasHijriDates;
+
+    private static int $renewalGuardBypassDepth = 0;
 
     public function getHijriDateFieldNames(): array
     {
@@ -80,6 +83,44 @@ class TaskAssignment extends Model
     public function items(): HasMany
     {
         return $this->hasMany(TaskAssignmentItem::class);
+    }
+
+    public static function withoutRenewalGuard(callable $callback): mixed
+    {
+        self::$renewalGuardBypassDepth++;
+
+        try {
+            return $callback();
+        } finally {
+            self::$renewalGuardBypassDepth = max(0, self::$renewalGuardBypassDepth - 1);
+        }
+    }
+
+    public static function isRenewalGuardBypassed(): bool
+    {
+        return self::$renewalGuardBypassDepth > 0;
+    }
+
+    public function isDocumentRenewal(): bool
+    {
+        $meta = is_array($this->metadata) ? $this->metadata : [];
+        if (($meta['source'] ?? null) === 'document_renewal' || ! empty($meta['renewal_request_id'])) {
+            return true;
+        }
+
+        if (! $this->exists) {
+            return false;
+        }
+
+        if ($this->relationLoaded('items')) {
+            return $this->items->contains(fn (TaskAssignmentItem $item): bool => $item->renewal_request_id !== null);
+        }
+
+        if (! app(AuthorizationRequestCache::class)->hasColumn('task_assignment_items', 'renewal_request_id')) {
+            return false;
+        }
+
+        return $this->items()->whereNotNull('renewal_request_id')->exists();
     }
 
     public function recalculateTotals(): void

@@ -17,8 +17,9 @@ class TaskAssignmentItemObserver
      */
     public function saving(TaskAssignmentItem $item): void
     {
-        $this->applyPostponement($item);
         $this->validateTransfer($item);
+        $this->enforceRenewalItemGuard($item);
+        $this->applyPostponement($item);
         $this->enforceReviewWorkflowGuard($item);
 
         if ($item->weight > 0) {
@@ -49,11 +50,64 @@ class TaskAssignmentItemObserver
     }
 
     /**
+     * Handle the TaskAssignmentItem "deleting" event.
+     */
+    public function deleting(TaskAssignmentItem $item): void
+    {
+        if ($item->isDocumentRenewal() && ! TaskAssignmentItem::isReviewGuardBypassed()) {
+            throw ValidationException::withMessages([
+                'item' => __('document_renewals.errors.renewal_item_protected'),
+            ]);
+        }
+    }
+
+    /**
      * Handle the TaskAssignmentItem "deleted" event.
      */
     public function deleted(TaskAssignmentItem $item): void
     {
         $item->taskAssignment?->recalculateTotals();
+    }
+
+    private function enforceRenewalItemGuard(TaskAssignmentItem $item): void
+    {
+        if (! $item->isDocumentRenewal() || TaskAssignmentItem::isReviewGuardBypassed()) {
+            return;
+        }
+
+        if (! $item->exists) {
+            throw ValidationException::withMessages([
+                'renewal_request_id' => __('document_renewals.errors.renewal_item_protected'),
+            ]);
+        }
+
+        $protected = [
+            'task_assignment_id',
+            'task_id',
+            'renewal_request_id',
+            'company_id',
+            'status',
+            'requires_review',
+            'weight',
+            'score',
+            'due_date',
+            'original_due_date',
+            'completed_at',
+        ];
+
+        foreach ($protected as $attribute) {
+            if ($item->isDirty($attribute)) {
+                throw ValidationException::withMessages([
+                    $attribute => __('document_renewals.errors.renewal_item_protected'),
+                ]);
+            }
+        }
+
+        if ($item->isDirty('metadata') && filled($item->metadata['postponed_to_date'] ?? null)) {
+            throw ValidationException::withMessages([
+                'due_date' => __('document_renewals.errors.renewal_item_protected'),
+            ]);
+        }
     }
 
     private function enforceReviewWorkflowGuard(TaskAssignmentItem $item): void

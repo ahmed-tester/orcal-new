@@ -11,4 +11,17 @@ return [
     |
     */
     'enabled' => true,
+
+    /*
+    |--------------------------------------------------------------------------
+    | Active Renewal Workflow Version
+    |--------------------------------------------------------------------------
+    |
+    | 1 = Legacy workflow (Layer 1 manager claim + treasury closes directly).
+    | 2 = Shared Owner + Layer 3 supervisor claim + Treasury review + Layer 1
+    |     manager final approval. Keep at 1 until Batch 2B (Stage 3 manager
+    |     approval) is complete and verified.
+    |
+    */
+    'workflow_version' => 1,
 ];
