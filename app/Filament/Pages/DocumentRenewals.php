@@ -35,6 +35,7 @@ use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 
 class DocumentRenewals extends Page implements HasTable
 {
@@ -50,6 +51,12 @@ class DocumentRenewals extends Page implements HasTable
 
     /** @var array<string, mixed>|null */
     private ?array $rowContextCache = null;
+
+    /** @var (\Closure(int, string=): Collection<int, Employee>)|null */
+    private ?\Closure $v2ClaimantsResolverCache = null;
+
+    /** @var array<int, array<int, true>> */
+    private array $v2EligibleEmployeeIdsByCompany = [];
 
     public static function getNavigationGroup(): ?string
     {
@@ -184,6 +191,10 @@ class DocumentRenewals extends Page implements HasTable
                 TextColumn::make('responsibleEmployee.user.name')
                     ->label(__('document_renewals.columns.assignee'))
                     ->placeholder('—')
+                    ->description(fn (UnifiedDeficiencyTask $record): ?string => $this->isV2AssigneeIneligible($record)
+                        ? __('document_renewals.workflow.assignee_lost_eligibility')
+                        : null)
+                    ->color(fn (UnifiedDeficiencyTask $record): ?string => $this->isV2AssigneeIneligible($record) ? 'danger' : null)
                     ->toggleable(),
 
                 TextColumn::make('fee_summary')
@@ -246,9 +257,14 @@ class DocumentRenewals extends Page implements HasTable
                     ->modalWidth('2xl')
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel(__('document_renewals.details.close'))
-                    ->modalContent(fn (UnifiedDeficiencyTask $record) => view('filament.modals.document-renewal-details', [
-                        'record' => $record,
-                    ])),
+                    ->modalContent(function (UnifiedDeficiencyTask $record) {
+                        $user = auth()->user();
+                        abort_unless($user !== null && DocumentRenewalAccessService::canViewRequest($user, $record), 403);
+
+                        return view('filament.modals.document-renewal-details', [
+                            'record' => $record,
+                        ]);
+                    }),
 
                 Action::make('claim')
                     ->label(__('document_renewals.actions.claim'))
@@ -470,9 +486,11 @@ class DocumentRenewals extends Page implements HasTable
      *     is_active: bool,
      *     is_saudi_eligible: bool,
      *     is_super_admin: bool,
+     *     is_owner: bool,
      *     has_treasury: bool,
      *     branch_id: ?int,
      *     managed_companies: array<int, int>,
+     *     owner_authorized_companies: array<int, int>,
      *     authorized_companies: array<int, int>,
      *     covered_companies: array<int, int>,
      *     allowed_doc_types: array<string, bool>
@@ -488,9 +506,11 @@ class DocumentRenewals extends Page implements HasTable
                 'is_active' => false,
                 'is_saudi_eligible' => false,
                 'is_super_admin' => false,
+                'is_owner' => false,
                 'has_treasury' => false,
                 'branch_id' => null,
                 'managed_companies' => [],
+                'owner_authorized_companies' => [],
                 'authorized_companies' => [],
                 'covered_companies' => [],
                 'allowed_doc_types' => [],
@@ -515,9 +535,11 @@ class DocumentRenewals extends Page implements HasTable
         }
 
         $isSuperAdmin = $isActive && $user->isSuperAdmin();
+        $isOwner = $isActive && $user->isOwner();
         $managedCompanies = $isActive ? DocumentRenewalAccessService::v2ResponsibleCompanyIdsForUser($user) : [];
         $hasTreasury = $isActive && ($isSuperAdmin
             || app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'update_treasury_transaction'));
+        $authorizedCompanies = ($isOwner || $hasTreasury) ? CompanyFormService::getAuthorizedCompanyIds($user) : [];
 
         return $this->rowContextCache = [
             'user_id' => (int) $user->id,
@@ -525,10 +547,12 @@ class DocumentRenewals extends Page implements HasTable
             'is_active' => $isActive,
             'is_saudi_eligible' => $isSaudiEligible,
             'is_super_admin' => $isSuperAdmin,
+            'is_owner' => $isOwner,
             'has_treasury' => $hasTreasury,
             'branch_id' => DocumentRenewalAccessService::userRestrictedBranchId($user),
             'managed_companies' => $managedCompanies,
-            'authorized_companies' => $hasTreasury ? CompanyFormService::getAuthorizedCompanyIds($user) : [],
+            'owner_authorized_companies' => $isOwner ? $authorizedCompanies : [],
+            'authorized_companies' => $hasTreasury ? $authorizedCompanies : [],
             'covered_companies' => ($isSaudiEligible && $employee) ? DocumentRenewalAccessService::coveredCompanyIdsForManager($employee) : [],
             'allowed_doc_types' => $allowedDocTypes,
         ];
@@ -609,8 +633,8 @@ class DocumentRenewals extends Page implements HasTable
             return false;
         }
 
-        // Owners and Layer 3 supervisors have all-branches access on their managed companies.
-        if ($ctx['is_super_admin'] || in_array($companyId, $ctx['managed_companies'], true)) {
+        // Owners and Layer 3 supervisors have all-branches access on their managed companies for V2 requests only.
+        if ($ctx['is_super_admin'] || ($record->isRenewalV2() && in_array($companyId, $ctx['managed_companies'], true))) {
             return true;
         }
 
@@ -634,7 +658,48 @@ class DocumentRenewals extends Page implements HasTable
             return false;
         }
 
-        return $ctx['is_super_admin']
-            || in_array((int) $record->company_id, $ctx['managed_companies'], true);
+        if ($ctx['is_super_admin']) {
+            return true;
+        }
+
+        if ($record->isRenewalV2()) {
+            return in_array((int) $record->company_id, $ctx['managed_companies'], true);
+        }
+
+        return $ctx['is_owner']
+            && in_array((int) $record->company_id, $ctx['owner_authorized_companies'], true);
+    }
+
+    /**
+     * Batched check (zero per-row queries) for open claimed V2 requests whose
+     * assignee currently lost ownership/Layer 3 supervision eligibility.
+     * Visible only to viewers who can reassign the request.
+     */
+    public function isV2AssigneeIneligible(UnifiedDeficiencyTask $record): bool
+    {
+        if (
+            ! $record->isRenewalV2()
+            || $record->responsible_employee_id === null
+            || in_array($record->status, [
+                UnifiedDeficiencyTask::RENEWAL_STATUS_AVAILABLE,
+                UnifiedDeficiencyTask::RENEWAL_STATUS_COMPLETED,
+                UnifiedDeficiencyTask::RENEWAL_STATUS_CANCELLED,
+            ], true)
+            || ! $this->canReassignRow($record)
+        ) {
+            return false;
+        }
+
+        $companyId = (int) $record->company_id;
+        if (! array_key_exists($companyId, $this->v2EligibleEmployeeIdsByCompany)) {
+            $this->v2ClaimantsResolverCache ??= DocumentRenewalAccessService::buildEligibleClaimantsResolver();
+            $claimants = ($this->v2ClaimantsResolverCache)($companyId, '');
+            $this->v2EligibleEmployeeIdsByCompany[$companyId] = $claimants
+                ->pluck('id')
+                ->mapWithKeys(fn ($id): array => [(int) $id => true])
+                ->all();
+        }
+
+        return ! isset($this->v2EligibleEmployeeIdsByCompany[$companyId][(int) $record->responsible_employee_id]);
     }
 }

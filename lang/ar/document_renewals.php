@@ -50,6 +50,7 @@ return [
         'v1_badge' => 'المسار السابق',
         'v2_badge' => 'مسار الإشراف والملكية',
         'auto_assigned_badge' => 'إسناد تلقائي',
+        'assignee_lost_eligibility' => 'المكلّف فقد الأهلية',
     ],
 
     'my_tasks' => [

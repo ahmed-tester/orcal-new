@@ -123,6 +123,12 @@ class TargetedNotificationEligibilityService
         }
 
         if (in_array($event, ['returned', 'approved'], true)) {
+            if (! DocumentRenewalAccessService::isUserActive($user)) {
+                $denialReason = 'recipient_inactive';
+
+                return false;
+            }
+
             if ($expectedVersion !== null && $expectedVersion > 0 && $currentVersion !== $expectedVersion) {
                 $denialReason = 'renewal_version_changed';
 
@@ -139,9 +145,22 @@ class TargetedNotificationEligibilityService
                 return false;
             }
 
+            $expectedEmployeeId = (int) ($context['expected_employee_id'] ?? 0);
+            if ($expectedEmployeeId > 0 && (int) $record->responsible_employee_id !== $expectedEmployeeId) {
+                $denialReason = 'renewal_assignee_changed';
+
+                return false;
+            }
+
             $record->loadMissing('responsibleEmployee');
             if ((int) ($record->responsibleEmployee?->user_id ?? 0) !== (int) $user->id) {
                 $denialReason = 'renewal_assignee_changed';
+
+                return false;
+            }
+
+            if ($record->isRenewalV2() && ! DocumentRenewalAccessService::isActiveOwnerOrLayer3Supervisor($user, (int) $record->company_id, fresh: true)) {
+                $denialReason = 'renewal_scope_revoked';
 
                 return false;
             }

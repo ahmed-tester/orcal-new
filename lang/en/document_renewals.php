@@ -50,6 +50,7 @@ return [
         'v1_badge' => 'Legacy Flow',
         'v2_badge' => 'Supervision & Ownership Flow',
         'auto_assigned_badge' => 'Auto-Assigned',
+        'assignee_lost_eligibility' => 'Assignee Lost Eligibility',
     ],
 
     'my_tasks' => [

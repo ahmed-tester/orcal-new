@@ -1011,7 +1011,7 @@
                                                         {{ $isReturned ? __('document_renewals.my_tasks.resubmit_button') : __('document_renewals.my_tasks.submit_button') }}
                                                     </x-filament::button>
                                                 @endif
-                                                @if($item->isDocumentRenewal())
+                                                @if($this->canViewRenewalItem($item))
                                                     <x-filament::button size="xs" color="gray" icon="heroicon-o-eye" wire:click="openRenewalDetailsModal({{ $item->id }})">
                                                         {{ __('document_renewals.my_tasks.details_button') }}
                                                     </x-filament::button>

@@ -14,6 +14,7 @@ use App\Services\Operations\OperationsAuditService;
 use App\Services\Tasks\EmployeePerformanceAccessService;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -109,13 +110,14 @@ class DocumentRenewalClaimService
 
     /**
      * Atomically assign a newly created v2 request inside the creator transaction
-     * when exactly one eligible claimant exists.
+     * when exactly one eligible claimant exists. Always re-verifies live claimants
+     * under current read before assigning.
      *
-     * @return array{request: UnifiedDeficiencyTask, item: TaskAssignmentItem, already_claimed_by_user: bool}
+     * @return array{outcome: string, eligible_count: int, request: UnifiedDeficiencyTask, item: ?TaskAssignmentItem}
      */
-    public static function assignCreatedRequestToSoleCandidate(UnifiedDeficiencyTask $lockedRequest, Employee $soleEmployee): array
+    public static function assignCreatedRequestToSoleCandidate(UnifiedDeficiencyTask $lockedRequest, ?Employee $soleEmployee = null): array
     {
-        return self::assignLockedRequest($lockedRequest, $soleEmployee, null, autoAssigned: true);
+        return self::evaluateLockedV2Request($lockedRequest);
     }
 
     /**
@@ -124,11 +126,16 @@ class DocumentRenewalClaimService
      * - 1 eligible claimant  -> auto-assign atomically (system assignment, no user impersonation)
      * - 2+ eligible claimants -> keep available and notify newly eligible claimants (deduplicated)
      *
+     * @param  Collection<int, User>|null  $cachedSuperAdmins
+     * @param  array<string, true>|null  $precheckedDelivered
      * @return array{outcome: string, eligible_count: int, request: ?UnifiedDeficiencyTask, item: ?TaskAssignmentItem}
      */
-    public static function autoAssignSoleCandidate(UnifiedDeficiencyTask $request): array
-    {
-        return DB::transaction(function () use ($request): array {
+    public static function autoAssignSoleCandidate(
+        UnifiedDeficiencyTask $request,
+        ?Collection $cachedSuperAdmins = null,
+        ?array $precheckedDelivered = null,
+    ): array {
+        return DB::transaction(function () use ($request, $cachedSuperAdmins, $precheckedDelivered): array {
             $locked = UnifiedDeficiencyTask::query()
                 ->lockForUpdate()
                 ->find($request->getKey());
@@ -147,67 +154,137 @@ class DocumentRenewalClaimService
                 ];
             }
 
-            $claimants = DocumentRenewalAccessService::eligibleClaimantsForCompany((int) $locked->company_id);
+            return self::evaluateLockedV2Request($locked, $cachedSuperAdmins, $precheckedDelivered);
+        }, 3);
+    }
+
+    /**
+     * Shared transactional V2 evaluation used by both request creation and re-evaluation.
+     * Uses live current reads (sharedLock on MySQL) and a bounded stability check before
+     * creating an automatic sole-candidate assignment.
+     *
+     * @param  Collection<int, User>|null  $cachedSuperAdmins
+     * @param  array<string, true>|null  $precheckedDelivered
+     * @return array{outcome: string, eligible_count: int, request: UnifiedDeficiencyTask, item: ?TaskAssignmentItem}
+     */
+    public static function evaluateLockedV2Request(
+        UnifiedDeficiencyTask $locked,
+        ?Collection $cachedSuperAdmins = null,
+        ?array $precheckedDelivered = null,
+    ): array {
+        $maxAttempts = 2;
+
+        for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
+            $claimants = DocumentRenewalAccessService::eligibleClaimantsForCompany((int) $locked->company_id, currentRead: true);
             $count = $claimants->count();
             $meta = is_array($locked->metadata) ? $locked->metadata : [];
 
-            if ($count === 0) {
-                $wasUnassignable = ! empty($meta['unassignable']);
-                $meta['unassignable'] = true;
-                $meta['eligible_claimants_count'] = 0;
+            // Always verify source document consistency regardless of candidate count (0 / 1 / 2+)
+            // before clearing any existing source_conflict, auto-assigning, or sending claim invitations.
+            try {
+                self::assertSourceConsistent($locked);
+            } catch (ValidationException $e) {
+                $reason = $e->validator->errors()->first();
+                $isUnassignable = $count === 0;
+                $changed = empty($meta['source_conflict'])
+                    || ($meta['source_conflict_reason'] ?? null) !== $reason
+                    || (int) ($meta['eligible_claimants_count'] ?? -1) !== $count
+                    || ((bool) ($meta['unassignable'] ?? false)) !== $isUnassignable;
 
-                if (! $wasUnassignable || (int) ($locked->metadata['eligible_claimants_count'] ?? -1) !== 0) {
+                if ($changed) {
+                    $meta['unassignable'] = $isUnassignable;
+                    $meta['source_conflict'] = true;
+                    $meta['source_conflict_reason'] = $reason;
+                    $meta['eligible_claimants_count'] = $count;
                     $locked->update(['metadata' => $meta]);
                 }
 
-                DB::afterCommit(function () use ($locked): void {
-                    DocumentRenewalNotificationService::notifyUnassignable($locked);
+                return [
+                    'outcome' => 'source_conflict',
+                    'eligible_count' => $count,
+                    'request' => $locked,
+                    'item' => null,
+                ];
+            }
+
+            if ($count === 0) {
+                $changed = empty($meta['unassignable'])
+                    || (int) ($meta['eligible_claimants_count'] ?? -1) !== 0
+                    || ! empty($meta['source_conflict']);
+
+                if ($changed) {
+                    $meta['unassignable'] = true;
+                    $meta['eligible_claimants_count'] = 0;
+                    unset($meta['source_conflict'], $meta['source_conflict_reason']);
+                    $locked->update(['metadata' => $meta]);
+                }
+
+                DB::afterCommit(function () use ($locked, $cachedSuperAdmins, $precheckedDelivered): void {
+                    DocumentRenewalNotificationService::notifyUnassignable($locked, $cachedSuperAdmins, $precheckedDelivered);
                 });
 
                 return [
                     'outcome' => 'unassignable',
                     'eligible_count' => 0,
-                    'request' => $locked->fresh(),
+                    'request' => $locked,
                     'item' => null,
                 ];
             }
 
             if ($count > 1) {
-                $meta['unassignable'] = false;
-                $meta['eligible_claimants_count'] = $count;
-                $locked->update(['metadata' => $meta]);
+                $changed = ! empty($meta['unassignable'])
+                    || (int) ($meta['eligible_claimants_count'] ?? -1) !== $count
+                    || ! empty($meta['source_conflict']);
 
-                DB::afterCommit(function () use ($locked, $claimants): void {
-                    DocumentRenewalNotificationService::notifyAvailable($locked, $claimants);
+                if ($changed) {
+                    $meta['unassignable'] = false;
+                    $meta['eligible_claimants_count'] = $count;
+                    unset($meta['source_conflict'], $meta['source_conflict_reason']);
+                    $locked->update(['metadata' => $meta]);
+                }
+
+                DB::afterCommit(function () use ($locked, $claimants, $precheckedDelivered): void {
+                    DocumentRenewalNotificationService::notifyAvailable($locked, $claimants, $precheckedDelivered);
                 });
 
                 return [
                     'outcome' => 'available_multiple',
                     'eligible_count' => $count,
-                    'request' => $locked->fresh(),
-                    'item' => null,
-                ];
-            }
-
-            // Exactly 1 eligible claimant -> verify source consistency before auto-assigning
-            try {
-                self::assertSourceConsistent($locked);
-            } catch (ValidationException $e) {
-                $meta['source_conflict'] = true;
-                $meta['source_conflict_reason'] = $e->validator->errors()->first();
-                $meta['eligible_claimants_count'] = 1;
-                $locked->update(['metadata' => $meta]);
-
-                return [
-                    'outcome' => 'source_conflict',
-                    'eligible_count' => 1,
-                    'request' => $locked->fresh(),
+                    'request' => $locked,
                     'item' => null,
                 ];
             }
 
             /** @var Employee $soleEmployee */
             $soleEmployee = $claimants->first();
+
+            // Defensive live re-verification immediately before creating the assignment
+            $confirmed = DocumentRenewalAccessService::eligibleClaimantsForCompany((int) $locked->company_id, currentRead: true);
+            $soleUser = $soleEmployee->user;
+            $stillSoleAndEligible = $confirmed->count() === 1
+                && (int) $confirmed->first()->id === (int) $soleEmployee->id
+                && $soleUser instanceof User
+                && DocumentRenewalAccessService::isUserActive($soleUser)
+                && DocumentRenewalAccessService::isActiveOwnerOrLayer3Supervisor($soleUser, (int) $locked->company_id, fresh: true);
+
+            if (! $stillSoleAndEligible) {
+                if ($attempt < $maxAttempts) {
+                    continue;
+                }
+
+                // Could not stabilize within bounded retries: leave available for next re-evaluation
+                $meta['unassignable'] = false;
+                $meta['eligible_claimants_count'] = $confirmed->count();
+                $locked->update(['metadata' => $meta]);
+
+                return [
+                    'outcome' => 'unstable_deferred',
+                    'eligible_count' => $confirmed->count(),
+                    'request' => $locked,
+                    'item' => null,
+                ];
+            }
+
             $assigned = self::assignLockedRequest($locked, $soleEmployee, null, autoAssigned: true);
 
             return [
@@ -216,7 +293,14 @@ class DocumentRenewalClaimService
                 'request' => $assigned['request'],
                 'item' => $assigned['item'],
             ];
-        }, 3);
+        }
+
+        return [
+            'outcome' => 'unstable_deferred',
+            'eligible_count' => 0,
+            'request' => $locked,
+            'item' => null,
+        ];
     }
 
     /**
@@ -505,6 +589,9 @@ class DocumentRenewalClaimService
         $meta['task_assignment_id'] = $assignment->id;
         $meta['task_assignment_item_id'] = $item->id;
         $meta['unassignable'] = false;
+        if ($autoAssigned) {
+            $meta['eligible_claimants_count'] = 1;
+        }
         unset($meta['source_conflict'], $meta['source_conflict_reason']);
 
         $locked->update([

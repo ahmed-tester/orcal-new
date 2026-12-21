@@ -5,8 +5,10 @@ namespace App\Services\Tasks\Renewals;
 use App\Enums\EmploymentType;
 use App\Enums\GeneralStatus;
 use App\Enums\UserType;
+use App\Models\Company;
 use App\Models\Department;
 use App\Models\Employee;
+use App\Models\EmployeeDetail;
 use App\Models\Owner;
 use App\Models\UnifiedDeficiencyTask;
 use App\Models\User;
@@ -393,12 +395,20 @@ class DocumentRenewalAccessService
      * active actual owners + eligible Layer 3 supervisors, deduplicated by user_id and
      * filtered to active, non-temporary Saudi employees (deduplicated by employee_id).
      *
+     * When $currentRead is true (inside a transaction before auto-assignment), uses
+     * sharedLock() in a fixed deterministic order (owners -> departments -> employees -> users)
+     * so MySQL REPEATABLE READ observes latest committed membership/ownership changes.
+     *
      * @return Collection<int, Employee>
      */
-    public static function eligibleClaimantsForCompany(int $companyId): Collection
+    public static function eligibleClaimantsForCompany(int $companyId, bool $currentRead = false): Collection
     {
         if ($companyId <= 0) {
             return collect();
+        }
+
+        if ($currentRead) {
+            return self::eligibleClaimantsForCompanyCurrentRead($companyId);
         }
 
         $ownerUserIds = self::activeOwnerUserIdsForCompany($companyId);
@@ -441,6 +451,204 @@ class DocumentRenewalAccessService
                 continue;
             }
 
+            $matchedByEmployeeId[(int) $employee->id] = $employee;
+        }
+
+        return collect(array_values($matchedByEmployeeId));
+    }
+
+    /**
+     * Current-read transactional variant of eligibleClaimantsForCompany() using sharedLock()
+     * scoped strictly to $companyId and its department ancestors (no full-table department lock
+     * and no unlocked eager-load queries for pivot/details relations).
+     *
+     * Deterministic lock order:
+     * owners (company) -> company_department (company) -> departments (L3 + L2 + L1 ancestors)
+     * -> employees -> employee_details -> users.
+     *
+     * @return Collection<int, Employee>
+     */
+    private static function eligibleClaimantsForCompanyCurrentRead(int $companyId): Collection
+    {
+        $supervision = app(Layer3CompanySupervisionService::class);
+        $supervision->invalidateCache();
+
+        // 1. Current read on active owners for this company
+        $ownerUserIds = Owner::query()
+            ->where('company_id', $companyId)
+            ->where('status', GeneralStatus::ACTIVE->value)
+            ->whereNotNull('user_id')
+            ->orderBy('id')
+            ->sharedLock()
+            ->pluck('user_id')
+            ->all();
+        $ownerUserIds = Layer3CompanySupervisionService::normalizeIds($ownerUserIds);
+
+        // 2. Current read on company_department pivot rows for this company (narrowed)
+        $pivotDeptIds = DB::table('company_department')
+            ->where('company_id', $companyId)
+            ->orderBy('department_id')
+            ->sharedLock()
+            ->pluck('department_id')
+            ->all();
+
+        $directDeptIds = Department::query()
+            ->where('company_id', $companyId)
+            ->whereNotNull('parent_id')
+            ->orderBy('id')
+            ->sharedLock()
+            ->pluck('id')
+            ->all();
+
+        $candidateLayer3Ids = Layer3CompanySupervisionService::normalizeIds(
+            array_merge($pivotDeptIds, $directDeptIds)
+        );
+
+        // 3. Current read on ONLY the candidate Layer 3 departments and their Layer 2 & Layer 1 ancestors
+        $validLayer3DeptIds = [];
+        if ($candidateLayer3Ids !== []) {
+            $layer3Depts = Department::query()
+                ->whereIn('id', $candidateLayer3Ids)
+                ->orderBy('id')
+                ->sharedLock()
+                ->get(['id', 'parent_id', 'company_id', 'is_global', 'status', 'deleted_at']);
+
+            // Load all pivot company IDs for these candidate Layer 3 departments with sharedLock()
+            $pivotRows = DB::table('company_department')
+                ->whereIn('department_id', $candidateLayer3Ids)
+                ->orderBy('department_id')
+                ->orderBy('company_id')
+                ->sharedLock()
+                ->get(['department_id', 'company_id']);
+
+            $companiesByDeptId = [];
+            foreach ($pivotRows as $row) {
+                $companyModel = new Company;
+                $companyModel->id = (int) $row->company_id;
+                $companiesByDeptId[(int) $row->department_id][] = $companyModel;
+            }
+
+            foreach ($layer3Depts as $dept) {
+                $dept->setRelation('companies', collect($companiesByDeptId[(int) $dept->id] ?? []));
+            }
+
+            $layer2Ids = Layer3CompanySupervisionService::normalizeIds(
+                $layer3Depts->pluck('parent_id')->filter()->all()
+            );
+            $layer2Depts = $layer2Ids !== []
+                ? Department::query()
+                    ->whereIn('id', $layer2Ids)
+                    ->orderBy('id')
+                    ->sharedLock()
+                    ->get(['id', 'parent_id', 'company_id', 'is_global', 'status', 'deleted_at'])
+                : collect();
+
+            $layer1Ids = Layer3CompanySupervisionService::normalizeIds(
+                $layer2Depts->pluck('parent_id')->filter()->all()
+            );
+            $layer1Depts = $layer1Ids !== []
+                ? Department::query()
+                    ->whereIn('id', $layer1Ids)
+                    ->orderBy('id')
+                    ->sharedLock()
+                    ->get(['id', 'parent_id', 'company_id', 'is_global', 'status', 'deleted_at'])
+                : collect();
+
+            $departmentsById = $layer3Depts
+                ->concat($layer2Depts)
+                ->concat($layer1Depts)
+                ->keyBy('id');
+
+            foreach ($layer3Depts as $department) {
+                if ($department->parent_id === null || $department->trashed() || ! Layer3CompanySupervisionService::isActiveStatus($department->status)) {
+                    continue;
+                }
+
+                $chain = $supervision->validateDepartmentChain(
+                    department: $department,
+                    fresh: false,
+                    alreadyReloaded: true,
+                    departmentsById: $departmentsById,
+                );
+
+                if ($chain['ok'] && in_array($companyId, $chain['company_ids'], true)) {
+                    $validLayer3DeptIds[] = (int) $department->id;
+                }
+            }
+        }
+
+        if ($ownerUserIds === [] && $validLayer3DeptIds === []) {
+            return collect();
+        }
+
+        // 4. Current read on candidate employees (without unlocked eager-load)
+        $employees = Employee::query()
+            ->where('status', GeneralStatus::ACTIVE->value)
+            ->nonTemporary()
+            ->saudi()
+            ->whereNotNull('user_id')
+            ->where(function (Builder $q) use ($ownerUserIds, $validLayer3DeptIds): void {
+                if ($ownerUserIds !== []) {
+                    $q->orWhereIn('user_id', $ownerUserIds);
+                }
+                if ($validLayer3DeptIds !== []) {
+                    $q->orWhereIn('department_id', $validLayer3DeptIds);
+                }
+            })
+            ->orderBy('id')
+            ->sharedLock()
+            ->get();
+
+        if ($employees->isEmpty()) {
+            return collect();
+        }
+
+        // 5. Current read on employee_details for matched employees
+        $employeeIds = Layer3CompanySupervisionService::normalizeIds($employees->pluck('id')->all());
+        $detailsByEmployeeId = EmployeeDetail::query()
+            ->whereIn('employee_id', $employeeIds)
+            ->orderBy('id')
+            ->sharedLock()
+            ->get(['id', 'employee_id', 'nationality'])
+            ->keyBy('employee_id');
+
+        // 6. Current read on users for matched employees
+        $userIds = Layer3CompanySupervisionService::normalizeIds($employees->pluck('user_id')->all());
+        $activeUsersById = User::query()
+            ->whereIn('id', $userIds)
+            ->where('status', GeneralStatus::ACTIVE->value)
+            ->where(function (Builder $t): void {
+                $t->whereNull('user_type')
+                    ->orWhere('user_type', '!=', UserType::FOREIGN_EMPLOYEE->value);
+            })
+            ->orderBy('id')
+            ->sharedLock()
+            ->get()
+            ->keyBy('id');
+
+        $matchedByUserId = [];
+        $matchedByEmployeeId = [];
+        foreach ($employees as $employee) {
+            $uid = (int) $employee->user_id;
+            if (isset($matchedByUserId[$uid])) {
+                continue;
+            }
+
+            $user = $activeUsersById->get($uid);
+            if (! $user instanceof User || ! self::isUserActive($user)) {
+                continue;
+            }
+
+            $detail = $detailsByEmployeeId->get((int) $employee->id);
+            $employee->setRelation('details', $detail);
+
+            if ($user->user_type === UserType::EMPLOYEE
+                && ! Layer3CompanySupervisionService::isSaudiNationality($detail?->nationality)) {
+                continue;
+            }
+
+            $employee->setRelation('user', $user);
+            $matchedByUserId[$uid] = true;
             $matchedByEmployeeId[(int) $employee->id] = $employee;
         }
 
@@ -642,6 +850,7 @@ class DocumentRenewalAccessService
         }
 
         if ($user->isSuperAdmin()
+            || $user->isOwner()
             || self::activeOwnedCompanyIdsForUser($user) !== []
             || Layer3CompanySupervisionService::hasAnySupervisedCompanies($user)
             || app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'update_treasury_transaction')) {
@@ -669,6 +878,10 @@ class DocumentRenewalAccessService
         return UnifiedDeficiencyTask::query()
             ->documentRenewals()
             ->where('responsible_employee_id', $employee->id)
+            ->where(function (Builder $ver): void {
+                $ver->whereNull('metadata->workflow_version')
+                    ->orWhere('metadata->workflow_version', UnifiedDeficiencyTask::RENEWAL_WORKFLOW_V1);
+            })
             ->exists();
     }
 
@@ -923,7 +1136,12 @@ class DocumentRenewalAccessService
             return true;
         }
 
-        return self::isActiveOwnerOrLayer3Supervisor($user, (int) $request->company_id, fresh: true);
+        if ($request->isRenewalV2()) {
+            return self::isActiveOwnerOrLayer3Supervisor($user, (int) $request->company_id, fresh: true);
+        }
+
+        return $user->isOwner()
+            && in_array((int) $request->company_id, CompanyFormService::getAuthorizedCompanyIds($user), true);
     }
 
     public static function canViewRequest(User $user, UnifiedDeficiencyTask $request): bool
@@ -936,6 +1154,13 @@ class DocumentRenewalAccessService
             return true;
         }
 
+        return $request->isRenewalV2()
+            ? self::canViewV2Request($user, $request)
+            : self::canViewV1Request($user, $request);
+    }
+
+    private static function canViewV1Request(User $user, UnifiedDeficiencyTask $request): bool
+    {
         if ($user->employee && (int) $user->employee->id === (int) $request->responsible_employee_id) {
             return true;
         }
@@ -948,7 +1173,30 @@ class DocumentRenewalAccessService
             return true;
         }
 
-        if (self::isActiveOwnerOrLayer3Supervisor($user, (int) $request->company_id)) {
+        if (($user->isOwner() || app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'update_treasury_transaction'))
+            && in_array((int) $request->company_id, CompanyFormService::getAuthorizedCompanyIds($user), true)) {
+            $requestBranchId = filled($request->metadata['branch_id'] ?? null)
+                ? (int) $request->metadata['branch_id']
+                : null;
+            $userBranchId = self::userRestrictedBranchId($user, (int) $request->company_id);
+
+            if ($requestBranchId !== null && $userBranchId !== null && $userBranchId !== $requestBranchId) {
+                return false;
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private static function canViewV2Request(User $user, UnifiedDeficiencyTask $request): bool
+    {
+        if (self::isActiveOwnerOrLayer3Supervisor($user, (int) $request->company_id, fresh: true)) {
+            return true;
+        }
+
+        if (self::canApproveTreasury($user, $request)) {
             return true;
         }
 
@@ -971,8 +1219,7 @@ class DocumentRenewalAccessService
 
     /**
      * Unified SQL scope matching canViewRequest() for DocumentRenewals table & counters.
-     * Separates all-branch managed companies (active owned + Layer 3 supervised)
-     * from branch-restricted treasury-only companies.
+     * Isolates V1 baseline visibility rules from V2 ownership/Layer 3 supervision rules.
      */
     public static function scopeVisibleRequestsQuery(Builder $query, User $user): Builder
     {
@@ -1000,60 +1247,144 @@ class DocumentRenewalAccessService
             }
         }
 
+        $isOwner = $user->isOwner();
         $hasTreasury = app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'update_treasury_transaction');
-        $treasuryCompanyIds = $hasTreasury ? CompanyFormService::getAuthorizedCompanyIds($user) : [];
-        $nonManagedTreasuryCompanyIds = array_values(array_diff($treasuryCompanyIds, $managedCompanyIds));
+        $authorizedCompanyIds = ($isOwner || $hasTreasury) ? CompanyFormService::getAuthorizedCompanyIds($user) : [];
+        $v1OwnerCompanyIds = $isOwner ? $authorizedCompanyIds : [];
+        $v1TreasuryCompanyIds = (! $isOwner && $hasTreasury) ? $authorizedCompanyIds : [];
+
+        $v2TreasuryCompanyIds = $hasTreasury ? $authorizedCompanyIds : [];
+        $nonManagedV2TreasuryCompanyIds = array_values(array_diff($v2TreasuryCompanyIds, $managedCompanyIds));
         $userBranchId = self::userRestrictedBranchId($user);
 
         return $query->where(function (Builder $q) use (
+            $user,
             $employee,
             $managedCompanyIds,
             $v1CoveredCompanyIds,
             $allowedDocTypes,
-            $nonManagedTreasuryCompanyIds,
+            $v1OwnerCompanyIds,
+            $v1TreasuryCompanyIds,
+            $nonManagedV2TreasuryCompanyIds,
             $userBranchId
         ): void {
-            $hasCondition = false;
+            $hasV1Condition = $employee !== null
+                || ($v1CoveredCompanyIds !== [] && $allowedDocTypes !== [])
+                || $v1OwnerCompanyIds !== []
+                || $v1TreasuryCompanyIds !== [];
 
-            if ($employee) {
-                $q->orWhere('responsible_employee_id', $employee->id);
-                $hasCondition = true;
-            }
+            $hasV2Condition = $managedCompanyIds !== []
+                || $nonManagedV2TreasuryCompanyIds !== [];
 
-            if ($managedCompanyIds !== []) {
-                $q->orWhereIn('company_id', $managedCompanyIds);
-                $hasCondition = true;
-            }
-
-            if ($v1CoveredCompanyIds !== [] && $allowedDocTypes !== []) {
-                $q->orWhere(function (Builder $avail) use ($v1CoveredCompanyIds, $allowedDocTypes): void {
-                    $avail->where('status', UnifiedDeficiencyTask::RENEWAL_STATUS_AVAILABLE)
-                        ->whereNull('responsible_employee_id')
-                        ->where(function (Builder $v): void {
-                            $v->whereNull('metadata->workflow_version')
-                                ->orWhere('metadata->workflow_version', UnifiedDeficiencyTask::RENEWAL_WORKFLOW_V1);
-                        })
-                        ->whereIn('company_id', $v1CoveredCompanyIds)
-                        ->whereIn('metadata->document_type', $allowedDocTypes);
-                });
-                $hasCondition = true;
-            }
-
-            if ($nonManagedTreasuryCompanyIds !== []) {
-                $q->orWhere(function (Builder $treasQ) use ($nonManagedTreasuryCompanyIds, $userBranchId): void {
-                    $treasQ->whereIn('company_id', $nonManagedTreasuryCompanyIds);
-                    if ($userBranchId !== null) {
-                        $treasQ->where(function (Builder $bq) use ($userBranchId): void {
-                            $bq->whereNull('metadata->branch_id')
-                                ->orWhere('metadata->branch_id', $userBranchId);
-                        });
-                    }
-                });
-                $hasCondition = true;
-            }
-
-            if (! $hasCondition) {
+            if (! $hasV1Condition && ! $hasV2Condition) {
                 $q->whereRaw('1 = 0');
+
+                return;
+            }
+
+            if ($hasV1Condition) {
+                $q->orWhere(function (Builder $v1) use (
+                    $user,
+                    $employee,
+                    $v1CoveredCompanyIds,
+                    $allowedDocTypes,
+                    $v1OwnerCompanyIds,
+                    $v1TreasuryCompanyIds,
+                    $userBranchId
+                ): void {
+                    $v1->where(function (Builder $ver): void {
+                        $ver->whereNull('metadata->workflow_version')
+                            ->orWhere('metadata->workflow_version', UnifiedDeficiencyTask::RENEWAL_WORKFLOW_V1);
+                    })->where(function (Builder $v1Scope) use (
+                        $user,
+                        $employee,
+                        $v1CoveredCompanyIds,
+                        $allowedDocTypes,
+                        $v1OwnerCompanyIds,
+                        $v1TreasuryCompanyIds,
+                        $userBranchId
+                    ): void {
+                        if ($employee) {
+                            $v1Scope->orWhere('responsible_employee_id', $employee->id);
+                        }
+
+                        if ($v1CoveredCompanyIds !== [] && $allowedDocTypes !== []) {
+                            $v1Scope->orWhere(function (Builder $avail) use ($v1CoveredCompanyIds, $allowedDocTypes): void {
+                                $avail->where('status', UnifiedDeficiencyTask::RENEWAL_STATUS_AVAILABLE)
+                                    ->whereNull('responsible_employee_id')
+                                    ->whereIn('company_id', $v1CoveredCompanyIds)
+                                    ->whereIn('metadata->document_type', $allowedDocTypes);
+                            });
+                        }
+
+                        if ($v1OwnerCompanyIds !== []) {
+                            $v1Scope->orWhere(function (Builder $ownerQ) use ($v1OwnerCompanyIds, $userBranchId): void {
+                                $ownerQ->whereIn('company_id', $v1OwnerCompanyIds);
+                                if ($userBranchId !== null) {
+                                    $ownerQ->where(function (Builder $bq) use ($userBranchId): void {
+                                        $bq->whereNull('metadata->branch_id')
+                                            ->orWhere('metadata->branch_id', $userBranchId);
+                                    });
+                                }
+                            });
+                        }
+
+                        if ($v1TreasuryCompanyIds !== []) {
+                            $v1Scope->orWhere(function (Builder $treasQ) use ($v1TreasuryCompanyIds, $userBranchId, $user, $employee): void {
+                                $treasQ->where('status', UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_TREASURY)
+                                    ->whereIn('company_id', $v1TreasuryCompanyIds)
+                                    ->where(function (Builder $nq) use ($user, $employee): void {
+                                        if ($employee) {
+                                            $nq->whereNull('responsible_employee_id')
+                                                ->orWhere('responsible_employee_id', '!=', $employee->id);
+                                        }
+                                        $nq->where(function (Builder $sq) use ($user): void {
+                                            $sq->whereNull('metadata->submitted_by_user_id')
+                                                ->orWhere('metadata->submitted_by_user_id', '!=', $user->id);
+                                        });
+                                    });
+
+                                if ($userBranchId !== null) {
+                                    $treasQ->where(function (Builder $bq) use ($userBranchId): void {
+                                        $bq->whereNull('metadata->branch_id')
+                                            ->orWhere('metadata->branch_id', $userBranchId);
+                                    });
+                                }
+                            });
+                        }
+                    });
+                });
+            }
+
+            if ($hasV2Condition) {
+                $q->orWhere(function (Builder $v2) use (
+                    $managedCompanyIds,
+                    $nonManagedV2TreasuryCompanyIds,
+                    $userBranchId
+                ): void {
+                    $v2->where('metadata->workflow_version', UnifiedDeficiencyTask::RENEWAL_WORKFLOW_V2)
+                        ->where(function (Builder $v2Scope) use (
+                            $managedCompanyIds,
+                            $nonManagedV2TreasuryCompanyIds,
+                            $userBranchId
+                        ): void {
+                            if ($managedCompanyIds !== []) {
+                                $v2Scope->orWhereIn('company_id', $managedCompanyIds);
+                            }
+
+                            if ($nonManagedV2TreasuryCompanyIds !== []) {
+                                $v2Scope->orWhere(function (Builder $treasQ) use ($nonManagedV2TreasuryCompanyIds, $userBranchId): void {
+                                    $treasQ->whereIn('company_id', $nonManagedV2TreasuryCompanyIds);
+                                    if ($userBranchId !== null) {
+                                        $treasQ->where(function (Builder $bq) use ($userBranchId): void {
+                                            $bq->whereNull('metadata->branch_id')
+                                                ->orWhere('metadata->branch_id', $userBranchId);
+                                        });
+                                    }
+                                });
+                            }
+                        });
+                });
             }
         });
     }

@@ -48,14 +48,89 @@ class DocumentRenewalNotificationService
     }
 
     /**
+     * Batch-check notification delivery deduplication for many (user_id, dedup_key) pairs
+     * using chunked queries to respect SQL parameter limits.
+     *
+     * @param  list<array{user_id: int, dedup_key: string}>  $pairs
+     * @return array<string, true> Keyed by "{$userId}|{$dedupKey}"
+     */
+    public static function alreadyDeliveredMany(array $pairs): array
+    {
+        if ($pairs === [] || ! Schema::hasTable('notifications')) {
+            return [];
+        }
+
+        $keysByUserAndHash = [];
+        $userIds = [];
+        $hashes = [];
+
+        foreach ($pairs as $pair) {
+            $uid = (int) $pair['user_id'];
+            $key = (string) $pair['dedup_key'];
+            if ($uid <= 0 || $key === '') {
+                continue;
+            }
+            $hash = hash('sha256', $key);
+            $userIds[$uid] = $uid;
+            $hashes[$hash] = $hash;
+            $keysByUserAndHash[$uid.'|'.$hash] = $uid.'|'.$key;
+        }
+
+        if ($hashes === []) {
+            return [];
+        }
+
+        $delivered = [];
+        $userIdList = array_values($userIds);
+
+        foreach (array_chunk(array_values($hashes), 200) as $hashChunk) {
+            $rows = DB::table('notifications')
+                ->where('notifiable_type', User::class)
+                ->whereIn('notifiable_id', $userIdList)
+                ->whereIn('dedup_key_hash', $hashChunk)
+                ->get(['notifiable_id', 'dedup_key_hash']);
+
+            foreach ($rows as $row) {
+                $lookup = ((int) $row->notifiable_id).'|'.((string) $row->dedup_key_hash);
+                if (isset($keysByUserAndHash[$lookup])) {
+                    $delivered[$keysByUserAndHash[$lookup]] = true;
+                }
+            }
+        }
+
+        return $delivered;
+    }
+
+    /**
+     * Fetch active super admin users once per batch.
+     *
+     * @return Collection<int, User>
+     */
+    public static function activeSuperAdmins(): Collection
+    {
+        return User::query()
+            ->where('status', GeneralStatus::ACTIVE->value)
+            ->where(function ($query): void {
+                $query->where('user_type', 'super_admin')
+                    ->orWhereHas('roles', fn ($r) => $r->whereIn('name', ['Super Admin', 'super_admin', 'مدير النظام']));
+            })
+            ->get()
+            ->filter(fn (User $u): bool => $u->isSuperAdmin() && DocumentRenewalAccessService::isUserActive($u))
+            ->unique('id')
+            ->values();
+    }
+
+    /**
      * Notify currently eligible candidates about an available renewal request.
      * Re-checks live availability and deduplicates per request/stage/recipient.
      *
      * @param  Collection<int, Employee>|null  $precomputedCandidates
+     * @param  array<string, true>|null  $precheckedDelivered
      */
     public static function notifyAvailable(
         UnifiedDeficiencyTask $request,
         ?Collection $precomputedCandidates = null,
+        ?array $precheckedDelivered = null,
     ): void {
         $fresh = $request->fresh();
         if (! $fresh || $fresh->status !== UnifiedDeficiencyTask::RENEWAL_STATUS_AVAILABLE || $fresh->responsible_employee_id !== null) {
@@ -100,6 +175,7 @@ class DocumentRenewalNotificationService
             icon: 'heroicon-o-document-check',
             color: 'warning',
             actionUrl: $actionUrl,
+            precheckedDelivered: $precheckedDelivered,
         );
     }
 
@@ -212,8 +288,15 @@ class DocumentRenewalNotificationService
         );
     }
 
-    public static function notifyUnassignable(UnifiedDeficiencyTask $request): void
-    {
+    /**
+     * @param  Collection<int, User>|null  $cachedSuperAdmins
+     * @param  array<string, true>|null  $precheckedDelivered
+     */
+    public static function notifyUnassignable(
+        UnifiedDeficiencyTask $request,
+        ?Collection $cachedSuperAdmins = null,
+        ?array $precheckedDelivered = null,
+    ): void {
         $fresh = $request->fresh(['company']);
         if (
             ! $fresh
@@ -224,16 +307,7 @@ class DocumentRenewalNotificationService
             return;
         }
 
-        $superAdmins = User::query()
-            ->where('status', GeneralStatus::ACTIVE->value)
-            ->where(function ($query): void {
-                $query->where('user_type', 'super_admin')
-                    ->orWhereHas('roles', fn ($r) => $r->whereIn('name', ['Super Admin', 'super_admin', 'مدير النظام']));
-            })
-            ->get()
-            ->filter(fn (User $u): bool => $u->isSuperAdmin() && DocumentRenewalAccessService::isUserActive($u))
-            ->unique('id')
-            ->values();
+        $superAdmins = $cachedSuperAdmins ?? self::activeSuperAdmins();
 
         if ($superAdmins->isEmpty()) {
             return;
@@ -259,6 +333,7 @@ class DocumentRenewalNotificationService
             icon: 'heroicon-o-exclamation-triangle',
             color: 'danger',
             actionUrl: self::safeRenewalsUrl(),
+            precheckedDelivered: $precheckedDelivered,
         );
     }
 
@@ -340,6 +415,7 @@ class DocumentRenewalNotificationService
     /**
      * @param  Collection<int, User>  $recipients
      * @param  array<string, mixed>  $extraContext
+     * @param  array<string, true>|null  $precheckedDelivered
      */
     private static function sendToRecipients(
         Collection $recipients,
@@ -354,6 +430,7 @@ class DocumentRenewalNotificationService
         ?string $actionUrl,
         array $extraContext = [],
         ?string $dedupSuffix = null,
+        ?array $precheckedDelivered = null,
     ): void {
         $uniqueRecipients = $recipients
             ->filter(fn ($u): bool => $u instanceof User && DocumentRenewalAccessService::isUserActive($u))
@@ -361,15 +438,21 @@ class DocumentRenewalNotificationService
             ->values();
 
         foreach ($uniqueRecipients as $recipient) {
+            $recipientId = (int) $recipient->getKey();
             $dedupKey = self::dedupKey(
                 requestId: (int) $request->getKey(),
                 event: $renewalEvent,
                 version: $version,
-                recipientUserId: (int) $recipient->getKey(),
+                recipientUserId: $recipientId,
                 suffix: $dedupSuffix,
             );
 
-            if (self::alreadyDelivered((int) $recipient->getKey(), $dedupKey)) {
+            $lookupKey = $recipientId.'|'.$dedupKey;
+            if ($precheckedDelivered !== null && isset($precheckedDelivered[$lookupKey])) {
+                continue;
+            }
+
+            if ($precheckedDelivered === null && self::alreadyDelivered($recipientId, $dedupKey)) {
                 continue;
             }
 

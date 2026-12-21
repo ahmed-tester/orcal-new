@@ -9,6 +9,8 @@ use App\Models\EmployeeDetail;
 use App\Models\Invoice;
 use App\Models\UnifiedDeficiencyTask;
 use Carbon\Carbon;
+use Illuminate\Database\DatabaseTransactionRecord;
+use Illuminate\Database\DatabaseTransactionsManager;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
@@ -17,12 +19,21 @@ use Illuminate\Support\Facades\Schema;
 
 class DocumentRenewalRequestService
 {
-    private static bool $reevaluationScheduled = false;
+    /** @var \WeakMap<DatabaseTransactionRecord, object>|null */
+    private static ?\WeakMap $transactionBuckets = null;
 
-    private static bool $reevaluateAllPending = false;
+    /** @var (\Closure(?array): array)|null */
+    private static ?\Closure $reevaluationRunnerForTesting = null;
 
-    /** @var array<int, true> */
-    private static array $pendingReevaluationCompanyIds = [];
+    /**
+     * Test-only hook to observe scheduled re-evaluation invocations and company scopes.
+     *
+     * @param  (\Closure(?array): array)|null  $runner
+     */
+    public static function setReevaluationRunnerForTesting(?\Closure $runner): void
+    {
+        self::$reevaluationRunnerForTesting = $runner;
+    }
 
     /**
      * Scan whitelisted document types for due/expiring cycles.
@@ -101,7 +112,13 @@ class DocumentRenewalRequestService
         }
 
         if (! $dryRun && self::hasOpenAvailableV2Requests(excludeRequestIds: $createdRequestIds)) {
-            $summary['reevaluation'] = self::reevaluateAvailableRequests(excludeRequestIds: $createdRequestIds);
+            $reusableResolver = ($summary['created_count'] === 0 && $workflowVersion >= UnifiedDeficiencyTask::RENEWAL_WORKFLOW_V2)
+                ? $eligibleResolver
+                : null;
+            $summary['reevaluation'] = self::reevaluateAvailableRequests(
+                excludeRequestIds: $createdRequestIds,
+                claimantsResolver: $reusableResolver,
+            );
         }
 
         return $summary;
@@ -109,7 +126,8 @@ class DocumentRenewalRequestService
 
     /**
      * Schedule bounded re-evaluation of open available v2 requests AFTER the active
-     * database transaction commits. Coalesces multiple mutations in the same request.
+     * outer database transaction commits. Coalesces only contributions from transaction
+     * levels that actually commit, and cleans up safely on full or nested rollback.
      *
      * @param  array<int, int>|null  $companyIds  Null means all companies with open available v2 requests
      */
@@ -119,50 +137,144 @@ class DocumentRenewalRequestService
             return;
         }
 
-        if ($companyIds === null) {
-            self::$reevaluateAllPending = true;
-        } else {
-            foreach ($companyIds as $cid) {
-                if ((int) $cid > 0) {
-                    self::$pendingReevaluationCompanyIds[(int) $cid] = true;
-                }
-            }
-        }
+        $isAll = $companyIds === null;
+        $normalizedIds = $isAll
+            ? []
+            : array_values(array_unique(array_filter(array_map('intval', $companyIds), static fn (int $cid): bool => $cid > 0)));
 
-        if (self::$reevaluationScheduled) {
+        if (! $isAll && $normalizedIds === []) {
             return;
         }
 
-        self::$reevaluationScheduled = true;
+        $manager = app()->bound('db.transactions') ? app('db.transactions') : null;
+        if (! $manager instanceof DatabaseTransactionsManager) {
+            DB::afterCommit(static function () use ($isAll, $normalizedIds): void {
+                self::executeScheduledReevaluation($isAll ? null : $normalizedIds);
+            });
 
-        DB::afterCommit(static function (): void {
-            $all = self::$reevaluateAllPending;
-            $ids = array_keys(self::$pendingReevaluationCompanyIds);
-            self::$reevaluationScheduled = false;
-            self::$reevaluateAllPending = false;
-            self::$pendingReevaluationCompanyIds = [];
+            return;
+        }
 
-            if (! $all && $ids === []) {
+        $connectionName = DB::connection()->getName();
+        $pending = $manager->callbackApplicableTransactions()
+            ->filter(static fn (DatabaseTransactionRecord $t): bool => $t->connection === $connectionName)
+            ->values();
+
+        if ($pending->isEmpty()) {
+            self::executeScheduledReevaluation($isAll ? null : $normalizedIds);
+
+            return;
+        }
+
+        $applicableIds = [];
+        foreach ($pending as $record) {
+            $applicableIds[spl_object_id($record)] = true;
+        }
+
+        /** @var DatabaseTransactionRecord $current */
+        $current = $pending->last();
+        $root = $current;
+        while ($root->parent instanceof DatabaseTransactionRecord && isset($applicableIds[spl_object_id($root->parent)])) {
+            $root = $root->parent;
+        }
+
+        self::$transactionBuckets ??= new \WeakMap;
+
+        if (! isset(self::$transactionBuckets[$root])) {
+            self::$transactionBuckets[$root] = (object) [
+                'all' => false,
+                'companyIds' => [],
+            ];
+
+            $root->addCallback(static function () use ($root): void {
+                if (self::$transactionBuckets === null || ! isset(self::$transactionBuckets[$root])) {
+                    return;
+                }
+
+                $state = self::$transactionBuckets[$root];
+                unset(self::$transactionBuckets[$root]);
+
+                $targetIds = $state->all ? null : array_keys($state->companyIds);
+                if (! $state->all && $targetIds === []) {
+                    return;
+                }
+
+                self::executeScheduledReevaluation($targetIds);
+            });
+
+            $root->addCallbackForRollback(static function () use ($root): void {
+                if (self::$transactionBuckets !== null) {
+                    unset(self::$transactionBuckets[$root]);
+                }
+            });
+        }
+
+        if ($current === $root) {
+            $state = self::$transactionBuckets[$root];
+            if ($isAll) {
+                $state->all = true;
+            } else {
+                foreach ($normalizedIds as $cid) {
+                    $state->companyIds[$cid] = true;
+                }
+            }
+
+            return;
+        }
+
+        // Nested transaction: only merge into the root bucket if this nested level commits
+        // AND is not later discarded by an ancestor rollback.
+        $current->addCallback(static function () use ($root, $isAll, $normalizedIds): void {
+            if (self::$transactionBuckets === null || ! isset(self::$transactionBuckets[$root])) {
                 return;
             }
 
-            if (! self::hasOpenAvailableV2Requests($all ? null : $ids)) {
-                return;
+            $state = self::$transactionBuckets[$root];
+            if ($isAll) {
+                $state->all = true;
+            } else {
+                foreach ($normalizedIds as $cid) {
+                    $state->companyIds[$cid] = true;
+                }
             }
-
-            self::reevaluateAvailableRequests($all ? null : $ids);
         });
     }
 
     /**
-     * Re-evaluate open available v2 renewal requests in bounded chunks under row locks.
+     * @param  array<int, int>|null  $companyIds
+     */
+    private static function executeScheduledReevaluation(?array $companyIds): void
+    {
+        if (self::$reevaluationRunnerForTesting !== null) {
+            (self::$reevaluationRunnerForTesting)($companyIds);
+
+            return;
+        }
+
+        if (! self::hasOpenAvailableV2Requests($companyIds)) {
+            return;
+        }
+
+        self::reevaluateAvailableRequests($companyIds);
+    }
+
+    /**
+     * Re-evaluate open available v2 renewal requests in bounded chunks.
+     * Pre-classifies requests per company using a single batch resolver and batch
+     * notification deduplication check, entering locked transactions only when
+     * auto-assignment (sole candidate), metadata changes, source conflicts, or
+     * newly eligible notification recipients require action.
      *
      * @param  array<int, int>|null  $companyIds
      * @param  array<int, int>  $excludeRequestIds
+     * @param  (\Closure(int, string=): Collection<int, Employee>)|null  $claimantsResolver
      * @return array{checked: int, auto_assigned: int, unassignable: int, available_multiple: int, source_conflicts: int}
      */
-    public static function reevaluateAvailableRequests(?array $companyIds = null, array $excludeRequestIds = []): array
-    {
+    public static function reevaluateAvailableRequests(
+        ?array $companyIds = null,
+        array $excludeRequestIds = [],
+        ?\Closure $claimantsResolver = null,
+    ): array {
         $stats = [
             'checked' => 0,
             'auto_assigned' => 0,
@@ -185,10 +297,125 @@ class DocumentRenewalRequestService
             $query->whereNotIn('id', array_values(array_unique(array_map('intval', $excludeRequestIds))));
         }
 
-        $query->chunkById(100, function (Collection $requests) use (&$stats): void {
+        $resolver = $claimantsResolver ?? DocumentRenewalAccessService::buildEligibleClaimantsResolver();
+        $cachedSuperAdmins = null;
+
+        $query->chunkById(100, function (Collection $requests) use (&$stats, $resolver, &$cachedSuperAdmins): void {
+            if ($requests->isEmpty()) {
+                return;
+            }
+
+            /** @var array<int, Collection<int, Employee>> $claimantsByCompany */
+            $claimantsByCompany = [];
+            $needsSuperAdmins = false;
+
+            foreach ($requests as $request) {
+                $cid = (int) $request->company_id;
+                if (! isset($claimantsByCompany[$cid])) {
+                    $claimantsByCompany[$cid] = $resolver($cid, '');
+                }
+                if ($claimantsByCompany[$cid]->isEmpty()) {
+                    $needsSuperAdmins = true;
+                }
+            }
+
+            if ($needsSuperAdmins && $cachedSuperAdmins === null) {
+                $cachedSuperAdmins = DocumentRenewalNotificationService::activeSuperAdmins();
+            }
+
+            // Collect all (recipient_user_id, dedup_key) pairs for batch delivery check
+            $dedupPairs = [];
+            $requestExpectedRecipients = [];
+
+            foreach ($requests as $request) {
+                $reqId = (int) $request->getKey();
+                $cid = (int) $request->company_id;
+                $claimants = $claimantsByCompany[$cid];
+                $count = $claimants->count();
+                $version = (int) ($request->metadata['submission_version'] ?? 0);
+
+                if ($count === 0) {
+                    $expectedKeys = [];
+                    foreach ($cachedSuperAdmins ?? collect() as $admin) {
+                        $uid = (int) $admin->getKey();
+                        $key = DocumentRenewalNotificationService::dedupKey($reqId, 'unassignable', $version, $uid);
+                        $dedupPairs[] = ['user_id' => $uid, 'dedup_key' => $key];
+                        $expectedKeys[] = $uid.'|'.$key;
+                    }
+                    $requestExpectedRecipients[$reqId] = $expectedKeys;
+                } elseif ($count > 1) {
+                    $expectedKeys = [];
+                    $seenUserIds = [];
+                    foreach ($claimants as $emp) {
+                        $u = $emp->user;
+                        if (! $u || ! DocumentRenewalAccessService::isUserActive($u)) {
+                            continue;
+                        }
+                        $uid = (int) $u->getKey();
+                        if (isset($seenUserIds[$uid])) {
+                            continue;
+                        }
+                        $seenUserIds[$uid] = true;
+                        $key = DocumentRenewalNotificationService::dedupKey($reqId, 'available', $version, $uid);
+                        $dedupPairs[] = ['user_id' => $uid, 'dedup_key' => $key];
+                        $expectedKeys[] = $uid.'|'.$key;
+                    }
+                    $requestExpectedRecipients[$reqId] = $expectedKeys;
+                }
+            }
+
+            $deliveredMap = DocumentRenewalNotificationService::alreadyDeliveredMany($dedupPairs);
+
             foreach ($requests as $request) {
                 $stats['checked']++;
-                $result = DocumentRenewalClaimService::autoAssignSoleCandidate($request);
+                $reqId = (int) $request->getKey();
+                $cid = (int) $request->company_id;
+                $claimants = $claimantsByCompany[$cid];
+                $count = $claimants->count();
+                $meta = is_array($request->metadata) ? $request->metadata : [];
+
+                if ($count === 0) {
+                    $metaMatches = ! empty($meta['unassignable'])
+                        && (int) ($meta['eligible_claimants_count'] ?? -1) === 0
+                        && empty($meta['source_conflict']);
+                    $allDelivered = true;
+                    foreach ($requestExpectedRecipients[$reqId] ?? [] as $lookup) {
+                        if (! isset($deliveredMap[$lookup])) {
+                            $allDelivered = false;
+                            break;
+                        }
+                    }
+
+                    if ($metaMatches && $allDelivered) {
+                        $stats['unassignable']++;
+
+                        continue;
+                    }
+
+                    $result = DocumentRenewalClaimService::autoAssignSoleCandidate($request, $cachedSuperAdmins, $deliveredMap);
+                } elseif ($count > 1) {
+                    $metaMatches = empty($meta['unassignable'])
+                        && (int) ($meta['eligible_claimants_count'] ?? -1) === $count
+                        && empty($meta['source_conflict']);
+                    $allDelivered = true;
+                    foreach ($requestExpectedRecipients[$reqId] ?? [] as $lookup) {
+                        if (! isset($deliveredMap[$lookup])) {
+                            $allDelivered = false;
+                            break;
+                        }
+                    }
+
+                    if ($metaMatches && $allDelivered) {
+                        $stats['available_multiple']++;
+
+                        continue;
+                    }
+
+                    $result = DocumentRenewalClaimService::autoAssignSoleCandidate($request, null, $deliveredMap);
+                } else {
+                    // Sole candidate (count === 1): ALWAYS verify live under lock before auto-assigning
+                    $result = DocumentRenewalClaimService::autoAssignSoleCandidate($request, $cachedSuperAdmins, $deliveredMap);
+                }
 
                 match ($result['outcome']) {
                     'auto_assigned' => $stats['auto_assigned']++,
@@ -256,18 +483,23 @@ class DocumentRenewalRequestService
         $workflowVersion = RenewalDocumentRegistry::configuredWorkflowVersion();
         $isV2 = $workflowVersion >= UnifiedDeficiencyTask::RENEWAL_WORKFLOW_V2;
 
-        $eligibleCandidates = $precomputedEligibleManagers
-            ?? ($isV2
-                ? DocumentRenewalAccessService::eligibleClaimantsForCompany($companyId)
-                : DocumentRenewalAccessService::eligibleManagersFor($companyId, $documentType));
+        $v1EligibleManagers = ! $isV2
+            ? ($precomputedEligibleManagers ?? DocumentRenewalAccessService::eligibleManagersFor($companyId, $documentType))
+            : null;
 
         $existing = UnifiedDeficiencyTask::query()->where('task_key', $taskKey)->first();
         if ($existing) {
-            return ['request' => $existing, 'created' => false, 'eligible_count' => $eligibleCandidates->count()];
+            $existingCount = $isV2
+                ? ($precomputedEligibleManagers !== null
+                    ? $precomputedEligibleManagers->count()
+                    : DocumentRenewalAccessService::eligibleClaimantsForCompany($companyId)->count())
+                : $v1EligibleManagers->count();
+
+            return ['request' => $existing, 'created' => false, 'eligible_count' => $existingCount];
         }
 
         try {
-            $request = DB::transaction(function () use (
+            $txResult = DB::transaction(function () use (
                 $documentType,
                 $source,
                 $sourceClass,
@@ -279,8 +511,8 @@ class DocumentRenewalRequestService
                 $taskKey,
                 $workflowVersion,
                 $isV2,
-                $eligibleCandidates
-            ): UnifiedDeficiencyTask {
+                $v1EligibleManagers
+            ): array {
                 $freshSource = $source->fresh();
                 if (! $freshSource) {
                     throw new \RuntimeException('Source record no longer exists.');
@@ -297,7 +529,11 @@ class DocumentRenewalRequestService
 
                 $already = UnifiedDeficiencyTask::query()->where('task_key', $taskKey)->lockForUpdate()->first();
                 if ($already) {
-                    return $already;
+                    return [
+                        'request' => $already,
+                        'created' => false,
+                        'eligible_count' => (int) ($already->metadata['eligible_claimants_count'] ?? 0),
+                    ];
                 }
 
                 $typeLabel = RenewalDocumentRegistry::label($documentType);
@@ -332,8 +568,8 @@ class DocumentRenewalRequestService
                         'source_label' => $sourceLabel,
                         'branch_id' => $branchId,
                         'settings_snapshot' => $snapshot,
-                        'unassignable' => $eligibleCandidates->isEmpty(),
-                        'eligible_claimants_count' => $eligibleCandidates->count(),
+                        'unassignable' => $isV2 ? false : $v1EligibleManagers->isEmpty(),
+                        'eligible_claimants_count' => $isV2 ? -1 : $v1EligibleManagers->count(),
                         'submission_version' => 0,
                         'submission_history' => [],
                     ],
@@ -373,46 +609,34 @@ class DocumentRenewalRequestService
                 $task->update(['metadata' => $meta]);
 
                 if ($isV2) {
-                    if ($eligibleCandidates->count() === 1) {
-                        /** @var Employee $soleEmployee */
-                        $soleEmployee = $eligibleCandidates->first();
-                        $assigned = DocumentRenewalClaimService::assignCreatedRequestToSoleCandidate($task, $soleEmployee);
+                    $evaluated = DocumentRenewalClaimService::evaluateLockedV2Request($task);
 
-                        return $assigned['request'];
-                    }
-
-                    if ($eligibleCandidates->isEmpty()) {
-                        DB::afterCommit(function () use ($task): void {
-                            DocumentRenewalNotificationService::notifyUnassignable($task);
-                        });
-                    } else {
-                        DB::afterCommit(function () use ($task, $eligibleCandidates): void {
-                            DocumentRenewalNotificationService::notifyAvailable($task, $eligibleCandidates);
-                        });
-                    }
-
-                    return $task;
+                    return [
+                        'request' => $evaluated['request'],
+                        'created' => true,
+                        'eligible_count' => $evaluated['eligible_count'],
+                    ];
                 }
 
-                DB::afterCommit(function () use ($task, $eligibleCandidates): void {
-                    DocumentRenewalNotificationService::notifyAvailable($task, $eligibleCandidates);
+                DB::afterCommit(function () use ($task, $v1EligibleManagers): void {
+                    DocumentRenewalNotificationService::notifyAvailable($task, $v1EligibleManagers);
                 });
 
-                return $task;
+                return [
+                    'request' => $task,
+                    'created' => true,
+                    'eligible_count' => $v1EligibleManagers->count(),
+                ];
             });
 
-            return [
-                'request' => $request,
-                'created' => true,
-                'eligible_count' => $eligibleCandidates->count(),
-            ];
+            return $txResult;
         } catch (QueryException $e) {
             $duplicate = UnifiedDeficiencyTask::query()->where('task_key', $taskKey)->first();
             if ($duplicate) {
                 return [
                     'request' => $duplicate,
                     'created' => false,
-                    'eligible_count' => $eligibleCandidates->count(),
+                    'eligible_count' => (int) ($duplicate->metadata['eligible_claimants_count'] ?? 0),
                 ];
             }
 
