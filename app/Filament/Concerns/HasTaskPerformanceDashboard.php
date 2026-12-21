@@ -5,14 +5,23 @@ namespace App\Filament\Concerns;
 use App\Enums\TaskStatus;
 use App\Filament\Resources\TaskAssignments\TaskAssignmentResource;
 use App\Models\Employee;
+use App\Models\Invoice;
 use App\Models\TaskAssignment;
 use App\Models\TaskAssignmentItem;
 use App\Models\TaskAssignmentItemReview;
+use App\Models\UnifiedDeficiencyTask;
+use App\Services\CompanyAuthorizationService;
+use App\Services\CompanyFormService;
 use App\Services\Performance\ServicePerformanceSummaryService;
 use App\Services\Tasks\EmployeePerformanceAccessService;
+use App\Services\Tasks\Renewals\DocumentRenewalAccessService;
+use App\Services\Tasks\Renewals\DocumentRenewalApprovalService;
+use App\Services\Tasks\Renewals\DocumentRenewalClaimService;
+use App\Services\Tasks\Renewals\RenewalDocumentRegistry;
 use App\Services\Tasks\TaskAssignmentItemReviewService;
 use App\Services\Tasks\TaskAssignmentSummaryService;
 use Filament\Notifications\Notification;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
@@ -64,7 +73,33 @@ trait HasTaskPerformanceDashboard
 
     public ?string $escalationReason = null;
 
+    #[Locked]
+    public ?int $activeRenewalRequestId = null;
+
+    public string $renewalFeeMode = Invoice::RENEWAL_FEE_WITH_FEE;
+
+    public ?string $renewalNewExpiryDate = null;
+
+    public ?string $renewalAmount = null;
+
+    public string $renewalPaymentMethod = 'cash';
+
+    public ?string $renewalReferenceNumber = null;
+
+    public ?int $renewalAlreadyPaidTxId = null;
+
+    public ?string $renewalNotes = null;
+
     abstract protected function performanceEmployee(): ?Employee;
+
+    /**
+     * Overridden by MyTasks only so HR employee performance profiles never
+     * expose personal renewal claiming or submission controls.
+     */
+    public function supportsRenewalSelfService(): bool
+    {
+        return false;
+    }
 
     /**
      * Entry-point specific authorization checks.
@@ -124,6 +159,9 @@ trait HasTaskPerformanceDashboard
         abort_unless($taskVisible || $serviceVisible, 403);
 
         $filters = ['month' => $this->month];
+        if ($user !== null && EmployeePerformanceAccessService::isSelf($user, $employee)) {
+            $filters['self_employee_id'] = (int) $employee->id;
+        }
         $row = $taskVisible
             ? TaskAssignmentSummaryService::employeeRow($employee->id, $filters)
             : null;
@@ -369,6 +407,388 @@ trait HasTaskPerformanceDashboard
         $user = auth()->user();
 
         return $user !== null && TaskAssignmentItemReviewService::canExtendDueDate($user, $item);
+    }
+
+    /**
+     * Available shared document renewal requests claimable by the logged-in user in MyTasks.
+     * Kept independent of the month filter so available claims are never hidden.
+     *
+     * @return Collection<int, UnifiedDeficiencyTask>
+     */
+    #[Computed]
+    public function availableRenewalRequests(): Collection
+    {
+        if (! $this->supportsRenewalSelfService()) {
+            return collect();
+        }
+
+        $user = auth()->user();
+        if (! $user) {
+            return collect();
+        }
+
+        return DocumentRenewalAccessService::scopeAvailableForClaimQuery(
+            UnifiedDeficiencyTask::query()->documentRenewals()->with(['company']),
+            $user,
+        )->orderByDesc('id')->get();
+    }
+
+    /** @var array<string, mixed>|null */
+    private ?array $renewalAccessContextCache = null;
+
+    #[Computed]
+    public function activeRenewalRequest(): ?UnifiedDeficiencyTask
+    {
+        if (! $this->activeRenewalRequestId) {
+            return null;
+        }
+
+        $user = auth()->user();
+        if (! $user) {
+            $this->resetRenewalModalState();
+
+            return null;
+        }
+
+        $request = UnifiedDeficiencyTask::query()
+            ->documentRenewals()
+            ->with(['company', 'responsibleEmployee.user'])
+            ->find($this->activeRenewalRequestId);
+
+        if (! $request instanceof UnifiedDeficiencyTask || ! DocumentRenewalAccessService::canViewRequest($user, $request)) {
+            $this->resetRenewalModalState();
+
+            return null;
+        }
+
+        return $request;
+    }
+
+    /**
+     * Request-scoped user renewal visibility context so per-item checks in Blade
+     * (details button and submit button) incur zero extra queries per row.
+     *
+     * @return array{
+     *     user_id: int,
+     *     employee_id: ?int,
+     *     is_active: bool,
+     *     is_saudi_eligible: bool,
+     *     is_super_admin: bool,
+     *     is_owner: bool,
+     *     has_treasury: bool,
+     *     branch_id: ?int,
+     *     managed_companies: array<int, int>,
+     *     authorized_companies: array<int, int>,
+     *     covered_companies: array<int, int>,
+     *     allowed_doc_types: array<string, bool>
+     * }
+     */
+    private function renewalAccessContext(): array
+    {
+        $user = auth()->user();
+        if (! $user) {
+            return [
+                'user_id' => 0,
+                'employee_id' => null,
+                'is_active' => false,
+                'is_saudi_eligible' => false,
+                'is_super_admin' => false,
+                'is_owner' => false,
+                'has_treasury' => false,
+                'branch_id' => null,
+                'managed_companies' => [],
+                'authorized_companies' => [],
+                'covered_companies' => [],
+                'allowed_doc_types' => [],
+            ];
+        }
+
+        if ($this->renewalAccessContextCache !== null && $this->renewalAccessContextCache['user_id'] === (int) $user->id) {
+            return $this->renewalAccessContextCache;
+        }
+
+        $isActive = DocumentRenewalAccessService::isUserActive($user);
+        $employee = $user->employee;
+        $isSaudiEligible = $isActive
+            && $employee instanceof Employee
+            && EmployeePerformanceAccessService::isEligibleSaudiTaskEmployee($employee);
+
+        $isSuperAdmin = $isActive && $user->isSuperAdmin();
+        $isOwner = $isActive && $user->isOwner();
+        $managedCompanies = $isActive ? DocumentRenewalAccessService::v2ResponsibleCompanyIdsForUser($user, fresh: true) : [];
+        $hasTreasury = $isActive && ($isSuperAdmin
+            || app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'update_treasury_transaction'));
+        $authorizedCompanies = ($isOwner || $hasTreasury)
+            ? CompanyFormService::getAuthorizedCompanyIds($user)
+            : [];
+
+        $coveredCompanies = ($isSaudiEligible && $employee)
+            ? DocumentRenewalAccessService::coveredCompanyIdsForManager($employee)
+            : [];
+
+        $allowedDocTypes = [];
+        if ($coveredCompanies !== []) {
+            foreach (RenewalDocumentRegistry::allTypes() as $type) {
+                if (DocumentRenewalAccessService::userHasExplicitRenewalPermission($user, RenewalDocumentRegistry::permissionFor($type))) {
+                    $allowedDocTypes[$type] = true;
+                }
+            }
+        }
+
+        return $this->renewalAccessContextCache = [
+            'user_id' => (int) $user->id,
+            'employee_id' => $employee?->id ? (int) $employee->id : null,
+            'is_active' => $isActive,
+            'is_saudi_eligible' => $isSaudiEligible,
+            'is_super_admin' => $isSuperAdmin,
+            'is_owner' => $isOwner,
+            'has_treasury' => $hasTreasury,
+            'branch_id' => DocumentRenewalAccessService::userRestrictedBranchId($user),
+            'managed_companies' => $managedCompanies,
+            'authorized_companies' => $authorizedCompanies,
+            'covered_companies' => $coveredCompanies,
+            'allowed_doc_types' => $allowedDocTypes,
+        ];
+    }
+
+    public function canViewRenewalItem(TaskAssignmentItem $item): bool
+    {
+        if (! $item->isDocumentRenewal()) {
+            return false;
+        }
+
+        $request = $item->renewalRequest;
+        if (! $request instanceof UnifiedDeficiencyTask) {
+            return false;
+        }
+
+        $ctx = $this->renewalAccessContext();
+        if (! $ctx['is_active']) {
+            return false;
+        }
+
+        if ($ctx['is_super_admin']) {
+            return true;
+        }
+
+        $companyId = (int) $request->company_id;
+        $reqBranch = filled($request->metadata['branch_id'] ?? null)
+            ? (int) $request->metadata['branch_id']
+            : null;
+
+        if ($request->isRenewalV2()) {
+            if (in_array($companyId, $ctx['managed_companies'], true)) {
+                return true;
+            }
+
+            if ($ctx['has_treasury'] && in_array($companyId, $ctx['authorized_companies'], true)) {
+                return ! ($reqBranch !== null && $ctx['branch_id'] !== null && $ctx['branch_id'] !== $reqBranch);
+            }
+
+            return false;
+        }
+
+        if ($ctx['employee_id'] !== null && $ctx['employee_id'] === (int) $request->responsible_employee_id) {
+            return true;
+        }
+
+        if (($ctx['is_owner'] || $ctx['has_treasury']) && in_array($companyId, $ctx['authorized_companies'], true)) {
+            return ! ($reqBranch !== null && $ctx['branch_id'] !== null && $ctx['branch_id'] !== $reqBranch);
+        }
+
+        return false;
+    }
+
+    public function canSubmitRenewalItem(TaskAssignmentItem $item): bool
+    {
+        if (! $this->supportsRenewalSelfService() || ! $item->isDocumentRenewal()) {
+            return false;
+        }
+
+        $request = $item->renewalRequest;
+        if (! $request instanceof UnifiedDeficiencyTask) {
+            return false;
+        }
+
+        if (! in_array($request->status, [
+            UnifiedDeficiencyTask::RENEWAL_STATUS_CLAIMED,
+            UnifiedDeficiencyTask::RENEWAL_STATUS_RETURNED,
+        ], true)) {
+            return false;
+        }
+
+        $ctx = $this->renewalAccessContext();
+        if (! $ctx['is_active'] || ! $ctx['is_saudi_eligible'] || $ctx['employee_id'] !== (int) $request->responsible_employee_id) {
+            return false;
+        }
+
+        $type = (string) ($request->metadata['document_type'] ?? '');
+        if (! RenewalDocumentRegistry::isValidType($type)) {
+            return false;
+        }
+
+        if ($request->isRenewalV2()) {
+            return in_array((int) $request->company_id, $ctx['managed_companies'], true);
+        }
+
+        return isset($ctx['allowed_doc_types'][$type])
+            && in_array((int) $request->company_id, $ctx['covered_companies'], true);
+    }
+
+    public function claimRenewalRequest(int $requestId): void
+    {
+        abort_unless($this->supportsRenewalSelfService(), 403);
+        $user = auth()->user();
+        abort_if($user === null, 403);
+
+        $request = UnifiedDeficiencyTask::query()->documentRenewals()->findOrFail($requestId);
+
+        try {
+            $result = DocumentRenewalClaimService::claim($user, $request);
+        } catch (AuthorizationException|ValidationException $e) {
+            $message = $e instanceof ValidationException
+                ? ($e->validator->errors()->first() ?: __('document_renewals.errors.already_claimed_or_closed'))
+                : ($e->getMessage() ?: __('document_renewals.errors.not_eligible_to_claim'));
+
+            Notification::make()->title($message)->danger()->send();
+            unset($this->availableRenewalRequests, $this->performance, $this->performanceItems);
+
+            return;
+        }
+
+        unset($this->availableRenewalRequests, $this->performance, $this->performanceItems);
+
+        Notification::make()
+            ->title($result['already_claimed_by_user']
+                ? __('document_renewals.actions.claim_already_yours')
+                : __('document_renewals.actions.claim_success'))
+            ->success()
+            ->send();
+    }
+
+    public function openRenewalSubmitModal(int $itemId): void
+    {
+        abort_unless($this->supportsRenewalSelfService(), 403);
+        $user = auth()->user();
+        abort_if($user === null, 403);
+
+        $item = $this->resolveAuthorizedPerformanceItem($itemId);
+        $request = $item->renewalRequest;
+        abort_unless($request instanceof UnifiedDeficiencyTask && DocumentRenewalAccessService::canEditRenewalWork($user, $request), 403);
+
+        $meta = is_array($request->metadata) ? $request->metadata : [];
+        $latest = is_array($meta['latest_submission'] ?? null) ? $meta['latest_submission'] : [];
+
+        $this->activeRenewalRequestId = $request->getKey();
+        $this->renewalFeeMode = (string) ($meta['renewal_fee_mode'] ?? Invoice::RENEWAL_FEE_WITH_FEE);
+        $this->renewalNewExpiryDate = $meta['proposed_new_expiry_date'] ?? null;
+        $this->renewalAmount = isset($latest['amount']) && (float) $latest['amount'] > 0
+            ? number_format((float) $latest['amount'], 2, '.', '')
+            : null;
+        $this->renewalPaymentMethod = (string) ($latest['payment_method'] ?? 'cash');
+        $this->renewalReferenceNumber = $latest['reference_number'] ?? null;
+        $this->renewalAlreadyPaidTxId = filled($latest['already_paid_treasury_transaction_id'] ?? null)
+            ? (int) $latest['already_paid_treasury_transaction_id']
+            : null;
+        $this->renewalNotes = $latest['notes'] ?? null;
+
+        $this->resetValidation();
+        $this->dispatch('open-modal', id: 'renewal-submit-modal');
+    }
+
+    public function submitRenewalForTreasury(): void
+    {
+        abort_unless($this->supportsRenewalSelfService(), 403);
+        $user = auth()->user();
+        abort_if($user === null, 403);
+
+        $request = $this->activeRenewalRequestId
+            ? UnifiedDeficiencyTask::query()->documentRenewals()->find((int) $this->activeRenewalRequestId)
+            : null;
+
+        if (! $request instanceof UnifiedDeficiencyTask || ! DocumentRenewalAccessService::canEditRenewalWork($user, $request)) {
+            $this->resetRenewalModalState();
+            $this->dispatch('close-modal', id: 'renewal-submit-modal');
+            Notification::make()
+                ->title(__('document_renewals.errors.cannot_submit'))
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        try {
+            DocumentRenewalApprovalService::submitForTreasury(
+                user: $user,
+                request: $request,
+                payload: [
+                    'fee_mode' => $this->renewalFeeMode,
+                    'amount' => $this->renewalFeeMode === Invoice::RENEWAL_FEE_NO_FEE ? 0 : ($this->renewalAmount ?? 0),
+                    'new_expiry_date' => (string) ($this->renewalNewExpiryDate ?? ''),
+                    'payment_method' => $this->renewalFeeMode === Invoice::RENEWAL_FEE_WITH_FEE ? $this->renewalPaymentMethod : null,
+                    'reference_number' => $this->renewalFeeMode === Invoice::RENEWAL_FEE_WITH_FEE ? $this->renewalReferenceNumber : null,
+                    'already_paid_treasury_transaction_id' => $request->isRenewalV2() && $this->renewalFeeMode === Invoice::RENEWAL_FEE_WITH_FEE ? $this->renewalAlreadyPaidTxId : null,
+                    'notes' => $this->renewalNotes,
+                ],
+            );
+        } catch (ValidationException $e) {
+            $this->setErrorBag($e->validator->errors());
+
+            return;
+        }
+
+        $this->resetRenewalModalState();
+        $this->dispatch('close-modal', id: 'renewal-submit-modal');
+        Notification::make()->title(__('document_renewals.actions.submit_success'))->success()->send();
+    }
+
+    public function openRenewalDetailsModal(int $itemId): void
+    {
+        $user = auth()->user();
+        abort_if($user === null, 403);
+
+        $item = $this->resolveAuthorizedPerformanceItem($itemId);
+        $request = $item->renewalRequest;
+        if (! $request instanceof UnifiedDeficiencyTask || ! DocumentRenewalAccessService::canViewRequest($user, $request)) {
+            $this->resetRenewalModalState();
+            $this->dispatch('close-modal', id: 'renewal-details-modal');
+            abort(403);
+        }
+
+        $this->activeRenewalRequestId = $request->getKey();
+        $this->dispatch('open-modal', id: 'renewal-details-modal');
+    }
+
+    private function resetRenewalModalState(): void
+    {
+        $this->activeRenewalRequestId = null;
+        $this->renewalFeeMode = Invoice::RENEWAL_FEE_WITH_FEE;
+        $this->renewalNewExpiryDate = null;
+        $this->renewalAmount = null;
+        $this->renewalPaymentMethod = 'cash';
+        $this->renewalReferenceNumber = null;
+        $this->renewalAlreadyPaidTxId = null;
+        $this->renewalNotes = null;
+        unset($this->activeRenewalRequest, $this->availableRenewalRequests, $this->renewalLinkableTransactions, $this->performance, $this->performanceItems);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    #[Computed]
+    public function renewalLinkableTransactions(): array
+    {
+        $user = auth()->user();
+        $request = $this->activeRenewalRequest;
+        if (! $user || ! $request instanceof UnifiedDeficiencyTask || ! $request->isRenewalV2()) {
+            return [];
+        }
+
+        $amount = is_numeric($this->renewalAmount) && (float) $this->renewalAmount > 0
+            ? (float) $this->renewalAmount
+            : null;
+
+        return DocumentRenewalAccessService::linkableTreasuryTransactionOptions($user, $request, $amount);
     }
 
     #[Computed]

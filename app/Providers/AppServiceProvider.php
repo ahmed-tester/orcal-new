@@ -254,7 +254,9 @@ class AppServiceProvider extends ServiceProvider
                 return null;
             }
 
-            if (TreasuryTransactionPolicy::isGloballyHardDenied($ability, $subject)) {
+            if (TreasuryTransactionPolicy::isGloballyHardDenied($ability, $subject)
+                || InvoicePolicy::isGloballyHardDenied($ability, $subject)
+                || TaskAssignmentPolicy::isGloballyHardDenied($ability, $subject)) {
                 return false;
             }
 

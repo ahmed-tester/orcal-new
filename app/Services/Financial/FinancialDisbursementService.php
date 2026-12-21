@@ -636,22 +636,29 @@ class FinancialDisbursementService
         $user = $user ?? auth()->user();
         ServiceFinancialWorkflowService::authorize($transaction, 'confirm_cash_handover', $user);
 
-        if (! empty($document->treasury_transaction_id)) {
-            throw ValidationException::withMessages([
-                'treasury_transaction_id' => __('financial.errors.posting_already_linked'),
-            ]);
-        }
+        return DB::transaction(function () use ($document, $treasury): Model {
+            /** @var class-string<Model> $documentClass */
+            $documentClass = $document::class;
+            $lockedDocument = $documentClass::query()->whereKey($document->getKey())->lockForUpdate()->firstOrFail();
+            $lockedTreasury = TreasuryTransaction::query()->whereKey($treasury->getKey())->lockForUpdate()->firstOrFail();
 
-        FinancialTreasuryService::assertLinkable(
-            $treasury,
-            (int) $document->company_id,
-            FinancialCashDirection::OUTGOING,
-            (float) $document->amount,
-        );
+            if (! empty($lockedDocument->treasury_transaction_id)) {
+                throw ValidationException::withMessages([
+                    'treasury_transaction_id' => __('financial.errors.posting_already_linked'),
+                ]);
+            }
 
-        $document->update(['treasury_transaction_id' => $treasury->id]);
+            FinancialTreasuryService::assertLinkable(
+                $lockedTreasury,
+                (int) $lockedDocument->company_id,
+                FinancialCashDirection::OUTGOING,
+                (float) $lockedDocument->amount,
+            );
 
-        return $document->refresh();
+            $lockedDocument->update(['treasury_transaction_id' => $lockedTreasury->id]);
+
+            return $lockedDocument->refresh();
+        });
     }
 
     public static function newRequestKey(string $scope = 'dsb'): string

@@ -5,9 +5,12 @@ namespace App\Observers;
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\TaskAssignment;
+use App\Models\UnifiedDeficiencyTask;
 use App\Models\User;
+use App\Services\CodeGeneratorService;
 use App\Services\Notifications\NotificationDispatcher;
 use App\Services\Tasks\EmployeePerformanceAccessService;
+use App\Services\Tasks\Renewals\DocumentRenewalClaimService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 
@@ -20,11 +23,30 @@ class TaskAssignmentObserver
     {
         $this->ensureEligibleSaudiEmployee($assignment);
 
+        $renewalContext = DocumentRenewalClaimService::activeAssignmentContext();
+
         if (empty($assignment->transaction_number)) {
-            $assignment->transaction_number = $this->generateTransactionNumber();
+            if ($renewalContext !== null) {
+                $companyId = (int) $renewalContext['company_id'];
+                $companyPrefix = 'ASN-C'.$companyId;
+                $assignment->transaction_number = CodeGeneratorService::generate(
+                    modelClass: TaskAssignment::class,
+                    column: 'transaction_number',
+                    prefix: $companyPrefix,
+                    padLength: 4,
+                    datePart: 'Ymd',
+                    scopeQuery: static fn ($query) => $query->where('transaction_number', 'like', $companyPrefix.'-%'),
+                    ignoreCompany: true,
+                    sequenceFromMaximum: true,
+                );
+            } else {
+                $assignment->transaction_number = $this->generateTransactionNumber();
+            }
         }
 
-        if (empty($assignment->created_by)) {
+        $isSystemAutoAssigned = $renewalContext !== null && ($renewalContext['auto_assigned'] ?? false) === true;
+
+        if (! $isSystemAutoAssigned && empty($assignment->created_by)) {
             $assignment->created_by = Auth::id();
         }
     }
@@ -34,8 +56,31 @@ class TaskAssignmentObserver
      */
     public function updating(TaskAssignment $assignment): void
     {
+        if ($assignment->isDocumentRenewal() && ! TaskAssignment::isRenewalGuardBypassed()) {
+            $protected = ['employee_id', 'assignment_date', 'from_date', 'to_date', 'created_by', 'metadata'];
+            foreach ($protected as $field) {
+                if ($assignment->isDirty($field)) {
+                    throw ValidationException::withMessages([
+                        $field => __('document_renewals.errors.renewal_assignment_protected'),
+                    ]);
+                }
+            }
+        }
+
         if ($assignment->isDirty('employee_id')) {
             $this->ensureEligibleSaudiEmployee($assignment);
+        }
+    }
+
+    /**
+     * Handle the TaskAssignment "deleting" event.
+     */
+    public function deleting(TaskAssignment $assignment): void
+    {
+        if ($assignment->isDocumentRenewal() && ! TaskAssignment::isRenewalGuardBypassed()) {
+            throw ValidationException::withMessages([
+                'assignment' => __('document_renewals.errors.renewal_assignment_protected'),
+            ]);
         }
     }
 
@@ -55,6 +100,10 @@ class TaskAssignmentObserver
      */
     public function created(TaskAssignment $assignment): void
     {
+        if ($this->isVerifiedDocumentRenewalAssignment($assignment)) {
+            return;
+        }
+
         $this->notifyAssignedEmployee($assignment);
     }
 
@@ -63,9 +112,32 @@ class TaskAssignmentObserver
      */
     public function updated(TaskAssignment $assignment): void
     {
+        if ($this->isVerifiedDocumentRenewalAssignment($assignment)) {
+            return;
+        }
+
         if ($assignment->wasChanged('employee_id')) {
             $this->notifyAssignedEmployee($assignment);
         }
+    }
+
+    private function isVerifiedDocumentRenewalAssignment(TaskAssignment $assignment): bool
+    {
+        $context = DocumentRenewalClaimService::activeAssignmentContext();
+        if ($context !== null) {
+            return true;
+        }
+
+        $meta = is_array($assignment->metadata) ? $assignment->metadata : [];
+        $renewalRequestId = (int) ($meta['renewal_request_id'] ?? 0);
+        if (($meta['source'] ?? null) !== 'document_renewal' || $renewalRequestId <= 0) {
+            return false;
+        }
+
+        return UnifiedDeficiencyTask::query()
+            ->whereKey($renewalRequestId)
+            ->where('deficiency_type', UnifiedDeficiencyTask::TYPE_DOCUMENT_RENEWAL)
+            ->exists();
     }
 
     /**

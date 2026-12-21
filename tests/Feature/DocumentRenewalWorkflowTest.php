@@ -37,6 +37,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class DocumentRenewalWorkflowTest extends TestCase
@@ -737,5 +738,77 @@ class DocumentRenewalWorkflowTest extends TestCase
         $this->assertSame(10, $summary['created_count']);
         $hierarchyScanQueries = $queries->filter(fn (string $q) => str_contains($q, '"departments"') && str_contains($q, '"manager_id"') && ! str_contains($q, '"manager_id" = ?'))->count();
         $this->assertSame(1, $hierarchyScanQueries, "Expected full department hierarchy to be loaded once during live scan, got {$hierarchyScanQueries} queries");
+    }
+
+    public function test_sync_layer_one_manager_permissions_preserves_role_inherited_grants_without_mutating_shared_role(): void
+    {
+        $company = $this->createCompany('Role Parity Corp');
+
+        $oldManager = $this->createSaudiEmployee($company, 'Old Role Manager', 'old-role-mgr@test.local');
+        $newManager = $this->createSaudiEmployee($company, 'New Role Manager', 'new-role-mgr@test.local');
+        $bystander = $this->createSaudiEmployee($company, 'Shared Role Bystander', 'bystander-role@test.local');
+
+        $sharedRole = Role::firstOrCreate(['name' => 'renewal_shared_role', 'guard_name' => 'web']);
+        $sharedRole->givePermissionTo('manage_passport_renewals');
+
+        $newManagerRole = Role::firstOrCreate(['name' => 'renewal_new_mgr_role', 'guard_name' => 'web']);
+        $newManagerRole->givePermissionTo('manage_work_permit_renewals');
+
+        $oldManager->user->assignRole($sharedRole);
+        $oldManager->user->givePermissionTo('manage_iqama_renewals');
+        $bystander->user->assignRole($sharedRole);
+        $newManager->user->assignRole($newManagerRole);
+
+        $admin = $this->createThreeLayerAdmin($oldManager, [$company->id]);
+
+        $this->actingAs(User::where('email', 'fixture-superadmin@test.local')->firstOrFail());
+        $admin->update(['manager_id' => $newManager->id]);
+        $replaceResult = DocumentRenewalAccessService::syncLayerOneManagerPermissions(
+            department: $admin,
+            oldManagerId: $oldManager->id,
+            newManagerId: $newManager->id,
+            selectedPermissions: ['manage_health_insurance_renewals'],
+        );
+
+        $this->assertSame(['manage_passport_renewals'], $replaceResult['old_role_inherited']);
+        $this->assertSame(['manage_work_permit_renewals'], $replaceResult['new_role_inherited']);
+        $this->assertSame(['manage_iqama_renewals'], $replaceResult['transferred']);
+        $this->assertSame(['manage_iqama_renewals'], $replaceResult['revoked_from_old']);
+        $this->assertSame(['manage_health_insurance_renewals'], $replaceResult['granted']);
+
+        // Shared roles remain completely untouched
+        $this->assertTrue($sharedRole->fresh()->hasPermissionTo('manage_passport_renewals'));
+        $this->assertTrue($newManagerRole->fresh()->hasPermissionTo('manage_work_permit_renewals'));
+
+        // Old manager lost direct permission only, keeps role-inherited grant; bystander unaffected
+        $oldUserFresh = $oldManager->user->fresh();
+        $this->assertSame([], DocumentRenewalAccessService::directRenewalPermissions($oldUserFresh));
+        $this->assertSame(['manage_passport_renewals'], DocumentRenewalAccessService::roleInheritedRenewalPermissions($oldUserFresh));
+        $this->assertTrue(DocumentRenewalAccessService::userHasExplicitRenewalPermission($oldUserFresh, 'manage_passport_renewals'));
+        $this->assertFalse(DocumentRenewalAccessService::userHasExplicitRenewalPermission($oldUserFresh, 'manage_iqama_renewals'));
+        $this->assertTrue(DocumentRenewalAccessService::userHasExplicitRenewalPermission($bystander->user->fresh(), 'manage_passport_renewals'));
+
+        // New manager received transferred + selected direct grants while keeping role-inherited grant
+        $newUserFresh = $newManager->user->fresh();
+        $newDirect = DocumentRenewalAccessService::directRenewalPermissions($newUserFresh);
+        sort($newDirect);
+        $this->assertSame(['manage_health_insurance_renewals', 'manage_iqama_renewals'], $newDirect);
+        $this->assertSame(['manage_work_permit_renewals'], DocumentRenewalAccessService::roleInheritedRenewalPermissions($newUserFresh));
+
+        // Same-manager sync revoking all direct grants must still leave role-inherited permission intact
+        $revokeDirectResult = DocumentRenewalAccessService::syncLayerOneManagerPermissions(
+            department: $admin,
+            oldManagerId: $newManager->id,
+            newManagerId: $newManager->id,
+            selectedPermissions: [],
+        );
+        auth()->logout();
+
+        $revoked = $revokeDirectResult['revoked_from_old'];
+        sort($revoked);
+        $this->assertSame(['manage_health_insurance_renewals', 'manage_iqama_renewals'], $revoked);
+        $this->assertSame([], DocumentRenewalAccessService::directRenewalPermissions($newManager->user->fresh()));
+        $this->assertSame(['manage_work_permit_renewals'], DocumentRenewalAccessService::roleInheritedRenewalPermissions($newManager->user->fresh()));
+        $this->assertTrue($newManagerRole->fresh()->hasPermissionTo('manage_work_permit_renewals'));
     }
 }

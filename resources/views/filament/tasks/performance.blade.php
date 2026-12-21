@@ -724,6 +724,77 @@
                 </div>
             </div>
 
+            @if($this->supportsRenewalSelfService() && $this->availableRenewalRequests->isNotEmpty())
+                <div class="tp-section">
+                    <div class="tp-section-header">
+                        <div>
+                            <h2 class="tp-section-title">
+                                {{ __('document_renewals.my_tasks.available_heading') }}
+                                <x-filament::badge color="warning">
+                                    {{ $this->availableRenewalRequests->count() }}
+                                </x-filament::badge>
+                            </h2>
+                            <div class="tp-section-subtitle">{{ __('document_renewals.my_tasks.available_subtitle') }}</div>
+                        </div>
+                        @if(\App\Filament\Pages\DocumentRenewals::canAccess())
+                            <x-filament::button
+                                tag="a"
+                                color="gray"
+                                size="sm"
+                                :href="\App\Filament\Pages\DocumentRenewals::getUrl()"
+                                icon="heroicon-o-document-check"
+                            >
+                                {{ __('document_renewals.my_tasks.open_renewals_page') }}
+                            </x-filament::button>
+                        @endif
+                    </div>
+
+                    <div class="tp-table-container">
+                        <table class="tp-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">{{ __('document_renewals.columns.task_code') }}</th>
+                                    <th scope="col">{{ __('document_renewals.columns.company') }}</th>
+                                    <th scope="col">{{ __('document_renewals.columns.document_type') }}</th>
+                                    <th scope="col">{{ __('document_renewals.columns.target') }}</th>
+                                    <th scope="col">{{ __('document_renewals.columns.cycle_expiry') }}</th>
+                                    <th scope="col">{{ __('tasks.performance.columns.review_actions') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($this->availableRenewalRequests as $renewalReq)
+                                    @php
+                                        $reqMeta = is_array($renewalReq->metadata) ? $renewalReq->metadata : [];
+                                        $reqDocType = (string) ($reqMeta['document_type'] ?? '');
+                                        $reqTypeLabel = \App\Services\Tasks\Renewals\RenewalDocumentRegistry::isValidType($reqDocType)
+                                            ? \App\Services\Tasks\Renewals\RenewalDocumentRegistry::label($reqDocType)
+                                            : $reqDocType;
+                                    @endphp
+                                    <tr wire:key="available-renewal-{{ $renewalReq->id }}">
+                                        <td class="tp-num"><strong><bdi>{{ $renewalReq->task_code }}</bdi></strong></td>
+                                        <td>{{ $renewalReq->company?->trade_name ?? '—' }}</td>
+                                        <td><x-filament::badge color="info">{{ $reqTypeLabel }}</x-filament::badge></td>
+                                        <td class="tp-task-name">{{ $reqMeta['source_label'] ?? '—' }}</td>
+                                        <td class="tp-num"><bdi>{{ $reqMeta['cycle_expiry_date'] ?? '—' }}</bdi></td>
+                                        <td>
+                                            <x-filament::button
+                                                size="xs"
+                                                color="warning"
+                                                icon="heroicon-o-hand-raised"
+                                                wire:click="claimRenewalRequest({{ $renewalReq->id }})"
+                                                wire:loading.attr="disabled"
+                                            >
+                                                {{ __('document_renewals.my_tasks.claim_button') }}
+                                            </x-filament::button>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            @endif
+
             @if($data['task_visible'])
                 <div class="tp-section">
                     <div class="tp-section-header">
@@ -935,6 +1006,16 @@
                                         </td>
                                         <td>
                                             <div style="display:flex; flex-wrap:wrap; gap:0.35rem;">
+                                                @if($this->canSubmitRenewalItem($item))
+                                                    <x-filament::button size="xs" color="primary" icon="heroicon-o-paper-airplane" wire:click="openRenewalSubmitModal({{ $item->id }})">
+                                                        {{ $isReturned ? __('document_renewals.my_tasks.resubmit_button') : __('document_renewals.my_tasks.submit_button') }}
+                                                    </x-filament::button>
+                                                @endif
+                                                @if($this->canViewRenewalItem($item))
+                                                    <x-filament::button size="xs" color="gray" icon="heroicon-o-eye" wire:click="openRenewalDetailsModal({{ $item->id }})">
+                                                        {{ __('document_renewals.my_tasks.details_button') }}
+                                                    </x-filament::button>
+                                                @endif
                                                 @if($this->canSubmitItem($item))
                                                     <x-filament::button size="xs" color="primary" wire:click="openSubmitModal({{ $item->id }})">
                                                         {{ $isReturned ? __('tasks.review.actions.resubmit') : __('tasks.review.actions.submit') }}
@@ -1295,6 +1376,100 @@
                     <p style="font-size:0.85rem; color:#64748b;">{{ __('tasks.review.labels.no_history') }}</p>
                 @endforelse
             </div>
+        </x-filament::modal>
+
+        @if($this->supportsRenewalSelfService())
+            <x-filament::modal id="renewal-submit-modal" width="2xl">
+                <x-slot name="heading">{{ __('document_renewals.my_tasks.submit_modal_heading') }}</x-slot>
+                @php $activeReq = $this->activeRenewalRequest; @endphp
+                <div style="display:flex; flex-direction:column; gap:0.9rem;">
+                    @if($activeReq)
+                        <div style="padding:0.75rem 0.9rem; border-radius:0.6rem; border:1px solid #e2e8f0; background:#f8fafc; font-size:0.82rem;">
+                            <strong>{{ $activeReq->task_code }}</strong> — {{ $activeReq->title }}
+                            ({{ __('document_renewals.columns.cycle_expiry') }}: <bdi>{{ $activeReq->metadata['cycle_expiry_date'] ?? '—' }}</bdi>)
+                        </div>
+                        @if(! empty($activeReq->metadata['latest_return_reason']))
+                            <div style="padding:0.75rem; border-radius:0.6rem; background:#fef3c7; color:#92400e; font-size:0.82rem; border:1px solid #fde68a;">
+                                <strong>{{ __('document_renewals.fields.return_reason') }}:</strong> {{ $activeReq->metadata['latest_return_reason'] }}
+                            </div>
+                        @endif
+                    @endif
+
+                    @error('request') <p style="color:#dc2626; font-size:0.78rem; margin:0;">{{ $message }}</p> @enderror
+
+                    <div>
+                        <label class="tp-modal-field-label">{{ __('document_renewals.fields.fee_mode') }}</label>
+                        <select wire:model.live="renewalFeeMode" class="tp-modal-input">
+                            <option value="{{ \App\Models\Invoice::RENEWAL_FEE_WITH_FEE }}">{{ __('document_renewals.fee_modes.with_fee') }}</option>
+                            <option value="{{ \App\Models\Invoice::RENEWAL_FEE_NO_FEE }}">{{ __('document_renewals.fee_modes.no_fee') }}</option>
+                        </select>
+                        @error('fee_mode') <p style="color:#dc2626; font-size:0.75rem; margin-top:0.25rem;">{{ $message }}</p> @enderror
+                    </div>
+
+                    <div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0.75rem;">
+                        <div>
+                            <label class="tp-modal-field-label">{{ __('document_renewals.fields.new_expiry_date') }} <span style="color:#dc2626;">*</span></label>
+                            <input type="date" wire:model="renewalNewExpiryDate" class="tp-modal-input" />
+                            @error('new_expiry_date') <p style="color:#dc2626; font-size:0.75rem; margin-top:0.25rem;">{{ $message }}</p> @enderror
+                        </div>
+
+                        @if($this->renewalFeeMode === \App\Models\Invoice::RENEWAL_FEE_WITH_FEE)
+                            <div>
+                                <label class="tp-modal-field-label">{{ __('document_renewals.fields.amount') }} <span style="color:#dc2626;">*</span></label>
+                                <input type="number" step="0.01" min="0" wire:model.live.debounce.300ms="renewalAmount" class="tp-modal-input" />
+                                @error('amount') <p style="color:#dc2626; font-size:0.75rem; margin-top:0.25rem;">{{ $message }}</p> @enderror
+                            </div>
+
+                            <div>
+                                <label class="tp-modal-field-label">{{ __('document_renewals.fields.payment_method') }}</label>
+                                <select wire:model="renewalPaymentMethod" class="tp-modal-input">
+                                    <option value="cash">{{ __('document_renewals.payment_methods.cash') }}</option>
+                                    <option value="bank_transfer">{{ __('document_renewals.payment_methods.bank_transfer') }}</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="tp-modal-field-label">{{ __('document_renewals.fields.reference_number') }}</label>
+                                <input type="text" wire:model="renewalReferenceNumber" class="tp-modal-input" />
+                            </div>
+
+                            @if(false && $activeReq?->isRenewalV2())
+                                <div style="grid-column:1 / -1;">
+                                    <label class="tp-modal-field-label">{{ __('document_renewals.fields.already_paid_treasury_transaction_id') }}</label>
+                                    <select wire:model="renewalAlreadyPaidTxId" class="tp-modal-input">
+                                        <option value="">{{ __('document_renewals.fields.already_paid_treasury_transaction_placeholder') }}</option>
+                                        @foreach($this->renewalLinkableTransactions as $txId => $txLabel)
+                                            <option value="{{ $txId }}">{{ $txLabel }}</option>
+                                        @endforeach
+                                    </select>
+                                    @error('treasury_transaction_id') <p style="color:#dc2626; font-size:0.75rem; margin-top:0.25rem;">{{ $message }}</p> @enderror
+                                </div>
+                            @endif
+                        @endif
+                    </div>
+
+                    <div>
+                        <label class="tp-modal-field-label">{{ __('document_renewals.fields.notes') }}</label>
+                        <textarea wire:model="renewalNotes" rows="2" class="tp-modal-input"></textarea>
+                    </div>
+
+                    <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+                        <x-filament::button color="gray" x-on:click="$dispatch('close-modal', { id: 'renewal-submit-modal' })">
+                            {{ __('document_renewals.my_tasks.cancel') }}
+                        </x-filament::button>
+                        <x-filament::button color="primary" wire:click="submitRenewalForTreasury" wire:loading.attr="disabled">
+                            {{ __('document_renewals.actions.submit_treasury') }}
+                        </x-filament::button>
+                    </div>
+                </div>
+            </x-filament::modal>
+        @endif
+
+        <x-filament::modal id="renewal-details-modal" width="2xl">
+            <x-slot name="heading">{{ __('document_renewals.details.modal_heading') }}</x-slot>
+            @if($this->activeRenewalRequest)
+                @include('filament.modals.document-renewal-details', ['record' => $this->activeRenewalRequest])
+            @endif
         </x-filament::modal>
     @endif
 </x-filament-panels::page>

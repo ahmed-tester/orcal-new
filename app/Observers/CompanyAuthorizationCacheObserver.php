@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Authorization\AuthorizationRequestCache;
 use App\Services\CompanyAuthorizationService;
 use App\Services\Layer3CompanySupervisionService;
+use App\Services\Tasks\Renewals\DocumentRenewalRequestService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Permission;
@@ -18,11 +19,39 @@ class CompanyAuthorizationCacheObserver
     public function saved(Model $model): void
     {
         $this->invalidateForModel($model, deleted: false);
+        $this->scheduleRenewalReevaluationForModel($model, deleted: false);
     }
 
     public function deleted(Model $model): void
     {
         $this->invalidateForModel($model, deleted: true);
+        $this->scheduleRenewalReevaluationForModel($model, deleted: true);
+    }
+
+    protected function scheduleRenewalReevaluationForModel(Model $model, bool $deleted): void
+    {
+        if ($model instanceof Owner) {
+            $companyIds = array_values(array_unique(array_filter([
+                (int) $model->getOriginal('company_id'),
+                (int) $model->company_id,
+            ])));
+
+            if ($companyIds !== []) {
+                DocumentRenewalRequestService::scheduleReevaluationAfterCommit($companyIds);
+            }
+
+            return;
+        }
+
+        if ($model instanceof User && ($deleted || $model->wasChanged(['status', 'user_type']))) {
+            DocumentRenewalRequestService::scheduleReevaluationAfterCommit();
+
+            return;
+        }
+
+        if ($model instanceof EmployeeDetail && ($deleted || $model->wasRecentlyCreated || $model->wasChanged(['nationality', 'employee_id']))) {
+            DocumentRenewalRequestService::scheduleReevaluationAfterCommit();
+        }
     }
 
     protected function invalidateForModel(Model $model, bool $deleted): void

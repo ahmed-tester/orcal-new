@@ -9,7 +9,26 @@ use App\Policies\Concerns\AuthorizesCompanyManagement;
 class InvoicePolicy
 {
     use AuthorizesCompanyManagement;
-    use HasSuperAdminBypass;
+
+    public static function isGloballyHardDenied(string $ability, mixed $subject): bool
+    {
+        return $subject instanceof Invoice
+            && $subject->isRenewalExpense()
+            && in_array($ability, ['update', 'delete'], true);
+    }
+
+    public function before(User $user, string $ability, mixed $record = null): ?bool
+    {
+        if (self::isGloballyHardDenied($ability, $record)) {
+            return false;
+        }
+
+        if ($user->isSuperAdmin()) {
+            return true;
+        }
+
+        return null;
+    }
 
     public function viewAny(User $user): bool
     {

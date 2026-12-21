@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class TaskAssignmentSummaryService
 {
@@ -63,7 +64,12 @@ class TaskAssignmentSummaryService
 
         if (! $user->isSuperAdmin()) {
             $authorizedCompanyIds = CompanyFormService::getAuthorizedCompanyIds($user);
-            if ($authorizedCompanyIds === []) {
+            $selfEmployeeId = (int) ($filters['self_employee_id'] ?? 0);
+            $isSelfLookup = $selfEmployeeId > 0
+                && $user->employee !== null
+                && (int) $user->employee->id === $selfEmployeeId;
+
+            if ($authorizedCompanyIds === [] && ! $isSelfLookup) {
                 return $query->whereRaw('1 = 0');
             }
 
@@ -72,8 +78,10 @@ class TaskAssignmentSummaryService
                     $cq->orWhere('task_assignments.employee_id', $user->employee->id);
                 }
 
-                $cq->orWhereHas('employee', fn (Builder $e) => $e->whereIn('employees.company_id', $authorizedCompanyIds))
-                    ->orWhereHas('items', fn (Builder $i) => $i->whereIn('task_assignment_items.company_id', $authorizedCompanyIds));
+                if ($authorizedCompanyIds !== []) {
+                    $cq->orWhereHas('employee', fn (Builder $e) => $e->whereIn('employees.company_id', $authorizedCompanyIds))
+                        ->orWhereHas('items', fn (Builder $i) => $i->whereIn('task_assignment_items.company_id', $authorizedCompanyIds));
+                }
             });
         }
 
@@ -130,7 +138,12 @@ class TaskAssignmentSummaryService
         $user = auth()->user();
         if ($user && ! $user->isSuperAdmin()) {
             $authorizedCompanyIds = CompanyFormService::getAuthorizedCompanyIds($user);
-            if ($authorizedCompanyIds === []) {
+            $selfEmployeeId = (int) ($filters['self_employee_id'] ?? 0);
+            $isSelfLookup = $selfEmployeeId > 0
+                && $user->employee !== null
+                && (int) $user->employee->id === $selfEmployeeId;
+
+            if ($authorizedCompanyIds === [] && ! $isSelfLookup) {
                 return $query->whereRaw('1 = 0');
             }
 
@@ -139,11 +152,13 @@ class TaskAssignmentSummaryService
                     $cq->orWhereHas('taskAssignment', fn (Builder $a) => $a->where('task_assignments.employee_id', $user->employee->id));
                 }
 
-                $cq->orWhereIn('task_assignment_items.company_id', $authorizedCompanyIds)
-                    ->orWhere(function (Builder $fallback) use ($authorizedCompanyIds): void {
-                        $fallback->whereNull('task_assignment_items.company_id')
-                            ->whereHas('taskAssignment.employee', fn (Builder $e) => $e->whereIn('employees.company_id', $authorizedCompanyIds));
-                    });
+                if ($authorizedCompanyIds !== []) {
+                    $cq->orWhereIn('task_assignment_items.company_id', $authorizedCompanyIds)
+                        ->orWhere(function (Builder $fallback) use ($authorizedCompanyIds): void {
+                            $fallback->whereNull('task_assignment_items.company_id')
+                                ->whereHas('taskAssignment.employee', fn (Builder $e) => $e->whereIn('employees.company_id', $authorizedCompanyIds));
+                        });
+                }
             });
         }
 
@@ -224,29 +239,45 @@ class TaskAssignmentSummaryService
 
         if (! $user->isSuperAdmin()) {
             $authorizedCompanyIds = CompanyFormService::getAuthorizedCompanyIds($user);
-            if ($authorizedCompanyIds === []) {
+            $selfEmployeeId = (int) ($filters['self_employee_id'] ?? 0);
+            $isSelfLookup = $selfEmployeeId > 0
+                && $user->employee !== null
+                && (int) $user->employee->id === $selfEmployeeId;
+
+            if ($authorizedCompanyIds === [] && ! $isSelfLookup) {
                 return $query->whereRaw('1 = 0');
             }
 
             if ($user->branch_id && ! $user->canAccessAllBranches() && ! $user->isOwner()) {
                 $managedIds = app(CompanyAuthorizationService::class)->managedCompanyIds($user);
-                if ($managedIds !== []) {
-                    $query->where(fn (Builder $bq) => $bq->whereIn('employees.company_id', $managedIds)
-                        ->orWhere('employees.branch_id', (int) $user->branch_id));
-                } else {
-                    $query->where('employees.branch_id', (int) $user->branch_id);
-                }
+                $query->where(function (Builder $bq) use ($managedIds, $user, $isSelfLookup, $selfEmployeeId): void {
+                    if ($isSelfLookup) {
+                        $bq->orWhere('employees.id', $selfEmployeeId);
+                    }
+                    if ($managedIds !== []) {
+                        $bq->orWhereIn('employees.company_id', $managedIds)
+                            ->orWhere('employees.branch_id', (int) $user->branch_id);
+                    } else {
+                        $bq->orWhere('employees.branch_id', (int) $user->branch_id);
+                    }
+                });
             }
 
-            $query->where(function (Builder $cq) use ($authorizedCompanyIds): void {
-                $cq->whereIn('employees.company_id', $authorizedCompanyIds)
-                    ->orWhereExists(function ($sub) use ($authorizedCompanyIds): void {
-                        $sub->selectRaw('1')
-                            ->from('task_assignment_items')
-                            ->join('task_assignments', 'task_assignments.id', '=', 'task_assignment_items.task_assignment_id')
-                            ->whereColumn('task_assignments.employee_id', 'employees.id')
-                            ->whereIn('task_assignment_items.company_id', $authorizedCompanyIds);
-                    });
+            $query->where(function (Builder $cq) use ($authorizedCompanyIds, $isSelfLookup, $selfEmployeeId): void {
+                if ($isSelfLookup) {
+                    $cq->orWhere('employees.id', $selfEmployeeId);
+                }
+
+                if ($authorizedCompanyIds !== []) {
+                    $cq->orWhereIn('employees.company_id', $authorizedCompanyIds)
+                        ->orWhereExists(function ($sub) use ($authorizedCompanyIds): void {
+                            $sub->selectRaw('1')
+                                ->from('task_assignment_items')
+                                ->join('task_assignments', 'task_assignments.id', '=', 'task_assignment_items.task_assignment_id')
+                                ->whereColumn('task_assignments.employee_id', 'employees.id')
+                                ->whereIn('task_assignment_items.company_id', $authorizedCompanyIds);
+                        });
+                }
             });
         }
 
@@ -349,9 +380,14 @@ class TaskAssignmentSummaryService
      */
     public static function employeeItems(int $employeeId, array $filters = []): Collection
     {
+        $relations = ['task', 'taskAssignment', 'reviews.submitter', 'reviews.decider'];
+        if (Schema::hasColumn('task_assignment_items', 'renewal_request_id') && Schema::hasTable('unified_deficiency_tasks')) {
+            $relations[] = 'renewalRequest.company';
+        }
+
         return self::items($filters)
             ->whereHas('taskAssignment', fn (Builder $query) => $query->where('employee_id', $employeeId))
-            ->with(['task', 'taskAssignment', 'reviews.submitter', 'reviews.decider'])
+            ->with($relations)
             ->orderByRaw('COALESCE(due_date, completed_at) IS NULL')
             ->orderByRaw('COALESCE(due_date, completed_at)')
             ->orderBy('id')
