@@ -14,7 +14,10 @@ use App\Models\UnifiedDeficiencyTask;
 use App\Models\User;
 use App\Services\Financial\FinancialTreasuryService;
 use App\Services\Operations\OperationsAuditService;
-use Carbon\Carbon;
+use App\Services\Tasks\Renewals\Approval\RenewalApprovalSupport;
+use App\Services\Tasks\Renewals\Approval\RenewalCorrectionService;
+use App\Services\Tasks\Renewals\Approval\RenewalPaymentService;
+use App\Services\Tasks\Renewals\Approval\RenewalSubmissionService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -40,275 +43,7 @@ class DocumentRenewalApprovalService
      */
     public static function submitForTreasury(User $user, UnifiedDeficiencyTask $request, array $payload): UnifiedDeficiencyTask
     {
-        $feeMode = (string) ($payload['fee_mode'] ?? '');
-        if (! in_array($feeMode, [Invoice::RENEWAL_FEE_WITH_FEE, Invoice::RENEWAL_FEE_NO_FEE], true)) {
-            throw ValidationException::withMessages([
-                'fee_mode' => __('document_renewals.errors.invalid_fee_mode'),
-            ]);
-        }
-
-        $rawNewExpiry = trim((string) ($payload['new_expiry_date'] ?? ''));
-        if ($rawNewExpiry === '') {
-            throw ValidationException::withMessages([
-                'new_expiry_date' => __('document_renewals.errors.new_expiry_required'),
-            ]);
-        }
-
-        try {
-            $newExpiryDate = Carbon::parse($rawNewExpiry)->toDateString();
-        } catch (\Throwable) {
-            throw ValidationException::withMessages([
-                'new_expiry_date' => __('document_renewals.errors.invalid_new_expiry'),
-            ]);
-        }
-
-        $amount = round((float) ($payload['amount'] ?? 0), 2);
-        $alreadyPaidTxId = filled($payload['already_paid_treasury_transaction_id'] ?? null)
-            ? (int) $payload['already_paid_treasury_transaction_id']
-            : null;
-
-        if ($feeMode === Invoice::RENEWAL_FEE_NO_FEE) {
-            if ($amount !== 0.0 || $alreadyPaidTxId !== null) {
-                throw ValidationException::withMessages([
-                    'amount' => __('document_renewals.errors.no_fee_must_be_zero'),
-                ]);
-            }
-        } else {
-            if ($amount <= 0) {
-                throw ValidationException::withMessages([
-                    'amount' => __('document_renewals.errors.positive_fee_required'),
-                ]);
-            }
-        }
-
-        return DB::transaction(function () use ($user, $request, $feeMode, $amount, $newExpiryDate, $alreadyPaidTxId, $payload): UnifiedDeficiencyTask {
-            // Fixed lock order: Request -> Invoice -> TaskAssignmentItem
-            $locked = UnifiedDeficiencyTask::query()
-                ->lockForUpdate()
-                ->findOrFail($request->getKey());
-
-            if (! DocumentRenewalAccessService::canEditRenewalWork($user, $locked)) {
-                throw new AuthorizationException(__('document_renewals.errors.cannot_submit'));
-            }
-
-            $documentType = (string) ($locked->metadata['document_type'] ?? '');
-            $cycleExpiry = (string) ($locked->metadata['cycle_expiry_date'] ?? '');
-
-            if ($newExpiryDate <= $cycleExpiry) {
-                throw ValidationException::withMessages([
-                    'new_expiry_date' => __('document_renewals.errors.new_expiry_must_be_after_cycle'),
-                ]);
-            }
-
-            $source = $locked->taskable;
-            if (! $source) {
-                throw ValidationException::withMessages([
-                    'request' => __('document_renewals.errors.source_missing'),
-                ]);
-            }
-
-            if (! RenewalDocumentRegistry::isSourceActiveForCompany($documentType, $source, (int) $locked->company_id)) {
-                throw ValidationException::withMessages([
-                    'request' => __('document_renewals.errors.source_company_or_status_changed'),
-                ]);
-            }
-
-            if (RenewalDocumentRegistry::extractExpiryDate($documentType, $source) !== $cycleExpiry) {
-                throw ValidationException::withMessages([
-                    'request' => __('document_renewals.errors.source_expiry_changed'),
-                ]);
-            }
-
-            $invoiceId = (int) ($locked->metadata['invoice_id'] ?? 0);
-            $invoice = Invoice::query()->lockForUpdate()->findOrFail($invoiceId);
-
-            if (! $invoice->isRenewalExpense() || (int) ($invoice->metadata['renewal_request_id'] ?? 0) !== (int) $locked->id) {
-                throw ValidationException::withMessages([
-                    'invoice' => __('document_renewals.errors.invalid_linked_invoice'),
-                ]);
-            }
-
-            if ($feeMode === Invoice::RENEWAL_FEE_NO_FEE && ((float) $invoice->paid_amount > 0 || $invoice->hasFinancialImpact())) {
-                throw ValidationException::withMessages([
-                    'fee_mode' => __('document_renewals.errors.no_fee_conflicts_with_payment'),
-                ]);
-            }
-
-            $item = TaskAssignmentItem::query()
-                ->where('renewal_request_id', $locked->id)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            $nextVersion = ((int) ($locked->metadata['submission_version'] ?? 0)) + 1;
-            $now = now();
-
-            // V2 only: release any previously reserved treasury transaction and reserve the selected one
-            // under row lock so no concurrent renewal or other financial workflow can double-link it.
-            // V1 requests keep legacy behavior (checked at approval time only).
-            if ($locked->isRenewalV2()) {
-                $previousReservedTxId = filled($locked->metadata['reserved_treasury_transaction_id'] ?? null)
-                    ? (int) $locked->metadata['reserved_treasury_transaction_id']
-                    : null;
-                if ($previousReservedTxId !== null && $previousReservedTxId !== $alreadyPaidTxId) {
-                    self::releaseTreasuryReservationById($previousReservedTxId, (int) $locked->id);
-                }
-
-                if ($alreadyPaidTxId !== null) {
-                    $reservedTx = TreasuryTransaction::query()->lockForUpdate()->findOrFail($alreadyPaidTxId);
-                    FinancialTreasuryService::assertLinkable(
-                        transaction: $reservedTx,
-                        companyId: (int) $locked->company_id,
-                        direction: FinancialCashDirection::OUTGOING,
-                        amount: $amount,
-                        excludeRenewalRequestId: (int) $locked->id,
-                    );
-                    $txMeta = is_array($reservedTx->metadata) ? $reservedTx->metadata : [];
-                    $txMeta['reserved_by_renewal_request_id'] = (int) $locked->id;
-                    $txMeta['reserved_by_renewal_version'] = $nextVersion;
-                    $txMeta['reserved_at'] = $now->toIso8601String();
-                    $reservedTx->update(['metadata' => $txMeta]);
-                }
-            }
-
-            $submissionData = [
-                'version' => $nextVersion,
-                'fee_mode' => $feeMode,
-                'amount' => $amount,
-                'new_expiry_date' => $newExpiryDate,
-                'payment_method' => $feeMode === Invoice::RENEWAL_FEE_WITH_FEE ? ($payload['payment_method'] ?? 'cash') : null,
-                'reference_number' => $feeMode === Invoice::RENEWAL_FEE_WITH_FEE ? ($payload['reference_number'] ?? null) : null,
-                'proof_path' => $feeMode === Invoice::RENEWAL_FEE_WITH_FEE ? ($payload['proof_path'] ?? null) : null,
-                'document_attachment' => $payload['document_attachment'] ?? null,
-                'notes' => filled($payload['notes'] ?? null) ? trim((string) $payload['notes']) : null,
-                'already_paid_treasury_transaction_id' => $alreadyPaidTxId,
-                'submitted_by_user_id' => $user->id,
-                'submitted_at' => $now->toIso8601String(),
-            ];
-
-            $fingerprint = self::computeFingerprint(
-                requestId: (int) $locked->id,
-                version: $nextVersion,
-                feeMode: $feeMode,
-                amount: $amount,
-                newExpiryDate: $newExpiryDate,
-                alreadyPaidTxId: $alreadyPaidTxId,
-            );
-            $submissionData['fingerprint'] = $fingerprint;
-
-            // Update invoice items cleanly (single renewal fee line when with_fee, cleared when no_fee)
-            $invoice->items()->delete();
-            if ($feeMode === Invoice::RENEWAL_FEE_WITH_FEE) {
-                $invoice->items()->create([
-                    'item_name' => __('document_renewals.invoice.fee_line_item', [
-                        'type' => RenewalDocumentRegistry::label($documentType),
-                    ]),
-                    'quantity' => 1,
-                    'unit_price' => $amount,
-                    'subtotal' => $amount,
-                    'tax_rate' => 0,
-                    'tax_amount' => 0,
-                    'total_amount' => $amount,
-                ]);
-            }
-
-            $invoiceMeta = is_array($invoice->metadata) ? $invoice->metadata : [];
-            $invoiceMeta['renewal_fee_mode'] = $feeMode;
-            $invoiceMeta['renewal_workflow_status'] = 'pending_treasury';
-            $invoiceMeta['submission_version'] = $nextVersion;
-            $invoiceMeta['submission_fingerprint'] = $fingerprint;
-            $invoiceMeta['payment_method'] = $submissionData['payment_method'];
-            $invoiceMeta['reference_number'] = $submissionData['reference_number'];
-            $invoiceMeta['proof_path'] = $submissionData['proof_path'];
-
-            $invoice->update([
-                'total_amount' => $amount,
-                'paid_amount' => 0.00,
-                'remaining_amount' => $amount,
-                'notes' => $submissionData['notes'] ?? $invoice->notes,
-                'metadata' => $invoiceMeta,
-            ]);
-
-            // Create TaskAssignmentItemReview attempt
-            $attempt = ((int) TaskAssignmentItemReview::query()
-                ->where('task_assignment_item_id', $item->id)
-                ->max('attempt_number')) + 1;
-
-            $review = TaskAssignmentItemReview::query()->create([
-                'task_assignment_item_id' => $item->id,
-                'attempt_number' => $attempt,
-                'submitted_by' => $user->id,
-                'submitted_at' => $now,
-                'submission_note' => $submissionData['notes'],
-                'decision' => TaskAssignmentItemReview::DECISION_PENDING,
-            ]);
-
-            TaskAssignmentItem::withoutReviewGuard(function () use ($item, $now, $submissionData): void {
-                $item->update([
-                    'status' => TaskStatus::PENDING_REVIEW,
-                    'submitted_at' => $now,
-                    'latest_submission_note' => $submissionData['notes'],
-                ]);
-            });
-
-            $meta = is_array($locked->metadata) ? $locked->metadata : [];
-            $history = is_array($meta['submission_history'] ?? null) ? $meta['submission_history'] : [];
-            $history[] = array_merge($submissionData, ['review_id' => $review->id, 'status' => 'pending_treasury']);
-
-            $meta['submission_version'] = $nextVersion;
-            $meta['submission_fingerprint'] = $fingerprint;
-            $meta['renewal_fee_mode'] = $feeMode;
-            $meta['proposed_new_expiry_date'] = $newExpiryDate;
-            $meta['submitted_by_user_id'] = $user->id;
-            $meta['submitted_at'] = $now->toIso8601String();
-            $meta['latest_review_id'] = $review->id;
-            $meta['latest_submission'] = $submissionData;
-            $meta['submission_history'] = $history;
-            if ($locked->isRenewalV2() && $alreadyPaidTxId !== null) {
-                $meta['reserved_treasury_transaction_id'] = $alreadyPaidTxId;
-            } else {
-                unset($meta['reserved_treasury_transaction_id']);
-            }
-            unset(
-                $meta['treasury_approved_at'],
-                $meta['treasury_approved_by_user_id'],
-                $meta['treasury_approved_version'],
-                $meta['treasury_note'],
-                $meta['assignee_department_id'],
-                $meta['manager_root_department_id'],
-                $meta['manager_path_ids'],
-                $meta['manager_user_id'],
-                $meta['manager_employee_id'],
-                $meta['manager_blocker_reason'],
-            );
-
-            $locked->update([
-                'status' => UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_TREASURY,
-                'metadata' => $meta,
-            ]);
-
-            OperationsAuditService::record(
-                companyId: (int) $locked->company_id,
-                transactionId: null,
-                actionType: 'document_renewal_submitted_to_treasury',
-                oldStatus: $request->status,
-                newStatus: UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_TREASURY,
-                payload: [
-                    'renewal_request_id' => $locked->id,
-                    'invoice_id' => $invoice->id,
-                    'version' => $nextVersion,
-                    'fee_mode' => $feeMode,
-                    'amount' => $amount,
-                    'proposed_new_expiry_date' => $newExpiryDate,
-                ],
-                userId: $user->id,
-            );
-
-            DB::afterCommit(function () use ($locked, $user): void {
-                self::notifyTreasuryReviewers($locked, $user);
-            });
-
-            return $locked->fresh();
-        }, 3);
+        return RenewalSubmissionService::submitForTreasury($user, $request, $payload);
     }
 
     /**
@@ -322,149 +57,7 @@ class DocumentRenewalApprovalService
         string $reason,
         int $expectedVersion,
     ): UnifiedDeficiencyTask {
-        $cleanReason = trim($reason);
-        if ($cleanReason === '') {
-            throw ValidationException::withMessages([
-                'reason' => __('document_renewals.errors.return_reason_required'),
-            ]);
-        }
-
-        return DB::transaction(function () use ($reviewer, $request, $cleanReason, $expectedVersion): UnifiedDeficiencyTask {
-            $locked = UnifiedDeficiencyTask::query()
-                ->lockForUpdate()
-                ->findOrFail($request->getKey());
-
-            $oldStatus = (string) $locked->status;
-            $returnedStage = 'treasury';
-
-            if ($locked->isRenewalV2() && $oldStatus === UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_MANAGER) {
-                if (! DocumentRenewalAccessService::canApproveManager($reviewer, $locked, currentRead: true)) {
-                    throw new AuthorizationException(__('document_renewals.errors.cannot_review_manager'));
-                }
-                $returnedStage = 'manager';
-            } else {
-                if (! DocumentRenewalAccessService::canApproveTreasury($reviewer, $locked)) {
-                    throw new AuthorizationException(__('document_renewals.errors.cannot_review_treasury'));
-                }
-            }
-
-            $currentVersion = (int) ($locked->metadata['submission_version'] ?? 0);
-            if ($currentVersion !== $expectedVersion) {
-                throw ValidationException::withMessages([
-                    'version' => __('document_renewals.errors.stale_submission_version'),
-                ]);
-            }
-
-            $invoice = Invoice::query()->lockForUpdate()->findOrFail((int) ($locked->metadata['invoice_id'] ?? 0));
-            $item = TaskAssignmentItem::query()
-                ->where('renewal_request_id', $locked->id)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            $review = TaskAssignmentItemReview::query()
-                ->where('task_assignment_item_id', $item->id)
-                ->where('decision', TaskAssignmentItemReview::DECISION_PENDING)
-                ->orderByDesc('attempt_number')
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            // Release any reserved previous payment on V2 requests so it can be reselected or used elsewhere
-            if ($locked->isRenewalV2()) {
-                self::releaseTreasuryReservation($locked);
-            }
-
-            $now = now();
-
-            $review->update([
-                'decision' => TaskAssignmentItemReview::DECISION_RETURNED,
-                'decided_by' => $reviewer->id,
-                'decided_at' => $now,
-                'return_category' => TaskAssignmentItemReview::RETURN_EXECUTION_DEFECT,
-                'decision_reason' => $cleanReason,
-            ]);
-
-            TaskAssignmentItem::withoutReviewGuard(function () use ($item, $cleanReason): void {
-                $item->update([
-                    'status' => TaskStatus::RETURNED_FOR_REVISION,
-                    'latest_return_reason' => $cleanReason,
-                    'returned_count' => (int) $item->returned_count + 1,
-                    'defect_return_count' => (int) $item->defect_return_count + 1,
-                ]);
-            });
-
-            $invoiceMeta = is_array($invoice->metadata) ? $invoice->metadata : [];
-            $invoiceMeta['renewal_workflow_status'] = 'returned';
-            $invoiceMeta['latest_return_reason'] = $cleanReason;
-            unset($invoiceMeta['treasury_approved_at'], $invoiceMeta['treasury_approved_by_user_id']);
-            $invoice->update(['metadata' => $invoiceMeta]);
-
-            $meta = is_array($locked->metadata) ? $locked->metadata : [];
-            $history = is_array($meta['submission_history'] ?? null) ? $meta['submission_history'] : [];
-            if ($history !== []) {
-                $lastIdx = count($history) - 1;
-                $history[$lastIdx]['status'] = 'returned';
-                $history[$lastIdx]['returned_by_stage'] = $returnedStage;
-                $history[$lastIdx]['return_reason'] = $cleanReason;
-                $history[$lastIdx]['decided_by_user_id'] = $reviewer->id;
-                $history[$lastIdx]['decided_at'] = $now->toIso8601String();
-            }
-            $meta['submission_history'] = $history;
-            $meta['latest_return_reason'] = $cleanReason;
-            $meta['latest_return_stage'] = $returnedStage;
-            unset(
-                $meta['reserved_treasury_transaction_id'],
-                $meta['treasury_approved_at'],
-                $meta['treasury_approved_by_user_id'],
-                $meta['treasury_approved_version'],
-                $meta['treasury_note'],
-                $meta['assignee_department_id'],
-                $meta['manager_root_department_id'],
-                $meta['manager_path_ids'],
-                $meta['manager_user_id'],
-                $meta['manager_employee_id'],
-                $meta['manager_blocker_reason'],
-            );
-
-            $locked->update([
-                'status' => UnifiedDeficiencyTask::RENEWAL_STATUS_RETURNED,
-                'metadata' => $meta,
-            ]);
-
-            OperationsAuditService::record(
-                companyId: (int) $locked->company_id,
-                transactionId: null,
-                actionType: $returnedStage === 'manager' ? 'document_renewal_returned_by_manager' : 'document_renewal_returned',
-                oldStatus: $oldStatus,
-                newStatus: UnifiedDeficiencyTask::RENEWAL_STATUS_RETURNED,
-                payload: [
-                    'renewal_request_id' => $locked->id,
-                    'version' => $currentVersion,
-                    'stage' => $returnedStage,
-                    'reason' => $cleanReason,
-                ],
-                userId: $reviewer->id,
-            );
-
-            DB::afterCommit(function () use ($locked, $cleanReason, $returnedStage): void {
-                $bodyKey = $returnedStage === 'manager'
-                    ? 'document_renewals.notifications.returned_by_manager_body'
-                    : 'document_renewals.notifications.returned_body';
-
-                self::notifyAssigneeResult(
-                    $locked,
-                    'document_renewal_returned',
-                    __('document_renewals.notifications.returned_title'),
-                    __($bodyKey, [
-                        'title' => $locked->title,
-                        'reason' => $cleanReason,
-                    ]),
-                    'heroicon-o-arrow-uturn-left',
-                    'warning',
-                );
-            });
-
-            return $locked->fresh();
-        }, 3);
+        return RenewalCorrectionService::returnForCorrection($reviewer, $request, $reason, $expectedVersion);
     }
 
     /**
@@ -821,33 +414,7 @@ class DocumentRenewalApprovalService
      */
     public static function releaseTreasuryReservation(UnifiedDeficiencyTask $request): void
     {
-        $reservedTxId = filled($request->metadata['reserved_treasury_transaction_id'] ?? null)
-            ? (int) $request->metadata['reserved_treasury_transaction_id']
-            : null;
-
-        if ($reservedTxId !== null) {
-            self::releaseTreasuryReservationById($reservedTxId, (int) $request->id);
-        }
-    }
-
-    private static function releaseTreasuryReservationById(int $treasuryTransactionId, int $requestId): void
-    {
-        $tx = TreasuryTransaction::query()->lockForUpdate()->find($treasuryTransactionId);
-        if (! $tx instanceof TreasuryTransaction) {
-            return;
-        }
-
-        $txMeta = is_array($tx->metadata) ? $tx->metadata : [];
-        if ((int) ($txMeta['reserved_by_renewal_request_id'] ?? 0) !== $requestId) {
-            return;
-        }
-
-        unset(
-            $txMeta['reserved_by_renewal_request_id'],
-            $txMeta['reserved_by_renewal_version'],
-            $txMeta['reserved_at'],
-        );
-        $tx->update(['metadata' => $txMeta]);
+        RenewalPaymentService::releaseTreasuryReservation($request);
     }
 
     /**
@@ -1136,14 +703,14 @@ class DocumentRenewalApprovalService
         string $newExpiryDate,
         ?int $alreadyPaidTxId,
     ): string {
-        return hash('sha256', implode('|', [
-            $requestId,
-            $version,
-            $feeMode,
-            number_format($amount, 2, '.', ''),
-            $newExpiryDate,
-            (string) ($alreadyPaidTxId ?? 'none'),
-        ]));
+        return RenewalApprovalSupport::computeFingerprint(
+            requestId: $requestId,
+            version: $version,
+            feeMode: $feeMode,
+            amount: $amount,
+            newExpiryDate: $newExpiryDate,
+            alreadyPaidTxId: $alreadyPaidTxId,
+        );
     }
 
     private static function lockSourceModel(UnifiedDeficiencyTask $request): ?Model
@@ -1181,11 +748,6 @@ class DocumentRenewalApprovalService
         $field = $def['expiry_field'];
         $source->{$field} = $newExpiryDate;
         $source->save();
-    }
-
-    private static function notifyTreasuryReviewers(UnifiedDeficiencyTask $request, User $submitter): void
-    {
-        DocumentRenewalNotificationService::notifyPendingTreasury($request, $submitter);
     }
 
     private static function notifyAssigneeResult(
