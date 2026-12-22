@@ -48,6 +48,14 @@ class TargetedNotificationEligibilityService
         $expectedVersion = isset($context['submission_version']) ? (int) $context['submission_version'] : null;
         $currentVersion = (int) ($record->metadata['submission_version'] ?? 0);
 
+        if (in_array($event, ['available', 'unassignable'], true)
+            && isset($context['workflow_version'])
+            && (int) $context['workflow_version'] !== $record->renewalWorkflowVersion()) {
+            $denialReason = 'renewal_workflow_changed';
+
+            return false;
+        }
+
         if ($event === 'available') {
             if (! DocumentRenewalAccessService::canClaim($user, $record)) {
                 $denialReason = 'renewal_claim_not_eligible';
