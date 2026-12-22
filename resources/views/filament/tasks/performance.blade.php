@@ -1433,7 +1433,7 @@
                                 <input type="text" wire:model="renewalReferenceNumber" class="tp-modal-input" />
                             </div>
 
-                            @if($activeReq?->isRenewalV2())
+                            @if(false && $activeReq?->isRenewalV2())
                                 <div style="grid-column:1 / -1;">
                                     <label class="tp-modal-field-label">{{ __('document_renewals.fields.already_paid_treasury_transaction_id') }}</label>
                                     <select wire:model="renewalAlreadyPaidTxId" class="tp-modal-input">

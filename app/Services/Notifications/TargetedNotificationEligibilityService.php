@@ -48,6 +48,14 @@ class TargetedNotificationEligibilityService
         $expectedVersion = isset($context['submission_version']) ? (int) $context['submission_version'] : null;
         $currentVersion = (int) ($record->metadata['submission_version'] ?? 0);
 
+        if (in_array($event, ['available', 'unassignable'], true)
+            && isset($context['workflow_version'])
+            && (int) $context['workflow_version'] !== $record->renewalWorkflowVersion()) {
+            $denialReason = 'renewal_workflow_changed';
+
+            return false;
+        }
+
         if ($event === 'available') {
             if (! DocumentRenewalAccessService::canClaim($user, $record)) {
                 $denialReason = 'renewal_claim_not_eligible';
@@ -164,7 +172,7 @@ class TargetedNotificationEligibilityService
             return true;
         }
 
-        if (in_array($event, ['returned', 'approved'], true)) {
+        if (in_array($event, ['returned', 'approved', 'treasury_reviewed'], true)) {
             if (! DocumentRenewalAccessService::isUserActive($user)) {
                 $denialReason = 'recipient_inactive';
 
@@ -177,9 +185,11 @@ class TargetedNotificationEligibilityService
                 return false;
             }
 
-            $expectedStatus = $event === 'returned'
-                ? UnifiedDeficiencyTask::RENEWAL_STATUS_RETURNED
-                : UnifiedDeficiencyTask::RENEWAL_STATUS_COMPLETED;
+            $expectedStatus = match ($event) {
+                'returned' => UnifiedDeficiencyTask::RENEWAL_STATUS_RETURNED,
+                'treasury_reviewed' => UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_MANAGER,
+                default => UnifiedDeficiencyTask::RENEWAL_STATUS_COMPLETED,
+            };
 
             if ($record->status !== $expectedStatus) {
                 $denialReason = 'renewal_stage_changed';
