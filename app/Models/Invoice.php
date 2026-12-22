@@ -2,9 +2,10 @@
 
 namespace App\Models;
 
-
-use App\Traits\HasHijriDates;
 use App\Enums\PaymentStatus;
+use App\Services\CodeGeneratorService;
+use App\Services\CompanyFormService;
+use App\Traits\HasHijriDates;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -107,20 +108,24 @@ class Invoice extends Model
     {
         static::creating(function (Invoice $invoice) {
             if (blank($invoice->invoice_number)) {
-                $invoice->invoice_number = \App\Services\CodeGeneratorService::generate(
+                $effectiveCompanyId = $invoice->company_id ?: CompanyFormService::getDefaultCompanyId();
+                $reservedNumbers = static::deletedInvoiceNumbersForCompany($effectiveCompanyId ? (int) $effectiveCompanyId : null);
+
+                $invoice->invoice_number = CodeGeneratorService::generate(
                     modelClass: static::class,
                     column: 'invoice_number',
                     prefix: 'INV',
                     companyId: $invoice->company_id,
                     padLength: 4,
                     datePart: 'Ymd',
+                    reservedCodes: $reservedNumbers,
                 );
             }
         });
 
         static::saving(function (Invoice $invoice) {
-            $invoice->total_amount = (float)($invoice->total_amount ?? 0);
-            $invoice->paid_amount = (float)($invoice->paid_amount ?? 0);
+            $invoice->total_amount = (float) ($invoice->total_amount ?? 0);
+            $invoice->paid_amount = (float) ($invoice->paid_amount ?? 0);
             $invoice->remaining_amount = max(0, $invoice->total_amount - $invoice->paid_amount);
             if ($invoice->paid_amount >= $invoice->total_amount && $invoice->total_amount > 0) {
                 $invoice->payment_status = PaymentStatus::PAID;
@@ -244,5 +249,43 @@ class Invoice extends Model
         $meta = $this->metadata ?? [];
 
         return ! empty($meta['reversed_at']) || ! empty($meta['handover_id']) || ! empty($meta['treasury_transaction_id']);
+    }
+
+    /**
+     * Collect invoice numbers retired by obsolete V1 cleanup audit logs so sequential
+     * invoice numbers are never reused after hard deletion.
+     *
+     * @return array<int, string>
+     */
+    private static function deletedInvoiceNumbersForCompany(?int $companyId): array
+    {
+        return UnifiedAuditLog::query()
+            ->where('action_type', 'document_renewal_obsolete_v1_deleted')
+            ->when(
+                $companyId !== null && $companyId > 0,
+                fn ($query) => $query->where('company_id', $companyId),
+            )
+            ->get(['payload'])
+            ->map(function (UnifiedAuditLog $log) use ($companyId): ?string {
+                $payload = $log->payload;
+                if (! is_array($payload) || empty($payload['invoice_number'])) {
+                    return null;
+                }
+
+                $payloadCompanyId = isset($payload['company_id']) ? (int) $payload['company_id'] : null;
+                if ($companyId !== null && $companyId > 0 && $payloadCompanyId !== $companyId) {
+                    return null;
+                }
+
+                if (($companyId === null || $companyId <= 0) && $payloadCompanyId !== null && $payloadCompanyId > 0) {
+                    return null;
+                }
+
+                return (string) $payload['invoice_number'];
+            })
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
     }
 }

@@ -2,15 +2,8 @@
 
 namespace App\Services\Tasks\Renewals;
 
-use App\Enums\PaymentStatus;
 use App\Models\EmployeeDetail;
-use App\Models\FinancialDisbursement;
 use App\Models\Invoice;
-use App\Models\ServiceTransaction;
-use App\Models\TaskAssignment;
-use App\Models\TaskAssignmentItem;
-use App\Models\TreasuryTransaction;
-use App\Models\UnifiedAuditLog;
 use App\Models\UnifiedDeficiencyTask;
 use App\Services\Operations\OperationsAuditService;
 use Illuminate\Support\Facades\DB;
@@ -19,33 +12,28 @@ use Throwable;
 
 class DocumentRenewalMigrationService
 {
-    private const REQUEST_DRAFT_KEYS = [
-        'workflow_version', 'document_type', 'cycle_expiry_date', 'document_number', 'source_label',
-        'branch_id', 'settings_snapshot', 'unassignable', 'eligible_claimants_count', 'submission_version',
-        'submission_history', 'invoice_id', 'hijri_dates',
-    ];
-
-    private const INVOICE_DRAFT_KEYS = [
-        'document_purpose', 'workflow_version', 'renewal_request_id', 'document_type', 'cycle_expiry_date',
-        'renewal_workflow_status', 'renewal_fee_mode', 'hijri_dates',
-    ];
-
     public static function isEnabled(): bool
     {
         return (bool) config('document_renewals.enabled', false) && RenewalDocumentRegistry::isV2WorkflowEnabled();
     }
 
     /** @param list<string> $codes */
-    public static function run(array $codes, bool $apply, callable $report): array
+    public static function run(array $codes, bool $apply, callable $report, bool $diagnose = false): array
     {
+        if ($apply && $diagnose) {
+            throw new \InvalidArgumentException('Source diagnostics are read-only.');
+        }
         $summary = ['checked' => 0, 'eligible' => 0, 'migrated' => 0, 'skipped' => 0, 'failed' => 0];
+        if ($diagnose) {
+            $summary['source_conflicts_by_reason'] = [];
+        }
         $found = [];
         $query = UnifiedDeficiencyTask::query()->documentRenewals();
         if ($codes !== []) {
             $query->whereIn('task_code', $codes);
         }
 
-        $query->chunkById(100, function ($requests) use ($codes, $apply, $report, &$summary, &$found): void {
+        $query->chunkById(100, function ($requests) use ($codes, $apply, $report, $diagnose, &$summary, &$found): void {
             foreach ($requests as $request) {
                 if ($codes !== []) {
                     $found[$request->task_code] = true;
@@ -53,6 +41,11 @@ class DocumentRenewalMigrationService
                 $summary['checked']++;
                 try {
                     $result = $apply ? self::migrate((int) $request->id) : self::inspect($request);
+                    if ($diagnose && ($result['reason'] ?? null) === 'source_conflict') {
+                        $result['diagnosis'] = self::diagnoseSourceConflict($request);
+                        $cause = $result['diagnosis']['cause'];
+                        $summary['source_conflicts_by_reason'][$cause] = ($summary['source_conflicts_by_reason'][$cause] ?? 0) + 1;
+                    }
                     if ($result['outcome'] === 'skipped') {
                         $summary['skipped']++;
                     } else {
@@ -98,6 +91,53 @@ class DocumentRenewalMigrationService
         }
 
         return self::previewOutcome(DocumentRenewalAccessService::eligibleClaimantsForCompany((int) $request->company_id)->count());
+    }
+
+    /** Explain the existing source guard without changing its decision or persisting anything. */
+    private static function diagnoseSourceConflict(UnifiedDeficiencyTask $request): array
+    {
+        $type = (string) ($request->metadata['document_type'] ?? '');
+        $details = [
+            'cause' => 'source_binding_invalid',
+            'document_type' => $type,
+            'source_id' => $request->taskable_id,
+            'request_company_id' => $request->company_id,
+            'source_company_id' => null,
+            'request_expiry' => $request->metadata['cycle_expiry_date'] ?? null,
+            'current_expiry' => null,
+        ];
+
+        if (! RenewalDocumentRegistry::isValidType($type)
+            || $request->taskable_type !== RenewalDocumentRegistry::definition($type)['source_class']
+            || (int) $request->taskable_id <= 0) {
+            return $details;
+        }
+
+        $source = $request->taskable;
+        if (! $source) {
+            $details['cause'] = 'source_missing';
+
+            return $details;
+        }
+
+        $details['current_expiry'] = RenewalDocumentRegistry::extractExpiryDate($type, $source);
+        $details['source_company_id'] = RenewalDocumentRegistry::extractSourceCompanyId($type, $source);
+
+        if (! RenewalDocumentRegistry::isSourceActiveForCompany($type, $source, (int) $request->company_id)) {
+            $details['cause'] = match (true) {
+                $details['source_company_id'] === null || $details['source_company_id'] <= 0 => 'source_company_or_employee_unavailable',
+                $details['source_company_id'] !== (int) $request->company_id => 'source_company_changed',
+                default => 'source_inactive',
+            };
+        } elseif ($details['current_expiry'] === null) {
+            $details['cause'] = 'source_expiry_missing_or_invalid';
+        } elseif ($details['current_expiry'] !== (string) $details['request_expiry']) {
+            $details['cause'] = 'source_expiry_changed';
+        } else {
+            $details['cause'] = 'source_state_changed_during_diagnosis';
+        }
+
+        return $details;
     }
 
     private static function migrate(int $id): array
@@ -174,98 +214,23 @@ class DocumentRenewalMigrationService
         if ($reason !== null) {
             return $reason;
         }
-        if (TaskAssignmentItem::query()->where('renewal_request_id', $request->id)->exists()
-            || TaskAssignment::query()->whereIn('metadata->renewal_request_id', [$request->id, (string) $request->id])->exists()) {
-            return 'existing_assignment';
-        }
-        if (UnifiedAuditLog::query()->where('action_type', 'like', 'document_renewal_%')
-            ->where(function ($query) use ($request): void {
-                $query->whereIn('payload->renewal_request_id', [$request->id, (string) $request->id])
-                    ->orWhere(fn ($audit) => $audit->where('auditable_type', $request->getMorphClass())->where('auditable_id', $request->id));
-            })->exists()) {
-            return 'previous_renewal_audit';
-        }
 
-        return null;
+        return DocumentRenewalPristineGuard::requestHistoryBlocker($request);
     }
 
     private static function requestStateBlocker(UnifiedDeficiencyTask $request): ?string
     {
-        $meta = $request->metadata ?? [];
-        if (! $request->isDocumentRenewal() || ! self::legacyVersion($meta)) {
-            return 'not_v1';
-        }
-        $type = (string) ($meta['document_type'] ?? '');
-        if (! RenewalDocumentRegistry::isValidType($type)) {
-            return 'invalid_document_type';
-        }
-        if ($request->taskable_type !== RenewalDocumentRegistry::definition($type)['source_class'] || (int) $request->taskable_id <= 0) {
-            return 'source_conflict';
-        }
-        if ($request->status !== UnifiedDeficiencyTask::RENEWAL_STATUS_AVAILABLE
-            || $request->responsible_employee_id !== null || $request->assigned_by_user_id !== null
-            || $request->due_date !== null || $request->resolved_at !== null || $request->resolved_by_user_id !== null
-            || filled($request->resolution_notes) || $request->service_transaction_id !== null
-            || ! in_array($meta['submission_version'] ?? 0, [0, '0'], true)
-            || ! empty($meta['submission_history']) || self::hasUnknownEvidence($meta, self::REQUEST_DRAFT_KEYS)) {
-            return 'request_not_pristine';
+        $bindingReason = DocumentRenewalPristineGuard::requestSourceBindingBlocker($request);
+        if ($bindingReason !== null) {
+            return $bindingReason === 'source_binding_invalid' ? 'source_conflict' : $bindingReason;
         }
 
-        return null;
+        return DocumentRenewalPristineGuard::requestPristineStateBlocker($request);
     }
 
     private static function invoiceBlocker(UnifiedDeficiencyTask $request, ?Invoice $invoice): ?string
     {
-        if (! $invoice || ! $invoice->isRenewalExpense()) {
-            return 'missing_or_invalid_invoice';
-        }
-        $meta = $invoice->metadata ?? [];
-        if (! self::legacyVersion($meta) || (int) ($meta['renewal_request_id'] ?? 0) !== (int) $request->id
-            || (int) $invoice->company_id !== (int) $request->company_id
-            || ($meta['document_type'] ?? null) !== ($request->metadata['document_type'] ?? null)
-            || ($meta['cycle_expiry_date'] ?? null) !== ($request->metadata['cycle_expiry_date'] ?? null)
-            || Invoice::query()->whereIn('metadata->renewal_request_id', [$request->id, (string) $request->id])->whereKeyNot($invoice->id)->exists()
-            || UnifiedDeficiencyTask::query()->whereIn('metadata->invoice_id', [$invoice->id, (string) $invoice->id])->whereKeyNot($request->id)->exists()) {
-            return 'invoice_link_conflict';
-        }
-        if (($meta['renewal_workflow_status'] ?? 'draft') !== 'draft' || filled($meta['renewal_fee_mode'] ?? null)
-            || $invoice->payment_status !== PaymentStatus::UNPAID || $invoice->is_paid_by_applicant
-            || $invoice->total_amount !== '0.00' || $invoice->paid_amount !== '0.00' || $invoice->remaining_amount !== '0.00'
-            || self::hasUnknownEvidence($meta, self::INVOICE_DRAFT_KEYS) || $invoice->items()->exists()
-            || $invoice->hasFinancialImpact() || self::hasTreasuryEvidence($request, $invoice)) {
-            return 'invoice_not_pristine';
-        }
-
-        return null;
-    }
-
-    private static function hasTreasuryEvidence(UnifiedDeficiencyTask $request, Invoice $invoice): bool
-    {
-        return TreasuryTransaction::query()->where(function ($query) use ($request, $invoice): void {
-            $requestIds = [$request->id, (string) $request->id];
-            $query->whereIn('metadata->renewal_request_id', $requestIds)
-                ->orWhereIn('metadata->reserved_by_renewal_request_id', $requestIds)
-                ->orWhereIn('metadata->linked_renewal_request_id', $requestIds)
-                ->orWhereIn('metadata->invoice_id', [$invoice->id, (string) $invoice->id]);
-        })->exists() || FinancialDisbursement::query()->where('source_type', 'invoice')->where('source_id', $invoice->id)->exists()
-            || ServiceTransaction::query()->whereIn('metadata->auto_invoice_id', [$invoice->id, (string) $invoice->id])->exists();
-    }
-
-    /** Unknown nonempty metadata is conservatively deferred for manual review. */
-    private static function hasUnknownEvidence(array $meta, array $allowed): bool
-    {
-        foreach (array_diff_key($meta, array_flip($allowed)) as $value) {
-            if ($value !== null && $value !== '' && $value !== []) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static function legacyVersion(array $meta): bool
-    {
-        return in_array($meta['workflow_version'] ?? null, [null, 1, '1'], true);
+        return DocumentRenewalPristineGuard::invoiceBlocker($request, $invoice);
     }
 
     private static function skipped(string $reason): array

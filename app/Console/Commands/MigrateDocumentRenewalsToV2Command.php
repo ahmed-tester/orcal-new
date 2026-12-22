@@ -9,6 +9,7 @@ class MigrateDocumentRenewalsToV2Command extends Command
 {
     protected $signature = 'documents:migrate-to-v2
                             {--dry-run : Preview without writes (default)}
+                            {--diagnose : Explain source conflicts in preview mode only}
                             {--apply : Explicitly migrate eligible requests}
                             {--request=* : Restrict to exact request codes}';
 
@@ -17,8 +18,9 @@ class MigrateDocumentRenewalsToV2Command extends Command
     public function handle(): int
     {
         $apply = (bool) $this->option('apply');
+        $diagnose = (bool) $this->option('diagnose');
         $codes = array_values(array_unique((array) $this->option('request')));
-        if (($apply && $this->option('dry-run')) || array_filter($codes, fn ($code) => ! is_string($code) || ! preg_match('/^TSK-C\d+-\d+$/D', $code))) {
+        if (($apply && ($this->option('dry-run') || $diagnose)) || array_filter($codes, fn ($code) => ! is_string($code) || ! preg_match('/^TSK-C\d+-\d+$/D', $code))) {
             $this->error('Invalid or conflicting options. Provide exact request codes.');
 
             return self::INVALID;
@@ -31,8 +33,12 @@ class MigrateDocumentRenewalsToV2Command extends Command
 
         $this->info($apply ? '[APPLY]' : '[DRY-RUN] No writes or notifications.');
         $summary = DocumentRenewalMigrationService::run($codes, $apply, function (string $code, array $result): void {
-            $this->line($code.' | '.$result['outcome'].' | '.($result['reason'] ?? 'eligible: '.$result['eligible_count']));
-        });
+            $line = $code.' | '.$result['outcome'].' | '.($result['reason'] ?? 'eligible: '.$result['eligible_count']);
+            if (isset($result['diagnosis'])) {
+                $line .= ' | '.json_encode($result['diagnosis'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+            }
+            $this->line($line);
+        }, diagnose: $diagnose);
         foreach ($summary['missing'] as $code) {
             $this->warn('Request not found: '.$code);
         }
