@@ -3,26 +3,21 @@
 namespace App\Services\Tasks\Renewals;
 
 use App\Enums\GeneralStatus;
-use App\Enums\TreasuryTransactionType;
-use App\Models\Company;
 use App\Models\Department;
 use App\Models\Employee;
-use App\Models\EmployeeDetail;
-use App\Models\TreasuryTransaction;
 use App\Models\UnifiedDeficiencyTask;
 use App\Models\User;
 use App\Services\CompanyAuthorizationService;
 use App\Services\CompanyFormService;
-use App\Services\Departments\DepartmentHierarchyService;
-use App\Services\Financial\FinancialTreasuryService;
 use App\Services\Layer3CompanySupervisionService;
 use App\Services\Tasks\Renewals\Access\RenewalActionPolicyService;
 use App\Services\Tasks\Renewals\Access\RenewalClaimantResolver;
 use App\Services\Tasks\Renewals\Access\RenewalDepartmentScopeService;
 use App\Services\Tasks\Renewals\Access\RenewalLegacyPermissionService;
+use App\Services\Tasks\Renewals\Access\RenewalManagerResolver;
+use App\Services\Tasks\Renewals\Access\RenewalTreasuryAccessService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 
 class DocumentRenewalAccessService
 {
@@ -251,30 +246,7 @@ class DocumentRenewalAccessService
 
     public static function canApproveManager(User $user, UnifiedDeficiencyTask $request, bool $currentRead = false): bool
     {
-        if (
-            ! $request->isDocumentRenewal()
-            || ! $request->isRenewalV2()
-            || $request->status !== UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_MANAGER
-        ) {
-            return false;
-        }
-
-        if (! RenewalDepartmentScopeService::isUserActive($user)) {
-            return false;
-        }
-
-        $employee = $user->employee;
-        if (! $employee instanceof Employee) {
-            return false;
-        }
-
-        $route = self::resolveV2ManagerRoute($request, $currentRead);
-        if (! $route['ok'] || ! $route['manager_user'] instanceof User || ! $route['manager_employee'] instanceof Employee) {
-            return false;
-        }
-
-        return (int) $route['manager_user']->id === (int) $user->id
-            && (int) $route['manager_employee']->id === (int) $employee->id;
+        return RenewalManagerResolver::canApproveManager($user, $request, $currentRead);
     }
 
     /**
@@ -294,199 +266,7 @@ class DocumentRenewalAccessService
      */
     public static function resolveV2ManagerRoute(UnifiedDeficiencyTask $request, bool $currentRead = false): array
     {
-        $fail = static fn (string $error, array $pathIds = []): array => [
-            'ok' => false,
-            'error' => $error,
-            'assignee_department' => null,
-            'root_department' => null,
-            'manager_employee' => null,
-            'manager_user' => null,
-            'path_ids' => $pathIds,
-        ];
-
-        $assigneeId = (int) ($request->responsible_employee_id ?? 0);
-        if ($assigneeId <= 0) {
-            return $fail('assignee_missing');
-        }
-
-        // 1. Read assignee employee (with sharedLock when $currentRead is true)
-        $assigneeQuery = Employee::query();
-        if ($currentRead) {
-            $assigneeQuery->sharedLock();
-        }
-        $assignee = $assigneeQuery->find($assigneeId);
-
-        if (! $assignee instanceof Employee || $assignee->trashed()) {
-            return $fail('assignee_missing');
-        }
-
-        $departmentId = (int) ($assignee->department_id ?? 0);
-        if ($departmentId <= 0) {
-            return $fail('assignee_department_missing');
-        }
-
-        $recordedAssigneeDeptId = filled($request->metadata['assignee_department_id'] ?? null)
-            ? (int) $request->metadata['assignee_department_id']
-            : null;
-        if ($recordedAssigneeDeptId !== null && $recordedAssigneeDeptId !== $departmentId) {
-            return $fail('assignee_department_changed');
-        }
-
-        // 2. Walk the entire department chain (L3 -> L2 -> L1) with sharedLock on every layer
-        // and on company_department pivots so no unlocked eager-load or secondary query is used.
-        $pathIds = [];
-        $seen = [];
-        $chainDepts = [];
-        $currentDeptId = $departmentId;
-
-        while ($currentDeptId > 0) {
-            if (isset($seen[$currentDeptId])) {
-                return $fail('department_cycle_detected', $pathIds);
-            }
-            $seen[$currentDeptId] = true;
-            $pathIds[] = $currentDeptId;
-
-            if (count($pathIds) > DepartmentHierarchyService::MAX_DEPTH) {
-                return $fail('department_depth_exceeded', $pathIds);
-            }
-
-            $deptQ = Department::query();
-            if ($currentRead) {
-                $deptQ->sharedLock();
-            }
-            $dept = $deptQ->find($currentDeptId, ['id', 'parent_id', 'manager_id', 'company_id', 'is_global', 'status', 'deleted_at']);
-            if (! $dept instanceof Department) {
-                return $fail(count($pathIds) === 1 ? 'assignee_department_missing' : 'department_parent_missing', $pathIds);
-            }
-
-            if (! RenewalDepartmentScopeService::isDepartmentActive($dept)) {
-                return $fail(count($pathIds) === 1 ? 'assignee_department_missing' : 'department_chain_invalid', $pathIds);
-            }
-
-            $chainDepts[(int) $dept->id] = $dept;
-
-            if ($dept->parent_id === null) {
-                break;
-            }
-
-            $currentDeptId = (int) $dept->parent_id;
-        }
-
-        if ($chainDepts === []) {
-            return $fail('assignee_department_missing');
-        }
-
-        // Lock company_department pivot rows for all departments in the chain
-        $chainIdsSorted = array_keys($chainDepts);
-        sort($chainIdsSorted);
-        $pivotQ = DB::table('company_department')
-            ->whereIn('department_id', $chainIdsSorted)
-            ->orderBy('department_id')
-            ->orderBy('company_id');
-        if ($currentRead) {
-            $pivotQ->sharedLock();
-        }
-        $pivotRows = $pivotQ->get(['department_id', 'company_id']);
-
-        $companiesByDeptId = [];
-        foreach ($pivotRows as $row) {
-            $companyModel = new Company;
-            $companyModel->id = (int) $row->company_id;
-            $companiesByDeptId[(int) $row->department_id][] = $companyModel;
-        }
-        foreach ($chainDepts as $id => $dept) {
-            $dept->setRelation('companies', collect($companiesByDeptId[$id] ?? []));
-        }
-
-        $department = $chainDepts[$departmentId];
-        $rootId = end($pathIds);
-        $root = $chainDepts[$rootId];
-
-        $supervision = app(Layer3CompanySupervisionService::class);
-        if ($currentRead) {
-            $supervision->invalidateCache();
-        }
-
-        $chain = $supervision->validateDepartmentChain(
-            department: $department,
-            fresh: false,
-            alreadyReloaded: true,
-            departmentsById: collect($chainDepts),
-        );
-        if (! $chain['ok']) {
-            return $fail('department_chain_invalid', $pathIds);
-        }
-
-        if (! in_array((int) $request->company_id, $chain['company_ids'], true)) {
-            return $fail('department_does_not_cover_company', $pathIds);
-        }
-
-        if (! $root->is_global || $root->company_id !== null || $root->companies->isNotEmpty()) {
-            return $fail('root_not_group_administration', $pathIds);
-        }
-
-        if (! $root->manager_id) {
-            return $fail('root_manager_missing', $pathIds);
-        }
-
-        $recordedRootId = filled($request->metadata['manager_root_department_id'] ?? null)
-            ? (int) $request->metadata['manager_root_department_id']
-            : null;
-        if ($recordedRootId !== null && $recordedRootId !== (int) $root->id) {
-            return $fail('manager_route_changed', $pathIds);
-        }
-
-        // 3. Read manager employee, employee_details, and user under sharedLock (no unlocked eager-load)
-        $managerEmpQuery = Employee::query();
-        if ($currentRead) {
-            $managerEmpQuery->sharedLock();
-        }
-        $managerEmployee = $managerEmpQuery->find((int) $root->manager_id);
-
-        if (! $managerEmployee instanceof Employee || $managerEmployee->trashed()) {
-            return $fail('root_manager_invalid', $pathIds);
-        }
-
-        $managerDetailQuery = EmployeeDetail::query()->where('employee_id', $managerEmployee->id);
-        if ($currentRead) {
-            $managerDetailQuery->sharedLock();
-        }
-        $managerDetail = $managerDetailQuery->first(['id', 'employee_id', 'nationality']);
-        $managerEmployee->setRelation('details', $managerDetail);
-
-        $managerUserQuery = User::query();
-        if ($currentRead) {
-            $managerUserQuery->sharedLock();
-        }
-        $managerUser = $managerEmployee->user_id ? $managerUserQuery->find((int) $managerEmployee->user_id) : null;
-
-        if (! $managerUser instanceof User || ! RenewalDepartmentScopeService::isUserActive($managerUser)) {
-            return $fail('root_manager_user_inactive', $pathIds);
-        }
-
-        $managerEmployee->setRelation('user', $managerUser);
-
-        if (! RenewalDepartmentScopeService::isEmployeeEligibleForRenewalTask($managerUser, $managerEmployee)) {
-            return $fail('root_manager_ineligible', $pathIds);
-        }
-
-        if (
-            (int) $managerEmployee->id === (int) $assignee->id
-            || (int) $managerUser->id === (int) ($assignee->user_id ?? 0)
-            || (int) $managerUser->id === (int) ($request->metadata['submitted_by_user_id'] ?? 0)
-        ) {
-            return $fail('manager_is_assignee_self_approval', $pathIds);
-        }
-
-        return [
-            'ok' => true,
-            'error' => null,
-            'assignee_department' => $department,
-            'root_department' => $root,
-            'manager_employee' => $managerEmployee,
-            'manager_user' => $managerUser,
-            'path_ids' => $pathIds,
-        ];
+        return RenewalManagerResolver::resolveV2ManagerRoute($request, $currentRead);
     }
 
     /**
@@ -498,66 +278,7 @@ class DocumentRenewalAccessService
      */
     public static function v2ManagedDepartmentCompanyMapForManager(Employee $employee): array
     {
-        $user = $employee->user;
-        if (! $user instanceof User
-            || ! RenewalDepartmentScopeService::isUserActive($user)
-            || ! RenewalDepartmentScopeService::isEmployeeEligibleForRenewalTask($user, $employee)) {
-            return [];
-        }
-
-        $allDepartments = Department::query()
-            ->with('companies:id')
-            ->get(['id', 'parent_id', 'manager_id', 'company_id', 'is_global', 'status', 'deleted_at']);
-
-        $roots = $allDepartments->filter(
-            fn (Department $d): bool => $d->parent_id === null
-                && ! $d->trashed()
-                && RenewalDepartmentScopeService::isDepartmentActive($d)
-                && (int) ($d->manager_id ?? 0) === (int) $employee->id
-                && (bool) $d->is_global
-                && $d->company_id === null
-                && $d->companies->isEmpty()
-        );
-
-        if ($roots->isEmpty()) {
-            return [];
-        }
-
-        $departmentsById = $allDepartments->keyBy('id');
-        $childrenByParent = $allDepartments->groupBy('parent_id');
-        $supervision = app(Layer3CompanySupervisionService::class);
-        $map = [];
-
-        foreach ($roots as $root) {
-            $rootId = (int) $root->id;
-            foreach ($childrenByParent->get($rootId, collect()) as $layer2) {
-                if ($layer2->trashed() || ! RenewalDepartmentScopeService::isDepartmentActive($layer2)) {
-                    continue;
-                }
-
-                foreach ($childrenByParent->get((int) $layer2->id, collect()) as $layer3) {
-                    if ($layer3->trashed() || ! RenewalDepartmentScopeService::isDepartmentActive($layer3)) {
-                        continue;
-                    }
-
-                    $chain = $supervision->validateDepartmentChain(
-                        department: $layer3,
-                        fresh: false,
-                        alreadyReloaded: true,
-                        departmentsById: $departmentsById,
-                    );
-
-                    if ($chain['ok'] && $chain['company_ids'] !== []) {
-                        $map[(int) $layer3->id] = [
-                            'root_id' => $rootId,
-                            'company_ids' => $chain['company_ids'],
-                        ];
-                    }
-                }
-            }
-        }
-
-        return $map;
+        return RenewalManagerResolver::v2ManagedDepartmentCompanyMapForManager($employee);
     }
 
     /**
@@ -571,99 +292,12 @@ class DocumentRenewalAccessService
         UnifiedDeficiencyTask $request,
         ?float $amount = null,
     ): array {
-        if (! $request->isDocumentRenewal() || ! $request->isRenewalV2() || ! RenewalDepartmentScopeService::isUserActive($user)) {
-            return [];
-        }
-
-        $companyId = (int) $request->company_id;
-        if (! in_array($companyId, CompanyFormService::getAuthorizedCompanyIds($user), true)
-            && ! RenewalDepartmentScopeService::isActiveOwnerOrLayer3Supervisor($user, $companyId, fresh: true)) {
-            return [];
-        }
-
-        $query = TreasuryTransaction::query()
-            ->where('company_id', $companyId)
-            ->where('transaction_type', TreasuryTransactionType::OUTGOING->value)
-            ->orderByDesc('id')
-            ->limit(100);
-
-        if ($amount !== null && $amount > 0) {
-            $rounded = round($amount, 2);
-            $query->whereBetween('amount', [$rounded - 0.009, $rounded + 0.009]);
-        }
-
-        $transactions = $query->get();
-        if ($transactions->isEmpty()) {
-            return [];
-        }
-
-        $linkedIds = FinancialTreasuryService::linkedTransactionIds(
-            transactions: $transactions,
-            companyId: $companyId,
-            excludeRenewalRequestId: (int) $request->id,
-        );
-
-        $options = [];
-        foreach ($transactions as $tx) {
-            if (isset($linkedIds[(int) $tx->id])) {
-                continue;
-            }
-
-            $date = $tx->transaction_date?->format('Y-m-d') ?? '—';
-            $label = sprintf(
-                '#%d — %s — %s (%s)',
-                $tx->id,
-                number_format((float) $tx->amount, 2),
-                $date,
-                mb_strimwidth((string) ($tx->description ?: $tx->recipient_or_payer ?: ''), 0, 45, '…'),
-            );
-            $options[(int) $tx->id] = $label;
-        }
-
-        return $options;
+        return RenewalTreasuryAccessService::linkableTreasuryTransactionOptions($user, $request, $amount);
     }
 
     public static function canApproveTreasury(User $user, UnifiedDeficiencyTask $request): bool
     {
-        if (! $request->isDocumentRenewal() || $request->status !== UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_TREASURY) {
-            return false;
-        }
-
-        if (! RenewalDepartmentScopeService::isUserActive($user)) {
-            return false;
-        }
-
-        // Strict no self-approval check
-        $request->loadMissing('responsibleEmployee');
-        if ((int) ($request->responsibleEmployee?->user_id ?? 0) === (int) $user->id) {
-            return false;
-        }
-
-        if ((int) ($request->metadata['submitted_by_user_id'] ?? 0) === (int) $user->id) {
-            return false;
-        }
-
-        $hasTreasuryPermission = $user->isSuperAdmin()
-            || app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'update_treasury_transaction');
-        if (! $hasTreasuryPermission) {
-            return false;
-        }
-
-        $authorizedCompanyIds = CompanyFormService::getAuthorizedCompanyIds($user);
-        if (! in_array((int) $request->company_id, $authorizedCompanyIds, true)) {
-            return false;
-        }
-
-        $requestBranchId = filled($request->metadata['branch_id'] ?? null)
-            ? (int) $request->metadata['branch_id']
-            : null;
-        $userBranchId = RenewalDepartmentScopeService::userRestrictedBranchId($user, (int) $request->company_id);
-
-        if ($requestBranchId !== null && $userBranchId !== null && $userBranchId !== $requestBranchId) {
-            return false;
-        }
-
-        return true;
+        return RenewalTreasuryAccessService::canApproveTreasury($user, $request);
     }
 
     /**
@@ -671,35 +305,7 @@ class DocumentRenewalAccessService
      */
     public static function eligibleTreasuryReviewers(int $companyId, ?int $excludeUserId = null, ?int $branchId = null): Collection
     {
-        $candidates = User::query()
-            ->where('status', GeneralStatus::ACTIVE->value)
-            ->when($excludeUserId !== null, fn ($q) => $q->where('id', '!=', $excludeUserId))
-            ->where(function ($query): void {
-                $query->whereHas('roles', fn ($r) => $r->whereIn('name', ['super_admin', 'Super Admin', 'مدير النظام']))
-                    ->orWhereHas('permissions', fn ($p) => $p->where('name', 'update_treasury_transaction'))
-                    ->orWhereHas('roles.permissions', fn ($p) => $p->where('name', 'update_treasury_transaction'));
-            })
-            ->with('employee.department')
-            ->get();
-
-        return $candidates->filter(function (User $candidate) use ($companyId, $branchId): bool {
-            if (! ($candidate->isSuperAdmin() || app(CompanyAuthorizationService::class)->hasExplicitPermission($candidate, 'update_treasury_transaction'))) {
-                return false;
-            }
-
-            if (! in_array($companyId, CompanyFormService::getAuthorizedCompanyIds($candidate), true)) {
-                return false;
-            }
-
-            if ($branchId !== null) {
-                $userBranchId = RenewalDepartmentScopeService::userRestrictedBranchId($candidate, $companyId);
-                if ($userBranchId !== null && $userBranchId !== $branchId) {
-                    return false;
-                }
-            }
-
-            return true;
-        })->values();
+        return RenewalTreasuryAccessService::eligibleTreasuryReviewers($companyId, $excludeUserId, $branchId);
     }
 
     public static function canReassign(User $user, UnifiedDeficiencyTask $request): bool
