@@ -13,6 +13,7 @@ use App\Services\Tasks\Renewals\Access\RenewalLegacyPermissionService;
 use App\Services\Tasks\Renewals\Access\RenewalManagerResolver;
 use App\Services\Tasks\Renewals\Access\RenewalTreasuryAccessService;
 use App\Services\Tasks\Renewals\Access\RenewalVisibilityService;
+use App\Services\Tasks\Renewals\Approval\RenewalPaymentService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -252,7 +253,7 @@ class DocumentRenewalAccessService
         UnifiedDeficiencyTask $request,
         ?float $amount = null,
     ): array {
-        return RenewalTreasuryAccessService::linkableTreasuryTransactionOptions($user, $request, $amount);
+        return RenewalPaymentService::linkableTreasuryTransactionOptions($user, $request, $amount);
     }
 
     public static function canApproveTreasury(User $user, UnifiedDeficiencyTask $request): bool
