@@ -40,6 +40,20 @@ class RenewalDepartmentScopeService
         return true;
     }
 
+    public static function isPreloadedClaimantEligible(?User $user, ?string $nationality): bool
+    {
+        if (! $user instanceof User || ! self::isUserActive($user)) {
+            return false;
+        }
+
+        if ($user->user_type === UserType::EMPLOYEE
+            && ! Layer3CompanySupervisionService::isSaudiNationality($nationality)) {
+            return false;
+        }
+
+        return true;
+    }
+
     /**
      * Resolve all company IDs covered by active Layer 3 subdepartments under
      * a given active Layer 1 administration. Never treats is_global as all companies.

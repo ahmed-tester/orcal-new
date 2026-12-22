@@ -2,15 +2,12 @@
 
 namespace App\Services\Tasks\Renewals;
 
-use App\Enums\EmploymentType;
 use App\Enums\GeneralStatus;
 use App\Enums\TreasuryTransactionType;
-use App\Enums\UserType;
 use App\Models\Company;
 use App\Models\Department;
 use App\Models\Employee;
 use App\Models\EmployeeDetail;
-use App\Models\Owner;
 use App\Models\TreasuryTransaction;
 use App\Models\UnifiedDeficiencyTask;
 use App\Models\User;
@@ -19,8 +16,8 @@ use App\Services\CompanyFormService;
 use App\Services\Departments\DepartmentHierarchyService;
 use App\Services\Financial\FinancialTreasuryService;
 use App\Services\Layer3CompanySupervisionService;
-use App\Services\Tasks\EmployeePerformanceAccessService;
 use App\Services\Tasks\Renewals\Access\RenewalActionPolicyService;
+use App\Services\Tasks\Renewals\Access\RenewalClaimantResolver;
 use App\Services\Tasks\Renewals\Access\RenewalDepartmentScopeService;
 use App\Services\Tasks\Renewals\Access\RenewalLegacyPermissionService;
 use Illuminate\Database\Eloquent\Builder;
@@ -60,107 +57,7 @@ class DocumentRenewalAccessService
      */
     public static function buildEligibleManagersResolver(): \Closure
     {
-        $allActive = Department::query()
-            ->where('status', GeneralStatus::ACTIVE->value)
-            ->with(['companies:id', 'manager.user.permissions:id,name', 'manager.user.roles.permissions:id,name'])
-            ->get(['id', 'parent_id', 'manager_id', 'company_id', 'is_global', 'status']);
-
-        $childrenByParent = $allActive->groupBy('parent_id');
-        $roots = $allActive->whereNull('parent_id')->filter(fn (Department $d) => $d->manager_id !== null);
-
-        $managerIds = $roots->pluck('manager_id')->filter()->unique()->values()->all();
-        $eligibleSaudiIds = $managerIds !== []
-            ? Employee::query()
-                ->nonTemporary()
-                ->saudi()
-                ->where('status', GeneralStatus::ACTIVE->value)
-                ->whereHas('user', fn ($u) => $u->whereNull('user_type')->orWhere('user_type', '!=', UserType::FOREIGN_EMPLOYEE->value))
-                ->whereIn('id', $managerIds)
-                ->pluck('id')
-                ->flip()
-                ->all()
-            : [];
-
-        $rootRecords = [];
-        foreach ($roots as $root) {
-            $manager = $root->manager;
-            if (! $manager instanceof Employee || ! isset($eligibleSaudiIds[(int) $manager->id])) {
-                continue;
-            }
-
-            $empStatus = $manager->status instanceof GeneralStatus ? $manager->status->value : (string) $manager->status;
-            if (
-                $manager->employment_type === EmploymentType::TEMPORARY
-                || $empStatus !== GeneralStatus::ACTIVE->value
-            ) {
-                continue;
-            }
-
-            $user = $manager->user;
-            if (! $user instanceof User || $user->user_type === UserType::FOREIGN_EMPLOYEE) {
-                continue;
-            }
-
-            $directNames = $user->permissions->pluck('name')->all();
-            $roleNames = $user->roles->flatMap(fn ($r) => $r->permissions->pluck('name'))->all();
-            $explicitPerms = array_flip(array_unique(array_merge($directNames, $roleNames)));
-
-            $coveredCompanies = [];
-            $visited = [(int) $root->id => true];
-            foreach ($childrenByParent->get($root->id, collect()) as $layer2) {
-                if (isset($visited[(int) $layer2->id])) {
-                    continue;
-                }
-                $visited[(int) $layer2->id] = true;
-                foreach ($childrenByParent->get($layer2->id, collect()) as $layer3) {
-                    if (isset($visited[(int) $layer3->id])) {
-                        continue;
-                    }
-                    $visited[(int) $layer3->id] = true;
-                    foreach (RenewalDepartmentScopeService::assignedCompanyIdsForLayer3($layer3) as $cid) {
-                        $coveredCompanies[$cid] = true;
-                    }
-                }
-            }
-
-            if ($coveredCompanies === []) {
-                continue;
-            }
-
-            $rootRecords[] = [
-                'employee' => $manager,
-                'perms' => $explicitPerms,
-                'companies' => $coveredCompanies,
-            ];
-        }
-
-        $memo = [];
-
-        return static function (int $companyId, string $documentType) use (&$memo, $rootRecords): Collection {
-            $cacheKey = $companyId.':'.$documentType;
-            if (isset($memo[$cacheKey])) {
-                return $memo[$cacheKey];
-            }
-
-            if ($companyId <= 0 || ! RenewalDocumentRegistry::isValidType($documentType)) {
-                return $memo[$cacheKey] = collect();
-            }
-
-            $permission = RenewalDocumentRegistry::permissionFor($documentType);
-            $matched = [];
-
-            foreach ($rootRecords as $entry) {
-                $empId = (int) $entry['employee']->id;
-                if (isset($matched[$empId])) {
-                    continue;
-                }
-                if (isset($entry['companies'][$companyId]) && isset($entry['perms'][$permission])) {
-                    $matched[$empId] = $entry['employee'];
-                }
-            }
-
-            return $memo[$cacheKey] = collect(array_values($matched));
-        };
+        return RenewalClaimantResolver::buildEligibleManagersResolver();
     }
 
     /**
@@ -172,49 +69,7 @@ class DocumentRenewalAccessService
      */
     public static function eligibleManagersFor(int $companyId, string $documentType): Collection
     {
-        if ($companyId <= 0 || ! RenewalDocumentRegistry::isValidType($documentType)) {
-            return collect();
-        }
-
-        $permission = RenewalDocumentRegistry::permissionFor($documentType);
-
-        $allActive = Department::query()
-            ->where('status', GeneralStatus::ACTIVE->value)
-            ->with(['companies:id', 'manager.user'])
-            ->get(['id', 'parent_id', 'manager_id', 'company_id', 'is_global', 'status']);
-
-        $childrenByParent = $allActive->groupBy('parent_id');
-        $roots = $allActive->whereNull('parent_id')->filter(fn (Department $d) => $d->manager_id !== null);
-
-        $eligibleByEmployeeId = [];
-
-        foreach ($roots as $root) {
-            $manager = $root->manager;
-            if (! $manager instanceof Employee) {
-                continue;
-            }
-
-            if (isset($eligibleByEmployeeId[(int) $manager->id])) {
-                continue;
-            }
-
-            if (! EmployeePerformanceAccessService::isEligibleSaudiTaskEmployee($manager)) {
-                continue;
-            }
-
-            $user = $manager->user;
-            if (! $user instanceof User || ! RenewalLegacyPermissionService::userHasExplicitRenewalPermission($user, $permission)) {
-                continue;
-            }
-
-            if (! RenewalDepartmentScopeService::administrationCoversCompany($root, $companyId, $childrenByParent)) {
-                continue;
-            }
-
-            $eligibleByEmployeeId[(int) $manager->id] = $manager;
-        }
-
-        return collect(array_values($eligibleByEmployeeId));
+        return RenewalClaimantResolver::eligibleManagersFor($companyId, $documentType);
     }
 
     /**
@@ -297,256 +152,7 @@ class DocumentRenewalAccessService
      */
     public static function eligibleClaimantsForCompany(int $companyId, bool $currentRead = false): Collection
     {
-        if ($companyId <= 0) {
-            return collect();
-        }
-
-        if ($currentRead) {
-            return self::eligibleClaimantsForCompanyCurrentRead($companyId);
-        }
-
-        $ownerUserIds = RenewalDepartmentScopeService::activeOwnerUserIdsForCompany($companyId);
-        $supervisorUserIds = array_keys(
-            app(Layer3CompanySupervisionService::class)->resolveSupervisorUserIdsForCompany($companyId)
-        );
-
-        $candidateUserIds = Layer3CompanySupervisionService::normalizeIds(
-            array_merge($ownerUserIds, $supervisorUserIds)
-        );
-
-        if ($candidateUserIds === []) {
-            return collect();
-        }
-
-        $employees = Employee::query()
-            ->whereIn('user_id', $candidateUserIds)
-            ->where('status', GeneralStatus::ACTIVE->value)
-            ->nonTemporary()
-            ->saudi()
-            ->whereHas('user', function (Builder $u): void {
-                $u->where('status', GeneralStatus::ACTIVE->value)
-                    ->where(function (Builder $t): void {
-                        $t->whereNull('user_type')
-                            ->orWhere('user_type', '!=', UserType::FOREIGN_EMPLOYEE->value);
-                    });
-            })
-            ->with(['user', 'details:id,employee_id,nationality'])
-            ->orderBy('id')
-            ->get();
-
-        $matchedByEmployeeId = [];
-        foreach ($employees as $employee) {
-            if (! $employee->user instanceof User || ! RenewalDepartmentScopeService::isUserActive($employee->user)) {
-                continue;
-            }
-
-            if ($employee->user->user_type === UserType::EMPLOYEE
-                && ! Layer3CompanySupervisionService::isSaudiNationality($employee->details?->nationality)) {
-                continue;
-            }
-
-            $matchedByEmployeeId[(int) $employee->id] = $employee;
-        }
-
-        return collect(array_values($matchedByEmployeeId));
-    }
-
-    /**
-     * Current-read transactional variant of eligibleClaimantsForCompany() using sharedLock()
-     * scoped strictly to $companyId and its department ancestors (no full-table department lock
-     * and no unlocked eager-load queries for pivot/details relations).
-     *
-     * Deterministic lock order:
-     * owners (company) -> company_department (company) -> departments (L3 + L2 + L1 ancestors)
-     * -> employees -> employee_details -> users.
-     *
-     * @return Collection<int, Employee>
-     */
-    private static function eligibleClaimantsForCompanyCurrentRead(int $companyId): Collection
-    {
-        $supervision = app(Layer3CompanySupervisionService::class);
-        $supervision->invalidateCache();
-
-        // 1. Current read on active owners for this company
-        $ownerUserIds = Owner::query()
-            ->where('company_id', $companyId)
-            ->where('status', GeneralStatus::ACTIVE->value)
-            ->whereNotNull('user_id')
-            ->orderBy('id')
-            ->sharedLock()
-            ->pluck('user_id')
-            ->all();
-        $ownerUserIds = Layer3CompanySupervisionService::normalizeIds($ownerUserIds);
-
-        // 2. Current read on company_department pivot rows for this company (narrowed)
-        $pivotDeptIds = DB::table('company_department')
-            ->where('company_id', $companyId)
-            ->orderBy('department_id')
-            ->sharedLock()
-            ->pluck('department_id')
-            ->all();
-
-        $directDeptIds = Department::query()
-            ->where('company_id', $companyId)
-            ->whereNotNull('parent_id')
-            ->orderBy('id')
-            ->sharedLock()
-            ->pluck('id')
-            ->all();
-
-        $candidateLayer3Ids = Layer3CompanySupervisionService::normalizeIds(
-            array_merge($pivotDeptIds, $directDeptIds)
-        );
-
-        // 3. Current read on ONLY the candidate Layer 3 departments and their Layer 2 & Layer 1 ancestors
-        $validLayer3DeptIds = [];
-        if ($candidateLayer3Ids !== []) {
-            $layer3Depts = Department::query()
-                ->whereIn('id', $candidateLayer3Ids)
-                ->orderBy('id')
-                ->sharedLock()
-                ->get(['id', 'parent_id', 'company_id', 'is_global', 'status', 'deleted_at']);
-
-            // Load all pivot company IDs for these candidate Layer 3 departments with sharedLock()
-            $pivotRows = DB::table('company_department')
-                ->whereIn('department_id', $candidateLayer3Ids)
-                ->orderBy('department_id')
-                ->orderBy('company_id')
-                ->sharedLock()
-                ->get(['department_id', 'company_id']);
-
-            $companiesByDeptId = [];
-            foreach ($pivotRows as $row) {
-                $companyModel = new Company;
-                $companyModel->id = (int) $row->company_id;
-                $companiesByDeptId[(int) $row->department_id][] = $companyModel;
-            }
-
-            foreach ($layer3Depts as $dept) {
-                $dept->setRelation('companies', collect($companiesByDeptId[(int) $dept->id] ?? []));
-            }
-
-            $layer2Ids = Layer3CompanySupervisionService::normalizeIds(
-                $layer3Depts->pluck('parent_id')->filter()->all()
-            );
-            $layer2Depts = $layer2Ids !== []
-                ? Department::query()
-                    ->whereIn('id', $layer2Ids)
-                    ->orderBy('id')
-                    ->sharedLock()
-                    ->get(['id', 'parent_id', 'company_id', 'is_global', 'status', 'deleted_at'])
-                : collect();
-
-            $layer1Ids = Layer3CompanySupervisionService::normalizeIds(
-                $layer2Depts->pluck('parent_id')->filter()->all()
-            );
-            $layer1Depts = $layer1Ids !== []
-                ? Department::query()
-                    ->whereIn('id', $layer1Ids)
-                    ->orderBy('id')
-                    ->sharedLock()
-                    ->get(['id', 'parent_id', 'company_id', 'is_global', 'status', 'deleted_at'])
-                : collect();
-
-            $departmentsById = $layer3Depts
-                ->concat($layer2Depts)
-                ->concat($layer1Depts)
-                ->keyBy('id');
-
-            foreach ($layer3Depts as $department) {
-                if ($department->parent_id === null || $department->trashed() || ! Layer3CompanySupervisionService::isActiveStatus($department->status)) {
-                    continue;
-                }
-
-                $chain = $supervision->validateDepartmentChain(
-                    department: $department,
-                    fresh: false,
-                    alreadyReloaded: true,
-                    departmentsById: $departmentsById,
-                );
-
-                if ($chain['ok'] && in_array($companyId, $chain['company_ids'], true)) {
-                    $validLayer3DeptIds[] = (int) $department->id;
-                }
-            }
-        }
-
-        if ($ownerUserIds === [] && $validLayer3DeptIds === []) {
-            return collect();
-        }
-
-        // 4. Current read on candidate employees (without unlocked eager-load)
-        $employees = Employee::query()
-            ->where('status', GeneralStatus::ACTIVE->value)
-            ->nonTemporary()
-            ->saudi()
-            ->whereNotNull('user_id')
-            ->where(function (Builder $q) use ($ownerUserIds, $validLayer3DeptIds): void {
-                if ($ownerUserIds !== []) {
-                    $q->orWhereIn('user_id', $ownerUserIds);
-                }
-                if ($validLayer3DeptIds !== []) {
-                    $q->orWhereIn('department_id', $validLayer3DeptIds);
-                }
-            })
-            ->orderBy('id')
-            ->sharedLock()
-            ->get();
-
-        if ($employees->isEmpty()) {
-            return collect();
-        }
-
-        // 5. Current read on employee_details for matched employees
-        $employeeIds = Layer3CompanySupervisionService::normalizeIds($employees->pluck('id')->all());
-        $detailsByEmployeeId = EmployeeDetail::query()
-            ->whereIn('employee_id', $employeeIds)
-            ->orderBy('id')
-            ->sharedLock()
-            ->get(['id', 'employee_id', 'nationality'])
-            ->keyBy('employee_id');
-
-        // 6. Current read on users for matched employees
-        $userIds = Layer3CompanySupervisionService::normalizeIds($employees->pluck('user_id')->all());
-        $activeUsersById = User::query()
-            ->whereIn('id', $userIds)
-            ->where('status', GeneralStatus::ACTIVE->value)
-            ->where(function (Builder $t): void {
-                $t->whereNull('user_type')
-                    ->orWhere('user_type', '!=', UserType::FOREIGN_EMPLOYEE->value);
-            })
-            ->orderBy('id')
-            ->sharedLock()
-            ->get()
-            ->keyBy('id');
-
-        $matchedByUserId = [];
-        $matchedByEmployeeId = [];
-        foreach ($employees as $employee) {
-            $uid = (int) $employee->user_id;
-            if (isset($matchedByUserId[$uid])) {
-                continue;
-            }
-
-            $user = $activeUsersById->get($uid);
-            if (! $user instanceof User || ! RenewalDepartmentScopeService::isUserActive($user)) {
-                continue;
-            }
-
-            $detail = $detailsByEmployeeId->get((int) $employee->id);
-            $employee->setRelation('details', $detail);
-
-            if ($user->user_type === UserType::EMPLOYEE
-                && ! Layer3CompanySupervisionService::isSaudiNationality($detail?->nationality)) {
-                continue;
-            }
-
-            $employee->setRelation('user', $user);
-            $matchedByUserId[$uid] = true;
-            $matchedByEmployeeId[(int) $employee->id] = $employee;
-        }
-
-        return collect(array_values($matchedByEmployeeId));
+        return RenewalClaimantResolver::eligibleClaimantsForCompany($companyId, $currentRead);
     }
 
     /**
@@ -557,144 +163,7 @@ class DocumentRenewalAccessService
      */
     public static function buildEligibleClaimantsResolver(): \Closure
     {
-        $ownerUsersByCompany = [];
-        $candidateUserIds = [];
-
-        $activeOwners = Owner::query()
-            ->where('status', GeneralStatus::ACTIVE->value)
-            ->whereNotNull('company_id')
-            ->whereNotNull('user_id')
-            ->whereHas('user', fn (Builder $q) => $q->where('status', GeneralStatus::ACTIVE->value))
-            ->get(['company_id', 'user_id']);
-
-        foreach ($activeOwners as $owner) {
-            $cid = (int) $owner->company_id;
-            $uid = (int) $owner->user_id;
-            if ($cid > 0 && $uid > 0) {
-                $ownerUsersByCompany[$cid][$uid] = true;
-                $candidateUserIds[$uid] = true;
-            }
-        }
-
-        $supervision = app(Layer3CompanySupervisionService::class);
-        $allDepartments = Department::query()
-            ->with('companies:id')
-            ->get(['id', 'parent_id', 'company_id', 'is_global', 'status', 'deleted_at']);
-        $departmentsById = $allDepartments->keyBy('id');
-
-        $validLayer3CompaniesByDept = [];
-        $validLayer3DeptsByCompany = [];
-        foreach ($allDepartments as $department) {
-            if ($department->parent_id === null || $department->trashed() || ! Layer3CompanySupervisionService::isActiveStatus($department->status)) {
-                continue;
-            }
-
-            $chain = $supervision->validateDepartmentChain(
-                department: $department,
-                fresh: false,
-                alreadyReloaded: true,
-                departmentsById: $departmentsById,
-            );
-
-            if ($chain['ok'] && $chain['company_ids'] !== []) {
-                $deptId = (int) $department->id;
-                $validLayer3CompaniesByDept[$deptId] = $chain['company_ids'];
-                foreach ($chain['company_ids'] as $cid) {
-                    $validLayer3DeptsByCompany[$cid][$deptId] = true;
-                }
-            }
-        }
-
-        $validDeptIds = array_keys($validLayer3CompaniesByDept);
-        $ownerUserList = array_keys($candidateUserIds);
-
-        $employeesByUserId = [];
-        $employeesByDeptId = [];
-
-        if ($validDeptIds !== [] || $ownerUserList !== []) {
-            $employees = Employee::query()
-                ->where('status', GeneralStatus::ACTIVE->value)
-                ->nonTemporary()
-                ->saudi()
-                ->whereNotNull('user_id')
-                ->where(function (Builder $q) use ($validDeptIds, $ownerUserList): void {
-                    if ($ownerUserList !== []) {
-                        $q->orWhereIn('user_id', $ownerUserList);
-                    }
-                    if ($validDeptIds !== []) {
-                        $q->orWhereIn('department_id', $validDeptIds);
-                    }
-                })
-                ->whereHas('user', function (Builder $u): void {
-                    $u->where('status', GeneralStatus::ACTIVE->value)
-                        ->where(function (Builder $t): void {
-                            $t->whereNull('user_type')
-                                ->orWhere('user_type', '!=', UserType::FOREIGN_EMPLOYEE->value);
-                        });
-                })
-                ->with(['user', 'details:id,employee_id,nationality'])
-                ->orderBy('id')
-                ->get();
-
-            foreach ($employees as $employee) {
-                $user = $employee->user;
-                if (! $user instanceof User || ! RenewalDepartmentScopeService::isUserActive($user)) {
-                    continue;
-                }
-
-                if ($user->user_type === UserType::EMPLOYEE
-                    && ! Layer3CompanySupervisionService::isSaudiNationality($employee->details?->nationality)) {
-                    continue;
-                }
-
-                $employeesByUserId[(int) $user->id] = $employee;
-                if ($employee->department_id && isset($validLayer3CompaniesByDept[(int) $employee->department_id])) {
-                    $employeesByDeptId[(int) $employee->department_id][] = $employee;
-                }
-            }
-        }
-
-        $memo = [];
-
-        return static function (int $companyId, string $documentType = '') use (
-            &$memo,
-            $ownerUsersByCompany,
-            $validLayer3DeptsByCompany,
-            $employeesByUserId,
-            $employeesByDeptId
-        ): Collection {
-            if (isset($memo[$companyId])) {
-                return $memo[$companyId];
-            }
-
-            if ($companyId <= 0) {
-                return $memo[$companyId] = collect();
-            }
-
-            $matchedByUserId = [];
-            $matchedByEmployeeId = [];
-
-            foreach (array_keys($ownerUsersByCompany[$companyId] ?? []) as $uid) {
-                $emp = $employeesByUserId[$uid] ?? null;
-                if ($emp instanceof Employee) {
-                    $matchedByUserId[$uid] = true;
-                    $matchedByEmployeeId[(int) $emp->id] = $emp;
-                }
-            }
-
-            foreach (array_keys($validLayer3DeptsByCompany[$companyId] ?? []) as $deptId) {
-                foreach ($employeesByDeptId[$deptId] ?? [] as $emp) {
-                    $uid = (int) $emp->user_id;
-                    if (isset($matchedByUserId[$uid])) {
-                        continue;
-                    }
-                    $matchedByUserId[$uid] = true;
-                    $matchedByEmployeeId[(int) $emp->id] = $emp;
-                }
-            }
-
-            return $memo[$companyId] = collect(array_values($matchedByEmployeeId));
-        };
+        return RenewalClaimantResolver::buildEligibleClaimantsResolver();
     }
 
     /**
@@ -759,30 +228,7 @@ class DocumentRenewalAccessService
 
     public static function canBeAssignedAsTarget(Employee $targetEmployee, UnifiedDeficiencyTask $request): bool
     {
-        if (! $request->isDocumentRenewal()) {
-            return false;
-        }
-
-        $targetUser = $targetEmployee->user;
-        if (! $targetUser instanceof User || ! RenewalDepartmentScopeService::isUserActive($targetUser)) {
-            return false;
-        }
-
-        if (! RenewalDepartmentScopeService::isEmployeeEligibleForRenewalTask($targetUser, $targetEmployee)) {
-            return false;
-        }
-
-        if ($request->isRenewalV2()) {
-            return RenewalDepartmentScopeService::isActiveOwnerOrLayer3Supervisor($targetUser, (int) $request->company_id, fresh: true);
-        }
-
-        $documentType = (string) ($request->metadata['document_type'] ?? '');
-        if (! RenewalDocumentRegistry::isValidType($documentType)) {
-            return false;
-        }
-
-        return RenewalLegacyPermissionService::userHasExplicitRenewalPermission($targetUser, RenewalDocumentRegistry::permissionFor($documentType))
-            && in_array((int) $request->company_id, RenewalDepartmentScopeService::coveredCompanyIdsForManager($targetEmployee), true);
+        return RenewalClaimantResolver::canBeAssignedAsTarget($targetEmployee, $request);
     }
 
     /**
@@ -790,25 +236,7 @@ class DocumentRenewalAccessService
      */
     public static function reassignTargetOptions(UnifiedDeficiencyTask $request): array
     {
-        if (! $request->isDocumentRenewal()) {
-            return [];
-        }
-
-        $documentType = (string) ($request->metadata['document_type'] ?? '');
-        $candidates = $request->isRenewalV2()
-            ? self::eligibleClaimantsForCompany((int) $request->company_id)
-            : (RenewalDocumentRegistry::isValidType($documentType)
-                ? self::eligibleManagersFor((int) $request->company_id, $documentType)
-                : collect());
-
-        $currentId = (int) ($request->responsible_employee_id ?? 0);
-
-        return $candidates
-            ->filter(fn (Employee $emp): bool => (int) $emp->id !== $currentId)
-            ->mapWithKeys(fn (Employee $emp): array => [
-                (int) $emp->id => (string) ($emp->user?->name ?? $emp->employee_number ?? ('#'.$emp->id)),
-            ])
-            ->all();
+        return RenewalClaimantResolver::reassignTargetOptions($request);
     }
 
     public static function isUserActive(User $user): bool
