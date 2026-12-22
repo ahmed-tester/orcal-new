@@ -6,6 +6,7 @@ use App\Contracts\HasAuthorizationCompany;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\DebtCollection;
+use App\Models\Installment;
 use App\Models\InstallmentPayment;
 use App\Models\TaskAssignmentItem;
 use App\Models\Ticket;
@@ -343,6 +344,24 @@ class CompanyAccessScopeService
                             ->whereHas('debt.employee', fn (Builder $e) => $e->where('branch_id', $restrictedBranchId));
                     });
                 });
+            }
+
+            return true;
+        }
+
+        if ($instance instanceof Installment) {
+            $q->where(function (Builder $c) use ($tableName, $companyIds): void {
+                $c->whereIn("{$tableName}.company_id", $companyIds)
+                    ->orWhere(function (Builder $fallback) use ($tableName, $companyIds): void {
+                        $fallback->whereNull("{$tableName}.company_id")
+                            ->whereNotNull("{$tableName}.employee_id")
+                            ->whereHas('employee', fn (Builder $e) => $e->whereIn('employees.company_id', $companyIds));
+                    });
+            });
+
+            if ($restrictedBranchId !== null) {
+                $q->whereNotNull("{$tableName}.employee_id")
+                    ->whereHas('employee', fn (Builder $e) => $e->where('branch_id', $restrictedBranchId));
             }
 
             return true;
