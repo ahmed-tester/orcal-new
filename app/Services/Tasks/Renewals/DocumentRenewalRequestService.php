@@ -338,7 +338,7 @@ class DocumentRenewalRequestService
                     $expectedKeys = [];
                     foreach ($cachedSuperAdmins ?? collect() as $admin) {
                         $uid = (int) $admin->getKey();
-                        $key = DocumentRenewalNotificationService::dedupKey($reqId, 'unassignable', $version, $uid);
+                        $key = DocumentRenewalNotificationService::requestDedupKey($request, 'unassignable', $version, $uid);
                         $dedupPairs[] = ['user_id' => $uid, 'dedup_key' => $key];
                         $expectedKeys[] = $uid.'|'.$key;
                     }
@@ -356,7 +356,7 @@ class DocumentRenewalRequestService
                             continue;
                         }
                         $seenUserIds[$uid] = true;
-                        $key = DocumentRenewalNotificationService::dedupKey($reqId, 'available', $version, $uid);
+                        $key = DocumentRenewalNotificationService::requestDedupKey($request, 'available', $version, $uid);
                         $dedupPairs[] = ['user_id' => $uid, 'dedup_key' => $key];
                         $expectedKeys[] = $uid.'|'.$key;
                     }

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\CodeGeneratorService;
+use App\Services\CompanyFormService;
 use App\Traits\HasHijriDates;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -82,11 +83,15 @@ class UnifiedDeficiencyTask extends Model
             }
 
             if (empty($task->task_code)) {
+                $effectiveCompanyId = $task->company_id ?: CompanyFormService::getDefaultCompanyId();
+                $reservedCodes = static::deletedTaskCodesForCompany($effectiveCompanyId ? (int) $effectiveCompanyId : null);
+
                 $task->task_code = CodeGeneratorService::generate(
                     modelClass: static::class,
                     column: 'task_code',
                     prefix: 'TSK',
                     companyId: $task->company_id,
+                    reservedCodes: $reservedCodes,
                 );
             }
 
@@ -172,5 +177,43 @@ class UnifiedDeficiencyTask extends Model
     public function scopeExcludingDocumentRenewals(Builder $query): Builder
     {
         return $query->where('deficiency_type', '!=', self::TYPE_DOCUMENT_RENEWAL);
+    }
+
+    /**
+     * Collect task codes retired by obsolete V1 cleanup audit logs so sequential
+     * task codes are never reused after hard deletion.
+     *
+     * @return array<int, string>
+     */
+    private static function deletedTaskCodesForCompany(?int $companyId): array
+    {
+        return UnifiedAuditLog::query()
+            ->where('action_type', 'document_renewal_obsolete_v1_deleted')
+            ->when(
+                $companyId !== null && $companyId > 0,
+                fn ($query) => $query->where('company_id', $companyId),
+            )
+            ->get(['payload'])
+            ->map(function (UnifiedAuditLog $log) use ($companyId): ?string {
+                $payload = $log->payload;
+                if (! is_array($payload) || empty($payload['task_code'])) {
+                    return null;
+                }
+
+                $payloadCompanyId = isset($payload['company_id']) ? (int) $payload['company_id'] : null;
+                if ($companyId !== null && $companyId > 0 && $payloadCompanyId !== $companyId) {
+                    return null;
+                }
+
+                if (($companyId === null || $companyId <= 0) && $payloadCompanyId !== null && $payloadCompanyId > 0) {
+                    return null;
+                }
+
+                return (string) $payload['task_code'];
+            })
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
     }
 }

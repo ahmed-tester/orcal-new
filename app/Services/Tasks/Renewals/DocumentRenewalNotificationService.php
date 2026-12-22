@@ -34,6 +34,16 @@ class DocumentRenewalNotificationService
         return $suffix !== null && $suffix !== '' ? $base.':'.$suffix : $base;
     }
 
+    public static function requestDedupKey(UnifiedDeficiencyTask $request, string $event, int $version, int $recipientUserId, ?string $suffix = null): string
+    {
+        if ($request->isRenewalV2() && (int) ($request->metadata['workflow_migrated_from'] ?? 0) === 1
+            && in_array($event, ['available', 'unassignable'], true)) {
+            $suffix = 'migrated-v2';
+        }
+
+        return self::dedupKey((int) $request->id, $event, $version, $recipientUserId, $suffix);
+    }
+
     public static function alreadyDelivered(int $recipientUserId, string $dedupKey): bool
     {
         if (! Schema::hasTable('notifications')) {
@@ -546,8 +556,8 @@ class DocumentRenewalNotificationService
 
         foreach ($uniqueRecipients as $recipient) {
             $recipientId = (int) $recipient->getKey();
-            $dedupKey = self::dedupKey(
-                requestId: (int) $request->getKey(),
+            $dedupKey = self::requestDedupKey(
+                request: $request,
                 event: $renewalEvent,
                 version: $version,
                 recipientUserId: $recipientId,
@@ -577,6 +587,7 @@ class DocumentRenewalNotificationService
                     'renewal_event' => $renewalEvent,
                     'submission_version' => $version,
                     'dedup_key' => $dedupKey,
+                    'workflow_version' => $request->renewalWorkflowVersion(),
                 ], $extraContext),
             );
 
