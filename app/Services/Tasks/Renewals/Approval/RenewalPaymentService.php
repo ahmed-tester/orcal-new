@@ -184,35 +184,29 @@ class RenewalPaymentService
      * Execute the financial settlement step inside the caller's active approval transaction.
      * Preserves exact V1 vs V2 differences (excludeRenewalRequestId and V2 reservation conversion).
      *
-     * @param  array<string, mixed>  $meta
-     * @param  array<string, mixed>  $latestSubmission
+     * @param  array{
+     *     meta: array<string, mixed>,
+     *     latest_submission: array<string, mixed>,
+     *     document_type: string,
+     *     fee_mode: string,
+     *     invoice_amount: float,
+     *     already_paid_tx_id: ?int,
+     *     current_version: int
+     * }  $context
      */
     public static function settleApprovedPayment(
         User $approver,
         UnifiedDeficiencyTask $locked,
         Invoice $invoice,
-        array $meta,
-        array $latestSubmission,
-        string $documentType,
-        string $feeMode,
-        float $invoiceAmount,
-        ?int $alreadyPaidTxId,
-        int $currentVersion,
+        array $context,
         Carbon $now,
     ): ?TreasuryTransaction {
-        if ($feeMode === Invoice::RENEWAL_FEE_NO_FEE) {
-            $itemsSum = round((float) $invoice->items()->sum('total_amount'), 2);
-            if ($invoiceAmount !== 0.0 || $itemsSum !== 0.0 || $alreadyPaidTxId !== null || $invoice->hasFinancialImpact()) {
-                throw ValidationException::withMessages([
-                    'fee_mode' => __('document_renewals.errors.no_fee_must_be_zero'),
-                ]);
-            }
+        $feeMode = $context['fee_mode'];
+        $invoiceAmount = $context['invoice_amount'];
+        $alreadyPaidTxId = $context['already_paid_tx_id'];
 
-            $invoiceMeta = is_array($invoice->metadata) ? $invoice->metadata : [];
-            $invoiceMeta['renewal_workflow_status'] = 'approved_no_fee';
-            $invoiceMeta['approved_by_user_id'] = $approver->id;
-            $invoiceMeta['approved_at'] = $now->toIso8601String();
-            $invoice->update(['metadata' => $invoiceMeta]);
+        if ($feeMode === Invoice::RENEWAL_FEE_NO_FEE) {
+            self::settleNoFeeInvoice($approver, $invoice, $invoiceAmount, $alreadyPaidTxId, $now);
 
             return null;
         }
@@ -229,64 +223,141 @@ class RenewalPaymentService
             ]);
         }
 
-        if ($alreadyPaidTxId !== null) {
-            $treasuryTransaction = TreasuryTransaction::query()->lockForUpdate()->findOrFail($alreadyPaidTxId);
-            FinancialTreasuryService::assertLinkable(
-                transaction: $treasuryTransaction,
-                companyId: (int) $locked->company_id,
-                direction: FinancialCashDirection::OUTGOING,
-                amount: $invoiceAmount,
-                excludeRenewalRequestId: $locked->isRenewalV2() ? (int) $locked->id : null,
+        $treasuryTransaction = $alreadyPaidTxId !== null
+            ? self::linkPreviousTreasuryTransaction(
+                locked: $locked,
+                invoice: $invoice,
+                alreadyPaidTxId: $alreadyPaidTxId,
+                invoiceAmount: $invoiceAmount,
+                currentVersion: $context['current_version'],
+                now: $now,
+            )
+            : self::postNewTreasuryDisbursement(
+                approver: $approver,
+                locked: $locked,
+                invoice: $invoice,
+                meta: $context['meta'],
+                latestSubmission: $context['latest_submission'],
+                documentType: $context['document_type'],
+                invoiceAmount: $invoiceAmount,
+                now: $now,
             );
 
-            if ($locked->isRenewalV2()) {
-                $txMeta = is_array($treasuryTransaction->metadata) ? $treasuryTransaction->metadata : [];
-                if (
-                    (int) ($txMeta['reserved_by_renewal_request_id'] ?? 0) !== (int) $locked->id
-                    || (int) ($txMeta['reserved_by_renewal_version'] ?? 0) !== $currentVersion
-                ) {
-                    throw ValidationException::withMessages([
-                        'treasury_transaction_id' => __('document_renewals.errors.reservation_version_mismatch'),
-                    ]);
-                }
+        self::markInvoiceApprovedPaid($approver, $invoice, $treasuryTransaction, $invoiceAmount, $now);
 
-                // Convert temporary reservation to permanent link
-                unset(
-                    $txMeta['reserved_by_renewal_request_id'],
-                    $txMeta['reserved_by_renewal_version'],
-                    $txMeta['reserved_at'],
-                );
-                $txMeta['linked_renewal_request_id'] = (int) $locked->id;
-                $txMeta['linked_invoice_id'] = (int) $invoice->id;
-                $txMeta['linked_at'] = $now->toIso8601String();
-                $treasuryTransaction->update(['metadata' => $txMeta]);
-            }
-        } else {
-            $treasuryTransaction = FinancialTreasuryService::post(
-                companyId: (int) $locked->company_id,
-                direction: FinancialCashDirection::OUTGOING,
-                amount: $invoiceAmount,
-                description: __('document_renewals.treasury.disbursement_description', [
-                    'type' => RenewalDocumentRegistry::label($documentType),
-                    'target' => (string) ($meta['source_label'] ?? ''),
-                    'invoice' => (string) $invoice->invoice_number,
-                ]),
-                metadata: [
-                    'source' => 'document_renewal',
-                    'renewal_request_id' => $locked->id,
-                    'invoice_id' => $invoice->id,
-                    'document_type' => $documentType,
-                    'payment_method' => $latestSubmission['payment_method'] ?? 'cash',
-                    'reference_number' => $latestSubmission['reference_number'] ?? null,
-                    'proof_path' => $latestSubmission['proof_path'] ?? null,
-                ],
-                executedByEmployeeId: $approver->employee?->id,
-                counterparty: (string) ($meta['source_label'] ?? ''),
-                category: PaymentItemCategory::SERVICES,
-                transactionDate: $now->copy()->timezone(config('app.timezone'))->toDateString(),
-            );
+        return $treasuryTransaction;
+    }
+
+    private static function settleNoFeeInvoice(
+        User $approver,
+        Invoice $invoice,
+        float $invoiceAmount,
+        ?int $alreadyPaidTxId,
+        Carbon $now,
+    ): void {
+        $itemsSum = round((float) $invoice->items()->sum('total_amount'), 2);
+        if ($invoiceAmount !== 0.0 || $itemsSum !== 0.0 || $alreadyPaidTxId !== null || $invoice->hasFinancialImpact()) {
+            throw ValidationException::withMessages([
+                'fee_mode' => __('document_renewals.errors.no_fee_must_be_zero'),
+            ]);
         }
 
+        $invoiceMeta = is_array($invoice->metadata) ? $invoice->metadata : [];
+        $invoiceMeta['renewal_workflow_status'] = 'approved_no_fee';
+        $invoiceMeta['approved_by_user_id'] = $approver->id;
+        $invoiceMeta['approved_at'] = $now->toIso8601String();
+        $invoice->update(['metadata' => $invoiceMeta]);
+    }
+
+    private static function linkPreviousTreasuryTransaction(
+        UnifiedDeficiencyTask $locked,
+        Invoice $invoice,
+        int $alreadyPaidTxId,
+        float $invoiceAmount,
+        int $currentVersion,
+        Carbon $now,
+    ): TreasuryTransaction {
+        $treasuryTransaction = TreasuryTransaction::query()->lockForUpdate()->findOrFail($alreadyPaidTxId);
+        FinancialTreasuryService::assertLinkable(
+            transaction: $treasuryTransaction,
+            companyId: (int) $locked->company_id,
+            direction: FinancialCashDirection::OUTGOING,
+            amount: $invoiceAmount,
+            excludeRenewalRequestId: $locked->isRenewalV2() ? (int) $locked->id : null,
+        );
+
+        if ($locked->isRenewalV2()) {
+            $txMeta = is_array($treasuryTransaction->metadata) ? $treasuryTransaction->metadata : [];
+            if (
+                (int) ($txMeta['reserved_by_renewal_request_id'] ?? 0) !== (int) $locked->id
+                || (int) ($txMeta['reserved_by_renewal_version'] ?? 0) !== $currentVersion
+            ) {
+                throw ValidationException::withMessages([
+                    'treasury_transaction_id' => __('document_renewals.errors.reservation_version_mismatch'),
+                ]);
+            }
+
+            // Convert temporary reservation to permanent link
+            unset(
+                $txMeta['reserved_by_renewal_request_id'],
+                $txMeta['reserved_by_renewal_version'],
+                $txMeta['reserved_at'],
+            );
+            $txMeta['linked_renewal_request_id'] = (int) $locked->id;
+            $txMeta['linked_invoice_id'] = (int) $invoice->id;
+            $txMeta['linked_at'] = $now->toIso8601String();
+            $treasuryTransaction->update(['metadata' => $txMeta]);
+        }
+
+        return $treasuryTransaction;
+    }
+
+    /**
+     * @param  array<string, mixed>  $meta
+     * @param  array<string, mixed>  $latestSubmission
+     */
+    private static function postNewTreasuryDisbursement(
+        User $approver,
+        UnifiedDeficiencyTask $locked,
+        Invoice $invoice,
+        array $meta,
+        array $latestSubmission,
+        string $documentType,
+        float $invoiceAmount,
+        Carbon $now,
+    ): TreasuryTransaction {
+        return FinancialTreasuryService::post(
+            companyId: (int) $locked->company_id,
+            direction: FinancialCashDirection::OUTGOING,
+            amount: $invoiceAmount,
+            description: __('document_renewals.treasury.disbursement_description', [
+                'type' => RenewalDocumentRegistry::label($documentType),
+                'target' => (string) ($meta['source_label'] ?? ''),
+                'invoice' => (string) $invoice->invoice_number,
+            ]),
+            metadata: [
+                'source' => 'document_renewal',
+                'renewal_request_id' => $locked->id,
+                'invoice_id' => $invoice->id,
+                'document_type' => $documentType,
+                'payment_method' => $latestSubmission['payment_method'] ?? 'cash',
+                'reference_number' => $latestSubmission['reference_number'] ?? null,
+                'proof_path' => $latestSubmission['proof_path'] ?? null,
+            ],
+            executedByEmployeeId: $approver->employee?->id,
+            counterparty: (string) ($meta['source_label'] ?? ''),
+            category: PaymentItemCategory::SERVICES,
+            transactionDate: $now->copy()->timezone(config('app.timezone'))->toDateString(),
+        );
+    }
+
+    private static function markInvoiceApprovedPaid(
+        User $approver,
+        Invoice $invoice,
+        TreasuryTransaction $treasuryTransaction,
+        float $invoiceAmount,
+        Carbon $now,
+    ): void {
         $invoiceMeta = is_array($invoice->metadata) ? $invoice->metadata : [];
         $invoiceMeta['renewal_workflow_status'] = 'approved_paid';
         $invoiceMeta['treasury_transaction_id'] = $treasuryTransaction->id;
@@ -298,8 +369,6 @@ class RenewalPaymentService
             'remaining_amount' => 0.00,
             'metadata' => $invoiceMeta,
         ]);
-
-        return $treasuryTransaction;
     }
 
     /**

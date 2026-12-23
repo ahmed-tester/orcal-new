@@ -6,6 +6,7 @@ use App\Enums\TaskStatus;
 use App\Models\Invoice;
 use App\Models\TaskAssignmentItem;
 use App\Models\TaskAssignmentItemReview;
+use App\Models\TreasuryTransaction;
 use App\Models\UnifiedDeficiencyTask;
 use App\Models\User;
 use App\Services\Operations\OperationsAuditService;
@@ -13,6 +14,7 @@ use App\Services\Tasks\Renewals\Access\RenewalManagerResolver;
 use App\Services\Tasks\Renewals\Access\RenewalTreasuryAccessService;
 use App\Services\Tasks\Renewals\DocumentRenewalNotificationService;
 use App\Services\Tasks\Renewals\RenewalDocumentRegistry;
+use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -160,18 +162,7 @@ class RenewalFinalizationService
         string $oldStatus,
         string $auditActionType,
     ): UnifiedDeficiencyTask {
-        $invoice = Invoice::query()->lockForUpdate()->findOrFail((int) ($meta['invoice_id'] ?? 0));
-        $item = TaskAssignmentItem::query()
-            ->where('renewal_request_id', $locked->id)
-            ->lockForUpdate()
-            ->firstOrFail();
-
-        $review = TaskAssignmentItemReview::query()
-            ->where('task_assignment_item_id', $item->id)
-            ->where('decision', TaskAssignmentItemReview::DECISION_PENDING)
-            ->orderByDesc('attempt_number')
-            ->lockForUpdate()
-            ->firstOrFail();
+        [$invoice, $item, $review] = self::lockFinalizationRecords($locked, $meta);
 
         $latestSubmission = is_array($meta['latest_submission'] ?? null) ? $meta['latest_submission'] : [];
         $feeMode = (string) ($latestSubmission['fee_mode'] ?? $meta['renewal_fee_mode'] ?? '');
@@ -203,20 +194,93 @@ class RenewalFinalizationService
             approver: $approver,
             locked: $locked,
             invoice: $invoice,
-            meta: $meta,
-            latestSubmission: $latestSubmission,
-            documentType: $documentType,
-            feeMode: $feeMode,
-            invoiceAmount: $invoiceAmount,
-            alreadyPaidTxId: $alreadyPaidTxId,
-            currentVersion: $currentVersion,
+            context: [
+                'meta' => $meta,
+                'latest_submission' => $latestSubmission,
+                'document_type' => $documentType,
+                'fee_mode' => $feeMode,
+                'invoice_amount' => $invoiceAmount,
+                'already_paid_tx_id' => $alreadyPaidTxId,
+                'current_version' => $currentVersion,
+            ],
             now: $now,
         );
 
         // 2. Atomic source expiry date update (strictly whitelisted field only)
         RenewalApprovalSupport::applyNewExpiryToSource($documentType, $source, $newExpiryDate);
 
-        // 3. Score calculation using ACCEPTED submission date vs due_date
+        // 3. Score calculation, review & item completion
+        [$awardedScore, $isOnTime, $acceptedDate, $acceptedSubmittedAt] = self::calculateAwardedScore($item, $review, $meta);
+        self::completeReviewAndItem($review, $item, $approver, $cleanNote, $awardedScore, $acceptedDate, $acceptedSubmittedAt, $now);
+
+        // 4. Request completion & audit trail
+        self::persistCompletedRequestAndAudit(
+            locked: $locked,
+            invoice: $invoice,
+            approver: $approver,
+            meta: $meta,
+            treasuryTransaction: $treasuryTransaction,
+            feeMode: $feeMode,
+            invoiceAmount: $invoiceAmount,
+            newExpiryDate: $newExpiryDate,
+            awardedScore: $awardedScore,
+            isOnTime: $isOnTime,
+            cleanNote: $cleanNote,
+            oldStatus: $oldStatus,
+            auditActionType: $auditActionType,
+            now: $now,
+        );
+
+        // 5. Post-commit notification
+        DB::afterCommit(function () use ($locked, $awardedScore, $newExpiryDate): void {
+            DocumentRenewalNotificationService::notifyAssigneeResult(
+                request: $locked,
+                eventKey: 'document_renewal_approved',
+                title: __('document_renewals.notifications.approved_title'),
+                message: __('document_renewals.notifications.approved_body', [
+                    'title' => $locked->title,
+                    'expiry' => $newExpiryDate,
+                    'score' => number_format($awardedScore, 2),
+                ]),
+                icon: 'heroicon-o-check-circle',
+                color: 'success',
+            );
+        });
+
+        return $locked->fresh();
+    }
+
+    /**
+     * @param  array<string, mixed>  $meta
+     * @return array{0: Invoice, 1: TaskAssignmentItem, 2: TaskAssignmentItemReview}
+     */
+    private static function lockFinalizationRecords(UnifiedDeficiencyTask $locked, array $meta): array
+    {
+        $invoice = Invoice::query()->lockForUpdate()->findOrFail((int) ($meta['invoice_id'] ?? 0));
+        $item = TaskAssignmentItem::query()
+            ->where('renewal_request_id', $locked->id)
+            ->lockForUpdate()
+            ->firstOrFail();
+
+        $review = TaskAssignmentItemReview::query()
+            ->where('task_assignment_item_id', $item->id)
+            ->where('decision', TaskAssignmentItemReview::DECISION_PENDING)
+            ->orderByDesc('attempt_number')
+            ->lockForUpdate()
+            ->firstOrFail();
+
+        return [$invoice, $item, $review];
+    }
+
+    /**
+     * @param  array<string, mixed>  $meta
+     * @return array{0: float, 1: bool, 2: string, 3: Carbon}
+     */
+    private static function calculateAwardedScore(
+        TaskAssignmentItem $item,
+        TaskAssignmentItemReview $review,
+        array $meta,
+    ): array {
         $snapshot = is_array($meta['settings_snapshot'] ?? null)
             ? $meta['settings_snapshot']
             : RenewalDocumentRegistry::settingsSnapshot();
@@ -233,6 +297,19 @@ class RenewalFinalizationService
             ? round($weight, 2)
             : round($weight * ($latePct / 100.0), 2);
 
+        return [$awardedScore, $isOnTime, $acceptedDate, $acceptedSubmittedAt];
+    }
+
+    private static function completeReviewAndItem(
+        TaskAssignmentItemReview $review,
+        TaskAssignmentItem $item,
+        User $approver,
+        ?string $cleanNote,
+        float $awardedScore,
+        string $acceptedDate,
+        Carbon $acceptedSubmittedAt,
+        Carbon $now,
+    ): void {
         $review->update([
             'decision' => TaskAssignmentItemReview::DECISION_APPROVED,
             'decided_by' => $approver->id,
@@ -251,7 +328,27 @@ class RenewalFinalizationService
                 'approved_by' => $approver->id,
             ]);
         });
+    }
 
+    /**
+     * @param  array<string, mixed>  $meta
+     */
+    private static function persistCompletedRequestAndAudit(
+        UnifiedDeficiencyTask $locked,
+        Invoice $invoice,
+        User $approver,
+        array $meta,
+        ?TreasuryTransaction $treasuryTransaction,
+        string $feeMode,
+        float $invoiceAmount,
+        string $newExpiryDate,
+        float $awardedScore,
+        bool $isOnTime,
+        ?string $cleanNote,
+        string $oldStatus,
+        string $auditActionType,
+        Carbon $now,
+    ): void {
         $history = is_array($meta['submission_history'] ?? null) ? $meta['submission_history'] : [];
         if ($history !== []) {
             $lastIdx = count($history) - 1;
@@ -296,22 +393,5 @@ class RenewalFinalizationService
             ],
             userId: $approver->id,
         );
-
-        DB::afterCommit(function () use ($locked, $awardedScore, $newExpiryDate): void {
-            DocumentRenewalNotificationService::notifyAssigneeResult(
-                request: $locked,
-                eventKey: 'document_renewal_approved',
-                title: __('document_renewals.notifications.approved_title'),
-                message: __('document_renewals.notifications.approved_body', [
-                    'title' => $locked->title,
-                    'expiry' => $newExpiryDate,
-                    'score' => number_format($awardedScore, 2),
-                ]),
-                icon: 'heroicon-o-check-circle',
-                color: 'success',
-            );
-        });
-
-        return $locked->fresh();
     }
 }
