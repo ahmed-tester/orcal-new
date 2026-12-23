@@ -9,10 +9,13 @@ use App\Models\Employee;
 use App\Models\UnifiedDeficiencyTask;
 use App\Models\User;
 use App\Notifications\BaseSystemNotification;
+use App\Services\Tasks\Renewals\Access\RenewalClaimantResolver;
+use App\Services\Tasks\Renewals\Access\RenewalDepartmentScopeService;
+use App\Services\Tasks\Renewals\Access\RenewalManagerResolver;
+use App\Services\Tasks\Renewals\Access\RenewalTreasuryAccessService;
+use App\Services\Tasks\Renewals\Notifications\RenewalNotificationDeduplication;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\Schema;
 
 class DocumentRenewalNotificationService
 {
@@ -23,38 +26,17 @@ class DocumentRenewalNotificationService
         int $recipientUserId,
         ?string $suffix = null,
     ): string {
-        $base = sprintf(
-            'doc_renewal:%d:event:%s:v%d:user:%d',
-            $requestId,
-            $event,
-            $version,
-            $recipientUserId,
-        );
-
-        return $suffix !== null && $suffix !== '' ? $base.':'.$suffix : $base;
+        return RenewalNotificationDeduplication::dedupKey($requestId, $event, $version, $recipientUserId, $suffix);
     }
 
     public static function requestDedupKey(UnifiedDeficiencyTask $request, string $event, int $version, int $recipientUserId, ?string $suffix = null): string
     {
-        if ($request->isRenewalV2() && (int) ($request->metadata['workflow_migrated_from'] ?? 0) === 1
-            && in_array($event, ['available', 'unassignable'], true)) {
-            $suffix = 'migrated-v2';
-        }
-
-        return self::dedupKey((int) $request->id, $event, $version, $recipientUserId, $suffix);
+        return RenewalNotificationDeduplication::requestDedupKey($request, $event, $version, $recipientUserId, $suffix);
     }
 
     public static function alreadyDelivered(int $recipientUserId, string $dedupKey): bool
     {
-        if (! Schema::hasTable('notifications')) {
-            return false;
-        }
-
-        return DB::table('notifications')
-            ->where('notifiable_type', User::class)
-            ->where('notifiable_id', $recipientUserId)
-            ->where('dedup_key_hash', hash('sha256', $dedupKey))
-            ->exists();
+        return RenewalNotificationDeduplication::alreadyDelivered($recipientUserId, $dedupKey);
     }
 
     /**
@@ -66,49 +48,7 @@ class DocumentRenewalNotificationService
      */
     public static function alreadyDeliveredMany(array $pairs): array
     {
-        if ($pairs === [] || ! Schema::hasTable('notifications')) {
-            return [];
-        }
-
-        $keysByUserAndHash = [];
-        $userIds = [];
-        $hashes = [];
-
-        foreach ($pairs as $pair) {
-            $uid = (int) $pair['user_id'];
-            $key = (string) $pair['dedup_key'];
-            if ($uid <= 0 || $key === '') {
-                continue;
-            }
-            $hash = hash('sha256', $key);
-            $userIds[$uid] = $uid;
-            $hashes[$hash] = $hash;
-            $keysByUserAndHash[$uid.'|'.$hash] = $uid.'|'.$key;
-        }
-
-        if ($hashes === []) {
-            return [];
-        }
-
-        $delivered = [];
-        $userIdList = array_values($userIds);
-
-        foreach (array_chunk(array_values($hashes), 200) as $hashChunk) {
-            $rows = DB::table('notifications')
-                ->where('notifiable_type', User::class)
-                ->whereIn('notifiable_id', $userIdList)
-                ->whereIn('dedup_key_hash', $hashChunk)
-                ->get(['notifiable_id', 'dedup_key_hash']);
-
-            foreach ($rows as $row) {
-                $lookup = ((int) $row->notifiable_id).'|'.((string) $row->dedup_key_hash);
-                if (isset($keysByUserAndHash[$lookup])) {
-                    $delivered[$keysByUserAndHash[$lookup]] = true;
-                }
-            }
-        }
-
-        return $delivered;
+        return RenewalNotificationDeduplication::alreadyDeliveredMany($pairs);
     }
 
     /**
@@ -125,7 +65,7 @@ class DocumentRenewalNotificationService
                     ->orWhereHas('roles', fn ($r) => $r->whereIn('name', ['Super Admin', 'super_admin', 'مدير النظام']));
             })
             ->get()
-            ->filter(fn (User $u): bool => $u->isSuperAdmin() && DocumentRenewalAccessService::isUserActive($u))
+            ->filter(fn (User $u): bool => $u->isSuperAdmin() && RenewalDepartmentScopeService::isUserActive($u))
             ->unique('id')
             ->values();
     }
@@ -154,12 +94,12 @@ class DocumentRenewalNotificationService
 
         $eligible = $precomputedCandidates
             ?? ($fresh->isRenewalV2()
-                ? DocumentRenewalAccessService::eligibleClaimantsForCompany((int) $fresh->company_id)
-                : DocumentRenewalAccessService::eligibleManagersFor((int) $fresh->company_id, $documentType));
+                ? RenewalClaimantResolver::eligibleClaimantsForCompany((int) $fresh->company_id)
+                : RenewalClaimantResolver::eligibleManagersFor((int) $fresh->company_id, $documentType));
 
         $recipients = $eligible
             ->map(fn (Employee $emp) => $emp->user)
-            ->filter(fn ($user) => $user instanceof User && DocumentRenewalAccessService::isUserActive($user))
+            ->filter(fn ($user) => $user instanceof User && RenewalDepartmentScopeService::isUserActive($user))
             ->unique('id')
             ->values();
 
@@ -197,7 +137,7 @@ class DocumentRenewalNotificationService
         }
 
         $recipient = $fresh->responsibleEmployee?->user;
-        if (! $recipient instanceof User || ! DocumentRenewalAccessService::isUserActive($recipient)) {
+        if (! $recipient instanceof User || ! RenewalDepartmentScopeService::isUserActive($recipient)) {
             return;
         }
 
@@ -236,7 +176,7 @@ class DocumentRenewalNotificationService
         }
 
         $recipient = $fresh->responsibleEmployee?->user;
-        if (! $recipient instanceof User || ! DocumentRenewalAccessService::isUserActive($recipient)) {
+        if (! $recipient instanceof User || ! RenewalDepartmentScopeService::isUserActive($recipient)) {
             return;
         }
 
@@ -273,7 +213,7 @@ class DocumentRenewalNotificationService
         }
 
         $recipient = $targetEmployee->user;
-        if (! $recipient instanceof User || ! DocumentRenewalAccessService::isUserActive($recipient)) {
+        if (! $recipient instanceof User || ! RenewalDepartmentScopeService::isUserActive($recipient)) {
             return;
         }
 
@@ -356,7 +296,7 @@ class DocumentRenewalNotificationService
 
         $branchId = filled($fresh->metadata['branch_id'] ?? null) ? (int) $fresh->metadata['branch_id'] : null;
 
-        $recipients = DocumentRenewalAccessService::eligibleTreasuryReviewers(
+        $recipients = RenewalTreasuryAccessService::eligibleTreasuryReviewers(
             companyId: (int) $fresh->company_id,
             excludeUserId: (int) $submitter->id,
             branchId: $branchId,
@@ -399,7 +339,7 @@ class DocumentRenewalNotificationService
             return;
         }
 
-        if (! DocumentRenewalAccessService::canApproveManager($managerUser, $fresh)) {
+        if (! RenewalManagerResolver::canApproveManager($managerUser, $fresh)) {
             return;
         }
 
@@ -469,7 +409,7 @@ class DocumentRenewalNotificationService
             ! $fresh
             || $fresh->status !== UnifiedDeficiencyTask::RENEWAL_STATUS_PENDING_MANAGER
             || ! $recipient instanceof User
-            || ! DocumentRenewalAccessService::isUserActive($recipient)
+            || ! RenewalDepartmentScopeService::isUserActive($recipient)
         ) {
             return;
         }
@@ -505,7 +445,7 @@ class DocumentRenewalNotificationService
     ): void {
         $fresh = $request->fresh(['responsibleEmployee.user']);
         $recipient = $fresh?->responsibleEmployee?->user;
-        if (! $fresh || ! $recipient instanceof User || ! DocumentRenewalAccessService::isUserActive($recipient)) {
+        if (! $fresh || ! $recipient instanceof User || ! RenewalDepartmentScopeService::isUserActive($recipient)) {
             return;
         }
 
@@ -550,7 +490,7 @@ class DocumentRenewalNotificationService
         ?array $precheckedDelivered = null,
     ): void {
         $uniqueRecipients = $recipients
-            ->filter(fn ($u): bool => $u instanceof User && DocumentRenewalAccessService::isUserActive($u))
+            ->filter(fn ($u): bool => $u instanceof User && RenewalDepartmentScopeService::isUserActive($u))
             ->unique('id')
             ->values();
 
