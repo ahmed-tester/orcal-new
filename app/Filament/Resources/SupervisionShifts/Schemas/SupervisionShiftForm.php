@@ -171,7 +171,7 @@ class SupervisionShiftForm
         return Section::make(__('tasks.supervision_shifts.schedule.shift_section_title'))
             ->description(__('tasks.supervision_shifts.schedule.shift_section_desc'))
             ->icon('heroicon-o-calendar-days')
-            ->columns(4)
+            ->columns(2)
             ->schema([
                 Radio::make('schedule_type')
                     ->label(__('tasks.supervision_shifts.schedule.schedule_type_label'))
