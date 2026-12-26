@@ -99,8 +99,10 @@ class LoanFundStatement extends Page
     {
         abort_unless(static::canAccess(), 403);
 
-        if ($this->summary_cards === []) {
+        if ($this->preset === 'all' && $this->summary_cards === []) {
             $this->applyPreset('all');
+        } elseif ($this->preset === 'all' && $this->hasLegacyDefaultCards()) {
+            $this->summary_cards = LoanFundStatementService::defaultSummaryCards();
         }
 
         $requestedFund = request()->query('fund_id');
@@ -160,6 +162,22 @@ class LoanFundStatement extends Page
     public function updatedClosureStatus(): void
     {
         $this->resetPages();
+    }
+
+    public function updatedSummaryCards(): void
+    {
+        $this->preset = 'custom';
+    }
+
+    private function hasLegacyDefaultCards(): bool
+    {
+        $allCards = array_keys(LoanFundStatementService::summaryCards());
+        $beforeInstallmentCounts = array_values(array_diff($allCards, [
+            'cumulative_sub_paid_installments',
+            'cumulative_loan_paid_installments',
+        ]));
+
+        return $this->summary_cards === $allCards || $this->summary_cards === $beforeInstallmentCounts;
     }
 
     public function applyPreset(string $presetKey): void

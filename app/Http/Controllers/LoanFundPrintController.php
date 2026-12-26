@@ -38,11 +38,13 @@ class LoanFundPrintController extends Controller
         $filterType = (string) $request->query('filter_type', 'all');
         abort_unless(array_key_exists($filterType, LoanFundStatementService::filterTypes()), 422);
 
-        $cards = LoanFundStatementService::sanitizeSelection(
-            $request->query('cards'),
-            array_keys(LoanFundStatementService::summaryCards()),
-            $request->has('cards'),
-        );
+        $cards = $request->has('cards')
+            ? LoanFundStatementService::sanitizeSelection(
+                $request->query('cards'),
+                array_keys(LoanFundStatementService::summaryCards()),
+                true,
+            )
+            : LoanFundStatementService::defaultSummaryCards();
         $membersCols = LoanFundStatementService::sanitizeSelection(
             $request->query('members_cols'),
             array_keys(LoanFundStatementService::membersColumns()),
