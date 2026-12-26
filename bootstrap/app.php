@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AddNoIndexHeader;
 use App\Http\Middleware\EnsureEmployeeSupportSession;
 use App\Http\Middleware\EnsureTestRouteAccess;
 use App\Http\Middleware\MeasurePerformanceDashboard;
@@ -23,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->append(AddNoIndexHeader::class);
         $middleware->append(MeasurePerformanceDashboard::class);
         $middleware->web(append: [EnsureEmployeeSupportSession::class]);
 
