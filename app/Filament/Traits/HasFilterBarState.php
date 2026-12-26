@@ -241,14 +241,31 @@ trait HasFilterBarState
     }
 
     /**
+     * Optional declarative schema for the shared dynamic filter bar view.
+     * Override in a ListRecords page to avoid creating a per-resource Blade partial.
+     *
+     * @return array<string, mixed>
+     */
+    public function filterBarSchema(): array
+    {
+        return [];
+    }
+
+    /**
      * Locate the filter bar view for the current ListRecords page.
-     * Checks explicitly configured $filterBarView property first,
-     * then discovers conventional path: filament.resources.<slug>.pages.partials.filter-bar
+     * Priority:
+     * 1. Explicitly configured $filterBarView property (custom override).
+     * 2. Shared dynamic filter bar when filterBarSchema() returns a non-empty schema.
+     * 3. Conventional per-resource partial: filament.resources.<slug>.pages.partials.filter-bar.
      */
     protected function getFilterBarView(): ?string
     {
         if (property_exists($this, 'filterBarView') && ! empty($this->filterBarView)) {
             return $this->filterBarView;
+        }
+
+        if ($this->filterBarSchema() !== []) {
+            return 'filament.partials.dynamic-filter-bar';
         }
 
         if (method_exists($this, 'getResource')) {

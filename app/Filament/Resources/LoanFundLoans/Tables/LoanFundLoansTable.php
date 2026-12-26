@@ -9,7 +9,6 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
 class LoanFundLoansTable
@@ -75,19 +74,6 @@ class LoanFundLoansTable
                 IconColumn::make('is_closed')
                     ->label(__('funds.loan_fund_loans.fields.is_closed'))
                     ->boolean(),
-            ])
-            ->filters([
-                SelectFilter::make('loan_fund_id')
-                    ->label(__('funds.loan_fund_loans.fields.fund'))
-                    ->relationship('loanFund', 'fund_name'),
-
-                SelectFilter::make('status')
-                    ->label(__('funds.loan_fund_loans.fields.status'))
-                    ->options([
-                        'active' => __('funds.enums.general_status.active'),
-                        'completed' => __('funds.enums.general_status.completed'),
-                        'defaulted' => __('funds.enums.general_status.defaulted'),
-                    ]),
             ])
             ->actions([
                 ActionGroup::make([

@@ -9,7 +9,6 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
 class RoscaFundMembersTable
@@ -74,11 +73,6 @@ class RoscaFundMembersTable
                         'dropped' => 'danger',
                         default => 'gray',
                     }),
-            ])
-            ->filters([
-                SelectFilter::make('rosca_fund_id')
-                    ->label(__('funds.rosca_fund_members.fields.fund'))
-                    ->relationship('roscaFund', 'fund_name'),
             ])
             ->actions([
                 ActionGroup::make([

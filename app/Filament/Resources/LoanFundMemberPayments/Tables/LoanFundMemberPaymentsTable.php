@@ -2,14 +2,12 @@
 
 namespace App\Filament\Resources\LoanFundMemberPayments\Tables;
 
-use App\Enums\FundPaymentStatus;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
 class LoanFundMemberPaymentsTable
@@ -62,15 +60,6 @@ class LoanFundMemberPaymentsTable
                 TextColumn::make('payment_status')
                     ->label(__('funds.loan_fund_member_payments.fields.payment_status'))
                     ->badge(),
-            ])
-            ->filters([
-                SelectFilter::make('loan_fund_id')
-                    ->label(__('funds.loan_fund_member_payments.fields.fund'))
-                    ->relationship('loanFund', 'fund_name'),
-
-                SelectFilter::make('payment_status')
-                    ->label(__('funds.loan_fund_member_payments.fields.payment_status'))
-                    ->options(FundPaymentStatus::class),
             ])
             ->actions([
                 ActionGroup::make([

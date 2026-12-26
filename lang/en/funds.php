@@ -1,6 +1,15 @@
 <?php
 
 return [
+    'filters' => [
+        'closed' => 'Closed',
+        'open' => 'Open',
+        'received' => 'Received',
+        'not_received' => 'Not Received',
+        'closure_status' => 'Closure Status',
+        'payout_status' => 'Payout Status',
+    ],
+
     'groups' => [
         'funds' => 'Mutual Funds & Societies',
         'salifni' => 'Salifni Fund',

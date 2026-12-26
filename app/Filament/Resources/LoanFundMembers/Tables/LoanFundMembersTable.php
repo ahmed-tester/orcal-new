@@ -2,7 +2,6 @@
 
 namespace App\Filament\Resources\LoanFundMembers\Tables;
 
-use App\Enums\FundPaymentStatus;
 use App\Models\LoanFundMember;
 use App\Models\LoanFundMemberPayment;
 use Filament\Actions\Action;
@@ -17,7 +16,6 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
 class LoanFundMembersTable
@@ -68,15 +66,6 @@ class LoanFundMembersTable
                     ->label(__('funds.loan_fund_members.fields.payment_status'))
                     ->badge(),
             ])
-            ->filters([
-                SelectFilter::make('loan_fund_id')
-                    ->label(__('funds.loan_fund_members.fields.fund'))
-                    ->relationship('loanFund', 'fund_name'),
-
-                SelectFilter::make('payment_status')
-                    ->label(__('funds.loan_fund_members.fields.payment_status'))
-                    ->options(FundPaymentStatus::class),
-            ])
             ->actions([
                 Action::make('recordPayment')
                     ->label(__('funds.loan_fund_members.actions.quick_pay'))
@@ -104,8 +93,8 @@ class LoanFundMembersTable
                         Select::make('payment_method')
                             ->label(__('funds.loan_fund_member_payments.fields.payment_method'))
                             ->options([
-                                'cash'              => __('funds.loan_fund_member_payments.methods.cash'),
-                                'bank_transfer'     => __('funds.loan_fund_member_payments.methods.bank_transfer'),
+                                'cash' => __('funds.loan_fund_member_payments.methods.cash'),
+                                'bank_transfer' => __('funds.loan_fund_member_payments.methods.bank_transfer'),
                                 'payroll_deduction' => __('funds.loan_fund_member_payments.methods.payroll_deduction'),
                             ])
                             ->default('cash')
@@ -117,15 +106,15 @@ class LoanFundMembersTable
                     ])
                     ->action(function (LoanFundMember $record, array $data): void {
                         LoanFundMemberPayment::create([
-                            'loan_fund_id'        => $record->loan_fund_id,
+                            'loan_fund_id' => $record->loan_fund_id,
                             'loan_fund_member_id' => $record->id,
-                            'payment_date'        => $data['payment_date'],
-                            'period_month'        => $data['period_month'],
-                            'amount'              => $data['amount'],
-                            'payment_method'      => $data['payment_method'],
-                            'payment_status'      => 'paid',
-                            'notes'               => $data['notes'] ?? null,
-                            'received_by'         => auth()->id(),
+                            'payment_date' => $data['payment_date'],
+                            'period_month' => $data['period_month'],
+                            'amount' => $data['amount'],
+                            'payment_method' => $data['payment_method'],
+                            'payment_status' => 'paid',
+                            'notes' => $data['notes'] ?? null,
+                            'received_by' => auth()->id(),
                         ]);
 
                         Notification::make()
