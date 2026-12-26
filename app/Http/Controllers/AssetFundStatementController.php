@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\AssetFundVoucherType;
 use App\Models\AssetFund;
 use App\Models\AssetFundVoucher;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Financial\Funds\AssetFundStatementService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
@@ -18,15 +20,22 @@ class AssetFundStatementController extends Controller
      */
     public function pdf(Request $request)
     {
-        $fundId     = $request->query('fund_id');
-        $dateFrom   = $request->query('date_from');
-        $dateTo     = $request->query('date_to');
+        $fundId = $request->query('fund_id');
+        $dateFrom = $request->query('date_from');
+        $dateTo = $request->query('date_to');
         $filterType = $request->query('filter_type', 'all');
+        $companyFilter = $request->query('company_filter');
+        $contractorFilter = $request->query('contractor_filter');
+
+        $companyFilter = is_string($companyFilter) && trim($companyFilter) !== '' ? trim($companyFilter) : null;
+        $contractorFilter = $companyFilter === null && is_string($contractorFilter) && trim($contractorFilter) !== ''
+            ? trim($contractorFilter)
+            : null;
 
         $fund = AssetFund::findOrFail($fundId);
 
         $user = auth()->user();
-        $auth = app(\App\Services\CompanyAuthorizationService::class);
+        $auth = app(CompanyAuthorizationService::class);
         $hasPermission = $user !== null && (
             $user->isSuperAdmin()
             || $auth->hasExplicitPermission($user, 'view_asset_fund_statement')
@@ -42,19 +51,21 @@ class AssetFundStatementController extends Controller
             ->when($dateFrom, fn ($q) => $q->whereDate('voucher_date', '>=', $dateFrom))
             ->when($dateTo, fn ($q) => $q->whereDate('voucher_date', '<=', $dateTo));
 
-        $depositVouchers = (clone $baseQuery())
+        $depositQuery = (clone $baseQuery())
             ->where(function ($q) {
                 $q->where('type', 'deposit')
-                  ->orWhere('type', \App\Enums\AssetFundVoucherType::DEPOSIT->value);
-            })
-            ->get();
+                    ->orWhere('type', AssetFundVoucherType::DEPOSIT->value);
+            });
+        AssetFundStatementService::applyPartyFilter($depositQuery, 'deposit', $companyFilter, $contractorFilter);
+        $depositVouchers = $depositQuery->get();
 
-        $withdrawalVouchers = (clone $baseQuery())
+        $withdrawalQuery = (clone $baseQuery())
             ->where(function ($q) {
                 $q->where('type', 'withdrawal')
-                  ->orWhere('type', \App\Enums\AssetFundVoucherType::WITHDRAWAL->value);
-            })
-            ->get();
+                    ->orWhere('type', AssetFundVoucherType::WITHDRAWAL->value);
+            });
+        AssetFundStatementService::applyPartyFilter($withdrawalQuery, 'withdrawal', $companyFilter, $contractorFilter);
+        $withdrawalVouchers = $withdrawalQuery->get();
 
         // Selected columns/cards; missing parameters fall back to every available column.
         $depositColumns = AssetFundStatementService::sanitizeColumns(
@@ -77,14 +88,14 @@ class AssetFundStatementController extends Controller
         );
 
         $vouchers = match ($filterType) {
-            'deposit'    => $depositVouchers,
+            'deposit' => $depositVouchers,
             'withdrawal' => $withdrawalVouchers,
-            default      => $depositVouchers->concat($withdrawalVouchers)->sortBy('voucher_date')->values(),
+            default => $depositVouchers->concat($withdrawalVouchers)->sortBy('voucher_date')->values(),
         };
 
-        $depositsSummary    = AssetFundStatementService::depositsSummary($depositVouchers);
+        $depositsSummary = AssetFundStatementService::depositsSummary($depositVouchers);
         $withdrawalsSummary = AssetFundStatementService::withdrawalsSummary($withdrawalVouchers);
-        $summary            = AssetFundStatementService::summary($depositVouchers, $withdrawalVouchers);
+        $summary = AssetFundStatementService::summary($depositVouchers, $withdrawalVouchers);
 
         $cards = AssetFundStatementService::resolveActiveCards(
             $request->query('cards'),
@@ -103,18 +114,23 @@ class AssetFundStatementController extends Controller
             withdrawalColumns: $withdrawalColumns,
             cards: $cards,
             filters: [
-                'date_from'   => $dateFrom,
-                'date_to'     => $dateTo,
+                'date_from' => $dateFrom,
+                'date_to' => $dateTo,
                 'filter_type' => $filterType,
-                'preset'      => $request->query('preset', 'all'),
+                'preset' => $request->query('preset', 'all'),
+                'party_filter' => AssetFundStatementService::resolvePartyFilterLabel(
+                    $fund->id,
+                    $companyFilter,
+                    $contractorFilter,
+                ),
             ]
         );
 
-        $filename = 'asset-fund-statement-' . $fund->fund_number . '.pdf';
+        $filename = 'asset-fund-statement-'.$fund->fund_number.'.pdf';
 
         return response($mpdf->Output($filename, 'S'), 200, [
-            'Content-Type'        => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="' . $filename . '"',
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.$filename.'"',
         ]);
     }
 
@@ -131,33 +147,33 @@ class AssetFundStatementController extends Controller
         array $cards,
         array $filters
     ): Mpdf {
-        $defaultConfig = (new ConfigVariables())->getDefaults();
-        $defaultFonts  = (new FontVariables())->getDefaults();
+        $defaultConfig = (new ConfigVariables)->getDefaults();
+        $defaultFonts = (new FontVariables)->getDefaults();
 
         $tempDir = storage_path('app/mpdf');
         File::ensureDirectoryExists($tempDir);
 
         $mpdf = new Mpdf([
-            'mode'             => 'utf-8',
-            'format'           => 'A4-L',
-            'tempDir'          => $tempDir,
-            'margin_top'       => 10,
-            'margin_bottom'    => 10,
-            'margin_left'      => 8,
-            'margin_right'     => 8,
-            'default_font'     => 'dejavusans',
+            'mode' => 'utf-8',
+            'format' => 'A4-L',
+            'tempDir' => $tempDir,
+            'margin_top' => 10,
+            'margin_bottom' => 10,
+            'margin_left' => 8,
+            'margin_right' => 8,
+            'default_font' => 'dejavusans',
             'autoScriptToLang' => true,
-            'autoLangToFont'   => true,
-            'autoArabic'       => true,
-            'baseScript'       => 1,
-            'biDirectional'    => true,
-            'fontDir'          => array_merge($defaultConfig['fontDir'], [storage_path('fonts')]),
-            'fontdata'         => $defaultFonts['fontdata'],
+            'autoLangToFont' => true,
+            'autoArabic' => true,
+            'baseScript' => 1,
+            'biDirectional' => true,
+            'fontDir' => array_merge($defaultConfig['fontDir'], [storage_path('fonts')]),
+            'fontdata' => $defaultFonts['fontdata'],
         ]);
 
         $mpdf->SetDirectionality('rtl');
         $mpdf->autoScriptToLang = true;
-        $mpdf->autoLangToFont   = true;
+        $mpdf->autoLangToFont = true;
 
         $html = view('pdf.asset-fund-statement', compact(
             'fund',

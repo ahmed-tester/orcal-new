@@ -46,6 +46,10 @@ class AssetFundStatement extends Page
     // ─── Filter State ─────────────────────────────────────────────────────
     public ?int $fund_id = null;
 
+    public ?string $company_filter = null;
+
+    public ?string $contractor_filter = null;
+
     public ?string $date_from = null;
 
     public ?string $date_to = null;
@@ -65,8 +69,8 @@ class AssetFundStatement extends Page
      */
     #[Session]
     public array $deposit_columns = [
-        'gross_amount', 'tax_amount', 'net_after_tax', 'retention_pct',
-        'fund_share_pct', 'net_after_deductions', 'notes',
+        'contractor', 'company_name', 'gross_amount', 'tax_amount', 'net_after_tax',
+        'retention_pct', 'fund_share_pct', 'net_after_deductions', 'notes',
     ];
 
     /**
@@ -121,6 +125,7 @@ class AssetFundStatement extends Page
     public function mount(): void
     {
         if ($this->preset === 'all') {
+            $this->deposit_columns = array_keys(AssetFundStatementService::customizableDepositColumns());
             $this->summary_cards = array_keys(AssetFundStatementService::summaryCards());
         } elseif (! in_array('gross_balance', $this->summary_cards, true)) {
             $this->summary_cards[] = 'gross_balance';
@@ -162,6 +167,34 @@ class AssetFundStatement extends Page
             ->get(['id', 'fund_name', 'fund_number']);
     }
 
+    /**
+     * @return array{companies: array<string, string>, contractors: array<string, string>}
+     */
+    public function getFundFilterOptionsProperty(): array
+    {
+        if (! $this->selected_fund) {
+            return ['companies' => [], 'contractors' => []];
+        }
+
+        return AssetFundStatementService::fundFilterOptions($this->selected_fund->id);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function getCompanyFilterOptionsProperty(): array
+    {
+        return $this->fund_filter_options['companies'];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function getContractorFilterOptionsProperty(): array
+    {
+        return $this->fund_filter_options['contractors'];
+    }
+
     public function getDepositVouchersProperty(): Collection
     {
         if (! $this->selected_fund) {
@@ -182,6 +215,13 @@ class AssetFundStatement extends Page
         if ($this->date_to) {
             $query->whereDate('voucher_date', '<=', $this->date_to);
         }
+
+        AssetFundStatementService::applyPartyFilter(
+            $query,
+            'deposit',
+            $this->company_filter,
+            $this->contractor_filter,
+        );
 
         return AssetFundStatementService::sortVouchers($query->get(), 'deposit', $this->active_deposit_sort);
     }
@@ -206,6 +246,13 @@ class AssetFundStatement extends Page
         if ($this->date_to) {
             $query->whereDate('voucher_date', '<=', $this->date_to);
         }
+
+        AssetFundStatementService::applyPartyFilter(
+            $query,
+            'withdrawal',
+            $this->company_filter,
+            $this->contractor_filter,
+        );
 
         return AssetFundStatementService::sortVouchers($query->get(), 'withdrawal', $this->active_withdrawal_sort);
     }
@@ -311,6 +358,30 @@ class AssetFundStatement extends Page
 
     // ─── Actions & Lifecycle Hooks ───────────────────────────────────────
 
+    public function updatedFundId(): void
+    {
+        $this->company_filter = null;
+        $this->contractor_filter = null;
+    }
+
+    public function updatedCompanyFilter(?string $value): void
+    {
+        if (filled($value)) {
+            $this->contractor_filter = null;
+        } else {
+            $this->company_filter = null;
+        }
+    }
+
+    public function updatedContractorFilter(?string $value): void
+    {
+        if (filled($value)) {
+            $this->company_filter = null;
+        } else {
+            $this->contractor_filter = null;
+        }
+    }
+
     public function updatedPreset(string $value): void
     {
         $this->applyPreset($value);
@@ -349,13 +420,13 @@ class AssetFundStatement extends Page
 
         switch ($preset) {
             case 'tax':
-                $this->deposit_columns = ['gross_amount', 'tax_amount', 'net_after_tax'];
+                $this->deposit_columns = ['contractor', 'company_name', 'gross_amount', 'tax_amount', 'net_after_tax'];
                 $this->withdrawal_columns = ['amount_without_tax', 'tax_amount', 'gross_amount'];
                 $this->summary_cards = ['total_tax'];
                 break;
 
             case 'deductions':
-                $this->deposit_columns = ['gross_amount', 'net_after_tax', 'retention_pct', 'fund_share_pct', 'net_after_deductions'];
+                $this->deposit_columns = ['contractor', 'company_name', 'gross_amount', 'net_after_tax', 'retention_pct', 'fund_share_pct', 'net_after_deductions'];
                 $this->withdrawal_columns = ['gross_amount'];
                 $this->summary_cards = ['total_retention'];
                 break;
@@ -410,8 +481,10 @@ class AssetFundStatement extends Page
             return;
         }
 
-        $params = http_build_query([
+        $params = http_build_query(array_filter([
             'fund_id' => $this->fund_id,
+            'company_filter' => $this->company_filter,
+            'contractor_filter' => $this->contractor_filter,
             'date_from' => $this->date_from,
             'date_to' => $this->date_to,
             'filter_type' => $this->filter_type,
@@ -421,7 +494,7 @@ class AssetFundStatement extends Page
             'withdrawal_sort' => $this->active_withdrawal_sort,
             'withdrawal_cols' => implode(',', $this->selected_withdrawal_columns),
             'cards' => implode(',', $this->selected_cards),
-        ]);
+        ], fn ($v) => $v !== null && $v !== ''));
 
         $this->js("window.open('/asset-fund-statement/pdf?".$params."', '_blank')");
     }

@@ -205,7 +205,7 @@
 
       <div id="si-notice" class="portal-notice" hidden>{{ __('portal.auth.login_required_for_ticket') }}</div>
 
-      <form id="si-form" novalidate>
+      <form id="si-form" method="post" action="{{ route('portal.login') }}" novalidate>
         <label class="field">
           <span>{{ __('portal.auth.login_label') }}</span>
           <input id="si-login" name="login" type="text" autocomplete="username" dir="ltr"
@@ -399,7 +399,7 @@
         $('si-err').textContent = '';
         $('si-notice').hidden = !showTicketNotice;
         Dialogs.open('d-signin');
-        $('si-login').focus();
+        requestAnimationFrame(() => $('si-login').focus());
       },
       openTicketOrPromptLogin() {
         if (state.isAuthenticated) {
