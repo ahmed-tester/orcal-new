@@ -4,23 +4,80 @@
 <meta charset="UTF-8">
 <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { font-family: 'dejavusans', sans-serif; direction: rtl; color: #0f172a; font-size: 8pt; }
-    .header { text-align: center; margin-bottom: 10px; padding-bottom: 6px; border-bottom: 2px solid #082c50; }
-    .header h1 { font-size: 13pt; font-weight: bold; color: #082c50; margin-bottom: 3px; }
-    .meta-box { background: #f8fafc; border: 1px solid #cbd5e1; padding: 6px 8px; margin-bottom: 10px; }
+    body { font-family: 'dejavusans', sans-serif; direction: rtl; color: #0f172a; font-size: 8pt; line-height: 1.35; }
+
+    .header { text-align: center; margin-bottom: 10px; padding-bottom: 7px; border-bottom: 2.5px solid #082c50; }
+    .header h1 { font-size: 13.5pt; font-weight: bold; color: #082c50; margin-bottom: 3px; }
+    .header p { font-size: 8.5pt; color: #475569; }
+
+    .meta-box { background: #f8fafc; border: 1px solid #cbd5e1; border-right: 3.5px solid #082c50; padding: 6px 10px; margin-bottom: 10px; }
     .meta-box table { width: 100%; border-collapse: collapse; }
-    .meta-box td { padding: 2px 5px; font-size: 7.8pt; }
-    .meta-box td.label { font-weight: bold; color: #082c50; width: 110px; }
-    .cards-table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
-    .cards-table td { border: 1px solid #cbd5e1; padding: 5px; text-align: center; font-size: 7.6pt; }
-    .cards-table td.label { background: #f1f5f9; font-weight: bold; color: #082c50; }
-    .section-title { font-size: 9.5pt; font-weight: bold; color: #082c50; margin: 10px 0 5px; padding-bottom: 3px; border-bottom: 1px solid #cbd5e1; }
-    table.data-table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
-    table.data-table th { background: #f1f5f9; border: 1px solid #94a3b8; padding: 4px 3px; font-size: 7pt; font-weight: bold; text-align: center; }
-    table.data-table td { border: 1px solid #94a3b8; padding: 3.5px 3px; font-size: 7.2pt; text-align: center; }
-    .info-box { background: #eff6ff; border: 1px solid #93c5fd; padding: 5px 8px; margin-bottom: 8px; font-size: 7.4pt; color: #1e3a8a; }
-    .diag-box { background: #fffbeb; border: 1px solid #f59e0b; padding: 5px 8px; margin-bottom: 8px; font-size: 7.4pt; color: #92400e; }
-    .footer { margin-top: 12px; text-align: center; font-size: 7pt; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 4px; }
+    .meta-box td { padding: 2.5px 6px; font-size: 7.8pt; color: #1e293b; }
+    .meta-box td.label { font-weight: bold; color: #082c50; width: 105px; white-space: nowrap; }
+
+    .cards-wrap { margin-bottom: 10px; }
+    table.cards-row { width: 100%; border-collapse: collapse; margin-bottom: 4px; table-layout: fixed; }
+    table.cards-row td { border: 1px solid #cbd5e1; padding: 5px 6px; text-align: center; vertical-align: middle; background: #ffffff; }
+    table.cards-row td.card-label { background: #f1f5f9; font-weight: bold; color: #334155; font-size: 7pt; padding: 4px 5px; line-height: 1.25; }
+    table.cards-row td.card-val { font-size: 8.6pt; font-weight: bold; color: #0f172a; padding: 5px 5px; }
+    table.cards-row td.card-val.c-navy { color: #082c50; }
+    table.cards-row td.card-val.c-emerald { color: #15803d; }
+    table.cards-row td.card-val.c-teal, table.cards-row td.card-val.c-blue { color: #0369a1; }
+    table.cards-row td.card-val.c-indigo { color: #3730a3; }
+    table.cards-row td.card-val.c-amber { color: #b45309; }
+    table.cards-row td.card-val.c-slate { color: #334155; }
+    table.cards-row td.card-label.top-navy { border-top: 2.5px solid #082c50; }
+    table.cards-row td.card-label.top-emerald { border-top: 2.5px solid #15803d; }
+    table.cards-row td.card-label.top-teal, table.cards-row td.card-label.top-blue { border-top: 2.5px solid #0284c7; }
+    table.cards-row td.card-label.top-indigo { border-top: 2.5px solid #4338ca; }
+    table.cards-row td.card-label.top-amber { border-top: 2.5px solid #d97706; }
+    table.cards-row td.card-label.top-slate { border-top: 2.5px solid #64748b; }
+
+    .section-title { font-size: 9.5pt; font-weight: bold; color: #082c50; margin: 11px 0 5px; padding: 3px 8px; background: #f1f5f9; border-right: 3.5px solid #082c50; }
+
+    table.data-table { width: 100%; border-collapse: collapse; margin-bottom: 10px; border: 1.5px solid #082c50; }
+    table.data-table thead { display: table-header-group; }
+    table.data-table tr { page-break-inside: avoid; }
+    table.data-table th { background: #082c50; color: #ffffff; border: 1px solid #1e3a5f; padding: 4.5px 3px; font-size: 7pt; font-weight: bold; text-align: center; line-height: 1.25; }
+    table.data-table td { border: 1px solid #cbd5e1; padding: 4px 3px; font-size: 7.2pt; text-align: center; color: #1e293b; background: #ffffff; }
+    table.data-table tr.alt-row td { background: #f8fafc; }
+
+    table.members-table tr.group-header-row th { padding: 4.5px 4px; font-size: 7.6pt; font-weight: bold; border-bottom: 1px solid #ffffff; }
+    table.members-table th.grp-member { background: #082c50; color: #ffffff; border-color: #082c50; }
+    table.members-table th.grp-installments { background: #0f4c5c; color: #ffffff; border-color: #0f4c5c; }
+    table.members-table th.grp-payout { background: #334155; color: #ffffff; border-color: #334155; }
+    table.members-table th.group-sep-head { border-right: 2px solid #ffffff; }
+
+    table.members-table tr.sub-header-row th { padding: 4px 3px; font-size: 6.8pt; font-weight: bold; border: 1px solid #cbd5e1; border-bottom: 1.5px solid #64748b; }
+    table.members-table th.sub-member { background: #e2e8f0; color: #082c50; }
+    table.members-table th.sub-installments { background: #e0f2fe; color: #0c4a6e; }
+    table.members-table th.sub-payout { background: #eef2ff; color: #1e293b; }
+    table.members-table th.th-name { text-align: right; padding-right: 6px; }
+
+    table.data-table th.group-sep,
+    table.data-table td.group-sep { border-right: 1.5px solid #64748b; }
+
+    table.data-table td.col-idx,
+    table.data-table th.col-idx { width: 22px; color: #64748b; font-weight: bold; }
+    table.data-table td.col-turn { font-weight: bold; color: #082c50; background: #f1f5f9; }
+    table.data-table td.col-name { text-align: right; font-weight: bold; color: #0f172a; padding-right: 6px; padding-left: 6px; white-space: nowrap; }
+    table.data-table td.col-nowrap { white-space: nowrap; color: #334155; }
+    table.data-table td.col-num { white-space: nowrap; }
+    table.data-table td.val-zero { color: #94a3b8; font-weight: normal; }
+    table.data-table td.val-strong { color: #0f172a; font-weight: bold; }
+    table.data-table td.val-paid { color: #15803d; font-weight: bold; }
+    table.data-table td.val-remaining { color: #b45309; font-weight: bold; }
+    table.data-table td.val-pending { color: #64748b; }
+    table.data-table td.empty-cell { padding: 10px; color: #64748b; font-style: italic; }
+
+    table.data-table tr.total-row td { background: #e2e8f0; font-weight: bold; color: #082c50; border-top: 2px solid #082c50; border-bottom: 1.5px solid #082c50; padding: 4.5px 3px; font-size: 7.4pt; }
+    table.data-table tr.total-row td.val-paid { color: #166534; }
+    table.data-table tr.total-row td.val-remaining { color: #92400e; }
+    table.data-table tr.total-row td.val-zero { color: #64748b; }
+
+    .info-box { background: #eff6ff; border: 1px solid #93c5fd; border-right: 3.5px solid #2563eb; padding: 5px 8px; margin-bottom: 8px; font-size: 7.4pt; color: #1e3a8a; }
+    .diag-box { background: #fffbeb; border: 1px solid #f59e0b; border-right: 3.5px solid #d97706; padding: 5px 8px; margin-bottom: 8px; font-size: 7.4pt; color: #92400e; }
+    .footer { margin-top: 12px; text-align: center; font-size: 7pt; color: #64748b; border-top: 1px solid #cbd5e1; padding-top: 4px; }
 </style>
 </head>
 <body>
@@ -32,6 +89,31 @@
     $membersDefs = \App\Services\Financial\Funds\RoscaFundStatementService::membersColumns();
     $paymentsDefs = \App\Services\Financial\Funds\RoscaFundStatementService::paymentsColumns();
     $filterType = $filters['filter_type'];
+
+    $cardColors = [
+        'total_pool_amount' => 'navy',
+        'installments_count' => 'indigo',
+        'monthly_installment' => 'blue',
+        'members_count' => 'indigo',
+        'start_date' => 'slate',
+        'end_date' => 'slate',
+        'total_collected' => 'emerald',
+        'total_remaining' => 'amber',
+        'period_collected' => 'teal',
+        'payouts_received' => 'navy',
+    ];
+
+    $validCards = array_values(array_filter($cards ?? [], fn ($k) => isset($allCards[$k])));
+    $cardCount = count($validCards);
+    if ($cardCount <= 5) {
+        $cardsPerRow = max(1, $cardCount);
+    } elseif ($cardCount % 5 === 0 || $cardCount === 9) {
+        $cardsPerRow = 5;
+    } elseif ($cardCount === 6) {
+        $cardsPerRow = 3;
+    } else {
+        $cardsPerRow = 4;
+    }
 @endphp
 
 <div class="header">
@@ -77,107 +159,103 @@
     </div>
 @endif
 
-@if (! empty($cards))
-    <table class="cards-table">
-        @foreach (array_chunk($cards, 4) as $chunk)
-            <tr>
-                @foreach ($chunk as $cKey)
-                    @if (isset($allCards[$cKey]))<td class="label">{{ $allCards[$cKey]['label'] }}</td>@endif
-                @endforeach
-            </tr>
-            <tr>
-                @foreach ($chunk as $cKey)
-                    @if (isset($allCards[$cKey]))
-                        @php $val = $summary[$cKey] ?? 0; @endphp
-                        <td>
-                            @if ($allCards[$cKey]['format'] === 'money')
+@if (! empty($validCards))
+    <div class="cards-wrap">
+        @foreach (array_chunk($validCards, $cardsPerRow) as $chunk)
+            <table class="cards-row">
+                <tr>
+                    @foreach ($chunk as $cKey)
+                        @php $color = $cardColors[$cKey] ?? 'navy'; @endphp
+                        <td class="card-label top-{{ $color }}">{{ $allCards[$cKey]['label'] }}</td>
+                    @endforeach
+                </tr>
+                <tr>
+                    @foreach ($chunk as $cKey)
+                        @php
+                            $val = $summary[$cKey] ?? 0;
+                            $color = $cardColors[$cKey] ?? 'navy';
+                            $fmt = $allCards[$cKey]['format'] ?? 'text';
+                            $isZero = in_array($fmt, ['money', 'int'], true) && (float) $val == 0.0;
+                        @endphp
+                        <td class="card-val {{ $isZero ? 'val-zero' : 'c-'.$color }}">
+                            @if ($fmt === 'money')
                                 {{ number_format((float) $val, 2).' '.__('funds.print.sar') }}
-                            @elseif ($allCards[$cKey]['format'] === 'int')
+                            @elseif ($fmt === 'int')
                                 {{ number_format((int) $val) }}
                             @else
                                 {{ $val }}
                             @endif
                         </td>
-                    @endif
-                @endforeach
-            </tr>
+                    @endforeach
+                </tr>
+            </table>
         @endforeach
-    </table>
+    </div>
 @endif
 
 @if (in_array($filterType, ['all', 'members'], true) && ! empty($membersCols))
     <div class="section-title">{{ __('funds.rosca_statement.sections.members') }} ({{ $data['members']->count() }})</div>
-    <table class="data-table">
-        <thead>
-            <tr>
-                <th>{{ __('funds.rosca_statement.cols.index') }}</th>
-                @foreach ($membersCols as $col)
-                    @if (isset($membersDefs[$col]))<th>{{ $membersDefs[$col]['label'] }}</th>@endif
-                @endforeach
-            </tr>
-        </thead>
-        <tbody>
-            @forelse ($data['members'] as $i => $row)
-                <tr>
-                    <td>{{ $i + 1 }}</td>
-                    @foreach ($membersCols as $col)
-                        @if (isset($membersDefs[$col]))
-                            <td>
-                                @if (in_array($col, ['monthly_installment', 'total_final_amount', 'paid_amount', 'remaining_amount'], true))
-                                    {{ number_format((float) $row[$col], 2) }}
-                                @elseif ($col === 'has_received_payout')
-                                    {{ $row['has_received_payout_label'] }}
-                                @elseif ($col === 'status')
-                                    {{ $row['status_label'] }}
-                                @else
-                                    {{ $row[$col] }}
-                                @endif
-                            </td>
-                        @endif
-                    @endforeach
-                </tr>
-            @empty
-                <tr><td colspan="{{ count($membersCols) + 1 }}">{{ __('funds.print.no_records') }}</td></tr>
-            @endforelse
-        </tbody>
-    </table>
+    @include('pdf.rosca-funds.partials.members-table', [
+        'rows' => $data['members'],
+        'cols' => $membersCols,
+        'defs' => $membersDefs,
+    ])
 @endif
 
 @if (in_array($filterType, ['all', 'payments'], true) && ! empty($paymentsCols))
+    @php
+        $visPays = array_values(array_filter($paymentsCols, fn ($c) => isset($paymentsDefs[$c])));
+        $payMoneyCols = ['scheduled_amount', 'paid_amount'];
+    @endphp
     <div class="section-title">{{ __('funds.rosca_statement.sections.payments') }} ({{ $data['payments']->count() }})</div>
     <table class="data-table">
         <thead>
             <tr>
-                <th>{{ __('funds.rosca_statement.cols.index') }}</th>
-                @foreach ($paymentsCols as $col)
-                    @if (isset($paymentsDefs[$col]))<th>{{ $paymentsDefs[$col]['label'] }}</th>@endif
+                <th class="col-idx">{{ __('funds.rosca_statement.cols.index') }}</th>
+                @foreach ($visPays as $col)
+                    <th>{{ $paymentsDefs[$col]['label'] }}</th>
                 @endforeach
             </tr>
         </thead>
         <tbody>
             @forelse ($data['payments'] as $i => $row)
-                <tr>
-                    <td>{{ $i + 1 }}</td>
-                    @foreach ($paymentsCols as $col)
-                        @if (isset($paymentsDefs[$col]))
-                            <td>
-                                @if (in_array($col, ['scheduled_amount', 'paid_amount'], true))
-                                    {{ number_format((float) $row[$col], 2) }}
-                                @elseif ($col === 'payment_status')
-                                    {{ $row['payment_status_label'] }}
-                                @elseif ($col === 'is_bond_closed')
-                                    {{ $row['is_bond_closed_label'] }}
-                                @else
-                                    {{ $row[$col] }}
-                                @endif
-                            </td>
+                <tr class="{{ $i % 2 === 1 ? 'alt-row' : '' }}">
+                    <td class="col-idx">{{ $i + 1 }}</td>
+                    @foreach ($visPays as $col)
+                        @if ($col === 'member_name')
+                            <td class="col-name">{{ $row[$col] }}</td>
+                        @elseif (in_array($col, $payMoneyCols, true))
+                            @php $amt = (float) ($row[$col] ?? 0); @endphp
+                            <td class="col-num {{ $amt == 0.0 ? 'val-zero' : ($col === 'paid_amount' ? 'val-paid' : '') }}">{{ number_format($amt, 2) }}</td>
+                        @elseif ($col === 'payment_status')
+                            <td>{{ $row['payment_status_label'] }}</td>
+                        @elseif ($col === 'is_bond_closed')
+                            <td>{{ $row['is_bond_closed_label'] }}</td>
+                        @else
+                            <td class="{{ in_array($col, ['record_ref', 'period_month', 'payment_date'], true) ? 'col-nowrap' : '' }}">{{ $row[$col] ?: '—' }}</td>
                         @endif
                     @endforeach
                 </tr>
             @empty
-                <tr><td colspan="{{ count($paymentsCols) + 1 }}">{{ __('funds.print.no_records') }}</td></tr>
+                <tr><td colspan="{{ count($visPays) + 1 }}" class="empty-cell">{{ __('funds.print.no_records') }}</td></tr>
             @endforelse
         </tbody>
+        @if ($data['payments']->count() > 0 && count(array_intersect($visPays, $payMoneyCols)) > 0)
+            <tfoot>
+                <tr class="total-row">
+                    <td class="col-idx"></td>
+                    @foreach ($visPays as $col)
+                        @if ($col === 'member_name')
+                            <td class="col-name">{{ __('funds.print.totals') }} ({{ $data['payments']->count() }})</td>
+                        @elseif (in_array($col, $payMoneyCols, true))
+                            <td class="col-num {{ $col === 'paid_amount' ? 'val-paid' : '' }}">{{ number_format((float) $data['payments']->sum($col), 2) }}</td>
+                        @else
+                            <td class="val-zero">—</td>
+                        @endif
+                    @endforeach
+                </tr>
+            </tfoot>
+        @endif
     </table>
 @endif
 
