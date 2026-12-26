@@ -419,7 +419,7 @@
         </div>
 
         {{-- Columns & cards selector --}}
-        <details class="af-cols" @if($this->preset === 'custom') open @endif>
+        <details class="af-cols" wire:ignore.self>
             <summary>
                 <div style="display:flex;align-items:center;gap:.6rem;">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" style="width:1.25rem;height:1.25rem;color:#082c50">
