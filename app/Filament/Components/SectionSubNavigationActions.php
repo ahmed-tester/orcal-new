@@ -5,8 +5,10 @@ namespace App\Filament\Components;
 use App\Filament\Pages\AssetFundStatement;
 use App\Filament\Pages\DocumentRenewals;
 use App\Filament\Pages\LoanFundPolicyPage;
+use App\Filament\Pages\LoanFundStatement;
 use App\Filament\Pages\ManageSettings;
 use App\Filament\Pages\RoscaFundPolicyPage;
+use App\Filament\Pages\RoscaFundStatement;
 use App\Filament\Pages\SystemDocumentationPage;
 use App\Filament\Resources\AssetFunds\AssetFundResource;
 use App\Filament\Resources\AssetFundVouchers\AssetFundVoucherResource;
@@ -447,6 +449,14 @@ class SectionSubNavigationActions
                 fn (): bool => SectionNavigationService::canAccessClass(LoanFundLoanPaymentResource::class),
             ),
             static::makeNavAction(
+                'navLoanFundStatement',
+                __('navigation.loan_fund_statement'),
+                'heroicon-o-chart-bar-square',
+                fn (): string => LoanFundStatement::getUrl(),
+                $active === 'statement',
+                fn (): bool => SectionNavigationService::canAccessClass(LoanFundStatement::class),
+            ),
+            static::makeNavAction(
                 'navLoanFundPolicy',
                 __('navigation.loan_fund_policy'),
                 'heroicon-o-document-text',
@@ -488,6 +498,14 @@ class SectionSubNavigationActions
                 fn (): string => RoscaFundPaymentResource::getUrl('index'),
                 $active === 'payments',
                 fn (): bool => SectionNavigationService::canAccessClass(RoscaFundPaymentResource::class),
+            ),
+            static::makeNavAction(
+                'navRoscaFundStatement',
+                __('navigation.rosca_fund_statement'),
+                'heroicon-o-chart-bar-square',
+                fn (): string => RoscaFundStatement::getUrl(),
+                $active === 'statement',
+                fn (): bool => SectionNavigationService::canAccessClass(RoscaFundStatement::class),
             ),
             static::makeNavAction(
                 'navRoscaFundPolicy',

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\LoanFundMemberPayments\Tables;
 
+use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -63,6 +64,15 @@ class LoanFundMemberPaymentsTable
             ])
             ->actions([
                 ActionGroup::make([
+                    Action::make('printVoucher')
+                        ->label(__('funds.print.print_voucher'))
+                        ->icon('heroicon-o-printer')
+                        ->url(fn ($record): string => route('loan-funds.vouchers.pdf', ['fund' => $record->loan_fund_id, 'type' => 'subscriptions', 'voucher_id' => $record->id]))
+                        ->openUrlInNewTab(),
+                    Action::make('downloadVoucherPdf')
+                        ->label(__('funds.print.download_voucher_pdf'))
+                        ->icon('heroicon-o-arrow-down-tray')
+                        ->url(fn ($record): string => route('loan-funds.vouchers.pdf', ['fund' => $record->loan_fund_id, 'type' => 'subscriptions', 'voucher_id' => $record->id, 'download' => 1])),
                     EditAction::make(),
                     DeleteAction::make(),
                 ]),

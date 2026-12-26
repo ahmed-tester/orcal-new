@@ -255,15 +255,22 @@ class RoleForm
                 ),
             ],
 
-            // 6. Task Management
-            'permissions_tasks' => [
-                'label' => __('navigation.tasks_group'),
+            // 6. Supervision & Shifts
+            'permissions_supervision_shifts' => [
+                'label' => __('navigation.supervision_shifts'),
                 'permissions' => [
                     'view_any_supervision_shift' => __('permissions.view_any_supervision_shift'),
-                    'supervise_task_team' => __('permissions.supervise_task_team'),
                     'create_supervision_shift' => __('permissions.create_supervision_shift'),
                     'update_supervision_shift' => __('permissions.update_supervision_shift'),
                     'delete_supervision_shift' => __('permissions.delete_supervision_shift'),
+                ],
+            ],
+
+            // 7. Task Management
+            'permissions_tasks' => [
+                'label' => __('navigation.tasks_group'),
+                'permissions' => [
+                    'supervise_task_team' => __('permissions.supervise_task_team'),
 
                     'view_any_task' => __('permissions.view_any_task'),
                     'create_task' => __('permissions.create_task'),
@@ -383,7 +390,9 @@ class RoleForm
                     'delete_rosca_fund_payment' => __('permissions.delete_rosca_fund_payment'),
 
                     'view_loan_fund_policy' => __('permissions.view_loan_fund_policy'),
+                    'view_loan_fund_statement' => __('permissions.view_loan_fund_statement'),
                     'view_rosca_fund_policy' => __('permissions.view_rosca_fund_policy'),
+                    'view_rosca_fund_statement' => __('permissions.view_rosca_fund_statement'),
                 ],
             ],
 

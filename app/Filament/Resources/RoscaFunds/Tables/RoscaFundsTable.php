@@ -2,6 +2,11 @@
 
 namespace App\Filament\Resources\RoscaFunds\Tables;
 
+use App\Filament\Pages\RoscaFundStatement;
+use App\Models\RoscaFundMember;
+use App\Models\RoscaFundPayment;
+use App\Services\Financial\Funds\RoscaFundStatementService;
+use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -70,6 +75,24 @@ class RoscaFundsTable
             ])
             ->actions([
                 ActionGroup::make([
+                    Action::make('openStatement')
+                        ->label(__('funds.print.open_statement'))
+                        ->icon('heroicon-o-chart-bar-square')
+                        ->color('info')
+                        ->url(fn ($record): string => RoscaFundStatement::getUrl(['fund_id' => $record->id]))
+                        ->visible(fn (): bool => RoscaFundStatementService::canAccessStatement(auth()->user())),
+                    Action::make('printMembers')
+                        ->label(__('funds.print.print_members'))
+                        ->icon('heroicon-o-printer')
+                        ->url(fn ($record): string => route('rosca-funds.members.pdf', ['fund' => $record->id]))
+                        ->openUrlInNewTab()
+                        ->visible(fn (): bool => RoscaFundStatementService::canAccessStatement(auth()->user()) || (bool) auth()->user()?->can('viewAny', RoscaFundMember::class)),
+                    Action::make('printVouchers')
+                        ->label(__('funds.print.print_vouchers'))
+                        ->icon('heroicon-o-document-arrow-down')
+                        ->url(fn ($record): string => route('rosca-funds.vouchers.pdf', ['fund' => $record->id]))
+                        ->openUrlInNewTab()
+                        ->visible(fn (): bool => RoscaFundStatementService::canAccessStatement(auth()->user()) || (bool) auth()->user()?->can('viewAny', RoscaFundPayment::class)),
                     EditAction::make(),
                     DeleteAction::make(),
                 ]),

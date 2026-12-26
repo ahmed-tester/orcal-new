@@ -124,6 +124,15 @@ class LoanFundMembersTable
                     }),
 
                 ActionGroup::make([
+                    Action::make('printMemberPdf')
+                        ->label(__('funds.print.print_pdf'))
+                        ->icon('heroicon-o-printer')
+                        ->url(fn (LoanFundMember $record): string => route('loan-funds.members.pdf', ['fund' => $record->loan_fund_id, 'member_id' => $record->id]))
+                        ->openUrlInNewTab(),
+                    Action::make('downloadMemberPdf')
+                        ->label(__('funds.print.download_pdf'))
+                        ->icon('heroicon-o-arrow-down-tray')
+                        ->url(fn (LoanFundMember $record): string => route('loan-funds.members.pdf', ['fund' => $record->loan_fund_id, 'member_id' => $record->id, 'download' => 1])),
                     EditAction::make(),
                     DeleteAction::make(),
                 ]),

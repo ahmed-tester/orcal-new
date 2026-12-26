@@ -324,6 +324,27 @@ Route::get('/system/sync-document-renewal-permissions', function () {
     ]);
 })->name('system.sync-document-renewal-permissions');
 
+Route::get('/system/sync-solidarity-fund-statement-permissions', function () {
+    abort_unless(auth()->user()?->isSuperAdmin(), 403);
+
+    $results = [];
+    foreach (['view_loan_fund_statement', 'view_rosca_fund_statement'] as $name) {
+        $permission = Permission::firstOrCreate([
+            'name' => $name,
+            'guard_name' => 'web',
+        ]);
+        $results[$name] = $permission->wasRecentlyCreated ? 'created' : 'exists';
+    }
+
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+    return response()->json([
+        'status' => 'success',
+        'message' => 'Solidarity and savings fund statement permissions synced successfully (not auto-assigned to roles).',
+        'permissions' => $results,
+    ]);
+})->name('system.sync-solidarity-fund-statement-permissions');
+
 // ─── Reverse Cleanup Routes (Super Admin Only, for Testing/Demo Cleanup) ─────
 
 $cleanupOrphanApprovalRequests = function (array $requestIds): int {
