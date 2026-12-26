@@ -1,3 +1,11 @@
+<IfModule mod_headers.c>
+    # Match the original request even after Laravel's front-controller rewrite.
+    <If "%{THE_REQUEST} !~ m#^[^[:space:]]+[[:space:]]+/iclock(?:/|[?]|[[:space:]])#">
+        Header onsuccess unset X-Robots-Tag
+        Header always set X-Robots-Tag "noindex, nofollow, noarchive"
+    </If>
+</IfModule>
+
 <IfModule mod_deflate.c>
     # Match the original request even after Laravel's front-controller rewrite.
     <If "%{THE_REQUEST} =~ m#^POST[[:space:]]+/livewire(?:-[a-zA-Z0-9]+)?/update(?:[?]|[[:space:]])#">
