@@ -390,7 +390,9 @@ class RoleForm
                     'delete_rosca_fund_payment' => __('permissions.delete_rosca_fund_payment'),
 
                     'view_loan_fund_policy' => __('permissions.view_loan_fund_policy'),
+                    'view_loan_fund_statement' => __('permissions.view_loan_fund_statement'),
                     'view_rosca_fund_policy' => __('permissions.view_rosca_fund_policy'),
+                    'view_rosca_fund_statement' => __('permissions.view_rosca_fund_statement'),
                 ],
             ],
 

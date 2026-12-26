@@ -86,10 +86,12 @@ return [
     'loan_fund_members' => 'Salifni Fund Members',
     'loan_fund_loans' => 'Disbursed Loans (Salifni)',
     'loan_fund_loan_payments' => 'Loan Repayments',
+    'loan_fund_statement' => 'Salifni Fund Statement',
     'loan_fund_policy' => 'Salifni Fund Policy',
     'rosca_funds' => 'ROSCA Funds',
     'rosca_fund_members' => 'ROSCA Members',
     'rosca_fund_payments' => 'ROSCA Payment Sheet',
+    'rosca_fund_statement' => 'ROSCA Fund Statement',
     'rosca_fund_policy' => 'ROSCA Fund Policy',
     // Support & Guide
     'system_documentation' => 'System & Modules User Guide',

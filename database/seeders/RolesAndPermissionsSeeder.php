@@ -268,6 +268,8 @@ class RolesAndPermissionsSeeder extends Seeder
                 'create_rosca_fund_payment' => 'تسجيل سداد قسط جمعية',
                 'update_rosca_fund_payment' => 'تعديل قسط جمعية',
                 'delete_rosca_fund_payment' => 'حذف قسط جمعية',
+                'view_loan_fund_statement' => 'استعراض كشف حركة صندوق سلفني',
+                'view_rosca_fund_statement' => 'استعراض كشف حركة صندوق الجمعية',
             ],
             'التقارير وأدوات النظام' => [
                 'view_general_reports' => 'استعراض الشاشة المركزية للتقارير',

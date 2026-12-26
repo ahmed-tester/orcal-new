@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\RoscaFundMembers\Tables;
 
+use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -76,6 +77,15 @@ class RoscaFundMembersTable
             ])
             ->actions([
                 ActionGroup::make([
+                    Action::make('printMemberPdf')
+                        ->label(__('funds.print.print_pdf'))
+                        ->icon('heroicon-o-printer')
+                        ->url(fn ($record): string => route('rosca-funds.members.pdf', ['fund' => $record->rosca_fund_id, 'member_id' => $record->id]))
+                        ->openUrlInNewTab(),
+                    Action::make('downloadMemberPdf')
+                        ->label(__('funds.print.download_pdf'))
+                        ->icon('heroicon-o-arrow-down-tray')
+                        ->url(fn ($record): string => route('rosca-funds.members.pdf', ['fund' => $record->rosca_fund_id, 'member_id' => $record->id, 'download' => 1])),
                     EditAction::make(),
                     DeleteAction::make(),
                 ]),

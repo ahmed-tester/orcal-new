@@ -14,9 +14,11 @@ use App\Http\Controllers\ExportPdfController;
 use App\Http\Controllers\FinancialApprovalProofController;
 use App\Http\Controllers\InvoicePrintController;
 use App\Http\Controllers\LeavePrintController;
+use App\Http\Controllers\LoanFundPrintController;
 use App\Http\Controllers\OfferPdfController;
 use App\Http\Controllers\OfficialLetterPrintController;
 use App\Http\Controllers\PayrollRecordPrintController;
+use App\Http\Controllers\RoscaFundPrintController;
 use App\Http\Controllers\SupervisionShiftPrintController;
 use App\Http\Controllers\TaskAssignmentPrintController;
 use App\Http\Controllers\TreasuryVoucherController;
@@ -106,6 +108,15 @@ Route::middleware('auth')->group(function () {
 
     // Asset Fund Statement PDF
     Route::get('/asset-fund-statement/pdf', [AssetFundStatementController::class, 'pdf'])->name('asset-fund.statement.pdf');
+
+    // Solidarity & Savings Funds (Salifni & ROSCA) Statement & PDF Print Routes
+    Route::get('/loan-funds/statement/pdf', [LoanFundPrintController::class, 'statementPdf'])->name('loan-funds.statement.pdf');
+    Route::get('/loan-funds/{fund}/members/pdf', [LoanFundPrintController::class, 'membersPdf'])->name('loan-funds.members.pdf')->whereNumber('fund');
+    Route::get('/loan-funds/{fund}/vouchers/pdf', [LoanFundPrintController::class, 'vouchersPdf'])->name('loan-funds.vouchers.pdf')->whereNumber('fund');
+
+    Route::get('/rosca-funds/statement/pdf', [RoscaFundPrintController::class, 'statementPdf'])->name('rosca-funds.statement.pdf');
+    Route::get('/rosca-funds/{fund}/members/pdf', [RoscaFundPrintController::class, 'membersPdf'])->name('rosca-funds.members.pdf')->whereNumber('fund');
+    Route::get('/rosca-funds/{fund}/vouchers/pdf', [RoscaFundPrintController::class, 'vouchersPdf'])->name('rosca-funds.vouchers.pdf')->whereNumber('fund');
 
     // Task Assignments Print Routes
     Route::get('/task-assignments/summary/print', [TaskAssignmentPrintController::class, 'summary'])->name('task-assignments.summary.print');

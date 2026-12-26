@@ -3,7 +3,9 @@
 namespace App\Services\Panel;
 
 use App\Filament\Pages\LoanFundPolicyPage;
+use App\Filament\Pages\LoanFundStatement;
 use App\Filament\Pages\RoscaFundPolicyPage;
+use App\Filament\Pages\RoscaFundStatement;
 use App\Filament\Resources\LoanFundLoanPayments\LoanFundLoanPaymentResource;
 use App\Filament\Resources\LoanFundLoans\LoanFundLoanResource;
 use App\Filament\Resources\LoanFundMemberPayments\LoanFundMemberPaymentResource;
@@ -126,6 +128,7 @@ class SectionNavigationService
                 LoanFundMemberPaymentResource::class,
                 LoanFundLoanResource::class,
                 LoanFundLoanPaymentResource::class,
+                LoanFundStatement::class,
                 LoanFundPolicyPage::class,
             ],
             $currentClass,
@@ -142,6 +145,7 @@ class SectionNavigationService
             [
                 RoscaFundMemberResource::class,
                 RoscaFundPaymentResource::class,
+                RoscaFundStatement::class,
                 RoscaFundPolicyPage::class,
             ],
             $currentClass,

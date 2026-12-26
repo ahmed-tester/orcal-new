@@ -2,6 +2,10 @@
 
 namespace App\Filament\Resources\LoanFunds\Tables;
 
+use App\Filament\Pages\LoanFundStatement;
+use App\Models\LoanFundMember;
+use App\Services\Financial\Funds\LoanFundStatementService;
+use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -51,6 +55,24 @@ class LoanFundsTable
             ])
             ->actions([
                 ActionGroup::make([
+                    Action::make('openStatement')
+                        ->label(__('funds.print.open_statement'))
+                        ->icon('heroicon-o-chart-bar-square')
+                        ->color('info')
+                        ->url(fn ($record): string => LoanFundStatement::getUrl(['fund_id' => $record->id]))
+                        ->visible(fn (): bool => LoanFundStatementService::canAccessStatement(auth()->user())),
+                    Action::make('printMembers')
+                        ->label(__('funds.print.print_members'))
+                        ->icon('heroicon-o-printer')
+                        ->url(fn ($record): string => route('loan-funds.members.pdf', ['fund' => $record->id]))
+                        ->openUrlInNewTab()
+                        ->visible(fn (): bool => LoanFundStatementService::canAccessStatement(auth()->user()) || (bool) auth()->user()?->can('viewAny', LoanFundMember::class)),
+                    Action::make('printVouchers')
+                        ->label(__('funds.print.print_vouchers'))
+                        ->icon('heroicon-o-document-arrow-down')
+                        ->url(fn ($record): string => route('loan-funds.vouchers.pdf', ['fund' => $record->id, 'type' => 'all']))
+                        ->openUrlInNewTab()
+                        ->visible(fn (): bool => LoanFundStatementService::canAccessStatement(auth()->user())),
                     EditAction::make(),
                     DeleteAction::make(),
                 ]),

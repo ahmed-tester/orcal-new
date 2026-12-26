@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Enums\UserType;
 use App\Filament\Components\SectionSubNavigationActions;
 use App\Filament\Pages\LoanFundPolicyPage;
+use App\Filament\Pages\LoanFundStatement;
 use App\Filament\Pages\RoscaFundPolicyPage;
+use App\Filament\Pages\RoscaFundStatement;
 use App\Filament\Resources\LoanFundLoanPayments\LoanFundLoanPaymentResource;
 use App\Filament\Resources\LoanFundLoans\LoanFundLoanResource;
 use App\Filament\Resources\LoanFundMemberPayments\LoanFundMemberPaymentResource;
@@ -82,10 +84,12 @@ class FundsSidebarNavigationTest extends TestCase
             LoanFundMemberPaymentResource::class => 'funds.loan_fund_member_payments.plural',
             LoanFundLoanResource::class => 'navigation.loan_fund_loans',
             LoanFundLoanPaymentResource::class => 'navigation.loan_fund_loan_payments',
+            LoanFundStatement::class => 'navigation.loan_fund_statement',
             LoanFundPolicyPage::class => 'navigation.loan_fund_policy',
             RoscaFundResource::class => 'navigation.rosca_funds',
             RoscaFundMemberResource::class => 'navigation.rosca_fund_members',
             RoscaFundPaymentResource::class => 'navigation.rosca_fund_payments',
+            RoscaFundStatement::class => 'navigation.rosca_fund_statement',
             RoscaFundPolicyPage::class => 'navigation.rosca_fund_policy',
         ];
 
@@ -110,10 +114,12 @@ class FundsSidebarNavigationTest extends TestCase
         $this->assertFalse(LoanFundMemberPaymentResource::shouldRegisterNavigation());
         $this->assertFalse(LoanFundLoanResource::shouldRegisterNavigation());
         $this->assertFalse(LoanFundLoanPaymentResource::shouldRegisterNavigation());
+        $this->assertFalse(LoanFundStatement::shouldRegisterNavigation());
         $this->assertFalse(LoanFundPolicyPage::shouldRegisterNavigation());
 
         $this->assertFalse(RoscaFundMemberResource::shouldRegisterNavigation());
         $this->assertFalse(RoscaFundPaymentResource::shouldRegisterNavigation());
+        $this->assertFalse(RoscaFundStatement::shouldRegisterNavigation());
         $this->assertFalse(RoscaFundPolicyPage::shouldRegisterNavigation());
     }
 
@@ -125,10 +131,12 @@ class FundsSidebarNavigationTest extends TestCase
         $this->assertFalse(LoanFundMemberPaymentResource::shouldRegisterNavigation());
         $this->assertFalse(LoanFundLoanResource::shouldRegisterNavigation());
         $this->assertFalse(LoanFundLoanPaymentResource::shouldRegisterNavigation());
+        $this->assertFalse(LoanFundStatement::shouldRegisterNavigation());
         $this->assertFalse(LoanFundPolicyPage::shouldRegisterNavigation());
 
         $this->assertFalse(RoscaFundMemberResource::shouldRegisterNavigation());
         $this->assertFalse(RoscaFundPaymentResource::shouldRegisterNavigation());
+        $this->assertFalse(RoscaFundStatement::shouldRegisterNavigation());
         $this->assertFalse(RoscaFundPolicyPage::shouldRegisterNavigation());
     }
 
@@ -155,6 +163,14 @@ class FundsSidebarNavigationTest extends TestCase
         $this->assertTrue(LoanFundLoanPaymentResource::shouldRegisterNavigation());
         $this->assertFalse(LoanFundPolicyPage::shouldRegisterNavigation());
 
+        // Only Salifni statement permission
+        $loanStatementOnly = $this->createEmployeeWithPermissions(['view_loan_fund_statement']);
+        $this->actingAs($loanStatementOnly);
+
+        $this->assertFalse(LoanFundResource::canViewAny());
+        $this->assertTrue(LoanFundStatement::shouldRegisterNavigation());
+        $this->assertFalse(LoanFundPolicyPage::shouldRegisterNavigation());
+
         // Only Salifni policy permission
         $loanPolicyOnly = $this->createEmployeeWithPermissions(['view_loan_fund_policy']);
         $this->actingAs($loanPolicyOnly);
@@ -163,7 +179,16 @@ class FundsSidebarNavigationTest extends TestCase
         $this->assertFalse(LoanFundMemberPaymentResource::shouldRegisterNavigation());
         $this->assertFalse(LoanFundLoanResource::shouldRegisterNavigation());
         $this->assertFalse(LoanFundLoanPaymentResource::shouldRegisterNavigation());
+        $this->assertFalse(LoanFundStatement::shouldRegisterNavigation());
         $this->assertTrue(LoanFundPolicyPage::shouldRegisterNavigation());
+
+        // Only ROSCA statement permission
+        $roscaStatementOnly = $this->createEmployeeWithPermissions(['view_rosca_fund_statement']);
+        $this->actingAs($roscaStatementOnly);
+
+        $this->assertFalse(RoscaFundResource::canViewAny());
+        $this->assertTrue(RoscaFundStatement::shouldRegisterNavigation());
+        $this->assertFalse(RoscaFundPolicyPage::shouldRegisterNavigation());
 
         // ROSCA member + payment permissions without ROSCA funds permission -> only member registers
         $roscaMemberAndPayment = $this->createEmployeeWithPermissions([
@@ -199,6 +224,7 @@ class FundsSidebarNavigationTest extends TestCase
             'navLoanFundMemberPayments',
             'navLoanFundLoans',
             'navLoanFundLoanPayments',
+            'navLoanFundStatement',
             'navLoanFundPolicy',
         ], $loanActions->keys()->all());
 
@@ -221,6 +247,7 @@ class FundsSidebarNavigationTest extends TestCase
             'navRoscaFunds',
             'navRoscaFundMembers',
             'navRoscaFundPayments',
+            'navRoscaFundStatement',
             'navRoscaFundPolicy',
         ], $roscaActions->keys()->all());
 

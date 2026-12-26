@@ -303,7 +303,9 @@ return [
     'manage_translations' => 'Access Manage Translations',
     'manage_smart_import' => 'Access Smart AI File Import',
     'view_loan_fund_policy' => 'View & Manage Salifni Fund Policy',
+    'view_loan_fund_statement' => 'View Salifni Fund Movement Statement',
     'view_rosca_fund_policy' => 'View & Manage ROSCA Society Policy',
+    'view_rosca_fund_statement' => 'View ROSCA Fund Movement Statement',
 
     // 17. FAQ & Support
     'faq_group' => 'FAQ & Support',

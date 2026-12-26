@@ -53,17 +53,20 @@ class ListLoanFundLoanPayments extends ListRecords
 
     protected function getTableQuery(): Builder
     {
-        return FilterBarService::applyFilters(parent::getTableQuery(), $this->filterBarState(), [
-            'date_column' => 'installment_date',
-            'search_columns' => ['voucher_number', 'loan.loan_number', 'member.full_name'],
-            'where_in' => [
-                'loan.loan_fund_id' => $this->loanFundId,
-                'loan_fund_member_id' => $this->memberId,
-                'loan_fund_loan_id' => $this->loanId,
-            ],
-            'extra' => [
-                fn (Builder $query) => FundFilterOptions::applyClosureFilter($query, $this->closureStatus),
-            ],
-        ]);
+        return FilterBarService::applyFilters(
+            parent::getTableQuery()->with('loan:id,loan_fund_id'),
+            $this->filterBarState(),
+            [
+                'date_column' => 'installment_date',
+                'search_columns' => ['voucher_number', 'loan.loan_number', 'member.full_name'],
+                'where_in' => [
+                    'loan.loan_fund_id' => $this->loanFundId,
+                    'loan_fund_member_id' => $this->memberId,
+                    'loan_fund_loan_id' => $this->loanId,
+                ],
+                'extra' => [
+                    fn (Builder $query) => FundFilterOptions::applyClosureFilter($query, $this->closureStatus),
+                ],
+            ]);
     }
 }

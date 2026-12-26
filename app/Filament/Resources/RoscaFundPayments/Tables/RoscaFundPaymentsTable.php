@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\RoscaFundPayments\Tables;
 
+use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -57,6 +58,15 @@ class RoscaFundPaymentsTable
             ])
             ->actions([
                 ActionGroup::make([
+                    Action::make('printVoucher')
+                        ->label(__('funds.print.print_voucher'))
+                        ->icon('heroicon-o-printer')
+                        ->url(fn ($record): string => route('rosca-funds.vouchers.pdf', ['fund' => $record->rosca_fund_id, 'voucher_id' => $record->id]))
+                        ->openUrlInNewTab(),
+                    Action::make('downloadVoucherPdf')
+                        ->label(__('funds.print.download_voucher_pdf'))
+                        ->icon('heroicon-o-arrow-down-tray')
+                        ->url(fn ($record): string => route('rosca-funds.vouchers.pdf', ['fund' => $record->rosca_fund_id, 'voucher_id' => $record->id, 'download' => 1])),
                     EditAction::make(),
                     DeleteAction::make(),
                 ]),
