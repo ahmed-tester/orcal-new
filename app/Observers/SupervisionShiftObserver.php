@@ -11,22 +11,54 @@ class SupervisionShiftObserver
 {
     public function saving(SupervisionShift $shift): void
     {
-        if ($shift->supervisor_id && (! $shift->exists || $shift->isDirty('supervisor_id'))) {
+        if ($shift->exists && $shift->isDirty('schedule_type')) {
+            $originalScheduleType = $shift->getOriginal('schedule_type');
+            $wasRotation = $originalScheduleType !== null;
+            $isRotation = $shift->schedule_type !== null;
+
+            if ($wasRotation !== $isRotation) {
+                throw ValidationException::withMessages([
+                    'schedule_type' => __('tasks.supervision_shifts.validation.mode_immutable'),
+                ]);
+            }
+        }
+
+        if ($shift->schedule_type !== null && ! $shift->isRotationSchedule()) {
+            throw ValidationException::withMessages([
+                'schedule_type' => __('tasks.supervision_shifts.validation.invalid_schedule_type'),
+            ]);
+        }
+
+        if ($shift->isRotationSchedule()) {
+            if ($shift->type !== 'shift' || $shift->company_id !== null || $shift->task_id !== null) {
+                throw ValidationException::withMessages([
+                    'schedule_type' => __('tasks.supervision_shifts.validation.invalid_rotation_envelope'),
+                ]);
+            }
+        }
+
+        if ($shift->supervisor_id && (! $shift->exists || $shift->isDirty('supervisor_id') || $shift->isDirty('schedule_type'))) {
             $supervisor = Employee::with('user')->find($shift->supervisor_id);
 
-            if (! EmployeePerformanceAccessService::isEligibleSupervisorCandidate($supervisor)) {
+            $eligible = $shift->isRotationSchedule()
+                ? EmployeePerformanceAccessService::isEligibleSaudiTaskEmployee($supervisor)
+                : EmployeePerformanceAccessService::isEligibleSupervisorCandidate($supervisor);
+
+            if (! $eligible) {
                 throw ValidationException::withMessages([
-                    'supervisor_id' => __('tasks.validation.supervisor_ineligible'),
+                    'supervisor_id' => $shift->isRotationSchedule()
+                        ? __('tasks.supervision_shifts.validation.rotation_supervisor_ineligible')
+                        : __('tasks.validation.supervisor_ineligible'),
                 ]);
             }
         }
 
         if (is_array($shift->assigned_employees) && $shift->assigned_employees !== [] && (! $shift->exists || $shift->isDirty('assigned_employees'))) {
             $memberIds = array_values(array_unique(array_filter(array_map('intval', $shift->assigned_employees))));
-            $members = Employee::with('user')->whereIn('id', $memberIds)->get()->keyBy('id');
+            $eligibleMap = EmployeePerformanceAccessService::filterEligibleSaudiTaskEmployeeIds($memberIds);
 
             foreach ($memberIds as $memberId) {
-                if (! EmployeePerformanceAccessService::isEligibleSaudiTaskEmployee($members->get($memberId))) {
+                if (! isset($eligibleMap[$memberId])) {
                     throw ValidationException::withMessages([
                         'assigned_employees' => __('tasks.validation.saudi_only'),
                     ]);
@@ -37,11 +69,19 @@ class SupervisionShiftObserver
 
     public function saved(SupervisionShift $shift): void
     {
+        if (! $shift->isLegacyRecord()) {
+            return;
+        }
+
         $this->markWasTaskSupervisor($shift);
     }
 
     public function deleting(SupervisionShift $shift): void
     {
+        if (! $shift->isLegacyRecord()) {
+            return;
+        }
+
         $this->markWasTaskSupervisor($shift);
     }
 

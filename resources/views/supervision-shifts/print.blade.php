@@ -283,24 +283,48 @@
         </div>
     </div>
 
+    @php
+        $isRotation = $shift->isValidRotationSchedule();
+        $lookup = $employeeLookup ?? \App\Services\Tasks\Supervision\SupervisionShiftAccessService::loadEmployeeLookup(
+            \App\Services\Tasks\Supervision\SupervisionShiftAccessService::collectReferencedEmployeeIds([$shift])
+        );
+        $teamModels = collect((array) ($shift->assigned_employees ?? []))
+            ->map(fn ($id) => $lookup->get((int) $id))
+            ->filter()
+            ->values();
+        $scheduleRows = $isRotation ? (array) ($shift->schedule_assignments ?? []) : [];
+    @endphp
+
     <!-- بطاقة كشف التكليف الرسمية -->
     <div class="print-card">
 
         <!-- الهيدر الرسمي -->
         <div class="header">
             <div class="company-info">
-                <h2>{{ $shift->company?->trade_name ?? config('app.name', 'مجموعة فواز القابضة') }}</h2>
-                @if($shift->company?->commercial_registration_number)
-                    <p>{{ __('tasks.supervision_shifts.print.cr_label') }} {{ $shift->company->commercial_registration_number }}</p>
+                @if($isRotation)
+                    <h2>{{ config('app.name', 'مجموعة فواز القابضة') }}</h2>
+                    <p>{{ __('tasks.supervision_shifts.print.general_schedule_subtitle') }}</p>
+                @else
+                    <h2>{{ $shift->company?->trade_name ?? config('app.name', 'مجموعة فواز القابضة') }}</h2>
+                    @if($shift->company?->commercial_registration_number)
+                        <p>{{ __('tasks.supervision_shifts.print.cr_label') }} {{ $shift->company->commercial_registration_number }}</p>
+                    @endif
+                    <p>{{ __('tasks.supervision_shifts.print.company_subtitle') }}</p>
                 @endif
-                <p>{{ __('tasks.supervision_shifts.print.company_subtitle') }}</p>
             </div>
 
             <div class="doc-title-box">
-                <h1>{{ $shift->type === 'shift' ? __('tasks.supervision_shifts.types.shift') : __('tasks.supervision_shifts.types.supervision') }}</h1>
-                <div style="font-size: 11px; font-weight: bold; color: #082c50; margin-top: 4px;">
-                    {{ __('tasks.supervision_shifts.print.document_title') }} #{{ $shift->id }}
-                </div>
+                @if($isRotation)
+                    <h1>{{ __('tasks.supervision_shifts.plural') }}</h1>
+                    <div style="font-size: 11px; font-weight: bold; color: #082c50; margin-top: 4px;">
+                        {{ __('tasks.supervision_shifts.print.schedule_type_label') }}: {{ __('tasks.supervision_shifts.schedule_types_short.' . $shift->schedule_type) }} — #{{ $shift->id }}
+                    </div>
+                @else
+                    <h1>{{ $shift->type === 'shift' ? __('tasks.supervision_shifts.types.shift') : __('tasks.supervision_shifts.types.supervision') }}</h1>
+                    <div style="font-size: 11px; font-weight: bold; color: #082c50; margin-top: 4px;">
+                        {{ __('tasks.supervision_shifts.print.document_title') }} #{{ $shift->id }}
+                    </div>
+                @endif
             </div>
 
             <div class="doc-meta">
@@ -335,7 +359,7 @@
         <div class="section-box">
             <div class="section-header">
                 <span>{{ __('tasks.supervision_shifts.print.team_members_section') }}</span>
-                <span>{{ __('tasks.supervision_shifts.print.total_team_count') }}: {{ count($shift->assigned_employees_models) }}</span>
+                <span>{{ __('tasks.supervision_shifts.print.total_team_count') }}: {{ $teamModels->count() }}</span>
             </div>
             <div class="section-body" style="padding: 0;">
                 <table class="team-table">
@@ -351,11 +375,11 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @forelse($shift->assigned_employees_models as $index => $employee)
+                        @forelse($teamModels as $index => $employee)
                             <tr>
                                 <td style="font-weight: bold; background-color: #f8fafc;">{{ $index + 1 }}</td>
                                 <td style="text-align: right; padding-right: 12px; font-weight: bold; color: #082c50;">
-                                    {{ $employee->user?->name ?? ('موظف #' . $employee->id) }}
+                                    {{ $employee->user?->name ?? __('tasks.supervision_shifts.print.employee_prefix', ['id' => $employee->id]) }}
                                 </td>
                                 <td>{{ $employee->employee_number ?? '—' }}</td>
                                 <td>{{ $employee->jobTitle?->name ?? '—' }}</td>
@@ -376,6 +400,52 @@
                 </table>
             </div>
         </div>
+
+        @if($isRotation && count($scheduleRows) > 0)
+            <div class="section-box">
+                <div class="section-header">
+                    <span>{{ __('tasks.supervision_shifts.print.schedule_section') }}</span>
+                    <span>{{ count($scheduleRows) }}</span>
+                </div>
+                <div class="section-body" style="padding: 0;">
+                    <table class="team-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 40px;">{{ __('tasks.supervision_shifts.print.col_index') }}</th>
+                                <th style="width: 180px;">{{ __('tasks.supervision_shifts.print.col_period') }}</th>
+                                <th style="text-align: right; padding-right: 12px;">{{ __('tasks.supervision_shifts.print.col_assigned_employee') }}</th>
+                                <th style="width: 110px;">{{ __('tasks.supervision_shifts.print.col_coverage') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($scheduleRows as $rowIndex => $row)
+                                @php
+                                    $employeeId = $row['employee_id'] ?? null;
+                                    $employee = $employeeId ? $lookup->get((int) $employeeId) : null;
+                                    $periodText = ($row['start_date'] === $row['end_date'])
+                                        ? $row['start_date']
+                                        : ($row['start_date'] . ' ➔ ' . $row['end_date']);
+                                @endphp
+                                <tr>
+                                    <td style="font-weight: bold; background-color: #f8fafc;">{{ $rowIndex + 1 }}</td>
+                                    <td>{{ $periodText }}</td>
+                                    <td style="text-align: right; padding-right: 12px; font-weight: bold; color: #082c50;">
+                                        {{ $employeeId ? ($employee?->user?->name ?? __('tasks.supervision_shifts.print.employee_prefix', ['id' => $employeeId])) : '—' }}
+                                    </td>
+                                    <td>
+                                        @if($employeeId)
+                                            <span style="color: #16a34a; font-weight: bold;">{{ __('tasks.supervision_shifts.print.covered') }}</span>
+                                        @else
+                                            <span style="color: #d97706; font-weight: bold;">{{ __('tasks.supervision_shifts.print.uncovered') }}</span>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        @endif
 
         <!-- 3. مدة المهمة وفترة التكليف -->
         <div class="section-box">

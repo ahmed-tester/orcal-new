@@ -2,17 +2,27 @@
 
 namespace App\Filament\Resources\SupervisionShifts\Pages;
 
+use App\Filament\Resources\SupervisionShifts\Pages\Concerns\InteractsWithRotationSchedule;
 use App\Filament\Resources\SupervisionShifts\SupervisionShiftResource;
-use App\Models\Employee;
 use App\Models\SupervisionShift;
-use App\Services\Tasks\EmployeePerformanceAccessService;
+use App\Services\Tasks\Supervision\SupervisionShiftPersistenceService;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Database\Eloquent\Model;
 
 class EditSupervisionShift extends EditRecord
 {
+    use InteractsWithRotationSchedule;
+
     protected static string $resource = SupervisionShiftResource::class;
+
+    protected function afterFill(): void
+    {
+        if ($this->record instanceof SupervisionShift && $this->record->isValidRotationSchedule()) {
+            $this->hydratePreviewFromRecord($this->record);
+        }
+    }
 
     protected function getHeaderActions(): array
     {
@@ -24,21 +34,26 @@ class EditSupervisionShift extends EditRecord
                 ->url(fn ($record) => route('supervision-shifts.print', $record))
                 ->openUrlInNewTab(),
             DeleteAction::make()
-                ->after(function (SupervisionShift $record): void {
-                    $user = $record->supervisor?->user;
-                    if ($user) {
-                        EmployeePerformanceAccessService::revokeSupervisionPermission($user);
-                    }
+                ->action(function (SupervisionShift $record): void {
+                    SupervisionShiftPersistenceService::delete(auth()->user(), $record);
+                    $this->redirect(SupervisionShiftResource::getUrl('index'));
                 }),
         ];
     }
 
-    protected function mutateFormDataBeforeSave(array $data): array
+    protected function handleRecordUpdate(Model $record, array $data): Model
     {
-        if (empty($data['company_id']) && ! empty($data['supervisor_id'])) {
-            $data['company_id'] = Employee::find($data['supervisor_id'])?->company_id;
+        if ($record instanceof SupervisionShift && $record->isValidRotationSchedule()) {
+            $updated = SupervisionShiftPersistenceService::update(
+                auth()->user(),
+                $record,
+                $this->buildRotationPersistencePayload($data, includeVersion: true)
+            );
+            $this->hydratePreviewFromRecord($updated);
+
+            return $updated;
         }
 
-        return $data;
+        return SupervisionShiftPersistenceService::updateLegacy(auth()->user(), $record, $data);
     }
 }

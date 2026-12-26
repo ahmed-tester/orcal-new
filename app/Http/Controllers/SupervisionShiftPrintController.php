@@ -3,10 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Company;
-use App\Models\Employee;
 use App\Models\SupervisionShift;
-use App\Services\CompanyAccessScopeService;
 use App\Services\Printing\ExportPdfService;
+use App\Services\Tasks\Supervision\SupervisionShiftAccessService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -22,14 +21,14 @@ class SupervisionShiftPrintController extends Controller
     public function print(SupervisionShift $shift)
     {
         Gate::authorize('view', $shift);
-        abort_unless(
-            CompanyAccessScopeService::apply(SupervisionShift::query())->whereKey($shift->getKey())->exists(),
-            403
-        );
+        abort_unless(SupervisionShiftAccessService::canViewRecord(auth()->user(), $shift), 403);
 
         $shift->load(['company', 'supervisor.user', 'supervisor.jobTitle', 'supervisor.department', 'task', 'creator']);
+        $employeeLookup = SupervisionShiftAccessService::loadEmployeeLookup(
+            SupervisionShiftAccessService::collectReferencedEmployeeIds([$shift])
+        );
 
-        return view('supervision-shifts.print', compact('shift'));
+        return view('supervision-shifts.print', compact('shift', 'employeeLookup'));
     }
 
     /**
@@ -38,13 +37,14 @@ class SupervisionShiftPrintController extends Controller
     public function pdf(Request $request, SupervisionShift $shift)
     {
         Gate::authorize('view', $shift);
-        abort_unless(
-            CompanyAccessScopeService::apply(SupervisionShift::query())->whereKey($shift->getKey())->exists(),
-            403
-        );
+        abort_unless(SupervisionShiftAccessService::canViewRecord(auth()->user(), $shift), 403);
 
         $shift->load(['company', 'supervisor.user', 'supervisor.jobTitle', 'supervisor.department', 'task', 'creator']);
-        $html = view('supervision-shifts.print', compact('shift'))->render();
+        $employeeLookup = SupervisionShiftAccessService::loadEmployeeLookup(
+            SupervisionShiftAccessService::collectReferencedEmployeeIds([$shift])
+        );
+
+        $html = view('supervision-shifts.print', compact('shift', 'employeeLookup'))->render();
         $html = preg_replace('/^\xEF\xBB\xBF/', '', $html);
 
         $defaultConfig = (new ConfigVariables)->getDefaults();
@@ -90,15 +90,31 @@ class SupervisionShiftPrintController extends Controller
     {
         Gate::authorize('viewAny', SupervisionShift::class);
 
-        $query = CompanyAccessScopeService::apply(
+        $query = SupervisionShiftAccessService::applyQueryScope(
             SupervisionShift::with(['company', 'supervisor.user', 'supervisor.jobTitle', 'task', 'creator'])
         )->orderBy('id', 'desc');
+
+        $mode = (string) $request->query('mode', 'all');
+        if ($mode === 'rotation') {
+            $query->rotationSchedules();
+        } elseif ($mode === 'legacy') {
+            $query->legacyRecords();
+        }
+
+        if ($request->filled('schedule_type')) {
+            $query->where('schedule_type', (string) $request->query('schedule_type'));
+        }
 
         if ($request->filled('company_id')) {
             $query->where('company_id', $request->query('company_id'));
         }
 
         $shifts = $query->get();
+
+        // Batch-load all referenced employees in one query (zero N+1).
+        $employeeLookup = SupervisionShiftAccessService::loadEmployeeLookup(
+            SupervisionShiftAccessService::collectReferencedEmployeeIds($shifts)
+        );
 
         $headers = [
             __('tasks.supervision_shifts.print.col_index'),
@@ -117,20 +133,31 @@ class SupervisionShiftPrintController extends Controller
             $companyTitle = Company::find($request->query('company_id'))?->trade_name;
         }
 
-        $rows = $shifts->map(function ($shift, $i) {
-            $typeLabel = __('tasks.supervision_shifts.types.'.$shift->type) ?? $shift->type;
-            $typeBadge = $shift->type === 'shift'
-                ? "<span style=\"color:#d97706; font-weight:bold;\">{$typeLabel}</span>"
-                : "<span style=\"color:#0284c7; font-weight:bold;\">{$typeLabel}</span>";
+        $rows = $shifts->map(function (SupervisionShift $shift, int $rowIndex) use ($employeeLookup): array {
+            if ($shift->isValidRotationSchedule()) {
+                $typeLabel = __('tasks.supervision_shifts.schedule_types_short.'.$shift->schedule_type);
+                $typeBadge = "<span style=\"color:#0284c7; font-weight:bold;\">{$typeLabel}</span>";
+            } else {
+                $typeLabel = __('tasks.supervision_shifts.types.'.$shift->type) ?? $shift->type;
+                $typeBadge = $shift->type === 'shift'
+                    ? "<span style=\"color:#d97706; font-weight:bold;\">{$typeLabel}</span>"
+                    : "<span style=\"color:#0284c7; font-weight:bold;\">{$typeLabel}</span>";
+            }
 
             $supervisorName = $shift->supervisor?->user?->name ?? '—';
             if ($shift->supervisor?->jobTitle?->name) {
                 $supervisorName .= '<br><small style="color:#64748b;">'.$shift->supervisor->jobTitle->name.'</small>';
             }
 
-            $ids = $shift->assigned_employees ?? [];
-            if (! empty($ids)) {
-                $names = Employee::whereIn('id', $ids)->with('user')->get()->pluck('user.name')->filter()->toArray();
+            $teamIds = array_values(array_unique(array_filter(array_map('intval', (array) ($shift->assigned_employees ?? [])))));
+            if ($teamIds !== []) {
+                $names = [];
+                foreach ($teamIds as $employeeId) {
+                    $employee = $employeeLookup->get($employeeId);
+                    if ($employee && $employee->user?->name) {
+                        $names[] = $employee->user->name;
+                    }
+                }
                 $teamCount = count($names);
                 $teamPreview = implode('، ', array_slice($names, 0, 2)).($teamCount > 2 ? '...' : '');
                 $teamText = "<strong>{$teamCount}</strong>: {$teamPreview}";
@@ -152,25 +179,25 @@ class SupervisionShiftPrintController extends Controller
 
             $hours = '—';
             if ($shift->start_time && $shift->end_time) {
-                $hours = substr($shift->start_time, 0, 5).' ➔ '.substr($shift->end_time, 0, 5);
+                $hours = substr((string) $shift->start_time, 0, 5).' ➔ '.substr((string) $shift->end_time, 0, 5);
             } elseif ($shift->start_time) {
-                $hours = __('tasks.supervision_shifts.table.from_prefix', ['val' => substr($shift->start_time, 0, 5)]);
+                $hours = __('tasks.supervision_shifts.table.from_prefix', ['val' => substr((string) $shift->start_time, 0, 5)]);
             }
 
-            $st = $shift->status;
-            $stLabel = __('tasks.supervision_shifts.statuses.'.$st) ?? $st;
-            $statusBadge = match ($st) {
-                'active' => "<span style=\"color:#16a34a; font-weight:bold;\">{$stLabel}</span>",
-                'completed' => "<span style=\"color:#0284c7; font-weight:bold;\">{$stLabel}</span>",
-                'suspended' => "<span style=\"color:#d97706; font-weight:bold;\">{$stLabel}</span>",
-                default => "<span style=\"color:#dc2626; font-weight:bold;\">{$stLabel}</span>",
+            $status = $shift->status;
+            $statusLabel = __('tasks.supervision_shifts.statuses.'.$status) ?? $status;
+            $statusBadge = match ($status) {
+                'active' => "<span style=\"color:#16a34a; font-weight:bold;\">{$statusLabel}</span>",
+                'completed' => "<span style=\"color:#0284c7; font-weight:bold;\">{$statusLabel}</span>",
+                'suspended' => "<span style=\"color:#d97706; font-weight:bold;\">{$statusLabel}</span>",
+                default => "<span style=\"color:#dc2626; font-weight:bold;\">{$statusLabel}</span>",
             };
 
             return [
-                $i + 1,
+                $rowIndex + 1,
                 $typeBadge,
                 $supervisorName,
-                $shift->company?->trade_name ?? '—',
+                $shift->isValidRotationSchedule() ? '—' : ($shift->company?->trade_name ?? '—'),
                 $teamText,
                 $taskTitle,
                 $duration,

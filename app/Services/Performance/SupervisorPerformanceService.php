@@ -164,6 +164,7 @@ class SupervisorPerformanceService
         }
 
         $shifts = SupervisionShift::query()
+            ->legacyRecords()
             ->whereIn('company_id', $companyIds)
             ->when($supervisorId !== null, fn ($query) => $query->where('supervisor_id', $supervisorId))
             ->when($evaluationReason !== null && $type !== self::TYPE_ALL, fn ($query) => $query->where('type', $type))
@@ -601,6 +602,7 @@ class SupervisorPerformanceService
     private static function competitorWindows(array $companyIds, Carbon $periodStart, Carbon $cap): array
     {
         $shifts = SupervisionShift::query()
+            ->legacyRecords()
             ->whereIn('company_id', $companyIds)
             ->whereIn('status', self::MEASURABLE_STATUSES)
             ->whereNotNull('supervisor_id')

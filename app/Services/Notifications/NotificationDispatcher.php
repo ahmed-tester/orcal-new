@@ -10,6 +10,7 @@ use App\Filament\Resources\Mail\MailAccounts\MailAccountResource;
 use App\Filament\Resources\Mail\MailMessages\MailMessageResource;
 use App\Filament\Resources\PayrollRecords\PayrollRecordResource;
 use App\Filament\Resources\ServiceTransactions\ServiceTransactionResource;
+use App\Filament\Resources\SupervisionShifts\SupervisionShiftResource;
 use App\Filament\Resources\TreasuryTransactions\TreasuryTransactionResource;
 use App\Models\CashHandover;
 use App\Models\Company;
@@ -23,6 +24,7 @@ use App\Models\Payroll\FinancialApprovalRequest;
 use App\Models\Payroll\PayrollRecord;
 use App\Models\PerformanceEscalation;
 use App\Models\ServiceTransaction;
+use App\Models\SupervisionShift;
 use App\Models\Task;
 use App\Models\TaskAssignment;
 use App\Models\Ticket;
@@ -150,6 +152,36 @@ class NotificationDispatcher
             } catch (\Throwable) {
                 return null;
             }
+        }
+
+        if (($notification->context['routing_mode'] ?? null) === 'supervision_shift_targeted' && $notifiable instanceof User) {
+            if (($notification->context['schedule_event'] ?? null) === 'deleted' || ! $notification->recordId) {
+                return null;
+            }
+
+            $shift = SupervisionShift::find($notification->recordId);
+            if (! $shift instanceof SupervisionShift) {
+                return null;
+            }
+
+            $gate = Gate::forUser($notifiable);
+            if ($gate->allows('update', $shift)) {
+                try {
+                    return SupervisionShiftResource::getUrl('edit', ['record' => $shift]);
+                } catch (\Throwable) {
+                    return null;
+                }
+            }
+
+            if ($gate->allows('view', $shift)) {
+                try {
+                    return route('supervision-shifts.print', $shift);
+                } catch (\Throwable) {
+                    return null;
+                }
+            }
+
+            return null;
         }
 
         if (($notification->context['routing_mode'] ?? null) === 'document_renewal_targeted' && $notifiable instanceof User) {
