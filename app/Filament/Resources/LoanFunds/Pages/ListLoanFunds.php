@@ -17,6 +17,8 @@ class ListLoanFunds extends ListRecords
 
     protected static string $resource = LoanFundResource::class;
 
+    public mixed $fundId = null;
+
     protected function getHeaderActions(): array
     {
         return [
@@ -25,10 +27,16 @@ class ListLoanFunds extends ListRecords
         ];
     }
 
+    protected function filterBarExtraProperties(): array
+    {
+        return ['fundId'];
+    }
+
     public function filterBarSchema(): array
     {
         return [
             'selects' => [
+                ['model' => 'fundId', 'label' => __('funds.loan_funds.fields.fund_name'), 'options' => FundFilterOptions::loanFunds()],
                 ['model' => 'status', 'label' => __('funds.loan_funds.fields.status'), 'options' => FundFilterOptions::loanFundStatuses()],
             ],
         ];
@@ -39,6 +47,9 @@ class ListLoanFunds extends ListRecords
         return FilterBarService::applyFilters(parent::getTableQuery(), $this->filterBarState(), [
             'status' => true,
             'search_columns' => ['fund_number', 'fund_name', 'trustee_name'],
+            'where_in' => [
+                'id' => $this->fundId,
+            ],
         ]);
     }
 }

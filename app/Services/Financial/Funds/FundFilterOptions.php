@@ -6,6 +6,7 @@ use App\Enums\FundGeneralStatus;
 use App\Enums\FundPaymentStatus;
 use App\Enums\RoscaAllocationMethod;
 use App\Models\LoanFund;
+use App\Models\LoanFundLoan;
 use App\Models\LoanFundMember;
 use App\Models\RoscaFund;
 use App\Models\RoscaFundMember;
@@ -38,6 +39,32 @@ class FundFilterOptions
         }
 
         return $query->pluck('full_name', 'id')->all();
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function loanFundLoans(mixed $loanFundId = null, mixed $memberId = null): array
+    {
+        $query = LoanFundLoan::query()
+            ->with('member:id,full_name')
+            ->orderByDesc('id');
+
+        $fundIds = FilterBarService::values($loanFundId);
+        if ($fundIds !== []) {
+            $query->whereIn('loan_fund_id', $fundIds);
+        }
+
+        $memberIds = FilterBarService::values($memberId);
+        if ($memberIds !== []) {
+            $query->whereIn('loan_fund_member_id', $memberIds);
+        }
+
+        return $query->get(['id', 'loan_number', 'loan_fund_member_id'])
+            ->mapWithKeys(fn (LoanFundLoan $loan) => [
+                $loan->id => trim($loan->loan_number.($loan->member?->full_name ? ' — '.$loan->member->full_name : '')),
+            ])
+            ->all();
     }
 
     /**

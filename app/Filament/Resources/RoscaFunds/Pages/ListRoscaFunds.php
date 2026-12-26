@@ -17,6 +17,8 @@ class ListRoscaFunds extends ListRecords
 
     protected static string $resource = RoscaFundResource::class;
 
+    public mixed $roscaFundId = null;
+
     public mixed $allocationMethod = null;
 
     protected function getHeaderActions(): array
@@ -29,7 +31,7 @@ class ListRoscaFunds extends ListRecords
 
     protected function filterBarExtraProperties(): array
     {
-        return ['allocationMethod'];
+        return ['roscaFundId', 'allocationMethod'];
     }
 
     public function filterBarSchema(): array
@@ -37,6 +39,7 @@ class ListRoscaFunds extends ListRecords
         return [
             'show_dates' => true,
             'selects' => [
+                ['model' => 'roscaFundId', 'label' => __('funds.rosca_funds.fields.fund_name'), 'options' => FundFilterOptions::roscaFunds()],
                 ['model' => 'status', 'label' => __('funds.rosca_funds.fields.status'), 'options' => FundFilterOptions::roscaFundStatuses()],
                 ['model' => 'allocationMethod', 'label' => __('funds.rosca_funds.fields.allocation_method'), 'options' => FundFilterOptions::roscaAllocationMethods()],
             ],
@@ -50,6 +53,7 @@ class ListRoscaFunds extends ListRecords
             'date_column' => 'start_date',
             'search_columns' => ['fund_number', 'fund_name', 'manager_name'],
             'where_in' => [
+                'id' => $this->roscaFundId,
                 'allocation_method' => $this->allocationMethod,
             ],
         ]);

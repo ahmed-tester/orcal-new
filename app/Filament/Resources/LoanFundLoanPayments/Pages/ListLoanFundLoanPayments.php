@@ -21,6 +21,8 @@ class ListLoanFundLoanPayments extends ListRecords
 
     public mixed $memberId = null;
 
+    public mixed $loanId = null;
+
     public ?string $closureStatus = null;
 
     protected function getHeaderActions(): array
@@ -33,7 +35,7 @@ class ListLoanFundLoanPayments extends ListRecords
 
     protected function filterBarExtraProperties(): array
     {
-        return ['loanFundId', 'memberId', 'closureStatus'];
+        return ['loanFundId', 'memberId', 'loanId', 'closureStatus'];
     }
 
     public function filterBarSchema(): array
@@ -43,6 +45,7 @@ class ListLoanFundLoanPayments extends ListRecords
             'selects' => [
                 ['model' => 'loanFundId', 'label' => __('funds.loan_fund_loans.fields.fund'), 'options' => FundFilterOptions::loanFunds()],
                 ['model' => 'memberId', 'label' => __('funds.loan_fund_loan_payments.fields.member'), 'options' => FundFilterOptions::loanFundMembers($this->loanFundId)],
+                ['model' => 'loanId', 'label' => __('funds.loan_fund_loan_payments.fields.loan'), 'options' => FundFilterOptions::loanFundLoans($this->loanFundId, $this->memberId)],
                 ['model' => 'closureStatus', 'label' => __('funds.filters.closure_status'), 'options' => FundFilterOptions::closureStatuses(), 'multiple' => false, 'searchable' => false],
             ],
         ];
@@ -56,6 +59,7 @@ class ListLoanFundLoanPayments extends ListRecords
             'where_in' => [
                 'loan.loan_fund_id' => $this->loanFundId,
                 'loan_fund_member_id' => $this->memberId,
+                'loan_fund_loan_id' => $this->loanId,
             ],
             'extra' => [
                 fn (Builder $query) => FundFilterOptions::applyClosureFilter($query, $this->closureStatus),

@@ -19,6 +19,8 @@ class ListRoscaFundMembers extends ListRecords
 
     public mixed $roscaFundId = null;
 
+    public mixed $memberId = null;
+
     public ?string $payoutStatus = null;
 
     protected function getHeaderActions(): array
@@ -31,7 +33,7 @@ class ListRoscaFundMembers extends ListRecords
 
     protected function filterBarExtraProperties(): array
     {
-        return ['roscaFundId', 'payoutStatus'];
+        return ['roscaFundId', 'memberId', 'payoutStatus'];
     }
 
     public function filterBarSchema(): array
@@ -39,6 +41,7 @@ class ListRoscaFundMembers extends ListRecords
         return [
             'selects' => [
                 ['model' => 'roscaFundId', 'label' => __('funds.rosca_fund_members.fields.fund'), 'options' => FundFilterOptions::roscaFunds()],
+                ['model' => 'memberId', 'label' => __('funds.rosca_fund_members.fields.full_name'), 'options' => FundFilterOptions::roscaFundMembers($this->roscaFundId)],
                 ['model' => 'status', 'label' => __('funds.rosca_fund_members.fields.status'), 'options' => FundFilterOptions::roscaMemberStatuses()],
                 ['model' => 'payoutStatus', 'label' => __('funds.filters.payout_status'), 'options' => FundFilterOptions::payoutStatuses(), 'multiple' => false, 'searchable' => false],
             ],
@@ -51,6 +54,7 @@ class ListRoscaFundMembers extends ListRecords
             'status' => true,
             'search_columns' => ['full_name', 'national_id', 'phone', 'roscaFund.fund_name'],
             'where_in' => [
+                'id' => $this->memberId,
                 'rosca_fund_id' => $this->roscaFundId,
             ],
             'extra' => [
