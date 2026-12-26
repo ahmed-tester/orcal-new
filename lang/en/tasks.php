@@ -427,6 +427,7 @@ return [
             'uncovered_warning' => ':count period(s) remain uncovered due to conflicts or no available alternative.',
             'confirm_uncovered_label' => 'I acknowledge the uncovered periods and confirm saving this incomplete schedule.',
             'unverifiable_warning' => 'Active legacy shifts with missing dates exist for some employees and cannot be automatically verified; please resolve them first.',
+            'short_duration_notice' => 'Note: The selected period has fewer slots (:periods) than available team members (:available), so the following employee(s) did not receive a slot in this distribution (you may extend the duration, reduce the team, or proceed as is):',
             'summary_title' => 'Distribution Summary by Employee',
             'col_employee' => 'Employee',
             'col_periods' => 'Periods',

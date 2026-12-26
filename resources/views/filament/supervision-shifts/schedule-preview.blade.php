@@ -13,9 +13,13 @@
     .dark .rot-alert-danger { background: rgba(127, 29, 29, 0.35); border-color: #991b1b; color: #fecaca; }
     .rot-alert-warning { background: #fffbeb; border-color: #fde68a; color: #92400e; }
     .dark .rot-alert-warning { background: rgba(120, 53, 15, 0.35); border-color: #b45309; color: #fde68a; }
+    .rot-alert-info { background: #eff6ff; border-color: #bfdbfe; color: #1e40af; }
+    .dark .rot-alert-info { background: rgba(30, 58, 138, 0.35); border-color: #1d4ed8; color: #bfdbfe; }
     .rot-alert-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
     .rot-alert-pill { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
     .dark .rot-alert-pill { background: rgba(153, 27, 27, 0.5); color: #fecaca; border-color: #b91c1c; }
+    .rot-alert-pill-info { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; }
+    .dark .rot-alert-pill-info { background: rgba(30, 64, 175, 0.5); color: #dbeafe; border-color: #3b82f6; }
 
     .rot-empty { padding: 28px 16px; border-radius: 12px; border: 1.5px dashed #cbd5e1; text-align: center; font-size: 13px; color: #64748b; background: #f8fafc; }
     .dark .rot-empty { border-color: #475569; color: #94a3b8; background: rgba(15, 23, 42, 0.35); }
@@ -113,6 +117,22 @@
                     @endforeach
                 </div>
             @endif
+        </div>
+    @endif
+
+    @if(!empty($view['has_short_duration_notice']))
+        <div class="rot-alert rot-alert-info">
+            <div>
+                {{ __('tasks.supervision_shifts.schedule.short_duration_notice', [
+                    'periods' => $view['total_rows'],
+                    'available' => $view['available_team_count'],
+                ]) }}
+            </div>
+            <div class="rot-alert-pills">
+                @foreach($view['short_duration_unassigned_names'] as $name)
+                    <span class="rot-alert-pill-info">{{ $name }}</span>
+                @endforeach
+            </div>
         </div>
     @endif
 

@@ -215,14 +215,32 @@ trait InteractsWithRotationSchedule
         }
 
         $summaryRows = [];
+        $availableTeamCount = 0;
+        $shortDurationUnassignedNames = [];
+
         foreach ($this->rotationPreview['summary'] as $employeeId => $stats) {
+            $isUnverifiable = isset($this->rotationPreview['unverifiable'][$employeeId]);
+            $periodsCount = (int) $stats['periods_count'];
+            $displayName = $this->employeeDisplayName((int) $employeeId);
+
+            if (! $isUnverifiable) {
+                $availableTeamCount++;
+                if ($periodsCount === 0) {
+                    $shortDurationUnassignedNames[] = $displayName;
+                }
+            }
+
             $summaryRows[] = [
-                'name' => $this->employeeDisplayName((int) $employeeId),
-                'periods_count' => (int) $stats['periods_count'],
+                'name' => $displayName,
+                'periods_count' => $periodsCount,
                 'days_count' => (int) $stats['days_count'],
-                'is_unverifiable' => isset($this->rotationPreview['unverifiable'][$employeeId]),
+                'is_unverifiable' => $isUnverifiable,
             ];
         }
+
+        $hasShortDurationNotice = $totalRows > 0
+            && $totalRows < $availableTeamCount
+            && $shortDurationUnassignedNames !== [];
 
         $editingIndex = $this->editingRow['index'];
         $editingPeriod = ($editingIndex !== null && isset($assignments[$editingIndex]))
@@ -237,6 +255,9 @@ trait InteractsWithRotationSchedule
             'is_stale' => $this->isPreviewStale(),
             'has_unverifiable' => $unverifiableNames !== [],
             'unverifiable_names' => $unverifiableNames,
+            'has_short_duration_notice' => $hasShortDurationNotice,
+            'available_team_count' => $availableTeamCount,
+            'short_duration_unassigned_names' => $shortDurationUnassignedNames,
             'summary_rows' => $summaryRows,
             'rows' => $rows,
             'employee_names' => $this->rotationPreview['employee_names'],
