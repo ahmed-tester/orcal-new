@@ -190,6 +190,7 @@ class RoscaFundPrintController extends Controller
             'date_from' => $range['date_from'],
             'date_to' => $range['date_to'],
             'payment_status' => $request->query('payment_status'),
+            'voucher_id' => $voucherId,
             'sections' => $sections,
         ];
 
@@ -203,11 +204,7 @@ class RoscaFundPrintController extends Controller
             }
         }
 
-        $data = RoscaFundStatementService::buildStatement($fund, $queryFilters);
-
-        if ($voucherId !== null) {
-            $data['payments'] = $data['payments']->where('id', $voucherId)->values();
-        }
+        $data = RoscaFundStatementService::buildVoucherData($fund, $queryFilters);
 
         $download = $request->boolean('download');
         $filename = 'rosca-fund-vouchers-'.$fund->fund_number.($voucherId ? '-'.$voucherId : '').'.pdf';

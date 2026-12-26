@@ -263,6 +263,18 @@ class RoscaFundStatementService
         ];
     }
 
+    public static function buildVoucherData(RoscaFund $fund, array $filters): array
+    {
+        $parsed = self::parseFilters($fund, $filters);
+        $payments = self::fetchPaymentRowsSql($fund->id, $parsed, 'period_month:desc', null);
+
+        return [
+            'fund' => $fund,
+            'selected_member' => $parsed['selected_member'],
+            'payments' => $payments['rows'],
+        ];
+    }
+
     private static function parseFilters(RoscaFund $fund, array $filters): array
     {
         $range = self::normalizeDateRange($filters['date_from'] ?? null, $filters['date_to'] ?? null);
@@ -278,6 +290,7 @@ class RoscaFundStatementService
             'filter_type' => array_key_exists($rawType, self::filterTypes()) ? $rawType : 'all',
             'payment_status' => is_string($filters['payment_status'] ?? null) && $filters['payment_status'] !== '' ? $filters['payment_status'] : null,
             'payout_status' => is_string($filters['payout_status'] ?? null) && $filters['payout_status'] !== '' ? $filters['payout_status'] : null,
+            'voucher_id' => $filters['voucher_id'] ?? null,
         ];
     }
 
@@ -392,7 +405,8 @@ class RoscaFundStatementService
 
     private static function fetchPaymentRowsSql(int $fundId, array $parsed, ?string $sort, ?array $pageSpec): array
     {
-        $query = self::paymentsQuery($fundId, $parsed)->with('member:id,full_name');
+        $query = self::paymentsQuery($fundId, $parsed)->with('member:id,full_name')
+            ->when($parsed['voucher_id'], fn (Builder $q, int $id) => $q->whereKey($id));
         $total = (clone $query)->count();
 
         $colMap = [

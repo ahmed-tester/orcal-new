@@ -121,6 +121,15 @@
                     @endforeach
                 </select>
             </div>
+            <div>
+                <label class="sf-label">{{ __('funds.loan_statement.fields.closure_status') }}</label>
+                <select wire:model.live="closure_status" class="sf-input">
+                    <option value="">-</option>
+                    @foreach (\App\Services\Financial\Funds\FundFilterOptions::closureStatuses() as $k => $v)
+                        <option value="{{ $k }}">{{ $v }}</option>
+                    @endforeach
+                </select>
+            </div>
         </div>
 
         @if ($statement && $statement['filters']['date_error'])
@@ -137,16 +146,16 @@
                 <a href="{{ $this->getStatementPdfUrl(true) }}" class="sf-btn sf-btn-success">
                     {{ __('funds.print.download_statement_pdf') }}
                 </a>
-                <a href="{{ route('loan-funds.members.pdf', ['fund' => $this->fund_id, 'member_id' => $this->member_id, 'date_from' => $this->date_from, 'date_to' => $this->date_to]) }}" target="_blank" class="sf-btn sf-btn-blue">
+                <a href="{{ $this->getStatementPdfUrl(false, 'members') }}" target="_blank" class="sf-btn sf-btn-blue">
                     {{ __('funds.print.print_members') }}
                 </a>
-                <a href="{{ route('loan-funds.members.pdf', ['fund' => $this->fund_id, 'member_id' => $this->member_id, 'date_from' => $this->date_from, 'date_to' => $this->date_to, 'download' => 1]) }}" class="sf-btn sf-btn-gray">
+                <a href="{{ $this->getStatementPdfUrl(true, 'members') }}" class="sf-btn sf-btn-gray">
                     {{ __('funds.print.download_members_pdf') }}
                 </a>
-                <a href="{{ route('loan-funds.vouchers.pdf', ['fund' => $this->fund_id, 'type' => 'all', 'member_id' => $this->member_id, 'date_from' => $this->date_from, 'date_to' => $this->date_to]) }}" target="_blank" class="sf-btn sf-btn-blue">
+                <a href="{{ $this->getVouchersPdfUrl(false) }}" target="_blank" class="sf-btn sf-btn-blue">
                     {{ __('funds.print.print_vouchers') }}
                 </a>
-                <a href="{{ route('loan-funds.vouchers.pdf', ['fund' => $this->fund_id, 'type' => 'all', 'member_id' => $this->member_id, 'date_from' => $this->date_from, 'date_to' => $this->date_to, 'download' => 1]) }}" class="sf-btn sf-btn-gray">
+                <a href="{{ $this->getVouchersPdfUrl(true) }}" class="sf-btn sf-btn-gray">
                     {{ __('funds.print.download_vouchers_pdf') }}
                 </a>
                 <button type="button" wire:click="resetFilters" class="sf-btn sf-btn-gray">

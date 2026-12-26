@@ -135,10 +135,10 @@
                 <a href="{{ $this->getStatementPdfUrl(true) }}" class="rf-btn rf-btn-success">
                     {{ __('funds.print.download_statement_pdf') }}
                 </a>
-                <a href="{{ route('rosca-funds.members.pdf', ['fund' => $this->fund_id, 'member_id' => $this->member_id, 'payout_status' => $this->payout_status]) }}" target="_blank" class="rf-btn rf-btn-blue">
+                <a href="{{ $this->getStatementPdfUrl(false, 'members') }}" target="_blank" class="rf-btn rf-btn-blue">
                     {{ __('funds.print.print_members') }}
                 </a>
-                <a href="{{ route('rosca-funds.members.pdf', ['fund' => $this->fund_id, 'member_id' => $this->member_id, 'payout_status' => $this->payout_status, 'download' => 1]) }}" class="rf-btn rf-btn-gray">
+                <a href="{{ $this->getStatementPdfUrl(true, 'members') }}" class="rf-btn rf-btn-gray">
                     {{ __('funds.print.download_members_pdf') }}
                 </a>
                 <a href="{{ route('rosca-funds.vouchers.pdf', ['fund' => $this->fund_id, 'member_id' => $this->member_id, 'date_from' => $this->date_from, 'date_to' => $this->date_to, 'payment_status' => $this->payment_status]) }}" target="_blank" class="rf-btn rf-btn-blue">

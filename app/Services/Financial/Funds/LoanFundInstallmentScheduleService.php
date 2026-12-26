@@ -30,6 +30,7 @@ class LoanFundInstallmentScheduleService
         string $fundNumber,
         int $collectedCents,
         Carbon $referenceDate,
+        int $overdueRowLimit = PHP_INT_MAX,
     ): array {
         $count = max(1, (int) $member->installments_count);
         $monthlyCents = self::toCents($member->monthly_installment);
@@ -76,6 +77,9 @@ class LoanFundInstallmentScheduleService
                     $shortfall = $dueCents - $paidForThis;
                     $overdueCount++;
                     $overdueCents += $shortfall;
+                    if (count($overdueItems) >= $overdueRowLimit) {
+                        continue;
+                    }
                     $overdueItems[] = [
                         'sort_key' => 'sub-'.$member->id.'-'.$i,
                         'member_id' => $member->id,
@@ -121,6 +125,7 @@ class LoanFundInstallmentScheduleService
         LoanFundMember $member,
         int $collectedCents,
         Carbon $referenceDate,
+        int $overdueRowLimit = PHP_INT_MAX,
     ): array {
         $count = max(1, (int) $loan->installments_count);
         $loanAmountCents = self::toCents($loan->loan_amount);
@@ -172,6 +177,9 @@ class LoanFundInstallmentScheduleService
                     $shortfall = $dueCents - $paidForThis;
                     $overdueCount++;
                     $overdueCents += $shortfall;
+                    if (count($overdueItems) >= $overdueRowLimit) {
+                        continue;
+                    }
                     $overdueItems[] = [
                         'sort_key' => 'loan-'.$loan->id.'-'.$i,
                         'member_id' => $member->id,

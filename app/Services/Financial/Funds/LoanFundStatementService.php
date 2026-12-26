@@ -136,8 +136,8 @@ class LoanFundStatementService
             'loans_collection' => [
                 'label' => __('funds.loan_statement.presets.loans_collection'),
                 'filter_type' => 'all',
-                'cards' => ['fund_net_balance', 'fund_available_for_lending', 'loans_disbursed_amount', 'loans_count', 'loan_payments_collected_count', 'loan_payments_collected_amount'],
-                'members' => ['member_name', 'loans_count', 'loans_total', 'loans_paid', 'loans_remaining'],
+                'cards' => ['fund_net_balance', 'fund_available_for_lending', 'loans_disbursed_amount', 'loans_count', 'loan_payments_collected_count', 'cumulative_loan_paid_installments', 'loan_payments_collected_amount'],
+                'members' => ['member_name', 'loans_count', 'loans_total', 'loans_paid', 'loans_remaining', 'loan_paid_installments', 'loan_partial_installments', 'loan_remaining_installments'],
                 'subscriptions' => ['voucher_number', 'member_name', 'payment_date', 'amount'],
                 'loans' => array_keys(self::loansColumns()),
                 'loan_payments' => array_keys(self::loanPaymentsColumns()),
@@ -166,8 +166,10 @@ class LoanFundStatementService
             'period_outflows' => ['label' => __('funds.loan_statement.cards.period_outflows'), 'format' => 'money', 'color' => 'red'],
             'closing_balance' => ['label' => __('funds.loan_statement.cards.closing_balance'), 'format' => 'money', 'color' => 'blue'],
             'subscriptions_collected_count' => ['label' => __('funds.loan_statement.cards.subscriptions_collected_count'), 'format' => 'int', 'color' => 'teal'],
+            'cumulative_sub_paid_installments' => ['label' => __('funds.loan_statement.cards.cumulative_sub_paid_installments'), 'format' => 'int', 'color' => 'teal'],
             'subscriptions_collected_amount' => ['label' => __('funds.loan_statement.cards.subscriptions_collected_amount'), 'format' => 'money', 'color' => 'green'],
             'loan_payments_collected_count' => ['label' => __('funds.loan_statement.cards.loan_payments_collected_count'), 'format' => 'int', 'color' => 'cyan'],
+            'cumulative_loan_paid_installments' => ['label' => __('funds.loan_statement.cards.cumulative_loan_paid_installments'), 'format' => 'int', 'color' => 'cyan'],
             'loan_payments_collected_amount' => ['label' => __('funds.loan_statement.cards.loan_payments_collected_amount'), 'format' => 'money', 'color' => 'emerald'],
             'loans_disbursed_amount' => ['label' => __('funds.loan_statement.cards.loans_disbursed_amount'), 'format' => 'money', 'color' => 'red'],
             'loans_count' => ['label' => __('funds.loan_statement.cards.loans_count'), 'format' => 'int', 'color' => 'amber'],
@@ -213,6 +215,9 @@ class LoanFundStatementService
             'loans_total' => ['label' => __('funds.loan_statement.cols.loans_total'), 'sortable' => true],
             'loans_paid' => ['label' => __('funds.loan_statement.cols.loans_paid'), 'sortable' => true],
             'loans_remaining' => ['label' => __('funds.loan_statement.cols.loans_remaining'), 'sortable' => true],
+            'loan_paid_installments' => ['label' => __('funds.loan_statement.cols.loan_paid_installments'), 'sortable' => true],
+            'loan_partial_installments' => ['label' => __('funds.loan_statement.cols.loan_partial_installments'), 'sortable' => true],
+            'loan_remaining_installments' => ['label' => __('funds.loan_statement.cols.loan_remaining_installments'), 'sortable' => true],
             'overdue_count' => ['label' => __('funds.loan_statement.cols.overdue_count'), 'sortable' => true],
             'overdue_amount' => ['label' => __('funds.loan_statement.cols.overdue_amount'), 'sortable' => true],
         ];
@@ -388,13 +393,22 @@ class LoanFundStatementService
         // 2. Period-scoped counts & sums via SQL (strictly aligned with [date_from, date_to] and selected_member_id)
         $periodMetrics = self::computePeriodMetricsSql($fund->id, $parsed);
 
-        // 3. Members & FIFO overdue schedule (only loaded when members/overdue/summary require it)
-        $memberMetrics = self::buildMembersAndOverdue(
-            $fund,
-            $parsed['selected_member_id'],
-            $parsed['reference_date'],
-            $includeLoanMetrics,
-        );
+        // Preserve full summary for callers without an explicit card selection.
+        $cards = $filters['summary_cards'] ?? array_keys(self::summaryCards());
+        $needsSchedule = $sections['members'] || $sections['overdue'] || array_intersect($cards, [
+            'cumulative_sub_paid_installments', 'cumulative_loan_paid_installments',
+            'overdue_total_count', 'overdue_total_amount',
+        ]) !== [];
+        $memberMetrics = $needsSchedule
+            ? self::buildMembersAndOverdue(
+                $fund,
+                $parsed['selected_member_id'],
+                $parsed['reference_date'],
+                $includeLoanMetrics,
+                $sections['members'],
+                $sections['overdue'] ? ($filters['overdue_row_limit'] ?? PHP_INT_MAX) : 0,
+            )
+            : self::emptyMemberMetrics($fund, $parsed['selected_member_id']);
 
         // 4. Filtered transaction tables with SQL filtering & optional SQL pagination (skipping hidden sections)
         $subsResult = $sections['subscriptions']
@@ -437,7 +451,7 @@ class LoanFundStatementService
             'cumulative_sub_paid_installments' => $memberMetrics['sub_installments_collected_count'],
             'cumulative_loan_paid_installments' => $memberMetrics['loan_installments_collected_count'],
             'members_count' => $memberMetrics['all_members_count'],
-            'scoped_members_count' => $memberMetrics['member_rows']->count(),
+            'scoped_members_count' => $memberMetrics['scoped_members_count'],
             'overdue_subscriptions_count' => $memberMetrics['overdue_sub_count'],
             'overdue_subscriptions_amount' => self::fromCents($memberMetrics['overdue_sub_cents']),
             'overdue_loans_count' => $memberMetrics['overdue_loan_count'],
@@ -466,11 +480,11 @@ class LoanFundStatementService
             'loan_payments' => $loanPaysResult['rows'],
             'overdue' => $overdueRows,
             'totals' => [
-                'members' => $memberMetrics['member_rows']->count(),
+                'members' => $memberMetrics['scoped_members_count'],
                 'subscriptions' => $subsResult['total'],
                 'loans' => $loansResult['total'],
                 'loan_payments' => $loanPaysResult['total'],
-                'overdue' => $memberMetrics['overdue_rows']->count(),
+                'overdue' => $memberMetrics['overdue_sub_count'] + $memberMetrics['overdue_loan_count'],
             ],
             'diagnostics' => $diagnostics,
         ];
@@ -495,6 +509,7 @@ class LoanFundStatementService
             'payment_status' => is_string($filters['payment_status'] ?? null) && $filters['payment_status'] !== '' ? $filters['payment_status'] : null,
             'loan_status' => is_string($filters['loan_status'] ?? null) && $filters['loan_status'] !== '' ? $filters['loan_status'] : null,
             'closure_status' => is_string($filters['closure_status'] ?? null) && $filters['closure_status'] !== '' ? $filters['closure_status'] : null,
+            'voucher_id' => $filters['voucher_id'] ?? null,
         ];
     }
 
@@ -632,11 +647,34 @@ class LoanFundStatementService
         ];
     }
 
+    private static function emptyMemberMetrics(LoanFund $fund, ?int $selectedMemberId): array
+    {
+        $count = LoanFundMember::query()->where('loan_fund_id', $fund->id)->count();
+
+        return [
+            'all_members_count' => $count,
+            'scoped_members_count' => $selectedMemberId ? 1 : $count,
+            'member_paid_mismatch_count' => 0,
+            'loan_paid_mismatch_count' => 0,
+            'manual_closed_with_remaining_count' => 0,
+            'sub_installments_collected_count' => 0,
+            'loan_installments_collected_count' => 0,
+            'overdue_sub_count' => 0,
+            'overdue_sub_cents' => 0,
+            'overdue_loan_count' => 0,
+            'overdue_loan_cents' => 0,
+            'member_rows' => collect(),
+            'overdue_rows' => collect(),
+        ];
+    }
+
     private static function buildMembersAndOverdue(
         LoanFund $fund,
         ?int $selectedMemberId,
         Carbon $referenceDate,
         bool $includeLoanMetrics,
+        bool $collectMemberRows,
+        int $overdueRowLimit,
     ): array {
         $unpaidValue = FundPaymentStatus::UNPAID->value;
         $allMembersCount = LoanFundMember::query()->where('loan_fund_id', $fund->id)->count();
@@ -708,6 +746,7 @@ class LoanFundStatementService
         $overdueRows = collect();
         $counters = [
             'all_members_count' => $allMembersCount,
+            'scoped_members_count' => $scopedMembers->count(),
             'member_paid_mismatch_count' => 0,
             'loan_paid_mismatch_count' => 0,
             'manual_closed_with_remaining_count' => 0,
@@ -732,6 +771,7 @@ class LoanFundStatementService
                 $fundNumber,
                 self::toCents($subsUpToRefByMember->get($member->id, 0)),
                 $referenceDate,
+                max(0, $overdueRowLimit - $overdueRows->count()),
             );
             $counters['sub_installments_collected_count'] += $subSchedule['fully_paid_count'];
             $counters['overdue_sub_count'] += $subSchedule['overdue_count'];
@@ -742,6 +782,9 @@ class LoanFundStatementService
 
             $loansTotalCents = 0;
             $loansPaidCents = 0;
+            $loanPaidInstallments = 0;
+            $loanPartialInstallments = 0;
+            $loanRemainingInstallments = 0;
             $memberLoans = $loansByMember->get($member->id, collect());
             $memberOverdueCount = $subSchedule['overdue_count'];
             $memberOverdueCents = $subSchedule['overdue_cents'];
@@ -766,7 +809,11 @@ class LoanFundStatementService
                         $member,
                         self::toCents($loanPaysUpToRefByLoan->get($loan->id, 0)),
                         $referenceDate,
+                        max(0, $overdueRowLimit - $overdueRows->count()),
                     );
+                    $loanPaidInstallments += $loanSchedule['fully_paid_count'];
+                    $loanPartialInstallments += $loanSchedule['partial_count'];
+                    $loanRemainingInstallments += $loanSchedule['remaining_count'];
                     $counters['loan_installments_collected_count'] += $loanSchedule['fully_paid_count'];
                     $counters['overdue_loan_count'] += $loanSchedule['overdue_count'];
                     $counters['overdue_loan_cents'] += $loanSchedule['overdue_cents'];
@@ -776,6 +823,10 @@ class LoanFundStatementService
                         $overdueRows->push($item);
                     }
                 }
+            }
+
+            if (! $collectMemberRows) {
+                continue;
             }
 
             $totalAnnualCents = self::toCents($member->total_annual_amount);
@@ -801,6 +852,9 @@ class LoanFundStatementService
                     'loans_total' => self::fromCents($loansTotalCents),
                     'loans_paid' => self::fromCents($loansPaidCents),
                     'loans_remaining' => self::fromCents(max(0, $loansTotalCents - $loansPaidCents)),
+                    'loan_paid_installments' => $loanPaidInstallments,
+                    'loan_partial_installments' => $loanPartialInstallments,
+                    'loan_remaining_installments' => $loanRemainingInstallments,
                     'overdue_count' => $memberOverdueCount,
                     'overdue_amount' => self::fromCents($memberOverdueCents),
                 ];
@@ -847,7 +901,8 @@ class LoanFundStatementService
 
     private static function fetchSubscriptionRowsSql(int $fundId, array $parsed, ?string $sort, ?array $pageSpec): array
     {
-        $query = self::subscriptionsQuery($fundId, $parsed)->with('member:id,full_name');
+        $query = self::subscriptionsQuery($fundId, $parsed)->with('member:id,full_name')
+            ->when($parsed['voucher_id'], fn (Builder $q, int $id) => $q->whereKey($id));
         $total = (clone $query)->count();
         self::applySqlSort($query, $sort, [
             'voucher_number' => 'voucher_number',
@@ -890,6 +945,7 @@ class LoanFundStatementService
     private static function fetchLoanRowsSql(int $fundId, array $parsed, ?string $sort, ?array $pageSpec): array
     {
         $query = self::loansQuery($fundId, $parsed)
+            ->when($parsed['voucher_id'], fn (Builder $q, int $id) => $q->whereKey($id))
             ->with('member:id,full_name')
             ->withSum('payments as actual_paid_sum', 'collected_amount');
         $total = (clone $query)->count();
@@ -940,7 +996,8 @@ class LoanFundStatementService
 
     private static function fetchLoanPaymentRowsSql(int $fundId, array $parsed, ?string $sort, ?array $pageSpec): array
     {
-        $query = self::loanPaymentsQuery($fundId, $parsed)->with(['member:id,full_name', 'loan:id,loan_number']);
+        $query = self::loanPaymentsQuery($fundId, $parsed)->with(['member:id,full_name', 'loan:id,loan_number'])
+            ->when($parsed['voucher_id'], fn (Builder $q, int $id) => $q->whereKey($id));
         $total = (clone $query)->count();
         self::applySqlSort($query, $sort, [
             'voucher_number' => 'voucher_number',

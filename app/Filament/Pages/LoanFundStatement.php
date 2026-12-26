@@ -147,6 +147,21 @@ class LoanFundStatement extends Page
         $this->resetPages();
     }
 
+    public function updatedPaymentStatus(): void
+    {
+        $this->resetPages();
+    }
+
+    public function updatedLoanStatus(): void
+    {
+        $this->resetPages();
+    }
+
+    public function updatedClosureStatus(): void
+    {
+        $this->resetPages();
+    }
+
     public function applyPreset(string $presetKey): void
     {
         $presets = LoanFundStatementService::presets();
@@ -259,6 +274,7 @@ class LoanFundStatement extends Page
             'payment_status' => $this->payment_status,
             'loan_status' => $this->loan_status,
             'closure_status' => $this->closure_status,
+            'summary_cards' => $this->summary_cards,
             'sections' => [
                 'members' => in_array($this->filter_type, ['all', 'members'], true) && $this->members_columns !== [],
                 'subscriptions' => in_array($this->filter_type, ['all', 'subscriptions'], true) && $this->subscriptions_columns !== [],
@@ -315,6 +331,21 @@ class LoanFundStatement extends Page
         }
 
         return route('loan-funds.statement.pdf', $params);
+    }
+
+    public function getVouchersPdfUrl(bool $download = false): string
+    {
+        return route('loan-funds.vouchers.pdf', [
+            'fund' => $this->fund_id,
+            'type' => 'all',
+            'member_id' => $this->member_id,
+            'date_from' => $this->date_from,
+            'date_to' => $this->date_to,
+            'payment_status' => $this->payment_status,
+            'loan_status' => $this->loan_status,
+            'closure_status' => $this->closure_status,
+            'download' => $download ? 1 : null,
+        ]);
     }
 
     private function resetPages(): void
