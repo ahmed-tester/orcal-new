@@ -128,6 +128,7 @@ class EmployeePerformanceAccessService
         }
 
         return SupervisionShift::query()
+            ->legacyRecords()
             ->where('supervisor_id', $employee->id)
             ->exists();
     }
@@ -143,7 +144,7 @@ class EmployeePerformanceAccessService
     {
         $employee = $user->employee;
 
-        if ($employee && SupervisionShift::query()->where('supervisor_id', $employee->id)->where('status', 'active')->exists()) {
+        if ($employee && SupervisionShift::query()->legacyRecords()->where('supervisor_id', $employee->id)->where('status', 'active')->exists()) {
             return ['revoked' => false, 'reason' => 'active_shift_exists'];
         }
 
@@ -323,6 +324,7 @@ class EmployeePerformanceAccessService
         $effectiveEnd = $periodEnd ? min($periodEnd->toDateString(), $today) : $today;
 
         $shifts = SupervisionShift::query()
+            ->legacyRecords()
             ->where('supervisor_id', $supervisor->id)
             ->when(
                 $currentOnly,
