@@ -66,6 +66,16 @@
                 {{ $filters['date_to'] ? ' إلى ' . $filters['date_to'] : ' حتى الآن' }}
             </td>
         </tr>
+        @if (! empty($filters['party_filter']))
+            <tr>
+                <td class="label">
+                    {{ $filters['party_filter']['type'] === 'company' ? __('asset_funds.statement.fields.company') . ':' : __('asset_funds.statement.fields.contractor') . ':' }}
+                </td>
+                <td colspan="5" style="font-weight: bold;">
+                    {{ $filters['party_filter']['label'] }}
+                </td>
+            </tr>
+        @endif
     </table>
 </div>
 

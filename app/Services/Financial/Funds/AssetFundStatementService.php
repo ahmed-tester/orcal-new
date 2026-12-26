@@ -2,7 +2,10 @@
 
 namespace App\Services\Financial\Funds;
 
+use App\Enums\AssetFundVoucherType;
 use App\Models\AssetFundVoucher;
+use App\Models\Company;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -11,6 +14,211 @@ use Illuminate\Support\Collection;
  */
 class AssetFundStatementService
 {
+    /**
+     * Detect available establishment and contractor filter options for a fund
+     * based on its actual vouchers.
+     *
+     * @return array{companies: array<string, string>, contractors: array<string, string>}
+     */
+    public static function fundFilterOptions(int $fundId): array
+    {
+        $vouchers = AssetFundVoucher::query()
+            ->with('company:id,trade_name,trade_name_en')
+            ->where('asset_fund_id', $fundId)
+            ->get(['id', 'type', 'source_type', 'company_id', 'party_name', 'contractor_name']);
+
+        $companies = [];
+        $contractors = [];
+
+        foreach ($vouchers as $voucher) {
+            $type = $voucher->type instanceof AssetFundVoucherType
+                ? $voucher->type->value
+                : (string) $voucher->type;
+
+            if ($voucher->company_id && $voucher->company) {
+                $label = trim((string) ($voucher->company->trade_name ?: $voucher->company->trade_name_en));
+                if ($label !== '') {
+                    $companies['company:'.$voucher->company_id] = $label;
+                }
+            } elseif ($type === AssetFundVoucherType::DEPOSIT->value && filled($voucher->party_name)) {
+                $label = trim((string) $voucher->party_name);
+                if ($label !== '') {
+                    $companies['free:'.$label] = $label;
+                }
+            }
+
+            if (filled($voucher->contractor_name)) {
+                $contractor = trim((string) $voucher->contractor_name);
+                if ($contractor !== '') {
+                    $contractors[$contractor] = $contractor;
+                }
+            }
+        }
+
+        $collator = new \Collator('ar');
+        $collator->setAttribute(\Collator::NUMERIC_COLLATION, \Collator::ON);
+
+        uasort($companies, fn (string $a, string $b): int => $collator->compare($a, $b));
+        uasort($contractors, fn (string $a, string $b): int => $collator->compare($a, $b));
+
+        return [
+            'companies' => $companies,
+            'contractors' => $contractors,
+        ];
+    }
+
+    /**
+     * Apply mutually-exclusive establishment or contractor filter to a statement voucher query.
+     * Matches direct fields (company_id, party_name, contractor_name) and linkedDepositVoucher;
+     * intentionally excludes notes.
+     */
+    public static function applyPartyFilter(
+        Builder $query,
+        string $voucherType,
+        ?string $companyFilter,
+        ?string $contractorFilter,
+    ): Builder {
+        $companyFilter = is_string($companyFilter) ? trim($companyFilter) : '';
+        $contractorFilter = is_string($contractorFilter) ? trim($contractorFilter) : '';
+
+        if ($companyFilter !== '') {
+            return self::applyCompanyFilter($query, $voucherType, $companyFilter);
+        }
+
+        if ($contractorFilter !== '') {
+            return self::applyContractorFilter($query, $voucherType, $contractorFilter);
+        }
+
+        return $query;
+    }
+
+    /**
+     * Resolve display metadata for the active party filter (used in PDF header).
+     *
+     * @return array{type: 'company'|'contractor', label: string}|null
+     */
+    public static function resolvePartyFilterLabel(
+        int $fundId,
+        ?string $companyFilter,
+        ?string $contractorFilter,
+    ): ?array {
+        $companyFilter = is_string($companyFilter) ? trim($companyFilter) : '';
+        $contractorFilter = is_string($contractorFilter) ? trim($contractorFilter) : '';
+
+        if ($companyFilter !== '') {
+            $options = self::fundFilterOptions($fundId)['companies'];
+            if (isset($options[$companyFilter])) {
+                return ['type' => 'company', 'label' => $options[$companyFilter]];
+            }
+
+            if (str_starts_with($companyFilter, 'company:')) {
+                $companyId = (int) substr($companyFilter, 8);
+                if ($companyId > 0) {
+                    $company = Company::query()->find($companyId, ['id', 'trade_name', 'trade_name_en']);
+                    if ($company) {
+                        $label = trim((string) ($company->trade_name ?: $company->trade_name_en));
+                        if ($label !== '') {
+                            return ['type' => 'company', 'label' => $label];
+                        }
+                    }
+                }
+            } elseif (str_starts_with($companyFilter, 'free:')) {
+                $freeName = trim(substr($companyFilter, 5));
+                if ($freeName !== '') {
+                    return ['type' => 'company', 'label' => $freeName];
+                }
+            }
+
+            return null;
+        }
+
+        if ($contractorFilter !== '') {
+            return ['type' => 'contractor', 'label' => $contractorFilter];
+        }
+
+        return null;
+    }
+
+    private static function applyCompanyFilter(Builder $query, string $voucherType, string $companyFilter): Builder
+    {
+        if (str_starts_with($companyFilter, 'company:')) {
+            $companyId = (int) substr($companyFilter, 8);
+            if ($companyId <= 0) {
+                return $query->whereRaw('1 = 0');
+            }
+
+            $company = Company::query()->find($companyId, ['id', 'trade_name', 'trade_name_en']);
+            $companyName = trim((string) ($company?->trade_name ?: $company?->trade_name_en ?: ''));
+
+            if ($voucherType === 'withdrawal') {
+                return $query->where(function (Builder $q) use ($companyId, $companyName) {
+                    $q->where('company_id', $companyId);
+
+                    if ($companyName !== '') {
+                        $q->orWhereRaw('TRIM(party_name) = ?', [$companyName]);
+                    }
+
+                    $q->orWhereHas('linkedDepositVoucher', function (Builder $dep) use ($companyId, $companyName) {
+                        $dep->where('company_id', $companyId);
+                        if ($companyName !== '') {
+                            $dep->orWhere(function (Builder $free) use ($companyName) {
+                                $free->whereNull('company_id')
+                                    ->whereRaw('TRIM(party_name) = ?', [$companyName]);
+                            });
+                        }
+                    });
+                });
+            }
+
+            return $query->where(function (Builder $q) use ($companyId, $companyName) {
+                $q->where('company_id', $companyId);
+                if ($companyName !== '') {
+                    $q->orWhere(function (Builder $free) use ($companyName) {
+                        $free->whereNull('company_id')
+                            ->whereRaw('TRIM(party_name) = ?', [$companyName]);
+                    });
+                }
+            });
+        }
+
+        if (str_starts_with($companyFilter, 'free:')) {
+            $freeName = trim(substr($companyFilter, 5));
+            if ($freeName === '') {
+                return $query->whereRaw('1 = 0');
+            }
+
+            if ($voucherType === 'withdrawal') {
+                return $query->where(function (Builder $q) use ($freeName) {
+                    $q->whereRaw('TRIM(party_name) = ?', [$freeName])
+                        ->orWhereHas('linkedDepositVoucher', function (Builder $dep) use ($freeName) {
+                            $dep->whereNull('company_id')
+                                ->whereRaw('TRIM(party_name) = ?', [$freeName]);
+                        });
+                });
+            }
+
+            return $query->whereNull('company_id')
+                ->whereRaw('TRIM(party_name) = ?', [$freeName]);
+        }
+
+        return $query->whereRaw('1 = 0');
+    }
+
+    private static function applyContractorFilter(Builder $query, string $voucherType, string $contractorName): Builder
+    {
+        if ($voucherType === 'withdrawal') {
+            return $query->where(function (Builder $q) use ($contractorName) {
+                $q->whereRaw('TRIM(party_name) = ?', [$contractorName])
+                    ->orWhereRaw('TRIM(contractor_name) = ?', [$contractorName])
+                    ->orWhereHas('linkedDepositVoucher', function (Builder $dep) use ($contractorName) {
+                        $dep->whereRaw('TRIM(contractor_name) = ?', [$contractorName]);
+                    });
+            });
+        }
+
+        return $query->whereRaw('TRIM(contractor_name) = ?', [$contractorName]);
+    }
+
     public static function canSort(string $table, string $column): bool
     {
         return match ($table) {
@@ -224,8 +432,8 @@ class AssetFundStatementService
                 'label' => __('asset_funds.statement.cols.linked_deposit'),
                 'width' => '90px',
                 'html' => fn (AssetFundVoucher $row): string => $row->linkedDepositVoucher
-                    ? '<span style="font-weight:700;color:#0284c7">' . e($row->linkedDepositVoucher->voucher_number) . '</span>'
-                    : '<span style="color:#64748b">' . __('asset_funds.asset_fund_vouchers.disbursement_types.general_short') . '</span>',
+                    ? '<span style="font-weight:700;color:#0284c7">'.e($row->linkedDepositVoucher->voucher_number).'</span>'
+                    : '<span style="color:#64748b">'.__('asset_funds.asset_fund_vouchers.disbursement_types.general_short').'</span>',
             ],
             'notes' => [
                 'label' => __('asset_funds.statement.cols.notes'),
@@ -245,13 +453,13 @@ class AssetFundStatementService
     public static function summaryCards(): array
     {
         return [
-            'total_deposits'    => __('asset_funds.statement.summary.total_deposits'),
+            'total_deposits' => __('asset_funds.statement.summary.total_deposits'),
             'total_withdrawals' => __('asset_funds.statement.summary.total_withdrawals'),
-            'total_tax'         => __('asset_funds.statement.summary.total_tax'),
-            'total_retention'   => __('asset_funds.statement.summary.total_retention'),
-            'total_fund_share'  => __('asset_funds.statement.summary.total_fund_share'),
-            'net_balance'       => __('asset_funds.statement.summary.net_balance'),
-            'gross_balance'     => __('asset_funds.statement.summary.gross_balance'),
+            'total_tax' => __('asset_funds.statement.summary.total_tax'),
+            'total_retention' => __('asset_funds.statement.summary.total_retention'),
+            'total_fund_share' => __('asset_funds.statement.summary.total_fund_share'),
+            'net_balance' => __('asset_funds.statement.summary.net_balance'),
+            'gross_balance' => __('asset_funds.statement.summary.gross_balance'),
         ];
     }
 
@@ -263,7 +471,7 @@ class AssetFundStatementService
      */
     public static function permanentDepositColumns(): array
     {
-        return ['serial', 'contractor', 'company_name', 'date', 'invoice_no'];
+        return ['serial', 'date', 'invoice_no'];
     }
 
     /**
@@ -491,13 +699,13 @@ class AssetFundStatementService
         $grossBalance = $netBalance + $depositsTax + $depositsRetention + $depositsFundShare;
 
         return [
-            'total_deposits'    => $totalDepositsGross,
+            'total_deposits' => $totalDepositsGross,
             'total_withdrawals' => $totalWithdrawals,
-            'total_tax'         => $depositsTax + (float) $withdrawals->sum('tax_amount'),
-            'total_retention'   => $depositsRetention,
-            'total_fund_share'  => $depositsFundShare,
-            'net_balance'       => $netBalance,
-            'gross_balance'     => $grossBalance,
+            'total_tax' => $depositsTax + (float) $withdrawals->sum('tax_amount'),
+            'total_retention' => $depositsRetention,
+            'total_fund_share' => $depositsFundShare,
+            'net_balance' => $netBalance,
+            'gross_balance' => $grossBalance,
         ];
     }
 

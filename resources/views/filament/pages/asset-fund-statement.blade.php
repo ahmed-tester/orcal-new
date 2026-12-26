@@ -11,6 +11,35 @@
         .af-filter-input { width: 100%; padding: .5rem .75rem; border-radius: .5rem; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; font-size: .875rem; outline: none; box-sizing: border-box; }
         .dark .af-filter-input { background: #0f172a; border-color: #334155; color: #f8fafc; }
         .af-filter-input:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
+        .af-searchable { position: relative; width: 100%; }
+        .af-searchable-trigger { display: flex; align-items: center; justify-content: space-between; gap: .5rem; text-align: start; cursor: pointer; min-height: 2.375rem; }
+        .af-searchable-trigger.is-open { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
+        .af-searchable-trigger.is-placeholder .af-searchable-text { color: #64748b; }
+        .dark .af-searchable-trigger.is-placeholder .af-searchable-text { color: #94a3b8; }
+        .af-searchable-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+        .af-searchable-icons { display: inline-flex; align-items: center; gap: .25rem; flex-shrink: 0; }
+        .af-searchable-clear { display: inline-flex; align-items: center; justify-content: center; width: 1.15rem; height: 1.15rem; border-radius: 999px; font-size: .95rem; line-height: 1; color: #64748b; transition: background .12s, color .12s; }
+        .af-searchable-clear:hover { background: #e2e8f0; color: #0f172a; }
+        .dark .af-searchable-clear:hover { background: #334155; color: #f8fafc; }
+        .af-searchable-chevron { width: .95rem; height: .95rem; color: #64748b; transition: transform .15s ease; }
+        .af-searchable-chevron.is-open { transform: rotate(180deg); }
+        .af-searchable-menu { position: absolute; inset-inline: 0; top: calc(100% + 4px); z-index: 50; background: #fff; border: 1px solid #cbd5e1; border-radius: .6rem; box-shadow: 0 10px 25px -5px rgba(15,23,42,.15), 0 4px 10px -6px rgba(15,23,42,.1); overflow: hidden; }
+        .dark .af-searchable-menu { background: #0f172a; border-color: #334155; box-shadow: 0 10px 25px -5px rgba(0,0,0,.45); }
+        .af-searchable-search-wrap { padding: .45rem; border-bottom: 1px solid #e2e8f0; background: #f8fafc; }
+        .dark .af-searchable-search-wrap { border-bottom-color: #334155; background: #1e293b; }
+        .af-searchable-search { width: 100%; padding: .4rem .65rem; border-radius: .4rem; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; font-size: .8125rem; outline: none; box-sizing: border-box; }
+        .dark .af-searchable-search { background: #0f172a; border-color: #475569; color: #f8fafc; }
+        .af-searchable-search:focus { border-color: #2563eb; box-shadow: 0 0 0 2px rgba(37,99,235,.15); }
+        .af-searchable-list { max-height: 230px; overflow-y: auto; padding: .25rem; }
+        .af-searchable-option { display: block; width: 100%; text-align: start; padding: .45rem .65rem; border: none; border-radius: .4rem; background: transparent; color: #0f172a; font-size: .825rem; cursor: pointer; transition: background .1s; }
+        .dark .af-searchable-option { color: #e2e8f0; }
+        .af-searchable-option:hover { background: #f1f5f9; }
+        .dark .af-searchable-option:hover { background: #1e293b; }
+        .af-searchable-option.is-selected { background: #eff6ff; color: #1d4ed8; font-weight: 700; }
+        .dark .af-searchable-option.is-selected { background: rgba(37,99,235,.22); color: #93c5fd; }
+        .af-searchable-option-reset { color: #64748b; border-bottom: 1px dashed #e2e8f0; margin-bottom: .2rem; border-radius: .4rem .4rem 0 0; }
+        .dark .af-searchable-option-reset { color: #94a3b8; border-bottom-color: #334155; }
+        .af-searchable-empty { padding: .75rem; text-align: center; font-size: .8rem; color: #94a3b8; }
         .af-btn { display: inline-flex; align-items: center; gap: .4rem; padding: .5rem 1.25rem; border-radius: .5rem; font-size: .875rem; font-weight: 700; cursor: pointer; border: none; transition: all .15s; }
         .af-btn-primary { background: #082c50; color: #fff; }
         .af-btn-primary:hover { background: #0a3d6e; }
@@ -305,17 +334,56 @@
         <p class="af-stmt-subtitle">{{ __('asset_funds.statement.subtitle') }}</p>
 
         {{-- Filters --}}
+        @php
+            $fundSelectOptions = $this->funds
+                ->mapWithKeys(fn ($fund) => [$fund->id => "{$fund->fund_name} ({$fund->fund_number})"])
+                ->all();
+            $companyFilterOptions = $this->company_filter_options;
+            $contractorFilterOptions = $this->contractor_filter_options;
+        @endphp
         <div class="af-filter-grid">
-            {{-- Fund selection --}}
-            <div>
+            {{-- Fund selection (searchable) --}}
+            <div wire:key="af-select-fund">
                 <label class="af-filter-label">{{ __('asset_funds.statement.fields.fund') }}</label>
-                <select class="af-filter-input" wire:model.live="fund_id">
-                    <option value="">{{ __('asset_funds.statement.select_fund_placeholder') }}</option>
-                    @foreach ($this->funds as $fund)
-                        <option value="{{ $fund->id }}">{{ $fund->fund_name }} ({{ $fund->fund_number }})</option>
-                    @endforeach
-                </select>
+                @include('filament.pages.partials.asset-fund-searchable-select', [
+                    'model' => 'fund_id',
+                    'options' => $fundSelectOptions,
+                    'placeholder' => __('asset_funds.statement.select_fund_placeholder'),
+                    'searchPlaceholder' => __('asset_funds.statement.search_fund_placeholder'),
+                    'emptyLabel' => __('asset_funds.statement.no_search_results'),
+                    'isInt' => true,
+                ])
             </div>
+
+            {{-- Establishment filter (auto-shown when the selected fund has establishments) --}}
+            @if (count($companyFilterOptions) > 0)
+                <div wire:key="af-select-company-{{ $fund_id ?? 'none' }}">
+                    <label class="af-filter-label">{{ __('asset_funds.statement.fields.company') }}</label>
+                    @include('filament.pages.partials.asset-fund-searchable-select', [
+                        'model' => 'company_filter',
+                        'options' => $companyFilterOptions,
+                        'placeholder' => __('asset_funds.statement.all_companies'),
+                        'searchPlaceholder' => __('asset_funds.statement.search_company_placeholder'),
+                        'emptyLabel' => __('asset_funds.statement.no_search_results'),
+                        'isInt' => false,
+                    ])
+                </div>
+            @endif
+
+            {{-- Contractor filter (auto-shown when the selected fund has contractors) --}}
+            @if (count($contractorFilterOptions) > 0)
+                <div wire:key="af-select-contractor-{{ $fund_id ?? 'none' }}">
+                    <label class="af-filter-label">{{ __('asset_funds.statement.fields.contractor') }}</label>
+                    @include('filament.pages.partials.asset-fund-searchable-select', [
+                        'model' => 'contractor_filter',
+                        'options' => $contractorFilterOptions,
+                        'placeholder' => __('asset_funds.statement.all_contractors'),
+                        'searchPlaceholder' => __('asset_funds.statement.search_contractor_placeholder'),
+                        'emptyLabel' => __('asset_funds.statement.no_search_results'),
+                        'isInt' => false,
+                    ])
+                </div>
+            @endif
 
             {{-- From date --}}
             <div>
