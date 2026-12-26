@@ -8,18 +8,17 @@ use App\Filament\Resources\SupervisionShifts\Pages\ListSupervisionShifts;
 use App\Filament\Resources\SupervisionShifts\Schemas\SupervisionShiftForm;
 use App\Filament\Resources\SupervisionShifts\Tables\SupervisionShiftsTable;
 use App\Filament\Resources\Tasks\TaskResource;
-use App\Filament\Traits\HasCompanyScope;
 use App\Models\SupervisionShift;
 use App\Services\Panel\SectionNavigationService;
+use App\Services\Tasks\Supervision\SupervisionShiftAccessService;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class SupervisionShiftResource extends Resource
 {
-    use HasCompanyScope;
-
     protected static ?string $model = SupervisionShift::class;
 
     protected static ?int $navigationSort = 1;
@@ -29,6 +28,11 @@ class SupervisionShiftResource extends Resource
     public static function shouldRegisterNavigation(): bool
     {
         return SectionNavigationService::shouldRegisterSubResource(TaskResource::class, static::class);
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        return SupervisionShiftAccessService::applyQueryScope(parent::getEloquentQuery());
     }
 
     public static function getModelLabel(): string

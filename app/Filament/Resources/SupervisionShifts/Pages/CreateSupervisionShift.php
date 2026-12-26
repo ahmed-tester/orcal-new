@@ -2,22 +2,23 @@
 
 namespace App\Filament\Resources\SupervisionShifts\Pages;
 
+use App\Filament\Resources\SupervisionShifts\Pages\Concerns\InteractsWithRotationSchedule;
 use App\Filament\Resources\SupervisionShifts\SupervisionShiftResource;
-use App\Models\Employee;
+use App\Services\Tasks\Supervision\SupervisionShiftPersistenceService;
 use Filament\Resources\Pages\CreateRecord;
+use Illuminate\Database\Eloquent\Model;
 
 class CreateSupervisionShift extends CreateRecord
 {
+    use InteractsWithRotationSchedule;
+
     protected static string $resource = SupervisionShiftResource::class;
 
-    protected function mutateFormDataBeforeCreate(array $data): array
+    protected function handleRecordCreation(array $data): Model
     {
-        $data['created_by'] = auth()->id();
-
-        if (empty($data['company_id']) && ! empty($data['supervisor_id'])) {
-            $data['company_id'] = Employee::find($data['supervisor_id'])?->company_id;
-        }
-
-        return $data;
+        return SupervisionShiftPersistenceService::create(
+            auth()->user(),
+            $this->buildRotationPersistencePayload($data)
+        );
     }
 }
