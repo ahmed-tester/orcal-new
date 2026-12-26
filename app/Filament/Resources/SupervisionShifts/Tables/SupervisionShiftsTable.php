@@ -215,12 +215,12 @@ class SupervisionShiftsTable
             SelectFilter::make('record_mode')
                 ->label(__('tasks.supervision_shifts.filters.record_mode'))
                 ->options([
+                    'all' => __('tasks.supervision_shifts.filters.mode_all'),
                     'rotation' => __('tasks.supervision_shifts.filters.mode_rotation'),
                     'legacy' => __('tasks.supervision_shifts.filters.mode_legacy'),
-                    'all' => __('tasks.supervision_shifts.filters.mode_all'),
                 ])
-                ->default('rotation')
-                ->query(fn (Builder $query, array $data): Builder => match ($data['value'] ?? 'rotation') {
+                ->default('all')
+                ->query(fn (Builder $query, array $data): Builder => match ($data['value'] ?? 'all') {
                     'rotation' => $query->rotationSchedules(),
                     'legacy' => $query->legacyRecords(),
                     default => $query,

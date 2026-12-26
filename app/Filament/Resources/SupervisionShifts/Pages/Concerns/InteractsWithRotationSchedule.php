@@ -192,6 +192,10 @@ trait InteractsWithRotationSchedule
             $employeeId = $row['employee_id'] ?? null;
             $notes = [];
             foreach ($exclusions[$rowIndex] ?? [] as $exclusion) {
+                // Global unverifiable legacy warnings are shown once in the top banner instead of repeating on every row.
+                if (($exclusion['reason'] ?? '') === 'legacy_missing_dates') {
+                    continue;
+                }
                 $notes[] = $this->formatExclusionLine($this->employeeDisplayName((int) $exclusion['employee_id']), $exclusion);
             }
 
@@ -205,12 +209,18 @@ trait InteractsWithRotationSchedule
             ];
         }
 
+        $unverifiableNames = [];
+        foreach (array_keys($this->rotationPreview['unverifiable']) as $unverifiableEmpId) {
+            $unverifiableNames[] = $this->employeeDisplayName((int) $unverifiableEmpId);
+        }
+
         $summaryRows = [];
         foreach ($this->rotationPreview['summary'] as $employeeId => $stats) {
             $summaryRows[] = [
                 'name' => $this->employeeDisplayName((int) $employeeId),
                 'periods_count' => (int) $stats['periods_count'],
                 'days_count' => (int) $stats['days_count'],
+                'is_unverifiable' => isset($this->rotationPreview['unverifiable'][$employeeId]),
             ];
         }
 
@@ -225,7 +235,8 @@ trait InteractsWithRotationSchedule
             'uncovered_count' => $uncoveredCount,
             'is_overnight' => (bool) $this->rotationPreview['is_overnight'],
             'is_stale' => $this->isPreviewStale(),
-            'has_unverifiable' => ! empty($this->rotationPreview['unverifiable']),
+            'has_unverifiable' => $unverifiableNames !== [],
+            'unverifiable_names' => $unverifiableNames,
             'summary_rows' => $summaryRows,
             'rows' => $rows,
             'employee_names' => $this->rotationPreview['employee_names'],
