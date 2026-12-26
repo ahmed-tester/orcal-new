@@ -57,7 +57,7 @@
     .dark .rot-row-uncovered { background: rgba(120, 53, 15, 0.22) !important; }
 
     .rot-num { font-size: 12px; font-weight: 600; color: #64748b; width: 42px; text-align: center; }
-    .rot-period-badge { display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 8px; background: #f1f5f9; color: #0f172a; white-space: nowrap; direction: ltr; }
+    .rot-period-badge { display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 8px; background: #f1f5f9; color: #0f172a; white-space: nowrap; direction: ltr; unicode-bidi: isolate; }
     .dark .rot-period-badge { background: #1e293b; color: #e2e8f0; }
     .rot-emp-name { font-weight: 600; color: #0f172a; }
     .dark .rot-emp-name { color: #f8fafc; }
@@ -70,7 +70,16 @@
     .dark .rot-pagination { background: rgba(30, 41, 59, 0.5); border-color: #334155; color: #cbd5e1; }
     .rot-pagination-controls { display: flex; align-items: center; gap: 8px; }
     .rot-confirm-label { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; cursor: pointer; font-size: 12px; font-weight: 600; }
-    .rot-select { width: 100%; padding: 8px 12px; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 14px; background: #ffffff; color: #0f172a; }
+    .rot-modal-body { display: flex; flex-direction: column; gap: 14px; text-align: start; padding-top: 4px; }
+    .rot-modal-period-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0; }
+    .dark .rot-modal-period-card { background: rgba(30, 41, 59, 0.55); border-color: #334155; }
+    .rot-modal-period-label { font-size: 12px; font-weight: 600; color: #475569; }
+    .dark .rot-modal-period-label { color: #cbd5e1; }
+    .rot-field-group { display: flex; flex-direction: column; gap: 6px; text-align: start; }
+    .rot-field-label { font-size: 13px; font-weight: 600; color: #1e293b; }
+    .dark .rot-field-label { color: #e2e8f0; }
+    .rot-select { width: 100%; height: 42px; padding: 0 12px; border-radius: 10px; border: 1px solid #cbd5e1; font-size: 14px; font-weight: 500; background: #ffffff; color: #0f172a; text-align: start; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+    .rot-select:focus { outline: none; border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15); }
     .dark .rot-select { border-color: #475569; background: #0f172a; color: #f8fafc; }
 </style>
 
@@ -265,21 +274,30 @@
         @endif
     @endif
 
-    <x-filament::modal id="edit-rotation-row-modal" width="md">
+    <x-filament::modal
+        id="edit-rotation-row-modal"
+        width="md"
+        icon="heroicon-o-pencil-square"
+        icon-color="primary"
+        alignment="start"
+    >
         <x-slot name="heading">
             {{ __('tasks.supervision_shifts.schedule.edit_row_modal_title') }}
         </x-slot>
 
-        <div style="display: flex; flex-direction: column; gap: 12px;">
+        <div class="rot-modal-body">
             @if($view['editing_period'])
-                <div style="font-size: 13px; color: #475569;">
-                    {{ __('tasks.supervision_shifts.schedule.col_period') }}:
+                <div class="rot-modal-period-card">
+                    <span class="rot-modal-period-label">{{ __('tasks.supervision_shifts.schedule.col_period') }}</span>
                     <span class="rot-period-badge">{{ $view['editing_period'] }}</span>
                 </div>
             @endif
 
-            <div>
-                <select wire:model="editingRow.employee_id" class="rot-select">
+            <div class="rot-field-group">
+                <label class="rot-field-label" for="rot-edit-employee-select">
+                    {{ __('tasks.supervision_shifts.schedule.col_assigned') }}
+                </label>
+                <select id="rot-edit-employee-select" wire:model="editingRow.employee_id" class="rot-select">
                     <option value="">{{ __('tasks.supervision_shifts.schedule.leave_uncovered_option') }}</option>
                     @foreach($view['employee_names'] as $employeeId => $employeeName)
                         <option value="{{ $employeeId }}">{{ $employeeName }}</option>
@@ -295,7 +313,7 @@
         </div>
 
         <x-slot name="footerActions">
-            <x-filament::button type="button" color="primary" wire:click="saveEditPreviewRow">
+            <x-filament::button type="button" color="primary" icon="heroicon-o-check" wire:click="saveEditPreviewRow">
                 {{ __('tasks.supervision_shifts.schedule.save_row_btn') }}
             </x-filament::button>
             <x-filament::button type="button" color="gray" wire:click="closeEditPreviewRow">
