@@ -22,6 +22,11 @@
             ];
         }
     } elseif (is_iterable($options)) {
+        $rawOptions = $options instanceof \Illuminate\Support\Collection
+            ? $options->all()
+            : (is_array($options) ? $options : null);
+        $isList = is_array($rawOptions) && array_is_list($rawOptions);
+
         foreach ($options as $key => $item) {
             if (is_object($item)) {
                 $val = (string) ($item->id ?? $item->value ?? $key);
@@ -30,7 +35,7 @@
                 $val = (string) ($item['id'] ?? $item['value'] ?? $key);
                 $lbl = (string) ($item['trade_name'] ?? $item['name'] ?? $item['title'] ?? $item['label'] ?? $val);
             } else {
-                $val = is_numeric($key) ? (string) $item : (string) $key;
+                $val = $isList ? (string) $item : (string) $key;
                 $lbl = (string) $item;
             }
 
