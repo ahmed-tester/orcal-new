@@ -357,7 +357,7 @@ return [
             'overdue' => 'Overdue Installments',
         ],
         'presets' => [
-            'all' => 'Comprehensive (All)',
+            'all' => 'Comprehensive (Essential Cards)',
             'members' => 'Members Summary',
             'loans_collection' => 'Loans & Collection',
             'overdue' => 'Overdue Focus',

@@ -116,7 +116,7 @@ class LoanFundStatementService
             'all' => [
                 'label' => __('funds.loan_statement.presets.all'),
                 'filter_type' => 'all',
-                'cards' => array_keys(self::summaryCards()),
+                'cards' => self::defaultSummaryCards(),
                 'members' => array_keys(self::membersColumns()),
                 'subscriptions' => array_keys(self::subscriptionsColumns()),
                 'loans' => array_keys(self::loansColumns()),
@@ -153,6 +153,22 @@ class LoanFundStatementService
                 'loan_payments' => [],
                 'overdue' => array_keys(self::overdueColumns()),
             ],
+        ];
+    }
+
+    public static function defaultSummaryCards(): array
+    {
+        return [
+            'fund_available_for_lending',
+            'members_count',
+            'cumulative_sub_paid_installments',
+            'subscriptions_collected_amount',
+            'loans_count',
+            'loans_disbursed_amount',
+            'cumulative_loan_paid_installments',
+            'loan_payments_collected_amount',
+            'overdue_total_count',
+            'overdue_total_amount',
         ];
     }
 
