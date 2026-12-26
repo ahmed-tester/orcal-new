@@ -121,6 +121,16 @@ class RoscaFundStatement extends Page
         $this->resetPages();
     }
 
+    public function updatedPaymentStatus(): void
+    {
+        $this->resetPages();
+    }
+
+    public function updatedPayoutStatus(): void
+    {
+        $this->resetPages();
+    }
+
     public function applyPreset(string $presetKey): void
     {
         $presets = RoscaFundStatementService::presets();

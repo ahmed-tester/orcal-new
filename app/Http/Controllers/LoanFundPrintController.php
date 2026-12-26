@@ -85,6 +85,7 @@ class LoanFundPrintController extends Controller
             'payment_status' => $request->query('payment_status'),
             'loan_status' => $request->query('loan_status'),
             'closure_status' => $request->query('closure_status'),
+            'summary_cards' => $cards,
             'sections' => $sections,
             'sorts' => [
                 'members' => LoanFundStatementService::resolveSort('members', $request->query('members_sort'), $membersCols),
@@ -104,13 +105,14 @@ class LoanFundPrintController extends Controller
             ]));
         }
 
+        $queryFilters['overdue_row_limit'] = LoanFundStatementService::MAX_EXPORT_ROWS - $estimatedRows;
         $data = LoanFundStatementService::buildStatement($fund, $queryFilters);
 
         $totalRows = $data['members']->count()
             + $data['subscriptions']->count()
             + $data['loans']->count()
             + $data['loan_payments']->count()
-            + $data['overdue']->count();
+            + ($sections['overdue'] ? $data['totals']['overdue'] : 0);
 
         if ($totalRows > LoanFundStatementService::MAX_EXPORT_ROWS) {
             abort(422, __('funds.print.export_limit_exceeded', [
@@ -270,6 +272,8 @@ class LoanFundPrintController extends Controller
             'payment_status' => $request->query('payment_status'),
             'loan_status' => $request->query('loan_status'),
             'closure_status' => $request->query('closure_status'),
+            'summary_cards' => [],
+            'voucher_id' => $voucherId,
             'sections' => $sections,
         ];
 
@@ -284,16 +288,6 @@ class LoanFundPrintController extends Controller
         }
 
         $data = LoanFundStatementService::buildStatement($fund, $queryFilters);
-
-        if ($voucherId !== null) {
-            if ($type === 'subscriptions') {
-                $data['subscriptions'] = $data['subscriptions']->where('id', $voucherId)->values();
-            } elseif ($type === 'loans') {
-                $data['loans'] = $data['loans']->where('id', $voucherId)->values();
-            } elseif ($type === 'loan_payments') {
-                $data['loan_payments'] = $data['loan_payments']->where('id', $voucherId)->values();
-            }
-        }
 
         $download = $request->boolean('download');
         $filename = 'loan-fund-vouchers-'.$type.'-'.$fund->fund_number.($voucherId ? '-'.$voucherId : '').'.pdf';
