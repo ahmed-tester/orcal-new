@@ -5,25 +5,62 @@
         .rf-title { font-size: 1.2rem; font-weight: 800; color: #082c50; margin-bottom: .25rem; }
         .dark .rf-title { color: #f8fafc; }
         .rf-subtitle { font-size: .85rem; color: #64748b; margin-bottom: 1rem; }
-        .rf-filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .85rem; }
-        .rf-label { font-size: .8rem; font-weight: 700; color: #1e293b; margin-bottom: .3rem; display: block; }
+        .rf-filter-grid { display: grid; grid-template-columns: 1fr; gap: .95rem; }
+        @media (min-width: 640px) and (max-width: 1023px) {
+            .rf-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .rf-filter-grid > :last-child { grid-column: 1 / -1; }
+        }
+        @media (min-width: 1024px) {
+            .rf-filter-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+            .rf-filter-grid > :nth-child(-n+4) { grid-column: span 3; }
+            .rf-filter-grid > :nth-child(n+5) { grid-column: span 4; }
+        }
+        .rf-label { font-size: .84rem; font-weight: 700; color: #1e293b; margin-bottom: .38rem; display: block; }
         .dark .rf-label { color: #e2e8f0; }
-        .rf-input { width: 100%; padding: .5rem .7rem; border-radius: .5rem; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; font-size: .85rem; }
+        .rf-input { width: 100%; min-height: 42px; padding: .6rem .85rem; border-radius: .6rem; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; font-size: .9rem; transition: border-color .15s ease, box-shadow .15s ease; }
+        .rf-input:focus { outline: none; border-color: #082c50; box-shadow: 0 0 0 3px rgba(8,44,80,.1); }
         .dark .rf-input { background: #0f172a; border-color: #334155; color: #f8fafc; }
-        .rf-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; align-items: center; }
-        .rf-btn { display: inline-flex; align-items: center; gap: .35rem; padding: .45rem .9rem; border-radius: .5rem; font-size: .8rem; font-weight: 700; text-decoration: none; border: none; cursor: pointer; }
+        .dark .rf-input:focus { border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56,189,248,.15); }
+        .rf-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1.15rem; align-items: stretch; }
+        .rf-btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; padding: .48rem .95rem; border-radius: .55rem; font-size: .82rem; font-weight: 700; text-decoration: none; border: none; cursor: pointer; transition: filter .15s ease, transform .12s ease; }
+        .rf-btn:hover { filter: brightness(1.06); transform: translateY(-1px); }
+        .rf-actions .rf-btn { flex: 1 1 auto; min-height: 42px; padding: .65rem 1rem; font-size: .86rem; text-align: center; white-space: nowrap; }
         .rf-btn-primary { background: #082c50; color: #fff; }
         .rf-btn-success { background: #15803d; color: #fff; }
         .rf-btn-blue { background: #1d4ed8; color: #fff; }
         .rf-btn-gray { background: #e2e8f0; color: #1e293b; }
         .dark .rf-btn-gray { background: #334155; color: #f8fafc; }
-        .rf-stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: .85rem; margin-bottom: 1.25rem; }
-        .rf-stat { background: #fff; border: 1px solid #e2e8f0; border-inline-start: 4px solid #082c50; border-radius: .75rem; padding: .9rem 1rem; }
-        .dark .rf-stat { background: #1e293b; border-color: #334155; }
-        .rf-stat-label { font-size: .75rem; font-weight: 700; color: #64748b; }
+        .rf-stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(225px, 1fr)); gap: .9rem; margin-bottom: 1.25rem; }
+        .rf-stat { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: .75rem; min-height: 108px; background: #fff; border: 1px solid #e2e8f0; border-top: 3px solid var(--stat-accent, #082c50); border-radius: .875rem; padding: .95rem 1.05rem; box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 4px 12px rgba(15,23,42,.03); transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
+        .rf-stat:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(15,23,42,.07); }
+        .dark .rf-stat { background: #1e293b; border-color: #334155; border-top-color: var(--stat-accent-dark, var(--stat-accent, #38bdf8)); box-shadow: 0 2px 8px rgba(0,0,0,.22); }
+        .rf-stat-head { display: flex; align-items: flex-start; justify-content: space-between; gap: .6rem; }
+        .rf-stat-label { font-size: .78rem; font-weight: 700; line-height: 1.4; color: #64748b; }
         .dark .rf-stat-label { color: #94a3b8; }
-        .rf-stat-val { font-size: 1.2rem; font-weight: 800; color: #0f172a; margin-top: .25rem; }
+        .rf-stat-icon { flex-shrink: 0; width: 2.1rem; height: 2.1rem; border-radius: .6rem; display: inline-flex; align-items: center; justify-content: center; background: var(--stat-bg, rgba(8,44,80,.08)); color: var(--stat-accent, #082c50); }
+        .dark .rf-stat-icon { background: var(--stat-bg-dark, rgba(56,189,248,.14)); color: var(--stat-accent-dark, var(--stat-accent, #38bdf8)); }
+        .rf-stat-icon svg { width: 1.15rem; height: 1.15rem; }
+        .rf-stat-val-wrap { display: flex; align-items: baseline; gap: .32rem; flex-wrap: nowrap; min-width: 0; }
+        .rf-stat-val { font-size: 1.25rem; font-weight: 800; line-height: 1.2; color: #0f172a; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .rf-stat-val.is-compact { font-size: clamp(.98rem, 1.15vw, 1.12rem); }
+        .rf-stat-val.is-ltr { direction: ltr; unicode-bidi: isolate; }
         .dark .rf-stat-val { color: #f8fafc; }
+        .rf-stat-unit { font-size: .76rem; font-weight: 700; color: #64748b; white-space: nowrap; flex-shrink: 0; }
+        .dark .rf-stat-unit { color: #94a3b8; }
+        .rf-stat--navy { --stat-accent: #082c50; --stat-bg: rgba(8,44,80,.08); --stat-accent-dark: #60a5fa; --stat-bg-dark: rgba(96,165,250,.14); }
+        .rf-stat--sky { --stat-accent: #0284c7; --stat-bg: rgba(2,132,199,.1); --stat-accent-dark: #38bdf8; --stat-bg-dark: rgba(56,189,248,.14); }
+        .rf-stat--emerald { --stat-accent: #15803d; --stat-bg: rgba(21,128,61,.1); --stat-accent-dark: #4ade80; --stat-bg-dark: rgba(74,222,128,.14); }
+        .rf-stat--emerald .rf-stat-val { color: #166534; }
+        .dark .rf-stat--emerald .rf-stat-val { color: #4ade80; }
+        .rf-stat--teal { --stat-accent: #0d9488; --stat-bg: rgba(13,148,136,.1); --stat-accent-dark: #2dd4bf; --stat-bg-dark: rgba(45,212,191,.14); }
+        .rf-stat--teal .rf-stat-val { color: #115e59; }
+        .dark .rf-stat--teal .rf-stat-val { color: #2dd4bf; }
+        .rf-stat--amber { --stat-accent: #d97706; --stat-bg: rgba(217,119,6,.11); --stat-accent-dark: #fbbf24; --stat-bg-dark: rgba(251,191,36,.14); }
+        .rf-stat--amber .rf-stat-val { color: #b45309; }
+        .dark .rf-stat--amber .rf-stat-val { color: #fbbf24; }
+        .rf-stat--indigo { --stat-accent: #4f46e5; --stat-bg: rgba(79,70,229,.1); --stat-accent-dark: #818cf8; --stat-bg-dark: rgba(129,140,248,.14); }
+        .rf-stat--violet { --stat-accent: #7c3aed; --stat-bg: rgba(124,58,237,.1); --stat-accent-dark: #a78bfa; --stat-bg-dark: rgba(167,139,250,.14); }
+        .rf-stat--slate { --stat-accent: #475569; --stat-bg: rgba(71,85,105,.09); --stat-accent-dark: #94a3b8; --stat-bg-dark: rgba(148,163,184,.14); }
         .rf-table-wrap { overflow-x: auto; border: 1px solid #e2e8f0; border-radius: .75rem; }
         .dark .rf-table-wrap { border-color: #334155; }
         table.rf-table { width: 100%; border-collapse: collapse; font-size: .8rem; }
@@ -240,21 +277,90 @@
         @endif
 
         @if (! empty($summary_cards))
+            @php
+                $sarLabel = __('funds.print.sar');
+                $cardStyles = [
+                    'total_pool_amount' => ['tone' => 'navy', 'icon' => 'wallet'],
+                    'installments_count' => ['tone' => 'slate', 'icon' => 'layers'],
+                    'monthly_installment' => ['tone' => 'sky', 'icon' => 'coins'],
+                    'members_count' => ['tone' => 'indigo', 'icon' => 'users'],
+                    'start_date' => ['tone' => 'slate', 'icon' => 'calendar'],
+                    'end_date' => ['tone' => 'slate', 'icon' => 'calendar-check'],
+                    'total_collected' => ['tone' => 'emerald', 'icon' => 'check-circle'],
+                    'total_remaining' => ['tone' => 'amber', 'icon' => 'clock'],
+                    'period_collected' => ['tone' => 'teal', 'icon' => 'trending'],
+                    'payouts_received' => ['tone' => 'violet', 'icon' => 'badge-check'],
+                ];
+            @endphp
             <div class="rf-stats-grid">
                 @foreach ($summary_cards as $cKey)
                     @if (isset($allCards[$cKey]))
                         @php
                             $def = $allCards[$cKey];
                             $val = $statement['summary'][$cKey] ?? 0;
-                            $formatted = match ($def['format']) {
-                                'money' => number_format((float) $val, 2).' '.__('funds.print.sar'),
-                                'int' => number_format((int) $val),
-                                default => (string) $val,
-                            };
+                            $meta = $cardStyles[$cKey] ?? ['tone' => 'navy', 'icon' => 'wallet'];
+                            $unitText = null;
+                            if ($def['format'] === 'money') {
+                                $valueText = number_format((float) $val, 2);
+                                $unitText = $sarLabel;
+                            } elseif ($def['format'] === 'int') {
+                                $valueText = number_format((int) $val);
+                            } else {
+                                $rawText = (string) $val;
+                                $suffix = ' '.$sarLabel;
+                                if ($sarLabel !== '' && str_ends_with($rawText, $suffix)) {
+                                    $valueText = substr($rawText, 0, -strlen($suffix));
+                                    $unitText = $sarLabel;
+                                } else {
+                                    $valueText = $rawText;
+                                }
+                            }
+                            $isCompact = str_contains($valueText, '/') && strlen($valueText) > 10;
+                            $isDate = in_array($cKey, ['start_date', 'end_date'], true);
                         @endphp
-                        <div class="rf-stat">
-                            <div class="rf-stat-label">{{ $def['label'] }}</div>
-                            <div class="rf-stat-val">{{ $formatted }}</div>
+                        <div class="rf-stat rf-stat--{{ $meta['tone'] }}">
+                            <div class="rf-stat-head">
+                                <div class="rf-stat-label">{{ $def['label'] }}</div>
+                                <span class="rf-stat-icon" aria-hidden="true">
+                                    @switch($meta['icon'])
+                                        @case('wallet')
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12a2.25 2.25 0 0 0-2.25-2.25H15a3 3 0 1 1-6 0H5.25A2.25 2.25 0 0 0 3 12m18 0v6a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 18v-6m18 0V9M3 12V9m18 0a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 9m18 0V6a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 6v3" /></svg>
+                                            @break
+                                        @case('layers')
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6.429 9.75 2.25 12l4.179 2.25m0-4.5 5.571 3 5.571-3m-11.142 0L2.25 7.5 12 2.25l9.75 5.25-4.179 2.25m0 0L21.75 12l-4.179 2.25m0 0 4.179 2.25L12 21.75 2.25 16.5l4.179-2.25m11.142 0-5.571 3-5.571-3" /></svg>
+                                            @break
+                                        @case('coins')
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18.75a60.07 60.07 0 0 1 15.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 0 1 3 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 0 0-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 0 1-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 0 0 3 15h-.75M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm3 0h.008v.008H18V10.5Zm-12 0h.008v.008H6V10.5Z" /></svg>
+                                            @break
+                                        @case('users')
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" /></svg>
+                                            @break
+                                        @case('calendar')
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" /></svg>
+                                            @break
+                                        @case('calendar-check')
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5m-9-3.75 1.5 1.5 3-3" /></svg>
+                                            @break
+                                        @case('check-circle')
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
+                                            @break
+                                        @case('clock')
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
+                                            @break
+                                        @case('trending')
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18 9 11.25l4.306 4.306a11.95 11.95 0 0 1 5.814-5.518l2.74-1.22m0 0-5.94-2.281m5.94 2.28-2.28 5.941" /></svg>
+                                            @break
+                                        @default
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12c0 1.268-.63 2.39-1.593 3.068a3.745 3.745 0 0 1-1.043 3.296 3.745 3.745 0 0 1-3.296 1.043A3.745 3.745 0 0 1 12 21c-1.268 0-2.39-.63-3.068-1.593a3.746 3.746 0 0 1-3.296-1.043 3.745 3.745 0 0 1-1.043-3.296A3.745 3.745 0 0 1 3 12c0-1.268.63-2.39 1.593-3.068a3.745 3.745 0 0 1 1.043-3.296 3.746 3.746 0 0 1 3.296-1.043A3.746 3.746 0 0 1 12 3c1.268 0 2.39.63 3.068 1.593a3.746 3.746 0 0 1 3.296 1.043 3.746 3.746 0 0 1 1.043 3.296A3.745 3.745 0 0 1 21 12Z" /></svg>
+                                    @endswitch
+                                </span>
+                            </div>
+                            <div class="rf-stat-val-wrap">
+                                <span class="rf-stat-val {{ $isCompact ? 'is-compact' : '' }} {{ $isDate ? 'is-ltr' : '' }}">{{ $valueText }}</span>
+                                @if ($unitText)
+                                    <span class="rf-stat-unit">{{ $unitText }}</span>
+                                @endif
+                            </div>
                         </div>
                     @endif
                 @endforeach
