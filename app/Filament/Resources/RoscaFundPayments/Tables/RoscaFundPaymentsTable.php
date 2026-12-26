@@ -2,7 +2,6 @@
 
 namespace App\Filament\Resources\RoscaFundPayments\Tables;
 
-use App\Enums\FundPaymentStatus;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
@@ -10,7 +9,6 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
 class RoscaFundPaymentsTable
@@ -56,15 +54,6 @@ class RoscaFundPaymentsTable
                 IconColumn::make('is_bond_closed')
                     ->label(__('funds.rosca_fund_payments.fields.is_bond_closed'))
                     ->boolean(),
-            ])
-            ->filters([
-                SelectFilter::make('rosca_fund_id')
-                    ->label(__('funds.rosca_fund_payments.fields.fund'))
-                    ->relationship('roscaFund', 'fund_name'),
-
-                SelectFilter::make('payment_status')
-                    ->label(__('funds.rosca_fund_payments.fields.payment_status'))
-                    ->options(FundPaymentStatus::class),
             ])
             ->actions([
                 ActionGroup::make([

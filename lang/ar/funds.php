@@ -1,6 +1,14 @@
 <?php
 
 return [
+    'filters' => [
+        'closed' => 'مغلق',
+        'open' => 'مفتوح',
+        'received' => 'تم الاستلام',
+        'not_received' => 'لم يستلم',
+        'closure_status' => 'حالة الإغلاق',
+        'payout_status' => 'استلام الجمعية',
+    ],
     'groups' => [
         'funds' => 'صناديق التكافل والادخار',
         'salifni' => 'صندوق سلفني',
