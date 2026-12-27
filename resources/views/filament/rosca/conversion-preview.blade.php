@@ -3,6 +3,7 @@
     $summary = $preview['summary'] ?? [];
     $rows = $preview['rows'] ?? [];
     $conflicts = $preview['conflicts'] ?? [];
+    $warnings = $preview['warnings'] ?? [];
 @endphp
 
 <div class="rmp-wrap" dir="rtl">
@@ -22,6 +23,9 @@
         .rmp-alert-danger { border-radius: .75rem; padding: .85rem 1rem; font-size: .82rem; border: 1px solid #fca5a5; border-right: 4px solid #dc2626; background: #fef2f2; color: #991b1b; }
         .dark .rmp-alert-danger { background: rgba(185, 28, 28, .2); border-color: #dc2626; color: #fecaca; }
         .rmp-alert-danger ul { margin: .4rem 0 0; padding-inline-start: 1.25rem; list-style: disc; }
+        .rmp-alert-warn { border-radius: .75rem; padding: .85rem 1rem; font-size: .82rem; border: 1px solid #fcd34d; border-right: 4px solid #d97706; background: #fffbeb; color: #92400e; }
+        .dark .rmp-alert-warn { background: rgba(180, 83, 9, .18); border-color: #b45309; color: #fde68a; }
+        .rmp-alert-warn ul { margin: .4rem 0 0; padding-inline-start: 1.25rem; list-style: disc; }
         .rmp-table-wrap { max-height: 270px; overflow: auto; border: 1px solid #cbd5e1; border-radius: .75rem; background: #fff; }
         .dark .rmp-table-wrap { border-color: #334155; background: #0f172a; }
         table.rmp-table { width: 100%; border-collapse: collapse; font-size: .78rem; }
@@ -33,6 +37,8 @@
         .dark table.rmp-table tbody tr:nth-child(even) td { background: rgba(30, 41, 59, .45); }
         table.rmp-table tbody tr.is-conflict td { background: #fef2f2; color: #991b1b; }
         .dark table.rmp-table tbody tr.is-conflict td { background: rgba(185, 28, 28, .25); color: #fecaca; }
+        table.rmp-table tbody tr.is-warn td { background: #fffbeb; color: #92400e; }
+        .dark table.rmp-table tbody tr.is-warn td { background: rgba(180, 83, 9, .2); color: #fde68a; }
         table.rmp-table td.is-num { white-space: nowrap; font-variant-numeric: tabular-nums; }
         table.rmp-table td.is-bold { font-weight: 800; color: #082c50; }
         .dark table.rmp-table td.is-bold { color: #38bdf8; }
@@ -78,6 +84,17 @@
         </div>
     @endif
 
+    @if (! empty($warnings))
+        <div class="rmp-alert-warn">
+            <div style="font-weight: 800;">{{ __('funds.rosca_funds.preview.warnings_heading') }}</div>
+            <ul>
+                @foreach ($warnings as $warning)
+                    <li>{{ $warning }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
     @if (! empty($rows))
         <div class="rmp-table-wrap">
             <table class="rmp-table">
@@ -95,7 +112,7 @@
                 </thead>
                 <tbody>
                     @foreach ($rows as $row)
-                        <tr class="{{ $row['has_conflict'] ? 'is-conflict' : '' }}">
+                        <tr class="{{ $row['has_conflict'] ? 'is-conflict' : (! empty($row['has_warning']) ? 'is-warn' : '') }}">
                             <td style="font-weight: 700;">{{ $row['full_name'] }}</td>
                             <td class="is-num">{{ $row['installments_count'] }}</td>
                             <td class="is-num">{{ number_format((float) $row['old_monthly'], 2) }}</td>

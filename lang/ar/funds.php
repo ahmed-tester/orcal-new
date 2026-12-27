@@ -238,6 +238,8 @@ return [
             'obligations_change' => 'إجمالي الالتزامات',
             'collected_and_disbursed' => 'المحصل / المصروف المثبت',
             'conflicts_heading' => 'توجد تعارضات تمنع التطبيق:',
+            'warnings_heading' => 'تنبيه بيانات تاريخية (لا يمنع التحويل إلى متغير — يُنصح بمراجعة عدد الأقساط لاحقاً):',
+            'historical_paid_exceeds_obligation' => 'العضو (:member) مسجل له التزام حالي :obligation ر.س بينما إجمالي المحصل الفعلي منه :paid ر.س.',
             'old_monthly' => 'القسط الحالي',
             'new_monthly' => 'القسط الجديد',
             'old_total' => 'الالتزام الحالي',
