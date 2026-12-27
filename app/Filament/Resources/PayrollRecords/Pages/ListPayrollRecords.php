@@ -16,9 +16,11 @@ use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Schema;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class ListPayrollRecords extends ListRecords
 {
@@ -104,6 +106,12 @@ class ListPayrollRecords extends ListRecords
     public float $totalPaidAmount = 0.0;
 
     public float $totalPendingAmount = 0.0;
+
+    public float $totalUnderApprovalAmount = 0.0;
+
+    public int $selectedForActionCount = 0;
+
+    public float $selectedForActionAmount = 0.0;
 
     // Pagination for Custom Sheet
     public int $sheetPage = 1;
@@ -530,6 +538,8 @@ class ListPayrollRecords extends ListRecords
         $this->totalNetAmount = $result['totals']['totalNetAmount'];
         $this->totalPaidAmount = $result['totals']['totalPaidAmount'];
         $this->totalPendingAmount = $result['totals']['totalPendingAmount'];
+        $this->totalUnderApprovalAmount = $result['totals']['totalUnderApprovalAmount'] ?? 0.0;
+        $this->recalculateSelectionTotals();
 
         $skippedEmployees = $result['skippedEmployees'] ?? [];
         if ($skippedEmployees !== []) {
@@ -579,16 +589,46 @@ class ListPayrollRecords extends ListRecords
 
     public function toggleEmployeeCheck(int $employeeId): void
     {
+        $row = collect($this->employeeRows)->first(fn ($row) => (int) $row['employee_id'] === $employeeId);
+        if (! $row || empty($row['can_select_for_action'])) {
+            unset($this->checkedEmployees[$employeeId]);
+            $this->recalculateSelectionTotals();
+
+            return;
+        }
+
         $this->checkedEmployees[$employeeId] = ! ($this->checkedEmployees[$employeeId] ?? false);
-        $this->loadSheet();
+        $this->recalculateSelectionTotals();
     }
 
     public function toggleCheckAll(bool $checkState): void
     {
         foreach ($this->employeeRows as $row) {
-            $this->checkedEmployees[$row['employee_id']] = $checkState;
+            $empId = (int) $row['employee_id'];
+            $canSelect = ! empty($row['can_select_for_action']);
+            $this->checkedEmployees[$empId] = $checkState && $canSelect;
         }
-        $this->loadSheet();
+        $this->recalculateSelectionTotals();
+    }
+
+    public function recalculateSelectionTotals(): void
+    {
+        $count = 0;
+        $amount = 0.0;
+
+        foreach ($this->employeeRows as $row) {
+            $empId = (int) ($row['employee_id'] ?? 0);
+            if ($empId <= 0 || empty($this->checkedEmployees[$empId]) || empty($row['can_select_for_action'])) {
+                continue;
+            }
+
+            $available = round(max(0.0, (float) ($row['available_for_action'] ?? 0.0)), 2);
+            $count++;
+            $amount += $available;
+        }
+
+        $this->selectedForActionCount = $count;
+        $this->selectedForActionAmount = round($amount, 2);
     }
 
     public function applyBulkBasicSalary(): void
@@ -603,37 +643,48 @@ class ListPayrollRecords extends ListRecords
         }
 
         $salary = round((float) $this->bulkBasicSalary, 2);
+        $updatedCount = 0;
+        $skippedProtectedCount = 0;
 
         foreach ($this->employeeRows as &$row) {
+            if (! empty($row['is_protected'])) {
+                $skippedProtectedCount++;
+
+                continue;
+            }
+
             $row['basic_salary'] = $salary;
             $additions = (float) ($row['additional_amount'] ?? 0);
             $deductions = (float) ($row['deduction_amount'] ?? 0);
             $net = max(0.0, round($salary + $additions - $deductions, 2));
             $row['net_amount'] = $net;
 
-            $empId = $row['employee_id'];
-            $isChecked = $this->checkedEmployees[$empId] ?? false;
-
-            if ($isChecked) {
-                $row['paid_amount'] = $net;
-                $row['remaining_amount'] = 0.0;
-            } else {
-                $origPaid = (float) ($row['original_paid_amount'] ?? 0.0);
-                $row['paid_amount'] = min($origPaid, $net);
-                $row['remaining_amount'] = max(0.0, round($net - $row['paid_amount'], 2));
-            }
+            $origPaid = (float) ($row['original_paid_amount'] ?? 0.0);
+            $underApproval = (float) ($row['under_approval_amount'] ?? 0.0);
+            $reservedDeduction = (float) ($row['reserved_deduction_amount'] ?? 0.0);
+            $row['paid_amount'] = $origPaid;
+            $row['remaining_amount'] = max(0.0, round($net - $origPaid, 2));
+            $row['available_for_action'] = max(0.0, round($row['remaining_amount'] - $reservedDeduction - $underApproval, 2));
+            $row['can_select_for_action'] = ($row['available_for_action'] > 0) || ($this->operationType === 'payroll' && $reservedDeduction > 0);
+            $updatedCount++;
         }
         unset($row);
 
         $this->recalculateTotalsFromRows();
         $this->recalculatePagination();
 
+        $body = __('finance.payroll_records.sheet.bulk_salary_applied_body', [
+            'amount' => number_format($salary, 2),
+            'count' => $updatedCount,
+        ]);
+
+        if ($skippedProtectedCount > 0) {
+            $body .= ' — '.__('finance.payroll_records.sheet.bulk_salary_skipped_protected', ['count' => $skippedProtectedCount]);
+        }
+
         Notification::make()
             ->title(__('finance.payroll_records.sheet.bulk_salary_applied_title'))
-            ->body(__('finance.payroll_records.sheet.bulk_salary_applied_body', [
-                'amount' => number_format($salary, 2),
-                'count' => count($this->employeeRows),
-            ]))
+            ->body($body)
             ->success()
             ->send();
     }
@@ -644,21 +695,28 @@ class ListPayrollRecords extends ListRecords
 
         foreach ($this->employeeRows as &$row) {
             if ($row['employee_id'] === $employeeId) {
+                if (! empty($row['is_protected'])) {
+                    Notification::make()
+                        ->title(__('finance.payroll_records.sheet.row_protected_warning'))
+                        ->warning()
+                        ->send();
+
+                    return;
+                }
+
                 $row['basic_salary'] = $salary;
                 $additions = (float) ($row['additional_amount'] ?? 0);
                 $deductions = (float) ($row['deduction_amount'] ?? 0);
                 $net = max(0.0, round($salary + $additions - $deductions, 2));
                 $row['net_amount'] = $net;
 
-                $isChecked = $this->checkedEmployees[$employeeId] ?? false;
-                if ($isChecked) {
-                    $row['paid_amount'] = $net;
-                    $row['remaining_amount'] = 0.0;
-                } else {
-                    $origPaid = (float) ($row['original_paid_amount'] ?? 0.0);
-                    $row['paid_amount'] = min($origPaid, $net);
-                    $row['remaining_amount'] = max(0.0, round($net - $row['paid_amount'], 2));
-                }
+                $origPaid = (float) ($row['original_paid_amount'] ?? 0.0);
+                $underApproval = (float) ($row['under_approval_amount'] ?? 0.0);
+                $reservedDeduction = (float) ($row['reserved_deduction_amount'] ?? 0.0);
+                $row['paid_amount'] = $origPaid;
+                $row['remaining_amount'] = max(0.0, round($net - $origPaid, 2));
+                $row['available_for_action'] = max(0.0, round($row['remaining_amount'] - $reservedDeduction - $underApproval, 2));
+                $row['can_select_for_action'] = ($row['available_for_action'] > 0) || ($this->operationType === 'payroll' && $reservedDeduction > 0);
                 break;
             }
         }
@@ -676,6 +734,7 @@ class ListPayrollRecords extends ListRecords
         $totalNet = 0.0;
         $totalPaid = 0.0;
         $totalPending = 0.0;
+        $totalUnderApproval = 0.0;
 
         foreach ($this->employeeRows as $r) {
             $totalBasic += (float) ($r['basic_salary'] ?? 0);
@@ -684,6 +743,7 @@ class ListPayrollRecords extends ListRecords
             $totalNet += (float) ($r['net_amount'] ?? 0);
             $totalPaid += (float) ($r['paid_amount'] ?? 0);
             $totalPending += (float) ($r['remaining_amount'] ?? 0);
+            $totalUnderApproval += (float) ($r['under_approval_amount'] ?? 0);
         }
 
         $this->totalBasicAmount = round($totalBasic, 2);
@@ -692,10 +752,25 @@ class ListPayrollRecords extends ListRecords
         $this->totalNetAmount = round($totalNet, 2);
         $this->totalPaidAmount = round($totalPaid, 2);
         $this->totalPendingAmount = round($totalPending, 2);
+        $this->totalUnderApprovalAmount = round($totalUnderApproval, 2);
+        $this->recalculateSelectionTotals();
     }
 
     public function savePayrollSheet(): void
     {
+        $user = auth()->user();
+        if (! $user || (! $user->isSuperAdmin()
+            && ! $user->can('create_payroll_record')
+            && ! $user->can('update_payroll_record')
+            && ! $user->can('submit_financial_request'))) {
+            Notification::make()
+                ->title(__('financial.errors.unauthorized_submit_request'))
+                ->danger()
+                ->send();
+
+            return;
+        }
+
         if (empty($this->employeeRows)) {
             Notification::make()
                 ->title(__('finance.payroll_records.sheet.empty_save_warning'))
@@ -764,6 +839,13 @@ class ListPayrollRecords extends ListRecords
             $notification->warning()->persistent()->send();
         } else {
             $notification->success()->send();
+        }
+
+        foreach ([...$result['executed'], ...$result['pending'], ...$result['already_executed']] as $processedItem) {
+            $processedEmpId = (int) ($processedItem['employee_id'] ?? 0);
+            if ($processedEmpId > 0) {
+                $this->checkedEmployees[$processedEmpId] = false;
+            }
         }
 
         $this->loadSheet();
@@ -838,12 +920,21 @@ class ListPayrollRecords extends ListRecords
 
     public function openEmployeeRecord(int $employeeId)
     {
-        $record = PayrollSheetService::findOrCreateEmployeeRecord(
-            employeeId: $employeeId,
-            operationType: $this->operationType,
-            payrollMonth: $this->payrollMonth,
-            note: $this->notes[$employeeId] ?? null
-        );
+        try {
+            $record = PayrollSheetService::findOrCreateEmployeeRecord(
+                employeeId: $employeeId,
+                operationType: $this->operationType,
+                payrollMonth: $this->payrollMonth,
+                note: $this->notes[$employeeId] ?? null
+            );
+        } catch (AuthorizationException|ValidationException $e) {
+            Notification::make()
+                ->title($e->getMessage())
+                ->danger()
+                ->send();
+
+            return null;
+        }
 
         if (! $record) {
             return null;
@@ -854,12 +945,30 @@ class ListPayrollRecords extends ListRecords
 
     public function deleteRecord(int $employeeId, ?int $recordId = null): void
     {
-        PayrollSheetService::deleteEmployeeRecord(
-            employeeId: $employeeId,
-            operationType: $this->operationType,
-            payrollMonth: $this->payrollMonth,
-            recordId: $recordId
-        );
+        try {
+            $deleted = PayrollSheetService::deleteEmployeeRecord(
+                employeeId: $employeeId,
+                operationType: $this->operationType,
+                payrollMonth: $this->payrollMonth,
+                recordId: $recordId
+            );
+        } catch (AuthorizationException|ValidationException $e) {
+            Notification::make()
+                ->title($e->getMessage())
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        if (! $deleted) {
+            Notification::make()
+                ->title(__('finance.payroll_records.sheet.record_not_found_for_delete'))
+                ->warning()
+                ->send();
+
+            return;
+        }
 
         if (! in_array($employeeId, $this->deletedEmployeeIds)) {
             $this->deletedEmployeeIds[] = $employeeId;

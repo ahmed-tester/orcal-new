@@ -57,6 +57,25 @@ class PayrollRecordObserver
         $record->absence_deduction = (float) ($record->absence_deduction ?? 0);
         $record->paid_amount = (float) ($record->paid_amount ?? 0);
 
+        if ($record->exists && $record->hasActiveApprovalRequest()) {
+            foreach ([
+                'basic_salary',
+                'overtime_amount',
+                'rewards_amount',
+                'additional_amount',
+                'advance_deduction',
+                'absence_deduction',
+                'deduction_amount',
+                'net_amount',
+            ] as $protectedColumn) {
+                if ($record->isDirty($protectedColumn)) {
+                    throw ValidationException::withMessages([
+                        'payroll_record' => __('financial.errors.cannot_modify_with_financial_records'),
+                    ]);
+                }
+            }
+        }
+
         if ($record->exists && $record->hasFinancialImpact()) {
             foreach ([
                 'basic_salary',
@@ -110,7 +129,7 @@ class PayrollRecordObserver
      */
     public function deleting(PayrollRecord $record): void
     {
-        if ($record->isManaged() && $record->hasFinancialImpact()) {
+        if ($record->hasActiveApprovalRequest() || ($record->isManaged() && $record->hasFinancialImpact())) {
             throw ValidationException::withMessages([
                 'payroll_record' => __('financial.errors.cannot_delete_with_financial_records'),
             ]);

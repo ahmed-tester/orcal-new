@@ -4,18 +4,23 @@ namespace App\Services\Payroll;
 
 use App\Enums\FinancialReceiptStatus;
 use App\Enums\PaymentStatus;
+use App\Enums\Payroll\FinancialApprovalItemStatus;
+use App\Enums\Payroll\FinancialApprovalStatus;
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\FinancialReceipt;
 use App\Models\Guarantor;
+use App\Models\Payroll\FinancialApprovalRequestItem;
 use App\Models\Payroll\PayrollRecord;
 use App\Services\CompanyAccessScopeService;
 use App\Services\Financial\FinancialReceiptService;
 use App\Services\HijriDateService;
 use App\Services\Panel\FilterBarService;
 use Carbon\Carbon;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -24,6 +29,33 @@ class PayrollSheetService
     private static function scopePayrollQuery(Builder $query): Builder
     {
         return CompanyAccessScopeService::apply($query, 'view_any_payroll_record');
+    }
+
+    private static function pendingApprovalAmounts(array $recordIds, ?int $submitterId = null, ?string $attemptKey = null): array
+    {
+        if ($recordIds === []) {
+            return [];
+        }
+
+        return FinancialApprovalRequestItem::query()
+            ->whereIn('payroll_record_id', $recordIds)
+            ->where('status', FinancialApprovalItemStatus::PENDING->value)
+            ->whereHas('request', function ($query) use ($submitterId, $attemptKey) {
+                $query->whereIn('status', [
+                    FinancialApprovalStatus::PENDING_TREASURY->value,
+                    FinancialApprovalStatus::PENDING_MANAGER->value,
+                ]);
+                if ($submitterId !== null && $attemptKey !== null) {
+                    // Do not subtract the current attempt from its own idempotent retry.
+                    $query->where(fn ($q) => $q->where('submitted_by', '!=', $submitterId)
+                        ->orWhereNull('attempt_key')->orWhere('attempt_key', '!=', $attemptKey));
+                }
+            })
+            ->selectRaw('payroll_record_id, SUM(requested_amount) as total_requested')
+            ->groupBy('payroll_record_id')
+            ->pluck('total_requested', 'payroll_record_id')
+            ->map(fn ($amount): float => round((float) $amount, 2))
+            ->all();
     }
 
     public static function savedRecordsInPeriod(array $filters, array $companyIds): Builder
@@ -134,6 +166,23 @@ class PayrollSheetService
         $year = $monthDate->year;
         $month = $monthDate->month;
 
+        $employeeIds = $employees->pluck('id')->map(fn ($id): int => (int) $id)->all();
+        $existingRecordsByEmployee = $employeeIds === []
+            ? collect()
+            : PayrollRecord::query()
+                ->with('payments')
+                ->whereIn('employee_id', $employeeIds)
+                ->where('operation_type', $operationType)
+                ->whereYear('payroll_month', $year)
+                ->whereMonth('payroll_month', $month)
+                ->get()
+                ->keyBy(fn (PayrollRecord $record): string => $record->employee_id.':'.$record->company_id);
+
+        $existingRecordIds = $existingRecordsByEmployee->pluck('id')->map(fn ($id): int => (int) $id)->all();
+        $underApprovalByRecordId = $operationType === 'payroll'
+            ? static::pendingApprovalAmounts($existingRecordIds)
+            : [];
+
         $allRows = [];
         $skippedEmployees = [];
         $totalBasic = 0.0;
@@ -142,6 +191,7 @@ class PayrollSheetService
         $totalNet = 0.0;
         $totalPaid = 0.0;
         $totalPending = 0.0;
+        $totalUnderApproval = 0.0;
 
         foreach ($employees as $emp) {
             if (empty($emp->company_id) || empty($emp->company)) {
@@ -152,11 +202,8 @@ class PayrollSheetService
                 continue;
             }
 
-            $existing = PayrollRecord::where('employee_id', $emp->id)
-                ->where('operation_type', $operationType)
-                ->whereYear('payroll_month', $year)
-                ->whereMonth('payroll_month', $month)
-                ->first();
+            /** @var PayrollRecord|null $existing */
+            $existing = $existingRecordsByEmployee->get($emp->id.':'.$emp->company_id);
 
             if ($operationType === 'collection') {
                 if (! $existing && ! ($employeeScope === 'specific' && $selectedEmployeeId == $emp->id)) {
@@ -165,7 +212,7 @@ class PayrollSheetService
             }
 
             try {
-                $payrollData = PayrollCalculationService::resolveEmployeePayrollData($emp, $existing, $payrollMonth);
+                $payrollData = PayrollCalculationService::resolveEmployeePayrollData($emp, $existing, $payrollMonth, true);
             } catch (ValidationException $e) {
                 $skippedEmployees[] = [
                     'employee_id' => $emp->id,
@@ -186,17 +233,35 @@ class PayrollSheetService
             $paymentStatus = $payrollData['payment_status'];
             $recordNumber = $payrollData['record_number'];
 
+            $underApproval = 0.0;
+            $reservedDeduction = round((float) ($payrollData['deduction_reserved'] ?? 0.0), 2);
+            $availableForAction = $remaining;
+            if ($existing) {
+                if ($operationType === 'payroll') {
+                    $underApproval = (float) ($underApprovalByRecordId[$existing->id] ?? 0.0);
+                    $baseAvailable = (float) ($payrollData['available_for_disbursement'] ?? $remaining);
+                    $availableForAction = round(max(0.0, $baseAvailable - $underApproval), 2);
+                } elseif ($existing->isManaged()) {
+                    $underApproval = round((float) ($payrollData['pending_receipts'] ?? 0.0), 2);
+                    $availableForAction = round((float) ($payrollData['available_to_settle'] ?? $remaining), 2);
+                }
+            }
+
             if (! isset($notes[$emp->id])) {
                 $notes[$emp->id] = $payrollData['notes'];
             }
 
-            $isPaid = ($paymentStatus === PaymentStatus::PAID || ($remaining <= 0 && $net > 0));
+            $collectedDeduction = (float) ($payrollData['collected_deduction'] ?? 0.0);
+            $isPaid = ($remaining <= 0 && ($paid > 0 || ($paymentStatus === PaymentStatus::PAID && $collectedDeduction > 0)));
+            $hasActiveApproval = $existing && ($operationType === 'payroll'
+                ? isset($underApprovalByRecordId[$existing->id])
+                : $existing->hasActiveApprovalRequest());
+            $isProtected = $existing && ($existing->hasFinancialImpact(true) || $hasActiveApproval || $underApproval > 0);
+            $canSelectForAction = ($availableForAction > 0) || ($operationType === 'payroll' && $reservedDeduction > 0 && ! $hasActiveApproval);
 
-            if (! array_key_exists($emp->id, $checkedEmployees)) {
-                $checkedEmployees[$emp->id] = $isPaid;
+            if (! $canSelectForAction || ! array_key_exists($emp->id, $checkedEmployees)) {
+                $checkedEmployees[$emp->id] = false;
             }
-
-            $currentChecked = $checkedEmployees[$emp->id] ?? false;
 
             $effectivePaid = $paid;
             $effectiveRemaining = $remaining;
@@ -236,6 +301,11 @@ class PayrollSheetService
                 'net_amount' => $net,
                 'paid_amount' => $effectivePaid,
                 'remaining_amount' => $effectiveRemaining,
+                'under_approval_amount' => $underApproval,
+                'reserved_deduction_amount' => $reservedDeduction,
+                'available_for_action' => $availableForAction,
+                'can_select_for_action' => $canSelectForAction,
+                'is_protected' => $isProtected,
                 'payment_status' => $paymentStatus,
                 'original_paid_amount' => $paid,
                 'original_remaining_amount' => $remaining,
@@ -275,6 +345,7 @@ class PayrollSheetService
             $totalNet += (float) ($r['net_amount'] ?? 0);
             $totalPaid += (float) ($r['paid_amount'] ?? 0);
             $totalPending += (float) ($r['remaining_amount'] ?? 0);
+            $totalUnderApproval += (float) ($r['under_approval_amount'] ?? 0);
         }
 
         $visibleEmployeeIds = array_flip(array_map(fn (array $r): int => (int) $r['employee_id'], $rows));
@@ -298,6 +369,7 @@ class PayrollSheetService
                 'totalNetAmount' => round($totalNet, 2),
                 'totalPaidAmount' => round($totalPaid, 2),
                 'totalPendingAmount' => round($totalPending, 2),
+                'totalUnderApprovalAmount' => round($totalUnderApproval, 2),
             ],
         ];
     }
@@ -468,6 +540,8 @@ class PayrollSheetService
             return;
         }
 
+        $recordIds = collect($savedRecords)->only($checkedIds)->pluck('id')->all();
+        $pendingAmounts = static::pendingApprovalAmounts($recordIds, (int) $submitter->id, $attemptKey);
         $batchItems = [];
         foreach ($savedRecords as $empId => $record) {
             if (empty($checkedEmployees[$empId])) {
@@ -485,18 +559,36 @@ class PayrollSheetService
                     ->keys()
                     ->all();
 
-                if ($reservedKeys !== []) {
-                    PayrollApprovalScopeService::authorizeSubmitterForRecord($submitter, $fresh);
-                    PayrollDeductionSettlementService::confirmBatch($fresh, $reservedKeys, $submitter, true);
-                    $result['executed'][] = ['employee_id' => $empId, 'record_id' => $fresh->id];
+                if ($reservedKeys !== [] && ! $fresh->hasActiveApprovalRequest()) {
+                    try {
+                        PayrollApprovalScopeService::authorizeSubmitterForRecord($submitter, $fresh);
+                        PayrollDeductionSettlementService::confirmBatch($fresh, $reservedKeys, $submitter, true);
+                        $result['executed'][] = ['employee_id' => $empId, 'record_id' => $fresh->id];
+                    } catch (\Throwable $e) {
+                        $result['failed'][] = ['employee_id' => $empId, 'record_id' => $fresh->id, 'reason' => $e->getMessage()];
+                    }
                 }
+
+                continue;
+            }
+
+            $available = round(max(0.0, $remaining - ($pendingAmounts[$fresh->id] ?? 0.0)), 2);
+            if ($available <= 0) {
+                $result['failed'][] = [
+                    'employee_id' => $empId,
+                    'record_id' => $fresh->id,
+                    'reason' => __('financial.errors.exceeds_unreserved_salary', [
+                        'employee' => $fresh->employee?->user?->name ?? ('#'.$empId),
+                        'amount' => '0.00',
+                    ]),
+                ];
 
                 continue;
             }
 
             $batchItems[] = [
                 'payroll_record_id' => $fresh->id,
-                'amount' => $remaining,
+                'amount' => $available,
                 'payment_method' => $paymentMethod,
                 'notes' => $fresh->notes,
             ];
@@ -534,6 +626,71 @@ class PayrollSheetService
         string $payrollMonth,
         string $monthDate,
     ): ?PayrollRecord {
+        return DB::transaction(fn () => static::saveLockedSheetRowEntitlement($row, $empId, $notes, $operationType, $payrollMonth, $monthDate));
+    }
+
+    private static function saveLockedSheetRowEntitlement(
+        array $row,
+        int $empId,
+        array $notes,
+        string $operationType,
+        string $payrollMonth,
+        string $monthDate,
+    ): ?PayrollRecord {
+        $actor = auth()->user();
+        if ($actor) {
+            $targetEmployee = Employee::query()->whereKey($empId)->lockForUpdate()->first();
+            if (! $targetEmployee || empty($targetEmployee->company_id)) {
+                return null;
+            }
+
+            $existingForAuth = PayrollRecord::query()
+                ->where('company_id', $targetEmployee->company_id)
+                ->where('employee_id', $targetEmployee->id)
+                ->where('operation_type', $operationType)
+                ->whereDate('payroll_month', $monthDate)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existingForAuth) {
+                $incomingBasic = round((float) ($row['basic_salary'] ?? 0), 2);
+                $incomingNet = round((float) ($row['net_amount'] ?? 0), 2);
+                $incomingNotes = array_key_exists($empId, $notes) ? $notes[$empId] : $existingForAuth->notes;
+                $isModified = $operationType === 'payroll'
+                    ? (abs($incomingBasic - round((float) $existingForAuth->basic_salary, 2)) > 0.009 || $incomingNotes !== $existingForAuth->notes)
+                    : (abs($incomingNet - round((float) $existingForAuth->net_amount, 2)) > 0.009 || $incomingNotes !== $existingForAuth->notes);
+
+                if (! $isModified && $operationType === 'payroll' && PayrollApprovalScopeService::canSubmitPayrollRecord($actor, $existingForAuth)) {
+                    return $existingForAuth;
+                }
+
+                if (! Gate::forUser($actor)->allows('update', $existingForAuth)) {
+                    if ($isModified) {
+                        throw new AuthorizationException(__('financial.errors.unauthorized_submit_request'));
+                    }
+
+                    if (! Gate::forUser($actor)->allows('view', $existingForAuth)) {
+                        throw new AuthorizationException(__('financial.errors.out_of_company_scope'));
+                    }
+
+                    return $existingForAuth;
+                }
+            } else {
+                $scopedEmployee = static::scopePayrollQuery(
+                    Employee::query()
+                        ->whereKey($targetEmployee->id)
+                        ->where('company_id', $targetEmployee->company_id)
+                )->first();
+                if (! $scopedEmployee) {
+                    throw new AuthorizationException(__('financial.errors.out_of_company_scope'));
+                }
+
+                if (! Gate::forUser($actor)->allows('create', PayrollRecord::class)) {
+                    throw new AuthorizationException(__('financial.errors.unauthorized_submit_request'));
+                }
+            }
+        }
+
         if ($operationType === 'payroll') {
             $options = [
                 'explicit_recalculate' => ! empty($row['explicit_recalculate']),
@@ -607,7 +764,7 @@ class PayrollSheetService
                 $record->net_amount = $netAmount;
                 $record->paid_amount = 0.0;
                 $record->remaining_amount = $netAmount;
-                $record->payment_status = $netAmount > 0 ? PaymentStatus::UNPAID : PaymentStatus::PAID;
+                $record->payment_status = PaymentStatus::UNPAID;
             }
 
             $record->notes = $notes[$empId] ?? $record->notes;
@@ -732,30 +889,17 @@ class PayrollSheetService
     }
 
     /**
-     * Update all rows and totals when check-all / uncheck-all is triggered.
+     * Recalculate totals without mutating payment status from checkbox selection.
      */
     public static function applyCheckAll(array &$rows, bool $checkState): array
     {
         $totalPaid = 0.0;
         $totalPending = 0.0;
 
-        foreach ($rows as &$row) {
-            $net = (float) $row['net_amount'];
-            if ($checkState) {
-                $row['paid_amount'] = $net;
-                $row['remaining_amount'] = 0.0;
-                $row['payment_status'] = PaymentStatus::PAID;
-                $row['is_paid'] = true;
-            } else {
-                $row['paid_amount'] = (float) ($row['original_paid_amount'] ?? 0.0);
-                $row['remaining_amount'] = (float) ($row['original_remaining_amount'] ?? $net);
-                $row['payment_status'] = $row['original_payment_status'] ?? PaymentStatus::UNPAID;
-                $row['is_paid'] = false;
-            }
-            $totalPaid += (float) $row['paid_amount'];
-            $totalPending += (float) $row['remaining_amount'];
+        foreach ($rows as $row) {
+            $totalPaid += (float) ($row['paid_amount'] ?? 0.0);
+            $totalPending += (float) ($row['remaining_amount'] ?? 0.0);
         }
-        unset($row);
 
         return [
             'totalPaidAmount' => round($totalPaid, 2),
@@ -773,18 +917,37 @@ class PayrollSheetService
         ?string $note = null
     ): ?PayrollRecord {
         $c = Carbon::parse($payrollMonth ?: now());
+        $actor = auth()->user();
 
-        $record = PayrollRecord::where('employee_id', $employeeId)
+        $recordQuery = PayrollRecord::where('employee_id', $employeeId)
             ->where('operation_type', $operationType)
             ->whereYear('payroll_month', $c->year)
-            ->whereMonth('payroll_month', $c->month)
-            ->first();
+            ->whereMonth('payroll_month', $c->month);
+
+        if ($actor) {
+            static::scopePayrollQuery($recordQuery);
+        }
+
+        $record = $recordQuery->first();
 
         if ($record) {
+            if ($actor && ! Gate::forUser($actor)->allows('view', $record)) {
+                throw new AuthorizationException(__('financial.errors.out_of_company_scope'));
+            }
+
             return $record;
         }
 
-        $emp = Employee::find($employeeId);
+        if ($actor && ! Gate::forUser($actor)->allows('create', PayrollRecord::class)) {
+            throw new AuthorizationException(__('financial.errors.unauthorized_submit_request'));
+        }
+
+        $empQuery = Employee::query()->whereKey($employeeId);
+        if ($actor) {
+            static::scopePayrollQuery($empQuery);
+        }
+
+        $emp = $empQuery->first();
         if (! $emp || empty($emp->company_id)) {
             return null;
         }
@@ -855,24 +1018,37 @@ class PayrollSheetService
         string $operationType,
         string $payrollMonth,
         ?int $recordId = null
-    ): void {
-        $record = null;
+    ): bool {
+        $actor = auth()->user();
+        $c = Carbon::parse($payrollMonth ?: now());
+
+        $recordQuery = PayrollRecord::query()
+            ->where('employee_id', $employeeId)
+            ->where('operation_type', $operationType)
+            ->whereYear('payroll_month', $c->year)
+            ->whereMonth('payroll_month', $c->month);
+
         if ($recordId) {
-            $record = PayrollRecord::find($recordId);
+            $recordQuery->whereKey($recordId);
         }
 
-        if (! $record) {
-            $c = Carbon::parse($payrollMonth ?: now());
-            $record = PayrollRecord::where('employee_id', $employeeId)
-                ->where('operation_type', $operationType)
-                ->whereYear('payroll_month', $c->year)
-                ->whereMonth('payroll_month', $c->month)
-                ->first();
+        if ($actor) {
+            static::scopePayrollQuery($recordQuery);
         }
 
-        if ($record) {
-            $record->delete();
-        }
+        return DB::transaction(function () use ($recordQuery, $actor): bool {
+            $record = $recordQuery->lockForUpdate()->first();
+
+            if (! $record) {
+                return false;
+            }
+
+            if ($actor && ! Gate::forUser($actor)->allows('delete', $record)) {
+                throw new AuthorizationException(__('financial.errors.unauthorized_submit_request'));
+            }
+
+            return (bool) $record->delete();
+        });
     }
 
     /**
@@ -933,8 +1109,15 @@ class PayrollSheetService
             MONTH(payroll_month) as m,
             DATE_FORMAT(payroll_month, "%Y-%m") as month_key,
             COUNT(id) as total_employees,
-            SUM(CASE WHEN payment_status = "paid" OR remaining_amount <= 0 THEN 1 ELSE 0 END) as paid_count
-        ')
+            SUM(CASE WHEN operation_type = ? AND JSON_SEARCH(metadata, \'one\', \'confirmed\', NULL, \'$.linked_collection_deductions.*.status\') IS NOT NULL
+                THEN GREATEST(paid_amount, net_amount - remaining_amount) ELSE paid_amount END) as total_settled,
+            SUM(CASE WHEN remaining_amount <= 0 AND (
+                paid_amount > 0 OR (operation_type = ? AND payment_status = ? AND (
+                    JSON_SEARCH(metadata, \'one\', \'confirmed\', NULL, \'$.linked_collection_deductions.*.status\') IS NOT NULL
+                    OR CAST(JSON_UNQUOTE(JSON_EXTRACT(metadata, \'$.collected_deduction\')) AS DECIMAL(15,2)) > 0
+                ))
+            ) THEN 1 ELSE 0 END) as paid_count
+        ', ['payroll', 'payroll', PaymentStatus::PAID->value])
             ->groupBy('m', 'month_key')
             ->orderBy('m', 'asc')
             ->get();
@@ -951,8 +1134,9 @@ class PayrollSheetService
             $paidCount = (int) $rec->paid_count;
             $unpaidCount = max(0, $totalEmployees - $paidCount);
 
-            $completionRate = $totalNet > 0 ? round(($totalPaid / $totalNet) * 100, 1) : ($paidCount > 0 ? 100 : 0);
-            $isFullyPaid = ($totalRemaining <= 0 && $totalNet > 0) || ($paidCount === $totalEmployees && $totalEmployees > 0);
+            $settledAmount = max(0.0, min($totalNet, (float) $rec->total_settled));
+            $completionRate = $totalNet > 0 ? round(($settledAmount / $totalNet) * 100, 1) : ($paidCount > 0 ? 100 : 0);
+            $isFullyPaid = $totalRemaining <= 0 && $paidCount > 0;
 
             $opLabel = $operationType === 'payroll'
                 ? __('finance.payroll_records.sheet.op_payroll')

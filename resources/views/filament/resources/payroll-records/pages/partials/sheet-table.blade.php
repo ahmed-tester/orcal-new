@@ -60,7 +60,8 @@
         <table class="payroll-table" id="payroll-main-table">
             <thead>
                 @php
-                    $allChecked = ! empty($employeeRows) && collect($employeeRows)->every(fn (array $row): bool => ! empty($checkedEmployees[$row['employee_id']]));
+                    $selectableRows = collect($employeeRows)->filter(fn (array $row): bool => ! empty($row['can_select_for_action']));
+                    $allChecked = $selectableRows->isNotEmpty() && $selectableRows->every(fn (array $row): bool => ! empty($checkedEmployees[$row['employee_id']]));
                 @endphp
                 <tr>
                     <th style="text-align: center; width: 45px;">{{ __('finance.payroll_records.sheet.serial') }}</th>
@@ -99,8 +100,12 @@
                         $netAmount = (float) ($row['net_amount'] ?? 0);
                         $paidAmount = (float) ($row['paid_amount'] ?? 0);
                         $remainingAmount = (float) ($row['remaining_amount'] ?? 0);
-                        $isFullyPaid = ($remainingAmount <= 0 && $netAmount > 0);
-                        $isPartiallyPaid = (!$isFullyPaid && $paidAmount > 0);
+                        $underApprovalAmount = (float) ($row['under_approval_amount'] ?? 0);
+                        $availableForAction = (float) ($row['available_for_action'] ?? $remainingAmount);
+                        $canSelectForAction = ! empty($row['can_select_for_action']);
+                        $isProtected = ! empty($row['is_protected']);
+                        $isFullyPaid = ! empty($row['is_paid']);
+                        $isPartiallyPaid = (! $isFullyPaid && $paidAmount > 0);
                     @endphp
                     <tr style="{{ $isFullyPaid ? 'background: #f0fdf4;' : ($isPartiallyPaid ? 'background: #fffbeb;' : '') }}">
                         {{-- 1. Serial Number --}}
@@ -120,11 +125,12 @@
                                     class="no-print"
                                     wire:click.stop="toggleEmployeeCheck({{ $empId }})"
                                     @checked($checkedEmployees[$empId] ?? false)
-                                    style="width: 1.15rem; height: 1.15rem; border-radius: 0.25rem; accent-color: #16a34a; cursor: pointer; flex-shrink: 0;"
-                                    title="{{ ($checkedEmployees[$empId] ?? false) ? __('finance.payroll_records.sheet.mark_unpaid') : __('finance.payroll_records.sheet.mark_paid') }}"
+                                    @disabled(! $canSelectForAction)
+                                    style="width: 1.15rem; height: 1.15rem; border-radius: 0.25rem; accent-color: #16a34a; cursor: {{ $canSelectForAction ? 'pointer' : 'not-allowed' }}; flex-shrink: 0;"
+                                    title="{{ ($checkedEmployees[$empId] ?? false) ? __('finance.payroll_records.sheet.deselect_for_action') : __('finance.payroll_records.sheet.select_for_action') }}"
                                 />
-                                {{-- Print checkmark: Only for paid rows in paid/all scope. In unpaid scope or unpaid row: NO mark! --}}
-                                @if(($checkedEmployees[$empId] ?? false) && $paymentScope !== 'unpaid')
+                                {{-- Print checkmark: Only for confirmed paid rows in paid/all scope. Never from checkbox selection. --}}
+                                @if($isFullyPaid && $paymentScope !== 'unpaid')
                                     <span class="print-only" style="display: none; font-size: 0.95rem; color: #16a34a; font-weight: 900; margin-left: 0.25rem;">✓</span>
                                 @endif
                                 <div style="flex: 1; min-width: 0;">
@@ -142,6 +148,11 @@
                                         <span style="font-family: monospace; background: #e2e8f0; padding: 0.05rem 0.3rem; border-radius: 0.25rem; font-weight: 600;">🆔 {{ $row['employee_number'] }}</span>
                                         @if(!empty($row['record_number']))
                                             <span style="color: #2563eb; font-weight: 700; direction: ltr; display: inline-block;">{{ $row['record_number'] }}</span>
+                                        @endif
+                                        @if($underApprovalAmount > 0)
+                                            <span style="background: #f3e8ff; color: #7e22ce; padding: 0.05rem 0.35rem; border-radius: 0.25rem; font-weight: 700;">
+                                                {{ __('finance.payroll_records.sheet.badge_under_approval', ['amount' => number_format($underApprovalAmount, 2)]) }}
+                                            </span>
                                         @endif
                                     </div>
                                 </div>
@@ -176,8 +187,9 @@
                                 class="no-print"
                                 value="{{ $basicAmount }}"
                                 wire:change="updateRowBasicSalary({{ $empId }}, $event.target.value)"
-                                style="width: 85px; text-align: center; font-family: monospace; font-weight: 700; font-size: 0.825rem; border: 1px solid #cbd5e1; border-radius: 0.35rem; padding: 0.2rem 0.35rem; background: #ffffff;"
-                                title="{{ __('finance.payroll_records.sheet.tip') }}"
+                                @disabled($isProtected)
+                                style="width: 85px; text-align: center; font-family: monospace; font-weight: 700; font-size: 0.825rem; border: 1px solid #cbd5e1; border-radius: 0.35rem; padding: 0.2rem 0.35rem; background: {{ $isProtected ? '#f1f5f9' : '#ffffff' }}; cursor: {{ $isProtected ? 'not-allowed' : 'text' }};"
+                                title="{{ $isProtected ? __('finance.payroll_records.sheet.row_protected_warning') : __('finance.payroll_records.sheet.tip') }}"
                             />
                             <span class="print-only" style="display: none; font-family: monospace; font-weight: 700; font-size: 0.825rem; color: #334155;">
                                 {{ number_format($basicAmount, 2) }}

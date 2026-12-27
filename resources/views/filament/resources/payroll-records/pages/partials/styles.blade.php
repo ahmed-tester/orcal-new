@@ -328,6 +328,8 @@
     .stat-card-indigo::before { background: linear-gradient(90deg, #6366f1, #818cf8); }
     .stat-card-emerald::before { background: linear-gradient(90deg, #10b981, #34d399); }
     .stat-card-amber::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+    .stat-card-purple::before { background: linear-gradient(90deg, #7c3aed, #a78bfa); }
+    .stat-card-sky::before { background: linear-gradient(90deg, #0284c7, #38bdf8); }
 
     .stat-info {
         display: flex;
@@ -358,6 +360,14 @@
     .stat-num-emerald { color: #059669; }
     .dark .stat-num-emerald { color: #34d399; }
     .stat-num-amber { color: #d97706; }
+    .stat-num-purple { color: #7c3aed; }
+    .dark .stat-num-purple { color: #c4b5fd; }
+    .stat-num-sky { color: #0284c7; }
+    .dark .stat-num-sky { color: #7dd3fc; }
+    .stat-icon-purple { background: #f3e8ff; color: #7c3aed; }
+    .dark .stat-icon-purple { background: rgba(124, 58, 237, 0.2); color: #c4b5fd; }
+    .stat-icon-sky { background: #e0f2fe; color: #0284c7; }
+    .dark .stat-icon-sky { background: rgba(2, 132, 199, 0.2); color: #7dd3fc; }
     .dark .stat-num-amber { color: #fbbf24; }
 
     .stat-unit {

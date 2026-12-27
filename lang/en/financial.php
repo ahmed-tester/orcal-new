@@ -141,6 +141,7 @@ return [
         'exceeds_employee_due' => 'The amount exceeds the remaining employee entitlement (:amount SAR).',
         'only_direct_can_be_reversed_here' => 'This action only reverses direct payments.',
         'cannot_delete_with_financial_records' => 'Cannot delete a transaction linked to confirmed financial receipts or movements; use approved cancellation or reversal instead.',
+        'cannot_modify_with_financial_records' => 'Cannot modify a record linked to financial movements or an active approval request.',
         'cannot_delete_with_linked_records' => 'Cannot delete a transaction linked to invoices, debts, open deficiency tasks, or deposits; use approved permanent deletion instead.',
         'super_admin_only_permanent_deletion' => 'Permanent deletion of service transactions with financial reversal is restricted to active super admins only.',
         'transaction_ids_required' => 'At least one service transaction must be selected.',

@@ -161,6 +161,11 @@ class PayrollDeductionSettlementService
             DB::table('companies')->where('id', $payroll->company_id)->lockForUpdate()->first();
 
             $preliminaryPayroll = PayrollRecord::whereKey($payroll->id)->lockForUpdate()->firstOrFail();
+            if ($allowZeroCashOnly && $preliminaryPayroll->hasActiveApprovalRequest()) {
+                throw ValidationException::withMessages([
+                    'payroll_record' => __('financial.errors.cannot_modify_with_financial_records'),
+                ]);
+            }
             $linkedPreliminary = $preliminaryPayroll->metadata['linked_collection_deductions'] ?? [];
 
             $collectionIds = [];

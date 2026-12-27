@@ -141,6 +141,7 @@ return [
         'exceeds_employee_due' => 'المبلغ يتجاوز المستحق المتبقي للموظف (:amount ر.س).',
         'only_direct_can_be_reversed_here' => 'هذا الإجراء لعكس السداد المباشر فقط.',
         'cannot_delete_with_financial_records' => 'لا يمكن حذف معاملة مرتبطة بسندات أو حركات مالية؛ استخدم الإلغاء أو العكس المعتمد.',
+        'cannot_modify_with_financial_records' => 'لا يمكن تعديل سجل مرتبط بحركات مالية أو بطلب اعتماد نشط.',
         'cannot_delete_with_linked_records' => 'لا يمكن حذف المعاملة لارتباطها بفواتير أو ديون أو مهام مفتوحة أو إيداعات؛ استخدم الحذف النهائي المعتمد.',
         'super_admin_only_permanent_deletion' => 'الحذف النهائي الشامل لمعاملات الخدمات مقصور على السوبر أدمن النشط فقط.',
         'transaction_ids_required' => 'يجب تحديد معاملة خدمة واحدة على الأقل.',

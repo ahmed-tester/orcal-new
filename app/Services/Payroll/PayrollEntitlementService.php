@@ -71,7 +71,7 @@ class PayrollEntitlementService
                 return $lockedRecord;
             }
 
-            if ($lockedRecord && $lockedRecord->hasFinancialImpact()) {
+            if ($lockedRecord && ($lockedRecord->hasFinancialImpact() || $lockedRecord->hasActiveApprovalRequest())) {
                 if (! $skipIfFinanciallyImpacted) {
                     throw ValidationException::withMessages([
                         'payroll_record' => __('financial.errors.cannot_modify_with_financial_records'),
