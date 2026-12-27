@@ -3,13 +3,17 @@
 namespace App\Models;
 
 use App\Enums\RoscaAllocationMethod;
+use App\Enums\RoscaInstallmentType;
 use App\Services\CodeGeneratorService;
+use App\Services\Financial\Funds\RoscaFundCalculator;
+use App\Services\Financial\Funds\RoscaFundService;
 use App\Traits\HasHijriDates;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Validation\ValidationException;
 
 class RoscaFund extends Model
 {
@@ -30,6 +34,7 @@ class RoscaFund extends Model
         'start_date',
         'end_date',
         'members_count',
+        'installment_type',
         'monthly_installment',
         'total_pool_amount',
         'allocation_method',
@@ -55,6 +60,7 @@ class RoscaFund extends Model
             'start_date' => 'date',
             'end_date' => 'date',
             'members_count' => 'integer',
+            'installment_type' => RoscaInstallmentType::class,
             'monthly_installment' => 'decimal:2',
             'total_pool_amount' => 'decimal:2',
             'allocation_method' => RoscaAllocationMethod::class,
@@ -79,19 +85,69 @@ class RoscaFund extends Model
                 );
             }
 
+            if ($fund->installment_type === RoscaInstallmentType::FIXED && RoscaFundCalculator::toCents($fund->monthly_installment) <= 0) {
+                throw ValidationException::withMessages([
+                    'monthly_installment' => __('funds.rosca_funds.validation.fixed_installment_positive'),
+                ]);
+            }
+
             static::calculatePool($fund);
         });
 
         static::updating(function (RoscaFund $fund) {
+            if (! RoscaFundService::isInternalWrite()) {
+                if ($fund->isDirty('installment_type') || $fund->isDirty('monthly_installment')) {
+                    throw ValidationException::withMessages([
+                        'installment_type' => __('funds.rosca_funds.validation.change_type_requires_service'),
+                    ]);
+                }
+            }
+
             static::calculatePool($fund);
+        });
+
+        static::deleting(function (RoscaFund $fund) {
+            if (RoscaFundService::isInternalWrite()) {
+                return;
+            }
+
+            $hasPayments = RoscaFundPayment::query()
+                ->where(function ($q) use ($fund): void {
+                    $q->where('rosca_fund_id', $fund->id)
+                        ->orWhereIn('rosca_fund_member_id', function ($sub) use ($fund): void {
+                            $sub->select('id')->from('rosca_fund_members')->where('rosca_fund_id', $fund->id);
+                        });
+                })
+                ->exists();
+            $hasPayouts = $fund->members()
+                ->where(fn ($q) => $q->where('has_received_payout', true)->orWhereNotNull('payout_amount'))
+                ->exists();
+
+            if ($hasPayments || $hasPayouts) {
+                throw ValidationException::withMessages([
+                    'delete' => __('funds.rosca_funds.validation.cannot_delete_with_transactions', [
+                        'fund' => $fund->fund_name,
+                    ]),
+                ]);
+            }
         });
     }
 
     public static function calculatePool(RoscaFund $fund): void
     {
         $count = (int) ($fund->members_count ?? 0);
-        $monthly = (float) ($fund->monthly_installment ?? 0);
-        $fund->total_pool_amount = round($count * $monthly, 2);
+
+        if ($fund->installment_type === RoscaInstallmentType::VARIABLE) {
+            $fund->monthly_installment = 0.00;
+            $fund->total_pool_amount = $fund->exists
+                ? RoscaFundCalculator::fromCents(
+                    RoscaFundCalculator::toCents($fund->members()->sum('monthly_installment'))
+                )
+                : 0.00;
+        } else {
+            $monthlyCents = RoscaFundCalculator::toCents($fund->monthly_installment ?? 0);
+            $fund->total_pool_amount = RoscaFundCalculator::fromCents(max(0, $count) * $monthlyCents);
+        }
 
         if ($fund->start_date && $count > 0 && empty($fund->end_date)) {
             $fund->end_date = Carbon::parse($fund->start_date)->addMonths($count)->toDateString();
@@ -103,6 +159,21 @@ class RoscaFund extends Model
         } else {
             $fund->manager_name = null;
         }
+    }
+
+    public function isFixed(): bool
+    {
+        return $this->installment_type === RoscaInstallmentType::FIXED;
+    }
+
+    public function isVariable(): bool
+    {
+        return $this->installment_type === RoscaInstallmentType::VARIABLE;
+    }
+
+    public function isLegacyUntyped(): bool
+    {
+        return $this->installment_type === null;
     }
 
     public function company(): BelongsTo

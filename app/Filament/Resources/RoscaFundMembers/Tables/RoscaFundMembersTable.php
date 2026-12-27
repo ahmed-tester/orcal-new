@@ -2,15 +2,19 @@
 
 namespace App\Filament\Resources\RoscaFundMembers\Tables;
 
+use App\Services\Financial\Funds\RoscaFundService;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Notifications\Notification;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 class RoscaFundMembersTable
 {
@@ -59,6 +63,19 @@ class RoscaFundMembersTable
                     ->label(__('funds.rosca_fund_members.fields.has_received_payout'))
                     ->boolean(),
 
+                TextColumn::make('payout_amount')
+                    ->label(__('funds.rosca_fund_members.fields.payout_amount'))
+                    ->formatStateUsing(function ($state, $record): string {
+                        if (! $record->has_received_payout) {
+                            return '—';
+                        }
+
+                        return $state !== null
+                            ? number_format((float) $state, 2).' '.__('funds.print.sar')
+                            : __('funds.rosca_statement.labels.unsettled_legacy');
+                    })
+                    ->sortable(),
+
                 TextColumn::make('status')
                     ->label(__('funds.rosca_fund_members.fields.status'))
                     ->badge()
@@ -87,12 +104,40 @@ class RoscaFundMembersTable
                         ->icon('heroicon-o-arrow-down-tray')
                         ->url(fn ($record): string => route('rosca-funds.members.pdf', ['fund' => $record->rosca_fund_id, 'member_id' => $record->id, 'download' => 1])),
                     EditAction::make(),
-                    DeleteAction::make(),
+                    DeleteAction::make()
+                        ->action(function ($record): void {
+                            try {
+                                RoscaFundService::deleteMembers([$record]);
+                                Notification::make()
+                                    ->title(__('filament-actions::delete.single.notifications.deleted.title'))
+                                    ->success()
+                                    ->send();
+                            } catch (ValidationException $e) {
+                                Notification::make()
+                                    ->title(collect($e->errors())->flatten()->first() ?? $e->getMessage())
+                                    ->danger()
+                                    ->send();
+                            }
+                        }),
                 ]),
             ])
             ->bulkActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->action(function (Collection $records): void {
+                            try {
+                                RoscaFundService::deleteMembers($records);
+                                Notification::make()
+                                    ->title(__('filament-actions::delete.multiple.notifications.deleted.title'))
+                                    ->success()
+                                    ->send();
+                            } catch (ValidationException $e) {
+                                Notification::make()
+                                    ->title(collect($e->errors())->flatten()->first() ?? $e->getMessage())
+                                    ->danger()
+                                    ->send();
+                            }
+                        }),
                 ]),
             ]);
     }

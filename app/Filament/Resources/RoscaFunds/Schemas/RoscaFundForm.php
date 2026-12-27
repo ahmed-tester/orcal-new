@@ -3,6 +3,8 @@
 namespace App\Filament\Resources\RoscaFunds\Schemas;
 
 use App\Enums\RoscaAllocationMethod;
+use App\Enums\RoscaInstallmentType;
+use App\Models\RoscaFund;
 use Carbon\Carbon;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -37,7 +39,7 @@ class RoscaFundForm
                             ->default(now())
                             ->required()
                             ->reactive()
-                            ->afterStateUpdated(fn (callable $set, callable $get) => static::recalculatePool($set, $get)),
+                            ->afterStateUpdated(fn (callable $set, callable $get, ?RoscaFund $record) => static::recalculatePool($set, $get, $record)),
 
                         TextInput::make('members_count')
                             ->label(__('funds.rosca_funds.fields.members_count'))
@@ -47,26 +49,57 @@ class RoscaFundForm
                             ->required()
                             ->dehydrateStateUsing(fn ($state) => max(1, (int) ($state ?: 1)))
                             ->reactive()
-                            ->afterStateUpdated(fn (callable $set, callable $get) => static::recalculatePool($set, $get)),
+                            ->afterStateUpdated(fn (callable $set, callable $get, ?RoscaFund $record) => static::recalculatePool($set, $get, $record)),
+
+                        Select::make('installment_type')
+                            ->label(__('funds.rosca_funds.fields.installment_type'))
+                            ->options([
+                                RoscaInstallmentType::FIXED->value => __('funds.enums.installment_type.fixed'),
+                                RoscaInstallmentType::VARIABLE->value => __('funds.enums.installment_type.variable'),
+                            ])
+                            ->placeholder(__('funds.enums.installment_type.untyped'))
+                            ->default(fn (?RoscaFund $record) => $record === null ? RoscaInstallmentType::FIXED->value : null)
+                            ->required(fn (?RoscaFund $record) => $record === null)
+                            ->disabled(fn (?RoscaFund $record) => $record !== null)
+                            ->dehydrated(fn (?RoscaFund $record) => $record === null)
+                            ->reactive()
+                            ->afterStateUpdated(function ($state, callable $set, callable $get, ?RoscaFund $record): void {
+                                if ($state === RoscaInstallmentType::VARIABLE->value) {
+                                    $set('monthly_installment', 0);
+                                }
+                                static::recalculatePool($set, $get, $record);
+                            })
+                            ->helperText(fn (?RoscaFund $record) => $record !== null
+                                ? __('funds.rosca_funds.helpers.change_type_via_action')
+                                : __('funds.rosca_funds.helpers.installment_type')),
 
                         TextInput::make('monthly_installment')
                             ->label(__('funds.rosca_funds.fields.monthly_installment'))
                             ->numeric()
                             ->prefix('SAR')
                             ->default(0)
-                            ->required()
-                            ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0))
+                            ->minValue(fn (callable $get) => $get('installment_type') === RoscaInstallmentType::FIXED->value ? 0.01 : 0)
+                            ->required(fn (callable $get, ?RoscaFund $record) => $record === null && $get('installment_type') === RoscaInstallmentType::FIXED->value)
+                            ->visible(fn (callable $get, ?RoscaFund $record) => ($record?->installment_type?->value ?? $get('installment_type')) !== RoscaInstallmentType::VARIABLE->value)
+                            ->disabled(fn (?RoscaFund $record) => $record !== null)
+                            ->dehydrated(fn (?RoscaFund $record) => $record === null)
+                            ->dehydrateStateUsing(fn ($state, callable $get) => $get('installment_type') === RoscaInstallmentType::VARIABLE->value ? 0.00 : (float) ($state ?? 0))
                             ->reactive()
-                            ->afterStateUpdated(fn (callable $set, callable $get) => static::recalculatePool($set, $get)),
+                            ->afterStateUpdated(fn (callable $set, callable $get, ?RoscaFund $record) => static::recalculatePool($set, $get, $record))
+                            ->helperText(fn (?RoscaFund $record) => $record !== null
+                                ? __('funds.rosca_funds.helpers.change_installment_via_action')
+                                : null),
 
                         TextInput::make('total_pool_amount')
                             ->label(__('funds.rosca_funds.fields.total_pool_amount'))
                             ->numeric()
                             ->prefix('SAR')
                             ->disabled()
-                            ->dehydrated()
+                            ->dehydrated(fn (?RoscaFund $record) => $record === null)
                             ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0))
-                            ->helperText(__('funds.rosca_funds.helpers.total_pool_amount')),
+                            ->helperText(fn (callable $get, ?RoscaFund $record) => ($record?->installment_type?->value ?? $get('installment_type')) === RoscaInstallmentType::VARIABLE->value
+                                ? __('funds.rosca_funds.helpers.total_pool_amount_variable')
+                                : __('funds.rosca_funds.helpers.total_pool_amount')),
 
                         DatePicker::make('end_date')
                             ->label(__('funds.rosca_funds.fields.end_date')),
@@ -119,17 +152,27 @@ class RoscaFundForm
             ]);
     }
 
-    public static function recalculatePool(callable $set, callable $get): void
+    public static function recalculatePool(callable $set, callable $get, ?RoscaFund $record = null): void
     {
         $count = max(1, (int) ($get('members_count') ?? 0));
-        $monthly = (float) ($get('monthly_installment') ?? 0);
-        $total = round($count * $monthly, 2);
+        $type = $record?->installment_type?->value ?? $get('installment_type');
+
+        if ($type === RoscaInstallmentType::VARIABLE->value) {
+            $total = $record
+                ? round((float) $record->members()->sum('monthly_installment'), 2)
+                : 0.00;
+        } else {
+            $monthly = (float) ($get('monthly_installment') ?? 0);
+            $total = round($count * $monthly, 2);
+        }
 
         $set('total_pool_amount', $total);
 
-        $startDate = $get('start_date');
-        if ($startDate && $count > 0) {
-            $set('end_date', Carbon::parse($startDate)->addMonths($count)->toDateString());
+        if ($record === null) {
+            $startDate = $get('start_date');
+            if ($startDate && $count > 0) {
+                $set('end_date', Carbon::parse($startDate)->addMonths($count)->toDateString());
+            }
         }
     }
 }

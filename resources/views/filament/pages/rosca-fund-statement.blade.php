@@ -262,7 +262,11 @@
     @else
         <div class="rf-info">
             <strong>{{ __('funds.rosca_statement.sections.payout_notice_title') }}:</strong>
-            {{ __('funds.rosca_statement.sections.payout_notice_body') }}
+            @if (! ($statement['summary']['is_balance_reliable'] ?? true))
+                {{ __('funds.rosca_statement.sections.payout_notice_unsettled', ['count' => $statement['summary']['unsettled_legacy_payouts_count'] ?? 0]) }}
+            @else
+                {{ __('funds.rosca_statement.sections.payout_notice_settled') }}
+            @endif
         </div>
 
         @if (! empty($statement['diagnostics']))
@@ -280,13 +284,17 @@
             @php
                 $sarLabel = __('funds.print.sar');
                 $cardStyles = [
+                    'installment_type' => ['tone' => 'indigo', 'icon' => 'layers'],
                     'total_pool_amount' => ['tone' => 'navy', 'icon' => 'wallet'],
+                    'total_obligations' => ['tone' => 'indigo', 'icon' => 'coins'],
                     'installments_count' => ['tone' => 'slate', 'icon' => 'layers'],
                     'monthly_installment' => ['tone' => 'sky', 'icon' => 'coins'],
                     'members_count' => ['tone' => 'indigo', 'icon' => 'users'],
                     'start_date' => ['tone' => 'slate', 'icon' => 'calendar'],
                     'end_date' => ['tone' => 'slate', 'icon' => 'calendar-check'],
                     'total_collected' => ['tone' => 'emerald', 'icon' => 'check-circle'],
+                    'total_disbursed' => ['tone' => 'violet', 'icon' => 'wallet'],
+                    'available_balance' => ['tone' => ($statement['summary']['available_balance'] ?? 0) < 0 ? 'amber' : 'teal', 'icon' => 'wallet'],
                     'total_remaining' => ['tone' => 'amber', 'icon' => 'clock'],
                     'period_collected' => ['tone' => 'teal', 'icon' => 'trending'],
                     'payouts_received' => ['tone' => 'violet', 'icon' => 'badge-check'],
@@ -361,6 +369,9 @@
                                     <span class="rf-stat-unit">{{ $unitText }}</span>
                                 @endif
                             </div>
+                            @if ($cKey === 'available_balance' && ! ($statement['summary']['is_balance_reliable'] ?? true))
+                                <div style="font-size: .72rem; font-weight: 700; color: #b45309;">{{ __('funds.rosca_statement.labels.balance_unreliable') }}</div>
+                            @endif
                         </div>
                     @endif
                 @endforeach
@@ -416,6 +427,8 @@
                                             <td>
                                                 @if (in_array($col, ['monthly_installment', 'total_final_amount', 'paid_amount', 'remaining_amount'], true))
                                                     {{ number_format((float) $row[$col], 2) }}
+                                                @elseif ($col === 'payout_amount')
+                                                    {{ $row['payout_amount_display'] }}
                                                 @elseif ($col === 'has_received_payout')
                                                     {{ $row['has_received_payout_label'] }}
                                                 @elseif ($col === 'status')

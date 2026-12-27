@@ -2,14 +2,17 @@
 
 namespace App\Filament\Resources\RoscaFundMembers\Schemas;
 
+use App\Enums\RoscaInstallmentType;
 use App\Models\Employee;
 use App\Models\RoscaFund;
+use App\Models\RoscaFundMember;
 use App\Services\CompanyFormService;
+use App\Services\Financial\Funds\RoscaFundCalculator;
 use App\Services\PhoneService;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 
@@ -30,15 +33,32 @@ class RoscaFundMemberForm
                             ->searchable()
                             ->preload()
                             ->required()
+                            ->disabled(fn (?RoscaFundMember $record): bool => $record !== null)
+                            ->dehydrated(fn (?RoscaFundMember $record): bool => $record === null)
                             ->reactive()
-                            ->afterStateUpdated(function ($state, callable $set) {
-                                if ($state) {
-                                    $fund = RoscaFund::find($state);
-                                    if ($fund) {
-                                        $set('installments_count', $fund->members_count);
-                                        $set('monthly_installment', $fund->monthly_installment);
-                                        $set('total_final_amount', $fund->total_pool_amount);
-                                    }
+                            ->afterStateUpdated(function ($state, callable $set): void {
+                                if (! $state) {
+                                    return;
+                                }
+                                $fund = RoscaFund::find($state);
+                                if (! $fund) {
+                                    return;
+                                }
+                                $set('installments_count', max(1, (int) $fund->members_count));
+                                if ($fund->installment_type === RoscaInstallmentType::FIXED) {
+                                    $set('monthly_installment', (float) $fund->monthly_installment);
+                                    $set('total_final_amount', RoscaFundCalculator::fromCents(
+                                        RoscaFundCalculator::obligationCents(
+                                            max(1, (int) $fund->members_count),
+                                            RoscaFundCalculator::toCents($fund->monthly_installment)
+                                        )
+                                    ));
+                                } elseif ($fund->installment_type === RoscaInstallmentType::VARIABLE) {
+                                    $set('monthly_installment', null);
+                                    $set('total_final_amount', 0.00);
+                                } else {
+                                    $set('monthly_installment', (float) $fund->monthly_installment);
+                                    $set('total_final_amount', (float) $fund->total_pool_amount);
                                 }
                             }),
 
@@ -61,14 +81,15 @@ class RoscaFundMemberForm
                         )
                             ->visible(fn (callable $get) => $get('member_type') === 'employee')
                             ->reactive()
-                            ->afterStateUpdated(function ($state, callable $set) {
-                                if ($state) {
-                                    $employee = Employee::find($state);
-                                    if ($employee) {
-                                        $set('full_name', $employee->user?->name);
-                                        $set('phone', $employee->user?->phone ?? $employee->phone);
-                                        $set('national_id', $employee->details?->national_id ?? $employee->saudiDetail?->national_id);
-                                    }
+                            ->afterStateUpdated(function ($state, callable $set): void {
+                                if (! $state) {
+                                    return;
+                                }
+                                $employee = Employee::find($state);
+                                if ($employee) {
+                                    $set('full_name', $employee->user?->name);
+                                    $set('phone', $employee->user?->phone ?? $employee->phone);
+                                    $set('national_id', $employee->details?->national_id ?? $employee->saudiDetail?->national_id);
                                 }
                             }),
 
@@ -115,19 +136,23 @@ class RoscaFundMemberForm
                             ->label(__('funds.rosca_fund_members.fields.monthly_installment'))
                             ->numeric()
                             ->prefix('SAR')
-                            ->default(0)
+                            ->minValue(0.01)
                             ->required()
+                            ->disabled(fn (callable $get, ?RoscaFundMember $record): bool => static::isSelectedFundFixed($get, $record))
+                            ->dehydrated(fn (callable $get, ?RoscaFundMember $record): bool => ! static::isSelectedFundFixed($get, $record))
                             ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0))
                             ->reactive()
-                            ->afterStateUpdated(fn (callable $set, callable $get) => static::recalculate($set, $get)),
+                            ->afterStateUpdated(fn (callable $set, callable $get) => static::recalculate($set, $get))
+                            ->helperText(fn (callable $get, ?RoscaFundMember $record): ?string => static::isSelectedFundFixed($get, $record)
+                                ? __('funds.rosca_fund_members.helpers.fixed_installment_from_fund')
+                                : null),
 
                         TextInput::make('total_final_amount')
                             ->label(__('funds.rosca_fund_members.fields.total_final_amount'))
                             ->numeric()
                             ->prefix('SAR')
                             ->disabled()
-                            ->dehydrated()
-                            ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0))
+                            ->dehydrated(false)
                             ->helperText(__('funds.rosca_fund_members.helpers.total_final_amount')),
 
                         TextInput::make('paid_amount')
@@ -135,39 +160,58 @@ class RoscaFundMemberForm
                             ->numeric()
                             ->prefix('SAR')
                             ->default(0)
-                            ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0))
-                            ->reactive()
-                            ->afterStateUpdated(fn (callable $set, callable $get) => static::recalculate($set, $get)),
+                            ->disabled()
+                            ->dehydrated(false)
+                            ->helperText(__('funds.rosca_fund_members.helpers.paid_amount_readonly')),
 
                         TextInput::make('remaining_amount')
                             ->label(__('funds.rosca_fund_members.fields.remaining_amount'))
                             ->numeric()
                             ->prefix('SAR')
                             ->disabled()
-                            ->dehydrated()
-                            ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0)),
+                            ->dehydrated(false),
 
-                        Toggle::make('has_received_payout')
+                        Placeholder::make('payout_status_display')
                             ->label(__('funds.rosca_fund_members.fields.has_received_payout'))
-                            ->default(false)
-                            ->reactive()
-                            ->afterStateUpdated(function ($state, callable $set) {
-                                if ($state) {
-                                    $set('payout_date', now()->toDateString());
+                            ->visible(fn (?RoscaFundMember $record): bool => $record !== null)
+                            ->content(fn (?RoscaFundMember $record): string => $record?->has_received_payout
+                                ? __('funds.filters.received')
+                                : __('funds.filters.not_received')),
+
+                        Placeholder::make('payout_amount_display')
+                            ->label(__('funds.rosca_fund_members.fields.payout_amount'))
+                            ->visible(fn (?RoscaFundMember $record): bool => $record !== null && (bool) $record->has_received_payout)
+                            ->content(function (?RoscaFundMember $record): string {
+                                if (! $record || ! $record->has_received_payout) {
+                                    return '—';
                                 }
+
+                                if ($record->payout_amount === null) {
+                                    return __('funds.rosca_statement.labels.unsettled_legacy');
+                                }
+
+                                return number_format((float) $record->payout_amount, 2).' '.__('funds.print.sar');
                             }),
 
-                        DatePicker::make('payout_date')
+                        Placeholder::make('payout_date_display')
                             ->label(__('funds.rosca_fund_members.fields.payout_date'))
-                            ->visible(fn (callable $get) => (bool) $get('has_received_payout')),
+                            ->visible(fn (?RoscaFundMember $record): bool => $record !== null && (bool) $record->has_received_payout)
+                            ->content(fn (?RoscaFundMember $record): string => $record?->payout_date?->toDateString() ?? '—'),
 
                         Select::make('status')
                             ->label(__('funds.rosca_fund_members.fields.status'))
-                            ->options([
-                                'active' => __('funds.enums.general_status.active'),
-                                'completed' => __('funds.enums.general_status.completed'),
-                                'dropped' => __('funds.enums.general_status.dropped'),
-                            ])
+                            ->options(function (?RoscaFundMember $record): array {
+                                $options = [
+                                    'active' => __('funds.enums.general_status.active'),
+                                    'completed' => __('funds.enums.general_status.completed'),
+                                ];
+
+                                if ($record?->status === 'dropped') {
+                                    $options['dropped'] = __('funds.enums.general_status.dropped');
+                                }
+
+                                return $options;
+                            })
                             ->default('active')
                             ->required(),
                     ]),
@@ -177,12 +221,27 @@ class RoscaFundMemberForm
     public static function recalculate(callable $set, callable $get): void
     {
         $count = max(1, (int) ($get('installments_count') ?? 1));
-        $monthly = (float) ($get('monthly_installment') ?? 0);
-        $total = round($count * $monthly, 2);
-        $paid = (float) ($get('paid_amount') ?? 0);
-        $remaining = max(0, $total - $paid);
+        $monthlyCents = RoscaFundCalculator::toCents($get('monthly_installment') ?? 0);
+        $totalCents = RoscaFundCalculator::obligationCents($count, $monthlyCents);
+        $paidCents = RoscaFundCalculator::toCents($get('paid_amount') ?? 0);
 
-        $set('total_final_amount', $total);
-        $set('remaining_amount', $remaining);
+        $set('total_final_amount', RoscaFundCalculator::fromCents($totalCents));
+        $set('remaining_amount', RoscaFundCalculator::fromCents(max(0, $totalCents - $paidCents)));
+    }
+
+    private static function isSelectedFundFixed(callable $get, ?RoscaFundMember $record): bool
+    {
+        if ($record !== null) {
+            return $record->roscaFund?->installment_type === RoscaInstallmentType::FIXED;
+        }
+
+        $fundId = $get('rosca_fund_id');
+        if (! $fundId) {
+            return false;
+        }
+
+        $type = RoscaFund::query()->whereKey($fundId)->value('installment_type');
+
+        return $type === RoscaInstallmentType::FIXED || $type === RoscaInstallmentType::FIXED->value;
     }
 }
