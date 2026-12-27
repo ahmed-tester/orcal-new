@@ -82,6 +82,18 @@
         </div>
         @endif
 
+        @if($operationType === 'payroll')
+            <x-filament::button color="gray" icon="heroicon-o-document" wire:click="savePayrollDraft" wire:loading.attr="disabled">
+                {{ __('financial.payroll_treasury.save_draft') }}
+            </x-filament::button>
+            @if(auth()->user()?->isSuperAdmin() || auth()->user()?->can('submit_financial_request'))
+                <x-filament::button color="info" icon="heroicon-o-banknotes" wire:click="previewPayrollTreasury" wire:loading.attr="disabled" :disabled="$selectedForActionCount === 0">
+                    {{ __('financial.payroll_treasury.save_and_preview') }}
+                </x-filament::button>
+            @endif
+        @endif
+
+        @if($operationType !== 'payroll')
         <button
             type="button"
             wire:click="savePayrollSheet"
@@ -95,5 +107,6 @@
             </svg>
             <span>{{ __('finance.payroll_records.sheet.save_btn') }}</span>
         </button>
+        @endif
     </div>
 </div>

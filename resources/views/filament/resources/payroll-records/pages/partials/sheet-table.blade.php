@@ -185,6 +185,7 @@
                                 step="0.01"
                                 min="0"
                                 class="no-print"
+                                wire:key="basic-salary-{{ $empId }}-{{ number_format($basicAmount, 2, '.', '') }}"
                                 value="{{ $basicAmount }}"
                                 wire:change="updateRowBasicSalary({{ $empId }}, $event.target.value)"
                                 @disabled($isProtected)

@@ -8,6 +8,7 @@ use App\Models\Payroll\FinancialApprovalRequest;
 use App\Services\Financial\Approvals\ApprovalHandlerRegistry;
 use App\Services\Financial\Approvals\ApprovalWorkflowService;
 use App\Services\Installments\InstallmentApprovalData;
+use App\Services\Payroll\PayrollTreasuryPreviewService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Textarea;
@@ -16,6 +17,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Contracts\View\View;
 
 class FinancialApprovalRequestsTable
 {
@@ -154,6 +156,23 @@ class FinancialApprovalRequestsTable
             ->url(fn (FinancialApprovalRequest $record): string => FinancialApprovalRequestResource::getUrl('view', ['record' => $record]));
     }
 
+    protected static function payrollTreasuryModal(FinancialApprovalRequest $record): ?View
+    {
+        $user = auth()->user();
+        if (! $record->isPayroll() || ! $user) {
+            return null;
+        }
+
+        $current = $record->fresh(['companies']);
+        if (! $current || ! ApprovalWorkflowService::canViewRequest($user, $current)) {
+            return null;
+        }
+
+        $rows = PayrollTreasuryPreviewService::forRequest($current, $user);
+
+        return $rows === [] ? null : view('filament.financial-approvals.partials.payroll-treasury-preview', ['rows' => $rows]);
+    }
+
     protected static function approveTreasuryAction(): Action
     {
         return Action::make('approve_treasury')
@@ -165,7 +184,8 @@ class FinancialApprovalRequestsTable
             ->icon('heroicon-o-check-circle')
             ->color('warning')
             ->requiresConfirmation()
-            ->modalWidth('md')
+            ->modalWidth(fn (FinancialApprovalRequest $record): string => $record->isPayroll() ? '7xl' : 'md')
+            ->modalContent(fn (FinancialApprovalRequest $record): ?View => static::payrollTreasuryModal($record))
             ->visible(fn (FinancialApprovalRequest $record): bool => auth()->user() !== null
                 && ApprovalWorkflowService::canReviewFirstStage(auth()->user(), $record))
             ->form([
@@ -212,7 +232,8 @@ class FinancialApprovalRequestsTable
             ->icon('heroicon-o-check-badge')
             ->color('success')
             ->requiresConfirmation()
-            ->modalWidth('md')
+            ->modalWidth(fn (FinancialApprovalRequest $record): string => $record->isPayroll() ? '7xl' : 'md')
+            ->modalContent(fn (FinancialApprovalRequest $record): ?View => static::payrollTreasuryModal($record))
             ->modalDescription(fn (FinancialApprovalRequest $record): string => InstallmentApprovalData::isDirectRequest($record)
                 ? __('direct_cash.manager')
                 : (ApprovalHandlerRegistry::has((string) $record->source_type)

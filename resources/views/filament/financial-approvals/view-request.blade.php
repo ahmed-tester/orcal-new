@@ -95,6 +95,13 @@
             </div>
         @endif
 
+        @if($isPayroll && ($treasuryRows = $this->payrollTreasuryPreview) !== [])
+            <div class="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
+                <h3 class="mb-3 text-base font-semibold">{{ __('financial.payroll_treasury.heading') }}</h3>
+                @include('filament.financial-approvals.partials.payroll-treasury-preview', ['rows' => $treasuryRows])
+            </div>
+        @endif
+
         @if($isInstallment && $installmentPayload)
             {{-- Installment Advance / Repayment Request Details --}}
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.85rem; padding: 1.1rem 1.25rem; border-radius: 0.85rem; background: #ffffff; border: 1px solid #e2e8f0;" class="dark:bg-gray-900 dark:border-gray-700">

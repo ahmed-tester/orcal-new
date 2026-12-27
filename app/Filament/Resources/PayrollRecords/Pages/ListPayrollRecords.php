@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 
 class ListPayrollRecords extends ListRecords
 {
@@ -91,6 +92,15 @@ class ListPayrollRecords extends ListRecords
     public array $deletedEmployeeIds = []; // [emp_id] - Employees deleted from this sheet
 
     public string $sheetAttemptKey = '';
+
+    #[Locked]
+    public array $treasuryPreviewRows = [];
+
+    #[Locked]
+    public int $previewDeductionCount = 0;
+
+    #[Locked]
+    public ?string $treasuryPreviewFingerprint = null;
 
     // Summary Statistics
     public int $totalEmployees = 0;
@@ -613,6 +623,9 @@ class ListPayrollRecords extends ListRecords
 
     public function recalculateSelectionTotals(): void
     {
+        $this->treasuryPreviewRows = [];
+        $this->previewDeductionCount = 0;
+        $this->treasuryPreviewFingerprint = null;
         $count = 0;
         $amount = 0.0;
 
@@ -758,6 +771,46 @@ class ListPayrollRecords extends ListRecords
 
     public function savePayrollSheet(): void
     {
+        $this->persistPayrollSheet('submit');
+    }
+
+    public function submitPreviewedPayrollSheet(): void
+    {
+        if ($this->operationType !== 'payroll' || $this->treasuryPreviewFingerprint === null) {
+            Notification::make()->title(__('financial.payroll_treasury.selection_changed'))->warning()->send();
+
+            return;
+        }
+
+        $this->dispatch('close-modal', id: 'payroll-treasury-preview');
+        $this->persistPayrollSheet('submit', $this->treasuryPreviewFingerprint);
+    }
+
+    public function savePayrollDraft(): void
+    {
+        if ($this->operationType === 'payroll') {
+            $this->persistPayrollSheet('draft');
+        }
+    }
+
+    public function previewPayrollTreasury(): void
+    {
+        $user = auth()->user();
+        if ($this->operationType !== 'payroll' || ! $user || (! $user->isSuperAdmin() && ! $user->can('submit_financial_request'))) {
+            return;
+        }
+
+        if (! in_array(true, array_map('boolval', $this->checkedEmployees), true)) {
+            Notification::make()->title(__('financial.payroll_treasury.select_employees'))->warning()->send();
+
+            return;
+        }
+
+        $this->persistPayrollSheet('preview');
+    }
+
+    private function persistPayrollSheet(string $mode, ?string $expectedPreviewFingerprint = null): void
+    {
         $user = auth()->user();
         if (! $user || (! $user->isSuperAdmin()
             && ! $user->can('create_payroll_record')
@@ -786,7 +839,7 @@ class ListPayrollRecords extends ListRecords
 
         $result = PayrollSheetService::saveSheetDetailed(
             employeeRows: $this->employeeRows,
-            checkedEmployees: $this->checkedEmployees,
+            checkedEmployees: $mode === 'draft' ? [] : $this->checkedEmployees,
             notes: $this->notes,
             operationType: $this->operationType,
             payrollMonth: $this->payrollMonth,
@@ -794,7 +847,27 @@ class ListPayrollRecords extends ListRecords
             collectorEmployeeId: $this->canSelectCollectionCollector && $this->collectionCollectorEmployeeId
                 ? (int) $this->collectionCollectorEmployeeId
                 : null,
+            previewOnly: $mode === 'preview',
+            expectedPreviewFingerprint: $expectedPreviewFingerprint,
         );
+
+        if ($mode === 'preview') {
+            $this->loadSheet();
+            $failures = collect([...$result['failed'], ...$result['save_failed']])->pluck('reason')->filter()->unique();
+            if ($failures->isNotEmpty()) {
+                Notification::make()->title(__('financial.payroll_treasury.preview_failed'))
+                    ->body($failures->implode(' | '))->warning()->persistent()->send();
+
+                return;
+            }
+
+            $this->treasuryPreviewRows = $result['treasury_preview'] ?? [];
+            $this->previewDeductionCount = (int) ($result['preview_deduction_count'] ?? 0);
+            $this->treasuryPreviewFingerprint = $result['preview_fingerprint'] ?? null;
+            $this->dispatch('open-modal', id: 'payroll-treasury-preview');
+
+            return;
+        }
 
         $opLabel = $this->operationType === 'payroll'
             ? __('finance.payroll_records.sheet.op_payroll')
@@ -826,7 +899,7 @@ class ListPayrollRecords extends ListRecords
             if ($failureReasons !== []) {
                 $summaryParts[] = 'السبب: '.implode(' — ', $failureReasons);
             }
-        } else {
+        } elseif ($mode === 'submit') {
             // Rotate attempt key only after a clean completion so retries reuse the same key.
             $this->sheetAttemptKey = 'sheet:'.Str::uuid()->toString();
         }

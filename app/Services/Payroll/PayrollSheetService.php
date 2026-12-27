@@ -421,6 +421,8 @@ class PayrollSheetService
         string $attemptKey = '',
         string $paymentMethod = 'cash',
         ?int $collectorEmployeeId = null,
+        bool $previewOnly = false,
+        ?string $expectedPreviewFingerprint = null,
     ): array {
         $result = [
             'saved_count' => 0,
@@ -466,6 +468,10 @@ class PayrollSheetService
         ))));
         $scopedCheckedEmployees = array_intersect_key($checkedEmployees, $sheetEmployeeIds);
 
+        if ($previewOnly && $operationType !== 'payroll') {
+            return $result;
+        }
+
         // Phase 2: Collection executes immediately per checked row; payroll submits a single approval batch.
         if ($operationType === 'collection') {
             foreach ($savedRecords as $empId => $record) {
@@ -485,7 +491,7 @@ class PayrollSheetService
             return $result;
         }
 
-        static::submitCheckedPayrollSheet($savedRecords, $scopedCheckedEmployees, $payrollMonth, $attemptKey, $paymentMethod, $result);
+        static::submitCheckedPayrollSheet($savedRecords, $scopedCheckedEmployees, $payrollMonth, $attemptKey, $paymentMethod, $result, $previewOnly, $expectedPreviewFingerprint);
 
         return $result;
     }
@@ -502,6 +508,8 @@ class PayrollSheetService
         string $attemptKey,
         string $paymentMethod,
         array &$result,
+        bool $previewOnly = false,
+        ?string $expectedPreviewFingerprint = null,
     ): void {
         $checkedIds = collect($checkedEmployees)
             ->filter(fn ($checked) => (bool) $checked)
@@ -511,6 +519,10 @@ class PayrollSheetService
             ->all();
 
         if ($checkedIds === []) {
+            if ($expectedPreviewFingerprint !== null) {
+                $result['failed'][] = ['employee_id' => 0, 'record_id' => 0, 'reason' => __('financial.payroll_treasury.selection_changed')];
+            }
+
             return;
         }
 
@@ -541,8 +553,11 @@ class PayrollSheetService
         }
 
         $recordIds = collect($savedRecords)->only($checkedIds)->pluck('id')->all();
-        $pendingAmounts = static::pendingApprovalAmounts($recordIds, (int) $submitter->id, $attemptKey);
+        $pendingAmounts = $previewOnly
+            ? static::pendingApprovalAmounts($recordIds)
+            : static::pendingApprovalAmounts($recordIds, (int) $submitter->id, $attemptKey);
         $batchItems = [];
+        $deductions = [];
         foreach ($savedRecords as $empId => $record) {
             if (empty($checkedEmployees[$empId])) {
                 continue;
@@ -560,13 +575,7 @@ class PayrollSheetService
                     ->all();
 
                 if ($reservedKeys !== [] && ! $fresh->hasActiveApprovalRequest()) {
-                    try {
-                        PayrollApprovalScopeService::authorizeSubmitterForRecord($submitter, $fresh);
-                        PayrollDeductionSettlementService::confirmBatch($fresh, $reservedKeys, $submitter, true);
-                        $result['executed'][] = ['employee_id' => $empId, 'record_id' => $fresh->id];
-                    } catch (\Throwable $e) {
-                        $result['failed'][] = ['employee_id' => $empId, 'record_id' => $fresh->id, 'reason' => $e->getMessage()];
-                    }
+                    $deductions[] = [$empId, $fresh, $reservedKeys];
                 }
 
                 continue;
@@ -588,34 +597,92 @@ class PayrollSheetService
 
             $batchItems[] = [
                 'payroll_record_id' => $fresh->id,
+                'expected_company_id' => (int) $fresh->company_id,
                 'amount' => $available,
                 'payment_method' => $paymentMethod,
                 'notes' => $fresh->notes,
             ];
         }
 
-        if ($batchItems === []) {
+        if ($result['failed'] !== []) {
+            return;
+        }
+
+        $fingerprint = static::treasurySelectionFingerprint($batchItems, $deductions);
+        if ($expectedPreviewFingerprint !== null && ! hash_equals($expectedPreviewFingerprint, $fingerprint)) {
+            $result['failed'][] = ['employee_id' => 0, 'record_id' => 0, 'reason' => __('financial.payroll_treasury.selection_changed')];
+
+            return;
+        }
+
+        if ($previewOnly) {
+            try {
+                foreach ($deductions as [, $record]) {
+                    PayrollApprovalScopeService::authorizeSubmitterForRecord($submitter, $record);
+                }
+                $result['treasury_preview'] = $batchItems === [] ? [] : FinancialApprovalService::previewPayrollBatch($batchItems, $submitter, $payrollMonth);
+                $result['preview_deduction_count'] = count($deductions);
+                $result['preview_fingerprint'] = $fingerprint;
+            } catch (\Throwable $e) {
+                $result['failed'][] = ['employee_id' => 0, 'record_id' => 0, 'reason' => $e->getMessage()];
+            }
+
             return;
         }
 
         try {
-            $approvalRequest = FinancialApprovalService::submitPayrollBatch(
-                items: $batchItems,
-                submitter: $submitter,
-                payrollMonth: $payrollMonth,
-                attemptKey: $attemptKey,
-            );
-            $result['approval_request'] = $approvalRequest;
-            foreach ($approvalRequest->items as $item) {
-                $result['pending'][] = [
-                    'employee_id' => $item->employee_id,
-                    'record_id' => $item->payroll_record_id,
-                    'approval_request_id' => $approvalRequest->id,
-                ];
+            if ($batchItems !== []) {
+                $approvalRequest = FinancialApprovalService::submitPayrollBatch(
+                    items: $batchItems,
+                    submitter: $submitter,
+                    payrollMonth: $payrollMonth,
+                    attemptKey: $attemptKey,
+                );
+                $result['approval_request'] = $approvalRequest;
+                foreach ($approvalRequest->items as $item) {
+                    $result['pending'][] = [
+                        'employee_id' => $item->employee_id,
+                        'record_id' => $item->payroll_record_id,
+                        'approval_request_id' => $approvalRequest->id,
+                    ];
+                }
             }
         } catch (\Throwable $e) {
             $result['failed'][] = ['employee_id' => 0, 'record_id' => 0, 'reason' => $e->getMessage()];
+
+            return;
         }
+
+        // Non-cash settlements are independent, but must not run when the cash request was rejected.
+        foreach ($deductions as [$empId, $record, $reservedKeys]) {
+            try {
+                PayrollApprovalScopeService::authorizeSubmitterForRecord($submitter, $record);
+                PayrollDeductionSettlementService::confirmBatch($record, $reservedKeys, $submitter, true);
+                $result['executed'][] = ['employee_id' => $empId, 'record_id' => $record->id];
+            } catch (\Throwable $e) {
+                $result['failed'][] = ['employee_id' => $empId, 'record_id' => $record->id, 'reason' => $e->getMessage()];
+            }
+        }
+    }
+
+    private static function treasurySelectionFingerprint(array $batchItems, array $deductions): string
+    {
+        $cash = collect($batchItems)->map(fn ($item) => [
+            'id' => (int) $item['payroll_record_id'],
+            'company_id' => (int) $item['expected_company_id'],
+            'amount' => round((float) $item['amount'], 2),
+            'method' => $item['payment_method'],
+        ])->sortBy('id')->values()->all();
+
+        $nonCash = collect($deductions)->map(function ($entry): array {
+            [, $record, $keys] = $entry;
+            $allocations = collect($record->metadata['linked_collection_deductions'] ?? [])->only($keys)
+                ->map(fn ($allocation) => round((float) $allocation['amount'], 2))->sortKeys()->all();
+
+            return ['id' => (int) $record->id, 'company_id' => (int) $record->company_id, 'allocations' => $allocations];
+        })->sortBy('id')->values()->all();
+
+        return hash('sha256', json_encode([$cash, $nonCash], JSON_THROW_ON_ERROR));
     }
 
     private static function saveSheetRowEntitlement(
