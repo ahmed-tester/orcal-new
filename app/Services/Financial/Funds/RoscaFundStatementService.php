@@ -36,6 +36,22 @@ class RoscaFundStatementService
         'payouts_received',
     ];
 
+    /** @var array<int, string> */
+    public const LEGACY_DEFAULT_MEMBERS_COLUMNS = [
+        'turn_order',
+        'member_name',
+        'phone',
+        'payout_month',
+        'installments_count',
+        'monthly_installment',
+        'total_final_amount',
+        'paid_amount',
+        'remaining_amount',
+        'has_received_payout',
+        'payout_date',
+        'status',
+    ];
+
     /**
      * @return array<int, string>
      */
@@ -437,7 +453,7 @@ class RoscaFundStatementService
                 'payout_amount' => $payoutAmountVal,
                 'payout_amount_display' => $payoutAmountDisplay,
                 'payout_is_unsettled' => $isUnsettledLegacy,
-                'payout_date' => $member->payout_date?->toDateString() ?? '—',
+                'payout_date' => $member->has_received_payout ? ($member->payout_date?->toDateString() ?? '—') : '—',
                 'status' => $statusKey,
                 'status_label' => __('funds.enums.general_status.'.$statusKey),
             ]);

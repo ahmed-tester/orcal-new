@@ -9,6 +9,8 @@ use App\Models\RoscaFundMember;
 use App\Services\CompanyFormService;
 use App\Services\Financial\Funds\RoscaFundCalculator;
 use App\Services\PhoneService;
+use Carbon\Carbon;
+use Closure;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
@@ -45,6 +47,8 @@ class RoscaFundMemberForm
                                     return;
                                 }
                                 $set('installments_count', max(1, (int) $fund->members_count));
+                                $nextTurn = ((int) RoscaFundMember::query()->where('rosca_fund_id', $fund->id)->max('turn_order')) + 1;
+                                $set('turn_order', max(1, $nextTurn));
                                 if ($fund->installment_type === RoscaInstallmentType::FIXED) {
                                     $set('monthly_installment', (float) $fund->monthly_installment);
                                     $set('total_final_amount', RoscaFundCalculator::fromCents(
@@ -117,10 +121,30 @@ class RoscaFundMemberForm
                             ->default(1)
                             ->minValue(1)
                             ->required()
+                            ->rule(function (callable $get, ?RoscaFundMember $record): Closure {
+                                return function (string $attribute, $value, Closure $fail) use ($get, $record): void {
+                                    $fundId = $record?->rosca_fund_id ?? $get('rosca_fund_id');
+                                    if (! $fundId || ! is_numeric($value)) {
+                                        return;
+                                    }
+                                    $turn = max(1, (int) $value);
+                                    if ($record && $turn === (int) $record->turn_order) {
+                                        return;
+                                    }
+                                    $existing = RoscaFundMember::query()
+                                        ->where('rosca_fund_id', $fundId)
+                                        ->where('turn_order', $turn)
+                                        ->when($record, fn ($q) => $q->whereKeyNot($record->id))
+                                        ->first(['id', 'full_name']);
+                                    if ($existing) {
+                                        $fail(__('funds.rosca_fund_members.validation.turn_order_duplicate', [
+                                            'turn' => $turn,
+                                            'member' => $existing->full_name,
+                                        ]));
+                                    }
+                                };
+                            })
                             ->dehydrateStateUsing(fn ($state) => max(1, (int) ($state ?: 1))),
-
-                        DatePicker::make('payout_month')
-                            ->label(__('funds.rosca_fund_members.fields.payout_month')),
 
                         TextInput::make('installments_count')
                             ->label(__('funds.rosca_fund_members.fields.installments_count'))
@@ -171,32 +195,35 @@ class RoscaFundMemberForm
                             ->disabled()
                             ->dehydrated(false),
 
-                        Placeholder::make('payout_status_display')
-                            ->label(__('funds.rosca_fund_members.fields.has_received_payout'))
-                            ->visible(fn (?RoscaFundMember $record): bool => $record !== null)
-                            ->content(fn (?RoscaFundMember $record): string => $record?->has_received_payout
-                                ? __('funds.filters.received')
-                                : __('funds.filters.not_received')),
-
-                        Placeholder::make('payout_amount_display')
-                            ->label(__('funds.rosca_fund_members.fields.payout_amount'))
-                            ->visible(fn (?RoscaFundMember $record): bool => $record !== null && (bool) $record->has_received_payout)
-                            ->content(function (?RoscaFundMember $record): string {
-                                if (! $record || ! $record->has_received_payout) {
-                                    return '—';
-                                }
-
-                                if ($record->payout_amount === null) {
-                                    return __('funds.rosca_statement.labels.unsettled_legacy');
-                                }
-
-                                return number_format((float) $record->payout_amount, 2).' '.__('funds.print.sar');
+                        DatePicker::make('payout_month')
+                            ->label(__('funds.rosca_fund_members.fields.payout_month'))
+                            ->columnSpan(2)
+                            ->rule(function (callable $get, ?RoscaFundMember $record): Closure {
+                                return function (string $attribute, $value, Closure $fail) use ($get, $record): void {
+                                    $fundId = $record?->rosca_fund_id ?? $get('rosca_fund_id');
+                                    if (! $fundId || empty($value)) {
+                                        return;
+                                    }
+                                    $parsed = Carbon::parse($value);
+                                    if ($record && $record->payout_month?->format('Y-m') === $parsed->format('Y-m')) {
+                                        return;
+                                    }
+                                    $existing = RoscaFundMember::query()
+                                        ->where('rosca_fund_id', $fundId)
+                                        ->whereBetween('payout_month', [
+                                            $parsed->copy()->startOfMonth()->toDateString(),
+                                            $parsed->copy()->endOfMonth()->toDateString(),
+                                        ])
+                                        ->when($record, fn ($q) => $q->whereKeyNot($record->id))
+                                        ->first(['id', 'full_name']);
+                                    if ($existing) {
+                                        $fail(__('funds.rosca_fund_members.validation.payout_month_duplicate', [
+                                            'month' => $parsed->format('Y-m'),
+                                            'member' => $existing->full_name,
+                                        ]));
+                                    }
+                                };
                             }),
-
-                        Placeholder::make('payout_date_display')
-                            ->label(__('funds.rosca_fund_members.fields.payout_date'))
-                            ->visible(fn (?RoscaFundMember $record): bool => $record !== null && (bool) $record->has_received_payout)
-                            ->content(fn (?RoscaFundMember $record): string => $record?->payout_date?->toDateString() ?? '—'),
 
                         Select::make('status')
                             ->label(__('funds.rosca_fund_members.fields.status'))
@@ -214,6 +241,14 @@ class RoscaFundMemberForm
                             })
                             ->default('active')
                             ->required(),
+
+                        Placeholder::make('payout_status_summary')
+                            ->hiddenLabel()
+                            ->columnSpanFull()
+                            ->visible(fn (?RoscaFundMember $record): bool => $record !== null)
+                            ->content(fn (?RoscaFundMember $record) => view('filament.rosca.member-payout-status', [
+                                'record' => $record,
+                            ])),
                     ]),
             ]);
     }
