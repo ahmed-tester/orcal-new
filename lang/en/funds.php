@@ -246,6 +246,8 @@ return [
             'obligations_change' => 'Total Obligations',
             'collected_and_disbursed' => 'Collected / Confirmed Disbursed',
             'conflicts_heading' => 'Conflicts preventing application:',
+            'warnings_heading' => 'Historical Data Notice (does not block converting to Variable — review installments count afterward):',
+            'historical_paid_exceeds_obligation' => 'Member (:member) has current obligation :obligation SAR while actual collected payments total :paid SAR.',
             'old_monthly' => 'Current Monthly',
             'new_monthly' => 'New Monthly',
             'old_total' => 'Current Obligation',

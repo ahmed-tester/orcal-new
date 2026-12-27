@@ -159,6 +159,7 @@ class RoscaFundCalculator
 
         $rows = [];
         $conflicts = [];
+        $warnings = [];
         $totals = ['old_monthly' => 0, 'new_monthly' => 0, 'old_obligations' => 0, 'new_obligations' => 0, 'affected' => 0];
 
         if ($snapshot['cross_fund_payment_mismatch_count'] > 0) {
@@ -182,6 +183,9 @@ class RoscaFundCalculator
             if ($row['has_conflict'] && $row['conflict_reason'] !== null) {
                 $conflicts[] = $row['conflict_reason'];
             }
+            if ($row['has_warning'] && $row['warning_reason'] !== null) {
+                $warnings[] = $row['warning_reason'];
+            }
         }
 
         if ($targetType === RoscaInstallmentType::FIXED && $targetMonthlyCents <= 0) {
@@ -197,6 +201,8 @@ class RoscaFundCalculator
             'rows' => $rows,
             'conflicts' => $conflicts,
             'has_conflicts' => $conflicts !== [],
+            'warnings' => $warnings,
+            'has_warnings' => $warnings !== [],
             'summary' => [
                 'old_monthly_sum' => self::fromCents($totals['old_monthly']),
                 'new_monthly_sum' => self::fromCents($totals['new_monthly']),
@@ -377,7 +383,9 @@ class RoscaFundCalculator
         $installmentsCount = max(1, (int) $member->installments_count);
         $oldTotalCents = self::toCents($member->total_final_amount);
         $newTotalCents = self::obligationCents($installmentsCount, $newMonthlyCents);
-        $hasConflict = $newTotalCents < $actualPaidCents;
+        $belowPaid = $newTotalCents < $actualPaidCents;
+        $hasConflict = $targetType === RoscaInstallmentType::FIXED && $belowPaid;
+        $hasWarning = $targetType === RoscaInstallmentType::VARIABLE && $belowPaid;
 
         return [
             'id' => $member->id,
@@ -394,6 +402,14 @@ class RoscaFundCalculator
             'has_conflict' => $hasConflict,
             'conflict_reason' => $hasConflict
                 ? __('funds.rosca_funds.validation.member_obligation_below_paid', [
+                    'member' => $member->full_name,
+                    'obligation' => number_format(self::fromCents($newTotalCents), 2),
+                    'paid' => number_format(self::fromCents($actualPaidCents), 2),
+                ])
+                : null,
+            'has_warning' => $hasWarning,
+            'warning_reason' => $hasWarning
+                ? __('funds.rosca_funds.preview.historical_paid_exceeds_obligation', [
                     'member' => $member->full_name,
                     'obligation' => number_format(self::fromCents($newTotalCents), 2),
                     'paid' => number_format(self::fromCents($actualPaidCents), 2),
