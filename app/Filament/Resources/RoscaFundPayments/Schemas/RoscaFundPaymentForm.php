@@ -62,6 +62,7 @@ class RoscaFundPaymentForm
                                         $set('scheduled_amount', $member->monthly_installment);
                                         $set('paid_amount', $member->monthly_installment);
                                         $set('payment_status', FundPaymentStatus::PAID->value);
+                                        $set('payment_date', now()->toDateString());
                                     }
                                 }
                             }),
@@ -85,6 +86,8 @@ class RoscaFundPaymentForm
                             ->prefix('SAR')
                             ->default(0)
                             ->required()
+                            ->disabled()
+                            ->dehydrated()
                             ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0)),
 
                         TextInput::make('paid_amount')
@@ -115,7 +118,8 @@ class RoscaFundPaymentForm
                             ->required(),
 
                         DatePicker::make('payment_date')
-                            ->label(__('funds.rosca_fund_payments.fields.payment_date')),
+                            ->label(__('funds.rosca_fund_payments.fields.payment_date'))
+                            ->default(now()),
 
                         Toggle::make('is_bond_closed')
                             ->label(__('funds.rosca_fund_payments.fields.is_bond_closed'))

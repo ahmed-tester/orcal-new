@@ -7,6 +7,7 @@ use App\Models\RoscaFund;
 use App\Models\RoscaFundMember;
 use App\Models\RoscaFundPayment;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -259,6 +260,9 @@ class RoscaFundService
                 throw ValidationException::withMessages(['monthly_installment' => __('funds.rosca_fund_members.validation.monthly_installment_positive')]);
             }
 
+            $turnOrder = max(1, (int) ($data['turn_order'] ?? 1));
+            self::assertUniqueTurnAndPayoutMonth($lockedFund->id, $turnOrder, $data['payout_month'] ?? null);
+
             $clean = $data;
             unset($clean['payout_amount'], $clean['total_final_amount'], $clean['remaining_amount']);
             $clean['rosca_fund_id'] = $lockedFund->id;
@@ -297,6 +301,20 @@ class RoscaFundService
             }
 
             self::assertObligationCoversActualPaid($lockedMember, $installmentsCount, $monthlyCents);
+
+            $turnOrder = array_key_exists('turn_order', $data) ? max(1, (int) $data['turn_order']) : (int) $lockedMember->turn_order;
+            $payoutMonth = array_key_exists('payout_month', $data) ? $data['payout_month'] : $lockedMember->payout_month?->toDateString();
+            $turnChanged = $turnOrder !== (int) $lockedMember->turn_order;
+            $monthChanged = ($payoutMonth ? Carbon::parse($payoutMonth)->format('Y-m') : null) !== $lockedMember->payout_month?->format('Y-m');
+
+            if ($turnChanged || $monthChanged) {
+                self::assertUniqueTurnAndPayoutMonth(
+                    $lockedFund->id,
+                    $turnChanged ? $turnOrder : null,
+                    $monthChanged ? $payoutMonth : null,
+                    $lockedMember->id,
+                );
+            }
 
             $clean = $data;
             unset($clean['rosca_fund_id'], $clean['paid_amount'], $clean['total_final_amount'], $clean['remaining_amount'], $clean['has_received_payout'], $clean['payout_date'], $clean['payout_amount']);
@@ -338,7 +356,7 @@ class RoscaFundService
                 }
 
                 $clean = $data;
-                unset($clean['rosca_fund_id'], $clean['rosca_fund_member_id']);
+                unset($clean['rosca_fund_id'], $clean['rosca_fund_member_id'], $clean['scheduled_amount']);
 
                 self::withInternalWrite(function () use ($lockedPayment, $clean): void {
                     $lockedPayment->fill($clean);
@@ -572,6 +590,53 @@ class RoscaFundService
         $fund->monthly_installment = 0.00;
         $fund->total_pool_amount = RoscaFundCalculator::fromCents($monthlySumCents);
         $fund->saveQuietly();
+    }
+
+    public static function assertUniqueTurnAndPayoutMonth(
+        int $fundId,
+        ?int $turnOrder,
+        mixed $payoutMonth,
+        ?int $ignoreMemberId = null,
+    ): void {
+        if ($turnOrder !== null) {
+            $duplicateTurn = RoscaFundMember::query()
+                ->where('rosca_fund_id', $fundId)
+                ->where('turn_order', $turnOrder)
+                ->when($ignoreMemberId, fn ($q) => $q->whereKeyNot($ignoreMemberId))
+                ->lockForUpdate()
+                ->first(['id', 'full_name']);
+
+            if ($duplicateTurn) {
+                throw ValidationException::withMessages([
+                    'turn_order' => __('funds.rosca_fund_members.validation.turn_order_duplicate', [
+                        'turn' => $turnOrder,
+                        'member' => $duplicateTurn->full_name,
+                    ]),
+                ]);
+            }
+        }
+
+        if (! empty($payoutMonth)) {
+            $parsed = Carbon::parse($payoutMonth);
+            $monthStart = $parsed->copy()->startOfMonth()->toDateString();
+            $monthEnd = $parsed->copy()->endOfMonth()->toDateString();
+
+            $duplicateMonth = RoscaFundMember::query()
+                ->where('rosca_fund_id', $fundId)
+                ->whereBetween('payout_month', [$monthStart, $monthEnd])
+                ->when($ignoreMemberId, fn ($q) => $q->whereKeyNot($ignoreMemberId))
+                ->lockForUpdate()
+                ->first(['id', 'full_name']);
+
+            if ($duplicateMonth) {
+                throw ValidationException::withMessages([
+                    'payout_month' => __('funds.rosca_fund_members.validation.payout_month_duplicate', [
+                        'month' => $parsed->format('Y-m'),
+                        'member' => $duplicateMonth->full_name,
+                    ]),
+                ]);
+            }
+        }
     }
 
     private static function assertFingerprintPresent(string $expected, string $field): void

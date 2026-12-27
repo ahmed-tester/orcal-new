@@ -338,6 +338,8 @@ return [
             'insufficient_fund_balance' => 'الرصيد الكلي المتاح بالصندوق (:available ر.س) لا يكفي لصرف مبلغ الدور المستحق (:required ر.س).',
             'cannot_delete_with_payout' => 'لا يمكن حذف العضو (:member) لأنه مسجل كمستلم للجمعية.',
             'cannot_delete_with_payments' => 'لا يمكن حذف العضو (:member) لوجود سندات تحصيل مسجلة له.',
+            'turn_order_duplicate' => 'ترتيب دور الاستلام رقم (:turn) محجوز بالفعل للعضو (:member) في هذه الجمعية.',
+            'payout_month_duplicate' => 'شهر الاستلام المقرر (:month) محجوز بالفعل للعضو (:member) في هذه الجمعية.',
         ],
     ],
     'rosca_fund_payments' => [

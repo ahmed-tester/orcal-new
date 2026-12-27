@@ -347,6 +347,8 @@ return [
             'insufficient_fund_balance' => 'Available fund balance (:available SAR) is insufficient for the required payout (:required SAR).',
             'cannot_delete_with_payout' => 'Cannot delete member (:member) because they have a recorded payout.',
             'cannot_delete_with_payments' => 'Cannot delete member (:member) because they have recorded payment vouchers.',
+            'turn_order_duplicate' => 'Payout turn #:turn is already assigned to (:member) in this ROSCA fund.',
+            'payout_month_duplicate' => 'Scheduled payout month (:month) is already assigned to (:member) in this ROSCA fund.',
         ],
     ],
 

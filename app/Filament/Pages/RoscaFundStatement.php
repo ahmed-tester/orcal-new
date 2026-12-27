@@ -79,6 +79,10 @@ class RoscaFundStatement extends Page
             $this->summary_cards = RoscaFundStatementService::defaultSummaryCards();
         }
 
+        if (in_array($this->preset, ['all', 'turns'], true) && $this->hasLegacyDefaultMembersColumns()) {
+            $this->members_columns = array_keys(RoscaFundStatementService::membersColumns());
+        }
+
         $requestedFund = request()->query('fund_id');
         if (is_numeric($requestedFund) && RoscaFund::whereKey((int) $requestedFund)->exists()) {
             $this->fund_id = (int) $requestedFund;
@@ -278,6 +282,16 @@ class RoscaFundStatement extends Page
     {
         $current = array_values(array_unique($this->summary_cards));
         $legacy = RoscaFundStatementService::LEGACY_DEFAULT_SUMMARY_CARDS;
+        sort($current);
+        sort($legacy);
+
+        return $current === $legacy;
+    }
+
+    private function hasLegacyDefaultMembersColumns(): bool
+    {
+        $current = array_values(array_unique($this->members_columns));
+        $legacy = RoscaFundStatementService::LEGACY_DEFAULT_MEMBERS_COLUMNS;
         sort($current);
         sort($legacy);
 
