@@ -91,13 +91,17 @@
     $filterType = $filters['filter_type'];
 
     $cardColors = [
+        'installment_type' => 'indigo',
         'total_pool_amount' => 'navy',
+        'total_obligations' => 'indigo',
         'installments_count' => 'indigo',
         'monthly_installment' => 'blue',
         'members_count' => 'indigo',
         'start_date' => 'slate',
         'end_date' => 'slate',
         'total_collected' => 'emerald',
+        'total_disbursed' => 'navy',
+        'available_balance' => ($summary['available_balance'] ?? 0) < 0 ? 'amber' : 'teal',
         'total_remaining' => 'amber',
         'period_collected' => 'teal',
         'payouts_received' => 'navy',
@@ -147,7 +151,11 @@
 
 <div class="info-box">
     <strong>{{ __('funds.rosca_statement.sections.payout_notice_title') }}:</strong>
-    {{ __('funds.rosca_statement.sections.payout_notice_body') }}
+    @if (! ($summary['is_balance_reliable'] ?? true))
+        {{ __('funds.rosca_statement.sections.payout_notice_unsettled', ['count' => $summary['unsettled_legacy_payouts_count'] ?? 0]) }}
+    @else
+        {{ __('funds.rosca_statement.sections.payout_notice_settled') }}
+    @endif
 </div>
 
 @if (! empty($data['diagnostics']))

@@ -2,6 +2,7 @@
 
 namespace App\Services\Reports\Types;
 
+use App\Enums\RoscaInstallmentType;
 use App\Models\RoscaFund;
 
 class RoscaFundsReport extends AbstractReport
@@ -51,7 +52,7 @@ class RoscaFundsReport extends AbstractReport
             ],
             [
                 'title' => __('reports.stats.total_rosca_pool'),
-                'value' => number_format($totalPool, 2) . __('reports.values.currency'),
+                'value' => number_format($totalPool, 2).__('reports.values.currency'),
                 'subtitle' => __('reports.stats.total_rosca_pool_sub'),
                 'icon' => 'heroicon-o-currency-dollar',
                 'color' => 'green',
@@ -103,6 +104,7 @@ class RoscaFundsReport extends AbstractReport
             ['key' => 'fund_number', 'label' => __('reports.columns.fund_number')],
             ['key' => 'fund_name', 'label' => __('reports.columns.fund_name')],
             ['key' => 'company', 'label' => __('reports.columns.company_name')],
+            ['key' => 'installment_type', 'label' => __('funds.rosca_funds.fields.installment_type')],
             ['key' => 'monthly_installment', 'label' => __('reports.columns.monthly_installment')],
             ['key' => 'members_count', 'label' => __('reports.columns.members_count')],
             ['key' => 'total_pool_amount', 'label' => __('reports.columns.total_pool_amount')],
@@ -114,17 +116,26 @@ class RoscaFundsReport extends AbstractReport
 
     public function formatRow($item, bool $isCsv = false): array
     {
-        $datePrefix = $isCsv ? "\t" : "";
+        $datePrefix = $isCsv ? "\t" : '';
+        $typeLabel = match ($item->installment_type) {
+            RoscaInstallmentType::FIXED => __('funds.enums.installment_type.fixed'),
+            RoscaInstallmentType::VARIABLE => __('funds.enums.installment_type.variable'),
+            default => __('funds.enums.installment_type.untyped'),
+        };
+        $monthlyDisplay = $item->isVariable()
+            ? __('funds.enums.installment_type.variable')
+            : number_format((float) $item->monthly_installment, 2).($isCsv ? '' : __('reports.values.currency'));
 
         return [
             'fund_number' => $item->fund_number ?? '—',
             'fund_name' => $item->fund_name ?? '—',
             'company' => $item->company?->trade_name ?? '—',
-            'monthly_installment' => number_format((float)$item->monthly_installment, 2) . ($isCsv ? "" : __('reports.values.currency')),
-            'members_count' => (string)($item->members_count ?? 0),
-            'total_pool_amount' => number_format((float)$item->total_pool_amount, 2) . ($isCsv ? "" : __('reports.values.currency')),
-            'start_date' => $item->start_date ? ($datePrefix . $item->start_date->format('Y-m-d')) : '—',
-            'end_date' => $item->end_date ? ($datePrefix . $item->end_date->format('Y-m-d')) : '—',
+            'installment_type' => $typeLabel,
+            'monthly_installment' => $monthlyDisplay,
+            'members_count' => (string) ($item->members_count ?? 0),
+            'total_pool_amount' => number_format((float) $item->total_pool_amount, 2).($isCsv ? '' : __('reports.values.currency')),
+            'start_date' => $item->start_date ? ($datePrefix.$item->start_date->format('Y-m-d')) : '—',
+            'end_date' => $item->end_date ? ($datePrefix.$item->end_date->format('Y-m-d')) : '—',
             'status' => $this->translateStatus($item->status),
         ];
     }

@@ -3,6 +3,7 @@
 namespace App\Services\Financial\Funds;
 
 use App\Enums\FundPaymentStatus;
+use App\Enums\RoscaInstallmentType;
 use App\Models\RoscaFund;
 use App\Models\RoscaFundMember;
 use App\Models\RoscaFundPayment;
@@ -20,6 +21,28 @@ class RoscaFundStatementService
     public const MAX_EXPORT_ROWS = 2000;
 
     public const PERMISSION_VIEW_STATEMENT = 'view_rosca_fund_statement';
+
+    /** @var array<int, string> */
+    public const LEGACY_DEFAULT_SUMMARY_CARDS = [
+        'total_pool_amount',
+        'installments_count',
+        'monthly_installment',
+        'members_count',
+        'start_date',
+        'end_date',
+        'total_collected',
+        'total_remaining',
+        'period_collected',
+        'payouts_received',
+    ];
+
+    /**
+     * @return array<int, string>
+     */
+    public static function defaultSummaryCards(): array
+    {
+        return array_keys(self::summaryCards());
+    }
 
     public static function canAccessStatement(?User $user): bool
     {
@@ -85,21 +108,21 @@ class RoscaFundStatementService
             'all' => [
                 'label' => __('funds.rosca_statement.presets.all'),
                 'filter_type' => 'all',
-                'cards' => array_keys(self::summaryCards()),
+                'cards' => self::defaultSummaryCards(),
                 'members' => array_keys(self::membersColumns()),
                 'payments' => array_keys(self::paymentsColumns()),
             ],
             'turns' => [
                 'label' => __('funds.rosca_statement.presets.turns'),
                 'filter_type' => 'members',
-                'cards' => ['total_pool_amount', 'installments_count', 'monthly_installment', 'members_count', 'start_date', 'end_date', 'payouts_received'],
+                'cards' => ['installment_type', 'total_pool_amount', 'total_obligations', 'installments_count', 'monthly_installment', 'members_count', 'payouts_received', 'total_disbursed', 'available_balance'],
                 'members' => array_keys(self::membersColumns()),
                 'payments' => [],
             ],
             'payments' => [
                 'label' => __('funds.rosca_statement.presets.payments'),
                 'filter_type' => 'payments',
-                'cards' => ['total_pool_amount', 'monthly_installment', 'total_collected', 'total_remaining', 'period_collected'],
+                'cards' => ['installment_type', 'total_pool_amount', 'total_obligations', 'monthly_installment', 'total_collected', 'total_disbursed', 'available_balance', 'total_remaining', 'period_collected'],
                 'members' => [],
                 'payments' => array_keys(self::paymentsColumns()),
             ],
@@ -109,13 +132,17 @@ class RoscaFundStatementService
     public static function summaryCards(): array
     {
         return [
+            'installment_type' => ['label' => __('funds.rosca_statement.cards.installment_type'), 'format' => 'text'],
             'total_pool_amount' => ['label' => __('funds.rosca_statement.cards.total_pool_amount'), 'format' => 'money'],
+            'total_obligations' => ['label' => __('funds.rosca_statement.cards.total_obligations'), 'format' => 'money'],
             'installments_count' => ['label' => __('funds.rosca_statement.cards.installments_count'), 'format' => 'int'],
             'monthly_installment' => ['label' => __('funds.rosca_statement.cards.monthly_installment'), 'format' => 'text'],
             'members_count' => ['label' => __('funds.rosca_statement.cards.members_count'), 'format' => 'text'],
             'start_date' => ['label' => __('funds.rosca_statement.cards.start_date'), 'format' => 'text'],
             'end_date' => ['label' => __('funds.rosca_statement.cards.end_date'), 'format' => 'text'],
             'total_collected' => ['label' => __('funds.rosca_statement.cards.total_collected'), 'format' => 'money'],
+            'total_disbursed' => ['label' => __('funds.rosca_statement.cards.total_disbursed'), 'format' => 'money'],
+            'available_balance' => ['label' => __('funds.rosca_statement.cards.available_balance'), 'format' => 'money'],
             'total_remaining' => ['label' => __('funds.rosca_statement.cards.total_remaining'), 'format' => 'money'],
             'period_collected' => ['label' => __('funds.rosca_statement.cards.period_collected'), 'format' => 'money'],
             'payouts_received' => ['label' => __('funds.rosca_statement.cards.payouts_received'), 'format' => 'text'],
@@ -135,6 +162,7 @@ class RoscaFundStatementService
             'paid_amount' => ['label' => __('funds.rosca_statement.cols.paid_amount'), 'sortable' => true],
             'remaining_amount' => ['label' => __('funds.rosca_statement.cols.remaining_amount'), 'sortable' => true],
             'has_received_payout' => ['label' => __('funds.rosca_statement.cols.has_received_payout'), 'sortable' => true],
+            'payout_amount' => ['label' => __('funds.rosca_statement.cols.payout_amount'), 'sortable' => true],
             'payout_date' => ['label' => __('funds.rosca_statement.cols.payout_date'), 'sortable' => true],
             'status' => ['label' => __('funds.rosca_statement.cols.status'), 'sortable' => false],
         ];
@@ -229,6 +257,7 @@ class RoscaFundStatementService
 
         $memberStats = self::buildMemberRows($allMembers, $parsed['selected_member_id'], $parsed['payout_status']);
         $periodCollectedCents = LoanFundStatementService::toCents(self::paymentsQuery($fund->id, $parsed)->sum('paid_amount'));
+        $fundSnapshot = RoscaFundCalculator::fundSnapshot($fund->id);
 
         $paymentsResult = $sections['payments']
             ? self::fetchPaymentRowsSql($fund->id, $parsed, $sorts['payments'] ?? 'period_month:desc', $pagination['payments'] ?? null)
@@ -238,8 +267,8 @@ class RoscaFundStatementService
             ? self::sortCollection($memberStats['rows'], $sorts['members'] ?? 'turn_order:asc', 'id')
             : collect();
 
-        $diagnostics = self::buildDiagnostics($fund, $allMembers, $memberStats['member_paid_mismatch_count']);
-        $summary = self::buildSummary($fund, $allMembers, $memberStats, $parsed['selected_member'], $periodCollectedCents);
+        $diagnostics = self::buildDiagnostics($fund, $allMembers, $memberStats, $fundSnapshot);
+        $summary = self::buildSummary($fund, $allMembers, $memberStats, $fundSnapshot, $parsed['selected_member'], $periodCollectedCents);
 
         return [
             'fund' => $fund,
@@ -337,13 +366,20 @@ class RoscaFundStatementService
     private static function buildMemberRows(Collection $allMembers, ?int $selectedMemberId, ?string $payoutStatusFilter): array
     {
         $memberPaidMismatchCount = 0;
+        $paidExceedsObligationCount = 0;
         $totalMonthlyAllMembersCents = 0;
+        $totalObligationsAllCents = 0;
 
         foreach ($allMembers as $m) {
             $totalMonthlyAllMembersCents += LoanFundStatementService::toCents($m->monthly_installment);
+            $obligationCents = LoanFundStatementService::toCents($m->total_final_amount);
+            $totalObligationsAllCents += $obligationCents;
             $actualPaidCents = LoanFundStatementService::toCents($m->actual_paid_sum ?? 0);
             if (abs(LoanFundStatementService::toCents($m->paid_amount) - $actualPaidCents) > 1) {
                 $memberPaidMismatchCount++;
+            }
+            if ($actualPaidCents > $obligationCents) {
+                $paidExceedsObligationCount++;
             }
         }
 
@@ -364,6 +400,7 @@ class RoscaFundStatementService
         $rows = collect();
         $totalActualPaidCents = 0;
         $totalRemainingCents = 0;
+        $totalScopedObligationsCents = 0;
 
         foreach ($scopedMembers as $member) {
             $actualPaidCents = LoanFundStatementService::toCents($member->actual_paid_sum ?? 0);
@@ -371,6 +408,16 @@ class RoscaFundStatementService
             $remainingCents = max(0, $totalObligationCents - $actualPaidCents);
             $totalActualPaidCents += $actualPaidCents;
             $totalRemainingCents += $remainingCents;
+            $totalScopedObligationsCents += $totalObligationCents;
+
+            $hasConfirmedPayout = (bool) $member->has_received_payout && $member->payout_amount !== null;
+            $isUnsettledLegacy = (bool) $member->has_received_payout && $member->payout_amount === null;
+            $payoutAmountVal = $hasConfirmedPayout ? LoanFundStatementService::fromCents(LoanFundStatementService::toCents($member->payout_amount)) : null;
+            $payoutAmountDisplay = match (true) {
+                $hasConfirmedPayout => number_format((float) $payoutAmountVal, 2),
+                $isUnsettledLegacy => __('funds.rosca_statement.labels.unsettled_legacy'),
+                default => '—',
+            };
 
             $statusKey = (string) ($member->status ?? 'active');
             $rows->push([
@@ -387,6 +434,9 @@ class RoscaFundStatementService
                 'remaining_amount' => LoanFundStatementService::fromCents($remainingCents),
                 'has_received_payout' => (bool) $member->has_received_payout,
                 'has_received_payout_label' => $member->has_received_payout ? __('funds.filters.received') : __('funds.filters.not_received'),
+                'payout_amount' => $payoutAmountVal,
+                'payout_amount_display' => $payoutAmountDisplay,
+                'payout_is_unsettled' => $isUnsettledLegacy,
                 'payout_date' => $member->payout_date?->toDateString() ?? '—',
                 'status' => $statusKey,
                 'status_label' => __('funds.enums.general_status.'.$statusKey),
@@ -397,7 +447,10 @@ class RoscaFundStatementService
             'rows' => $rows,
             'scoped_members' => $scopedMembers,
             'member_paid_mismatch_count' => $memberPaidMismatchCount,
+            'paid_exceeds_obligation_count' => $paidExceedsObligationCount,
             'total_monthly_all_cents' => $totalMonthlyAllMembersCents,
+            'total_obligations_all_cents' => $totalObligationsAllCents,
+            'total_scoped_obligations_cents' => $totalScopedObligationsCents,
             'total_actual_paid_cents' => $totalActualPaidCents,
             'total_remaining_cents' => $totalRemainingCents,
         ];
@@ -460,7 +513,7 @@ class RoscaFundStatementService
         return ['rows' => $rows, 'total' => $total];
     }
 
-    private static function buildDiagnostics(RoscaFund $fund, Collection $allMembers, int $memberPaidMismatchCount): array
+    private static function buildDiagnostics(RoscaFund $fund, Collection $allMembers, array $memberStats, array $fundSnapshot): array
     {
         $duplicateTurns = $allMembers->pluck('turn_order')->filter(fn ($t) => $t !== null && (int) $t > 0)->countBy()->filter(fn ($cnt) => $cnt > 1)->isNotEmpty();
         $missingPaymentDatesCount = RoscaFundPayment::query()
@@ -470,14 +523,35 @@ class RoscaFundStatementService
             ->count();
 
         $diagnostics = [];
+        if ($fund->isLegacyUntyped()) {
+            $diagnostics[] = __('funds.rosca_statement.diagnostics.untyped_legacy_fund');
+        }
+        if ($fundSnapshot['unsettled_legacy_payouts_count'] > 0) {
+            $diagnostics[] = __('funds.rosca_statement.diagnostics.unsettled_legacy_payouts', [
+                'count' => $fundSnapshot['unsettled_legacy_payouts_count'],
+            ]);
+        }
+        if ($fundSnapshot['cross_fund_payment_mismatch_count'] > 0) {
+            $diagnostics[] = __('funds.rosca_funds.validation.cross_fund_payment_mismatch', [
+                'count' => $fundSnapshot['cross_fund_payment_mismatch_count'],
+            ]);
+        }
+        if ($fundSnapshot['is_balance_reliable'] && $fundSnapshot['available_balance_cents'] < 0) {
+            $diagnostics[] = __('funds.rosca_statement.diagnostics.fund_balance_deficit', [
+                'amount' => number_format(LoanFundStatementService::fromCents($fundSnapshot['available_balance_cents']), 2),
+            ]);
+        }
         if ($duplicateTurns) {
             $diagnostics[] = __('funds.rosca_statement.diagnostics.duplicate_turn_order');
         }
         if ($missingPaymentDatesCount > 0) {
             $diagnostics[] = __('funds.rosca_statement.diagnostics.missing_payment_dates', ['count' => $missingPaymentDatesCount]);
         }
-        if ($memberPaidMismatchCount > 0) {
-            $diagnostics[] = __('funds.rosca_statement.diagnostics.member_paid_mismatch', ['count' => $memberPaidMismatchCount]);
+        if ($memberStats['member_paid_mismatch_count'] > 0) {
+            $diagnostics[] = __('funds.rosca_statement.diagnostics.member_paid_mismatch', ['count' => $memberStats['member_paid_mismatch_count']]);
+        }
+        if ($memberStats['paid_exceeds_obligation_count'] > 0) {
+            $diagnostics[] = __('funds.rosca_statement.diagnostics.paid_exceeds_obligation', ['count' => $memberStats['paid_exceeds_obligation_count']]);
         }
         if ((int) $fund->members_count > 0 && $allMembers->count() !== (int) $fund->members_count) {
             $diagnostics[] = __('funds.rosca_statement.diagnostics.planned_vs_actual_members', [
@@ -493,27 +567,50 @@ class RoscaFundStatementService
         RoscaFund $fund,
         Collection $allMembers,
         array $memberStats,
+        array $fundSnapshot,
         ?RoscaFundMember $selectedMember,
         int $periodCollectedCents,
     ): array {
         $receivedCount = $memberStats['scoped_members']->where('has_received_payout', true)->count();
         $pendingCount = $memberStats['scoped_members']->count() - $receivedCount;
-        $monthlyDisplay = $selectedMember
-            ? number_format((float) $selectedMember->monthly_installment, 2).' '.__('funds.print.sar')
-            : number_format(LoanFundStatementService::fromCents($memberStats['total_monthly_all_cents']), 2).' / '.number_format((float) $fund->monthly_installment, 2).' '.__('funds.print.sar');
+
+        $installmentTypeLabel = match ($fund->installment_type) {
+            RoscaInstallmentType::FIXED => __('funds.enums.installment_type.fixed'),
+            RoscaInstallmentType::VARIABLE => __('funds.enums.installment_type.variable'),
+            default => __('funds.enums.installment_type.untyped'),
+        };
+
+        $monthlyDisplay = match (true) {
+            $selectedMember !== null => number_format((float) $selectedMember->monthly_installment, 2).' '.__('funds.print.sar'),
+            $fund->isVariable() => number_format(LoanFundStatementService::fromCents($memberStats['total_monthly_all_cents']), 2).' '.__('funds.print.sar').' ('.__('funds.enums.installment_type.variable').')',
+            default => number_format(LoanFundStatementService::fromCents($memberStats['total_monthly_all_cents']), 2).' / '.number_format((float) $fund->monthly_installment, 2).' '.__('funds.print.sar'),
+        };
+
+        $poolAmount = $fund->isVariable()
+            ? LoanFundStatementService::fromCents($memberStats['total_monthly_all_cents'])
+            : LoanFundStatementService::fromCents(LoanFundStatementService::toCents($fund->total_pool_amount));
 
         return [
-            'total_pool_amount' => LoanFundStatementService::fromCents(LoanFundStatementService::toCents($fund->total_pool_amount)),
+            'installment_type' => $installmentTypeLabel,
+            'installment_type_key' => $fund->installment_type?->value,
+            'total_pool_amount' => $poolAmount,
+            'total_obligations' => LoanFundStatementService::fromCents($memberStats['total_obligations_all_cents']),
             'installments_count' => $selectedMember ? (int) $selectedMember->installments_count : (int) $fund->members_count,
             'monthly_installment' => $monthlyDisplay,
             'monthly_installment_all' => LoanFundStatementService::fromCents($memberStats['total_monthly_all_cents']),
-            'monthly_installment_default' => LoanFundStatementService::fromCents(LoanFundStatementService::toCents($fund->monthly_installment)),
+            'monthly_installment_default' => $fund->isVariable() ? null : LoanFundStatementService::fromCents(LoanFundStatementService::toCents($fund->monthly_installment)),
             'members_count' => $allMembers->count().' / '.(int) $fund->members_count,
             'actual_members_count' => $allMembers->count(),
             'planned_members_count' => (int) $fund->members_count,
             'start_date' => $fund->start_date?->toDateString() ?? '—',
             'end_date' => $fund->end_date?->toDateString() ?? '—',
             'total_collected' => LoanFundStatementService::fromCents($memberStats['total_actual_paid_cents']),
+            'fund_total_collected' => LoanFundStatementService::fromCents($fundSnapshot['total_collected_cents']),
+            'total_disbursed' => LoanFundStatementService::fromCents($fundSnapshot['total_disbursed_cents']),
+            'available_balance' => LoanFundStatementService::fromCents($fundSnapshot['available_balance_cents']),
+            'is_balance_reliable' => $fundSnapshot['is_balance_reliable'],
+            'unsettled_legacy_payouts_count' => $fundSnapshot['unsettled_legacy_payouts_count'],
+            'cross_fund_payment_mismatch_count' => $fundSnapshot['cross_fund_payment_mismatch_count'],
             'total_remaining' => LoanFundStatementService::fromCents($memberStats['total_remaining_cents']),
             'period_collected' => LoanFundStatementService::fromCents($periodCollectedCents),
             'payouts_received' => $receivedCount.' / '.$pendingCount,

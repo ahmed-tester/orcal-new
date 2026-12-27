@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
-
-use App\Traits\HasHijriDates;
 use App\Enums\FundPaymentStatus;
+use App\Services\Financial\Funds\RoscaFundCalculator;
+use App\Services\Financial\Funds\RoscaFundService;
+use App\Traits\HasHijriDates;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Validation\ValidationException;
 
 class RoscaFundPayment extends Model
 {
@@ -20,7 +22,6 @@ class RoscaFundPayment extends Model
             'payment_date',
         ];
     }
-
 
     protected $fillable = [
         'rosca_fund_id',
@@ -58,6 +59,15 @@ class RoscaFundPayment extends Model
                 $payment->rosca_fund_id = $payment->member?->rosca_fund_id;
             }
 
+            if ($payment->rosca_fund_member_id && $payment->rosca_fund_id) {
+                $member = $payment->member;
+                if ($member && (int) $member->rosca_fund_id !== (int) $payment->rosca_fund_id) {
+                    throw ValidationException::withMessages([
+                        'rosca_fund_member_id' => __('funds.rosca_fund_payments.validation.member_fund_mismatch'),
+                    ]);
+                }
+            }
+
             if (empty($payment->received_by)) {
                 $payment->received_by = auth()->id();
             }
@@ -67,28 +77,60 @@ class RoscaFundPayment extends Model
             }
         });
 
+        static::updating(function (RoscaFundPayment $payment) {
+            if (RoscaFundService::isInternalWrite()) {
+                return;
+            }
+
+            if ($payment->isDirty('rosca_fund_id') || $payment->isDirty('rosca_fund_member_id')) {
+                throw ValidationException::withMessages([
+                    'rosca_fund_member_id' => __('funds.rosca_fund_payments.validation.fund_and_member_immutable'),
+                ]);
+            }
+
+            $oldPaidCents = RoscaFundCalculator::toCents($payment->getOriginal('paid_amount'));
+            $newPaidCents = RoscaFundCalculator::toCents($payment->paid_amount);
+            if ($newPaidCents < $oldPaidCents) {
+                throw ValidationException::withMessages([
+                    'paid_amount' => __('funds.rosca_fund_payments.validation.balance_mutation_requires_service'),
+                ]);
+            }
+        });
+
         static::saving(function (RoscaFundPayment $payment) {
-            $payment->scheduled_amount = (float)($payment->scheduled_amount ?? 0);
-            $payment->paid_amount = (float)($payment->paid_amount ?? 0);
-            $payment->installment_order = max(1, (int)($payment->installment_order ?: 1));
+            $payment->scheduled_amount = RoscaFundCalculator::fromCents(max(0, RoscaFundCalculator::toCents($payment->scheduled_amount ?? 0)));
+            $payment->paid_amount = RoscaFundCalculator::fromCents(max(0, RoscaFundCalculator::toCents($payment->paid_amount ?? 0)));
+            $payment->installment_order = max(1, (int) ($payment->installment_order ?: 1));
             static::determineStatus($payment);
         });
 
         static::saved(function (RoscaFundPayment $payment) {
-            if ($payment->member) {
-                $totalPaid = RoscaFundPayment::where('rosca_fund_member_id', $payment->rosca_fund_member_id)->sum('paid_amount');
-                $member = $payment->member;
-                $member->paid_amount = $totalPaid;
-                RoscaFundMember::calculateMemberTotals($member);
-                $member->saveQuietly();
+            if (! RoscaFundService::isInternalWrite() && $payment->member) {
+                RoscaFundService::reaggregateMemberPaid($payment->member);
+            }
+        });
+
+        static::deleting(function (RoscaFundPayment $payment) {
+            if (RoscaFundService::isInternalWrite()) {
+                return;
+            }
+
+            throw ValidationException::withMessages([
+                'delete' => __('funds.rosca_fund_payments.validation.balance_mutation_requires_service'),
+            ]);
+        });
+
+        static::deleted(function (RoscaFundPayment $payment) {
+            if (! RoscaFundService::isInternalWrite() && $payment->member) {
+                RoscaFundService::reaggregateMemberPaid($payment->member);
             }
         });
     }
 
     public static function determineStatus(RoscaFundPayment $payment): void
     {
-        $scheduled = (float)($payment->scheduled_amount ?? 0);
-        $paid = (float)($payment->paid_amount ?? 0);
+        $scheduled = (float) ($payment->scheduled_amount ?? 0);
+        $paid = (float) ($payment->paid_amount ?? 0);
 
         if ($paid >= $scheduled && $scheduled > 0) {
             $payment->payment_status = FundPaymentStatus::PAID;
