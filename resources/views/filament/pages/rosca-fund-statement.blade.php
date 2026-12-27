@@ -21,6 +21,34 @@
         .rf-input:focus { outline: none; border-color: #082c50; box-shadow: 0 0 0 3px rgba(8,44,80,.1); }
         .dark .rf-input { background: #0f172a; border-color: #334155; color: #f8fafc; }
         .dark .rf-input:focus { border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56,189,248,.15); }
+        .rf-filter-grid .fb-col { width: 100%; }
+        .rf-filter-grid .fb-label { font-size: .84rem; font-weight: 700; color: #1e293b; margin-bottom: .38rem; display: block; }
+        .dark .rf-filter-grid .fb-label { color: #e2e8f0; }
+        .rf-filter-grid .fb-select-trigger { width: 100%; min-height: 42px; padding: .55rem .85rem; border-radius: .6rem; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; font-size: .88rem; font-weight: 600; display: flex; align-items: center; justify-content: space-between; gap: .5rem; cursor: pointer; text-align: right; transition: border-color .15s ease, box-shadow .15s ease; }
+        .rf-filter-grid .fb-select-trigger:hover { border-color: #94a3b8; }
+        .rf-filter-grid .fb-select-trigger.active { border-color: #082c50; box-shadow: 0 0 0 3px rgba(8,44,80,.1); }
+        .dark .rf-filter-grid .fb-select-trigger { background: #0f172a; border-color: #334155; color: #f8fafc; }
+        .dark .rf-filter-grid .fb-select-trigger.active { border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56,189,248,.15); }
+        .rf-filter-grid .fb-select-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .rf-filter-grid .fb-select-arrow { width: 1rem; height: 1rem; color: #64748b; flex-shrink: 0; }
+        .rf-filter-grid .fb-select-dropdown { position: absolute; inset-inline: 0; top: calc(100% + 6px); z-index: 40; background: #fff; border: 1px solid #cbd5e1; border-radius: .75rem; box-shadow: 0 12px 28px rgba(15,23,42,.14); overflow: hidden; }
+        .dark .rf-filter-grid .fb-select-dropdown { background: #1e293b; border-color: #334155; box-shadow: 0 12px 28px rgba(0,0,0,.4); }
+        .rf-filter-grid .fb-select-search-box { display: flex; align-items: center; gap: .45rem; padding: .5rem .65rem; border-bottom: 1px solid #e2e8f0; background: #f8fafc; }
+        .dark .rf-filter-grid .fb-select-search-box { border-bottom-color: #334155; background: #0f172a; }
+        .rf-filter-grid .search-icon { width: .95rem; height: .95rem; color: #64748b; flex-shrink: 0; }
+        .rf-filter-grid .fb-select-search-input { width: 100%; border: none; background: transparent; font-size: .82rem; color: #0f172a; outline: none; }
+        .dark .rf-filter-grid .fb-select-search-input { color: #f8fafc; }
+        .rf-filter-grid .search-clear-btn { border: none; background: transparent; color: #64748b; cursor: pointer; display: inline-flex; padding: .1rem; }
+        .rf-filter-grid .fb-select-list { max-height: 230px; overflow-y: auto; list-style: none; margin: 0; padding: .35rem; }
+        .rf-filter-grid .fb-select-option { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .5rem .7rem; border-radius: .5rem; font-size: .84rem; color: #1e293b; cursor: pointer; transition: background .12s ease; }
+        .rf-filter-grid .fb-select-option:hover { background: #f1f5f9; }
+        .rf-filter-grid .fb-select-option.selected { background: rgba(8,44,80,.09); color: #082c50; font-weight: 700; }
+        .dark .rf-filter-grid .fb-select-option { color: #e2e8f0; }
+        .dark .rf-filter-grid .fb-select-option:hover { background: #334155; }
+        .dark .rf-filter-grid .fb-select-option.selected { background: rgba(56,189,248,.16); color: #38bdf8; }
+        .rf-filter-grid .fb-select-check-icon { width: .95rem; height: .95rem; color: #082c50; flex-shrink: 0; }
+        .dark .rf-filter-grid .fb-select-check-icon { color: #38bdf8; }
+        .rf-filter-grid .fb-select-empty { padding: .75rem; text-align: center; font-size: .8rem; color: #64748b; }
         .rf-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1.15rem; align-items: stretch; }
         .rf-btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; padding: .48rem .95rem; border-radius: .55rem; font-size: .82rem; font-weight: 700; text-decoration: none; border: none; cursor: pointer; transition: filter .15s ease, transform .12s ease; }
         .rf-btn:hover { filter: brightness(1.06); transform: translateY(-1px); }
@@ -98,24 +126,22 @@
         <div class="rf-subtitle">{{ __('funds.rosca_statement.subtitle') }}</div>
 
         <div class="rf-filter-grid">
-            <div>
-                <label class="rf-label">{{ __('funds.rosca_statement.fields.fund') }}</label>
-                <select wire:model.live="fund_id" class="rf-input">
-                    <option value="">—</option>
-                    @foreach ($this->fundOptions as $id => $label)
-                        <option value="{{ $id }}">{{ $label }}</option>
-                    @endforeach
-                </select>
+            <div wire:key="rosca-fund-filter">
+                <x-filter-select
+                    :label="__('funds.rosca_statement.fields.fund')"
+                    :placeholder="'—'"
+                    :options="$this->fundOptions"
+                    wire:model.live="fund_id"
+                />
             </div>
 
-            <div>
-                <label class="rf-label">{{ __('funds.rosca_statement.fields.member') }}</label>
-                <select wire:model.live="member_id" class="rf-input">
-                    <option value="">{{ __('funds.print.all_members') }}</option>
-                    @foreach ($this->memberOptions as $id => $label)
-                        <option value="{{ $id }}">{{ $label }}</option>
-                    @endforeach
-                </select>
+            <div wire:key="rosca-member-filter-{{ $fund_id ?? 'none' }}">
+                <x-filter-select
+                    :label="__('funds.rosca_statement.fields.member')"
+                    :placeholder="__('funds.print.all_members')"
+                    :options="$this->memberOptions"
+                    wire:model.live="member_id"
+                />
             </div>
 
             <div>
@@ -262,7 +288,11 @@
     @else
         <div class="rf-info">
             <strong>{{ __('funds.rosca_statement.sections.payout_notice_title') }}:</strong>
-            {{ __('funds.rosca_statement.sections.payout_notice_body') }}
+            @if (! ($statement['summary']['is_balance_reliable'] ?? true))
+                {{ __('funds.rosca_statement.sections.payout_notice_unsettled', ['count' => $statement['summary']['unsettled_legacy_payouts_count'] ?? 0]) }}
+            @else
+                {{ __('funds.rosca_statement.sections.payout_notice_settled') }}
+            @endif
         </div>
 
         @if (! empty($statement['diagnostics']))
@@ -280,13 +310,17 @@
             @php
                 $sarLabel = __('funds.print.sar');
                 $cardStyles = [
+                    'installment_type' => ['tone' => 'indigo', 'icon' => 'layers'],
                     'total_pool_amount' => ['tone' => 'navy', 'icon' => 'wallet'],
+                    'total_obligations' => ['tone' => 'indigo', 'icon' => 'coins'],
                     'installments_count' => ['tone' => 'slate', 'icon' => 'layers'],
                     'monthly_installment' => ['tone' => 'sky', 'icon' => 'coins'],
                     'members_count' => ['tone' => 'indigo', 'icon' => 'users'],
                     'start_date' => ['tone' => 'slate', 'icon' => 'calendar'],
                     'end_date' => ['tone' => 'slate', 'icon' => 'calendar-check'],
                     'total_collected' => ['tone' => 'emerald', 'icon' => 'check-circle'],
+                    'total_disbursed' => ['tone' => 'violet', 'icon' => 'wallet'],
+                    'available_balance' => ['tone' => ($statement['summary']['available_balance'] ?? 0) < 0 ? 'amber' : 'teal', 'icon' => 'wallet'],
                     'total_remaining' => ['tone' => 'amber', 'icon' => 'clock'],
                     'period_collected' => ['tone' => 'teal', 'icon' => 'trending'],
                     'payouts_received' => ['tone' => 'violet', 'icon' => 'badge-check'],
@@ -361,6 +395,9 @@
                                     <span class="rf-stat-unit">{{ $unitText }}</span>
                                 @endif
                             </div>
+                            @if ($cKey === 'available_balance' && ! ($statement['summary']['is_balance_reliable'] ?? true))
+                                <div style="font-size: .72rem; font-weight: 700; color: #b45309;">{{ __('funds.rosca_statement.labels.balance_unreliable') }}</div>
+                            @endif
                         </div>
                     @endif
                 @endforeach
@@ -416,6 +453,8 @@
                                             <td>
                                                 @if (in_array($col, ['monthly_installment', 'total_final_amount', 'paid_amount', 'remaining_amount'], true))
                                                     {{ number_format((float) $row[$col], 2) }}
+                                                @elseif ($col === 'payout_amount')
+                                                    {{ $row['payout_amount_display'] }}
                                                 @elseif ($col === 'has_received_payout')
                                                     {{ $row['has_received_payout_label'] }}
                                                 @elseif ($col === 'status')

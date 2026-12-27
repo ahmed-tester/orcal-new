@@ -2,15 +2,19 @@
 
 namespace App\Filament\Resources\RoscaFundPayments\Tables;
 
+use App\Services\Financial\Funds\RoscaFundService;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Notifications\Notification;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 class RoscaFundPaymentsTable
 {
@@ -68,12 +72,40 @@ class RoscaFundPaymentsTable
                         ->icon('heroicon-o-arrow-down-tray')
                         ->url(fn ($record): string => route('rosca-funds.vouchers.pdf', ['fund' => $record->rosca_fund_id, 'voucher_id' => $record->id, 'download' => 1])),
                     EditAction::make(),
-                    DeleteAction::make(),
+                    DeleteAction::make()
+                        ->action(function ($record): void {
+                            try {
+                                RoscaFundService::deletePayments([$record]);
+                                Notification::make()
+                                    ->title(__('filament-actions::delete.single.notifications.deleted.title'))
+                                    ->success()
+                                    ->send();
+                            } catch (ValidationException $e) {
+                                Notification::make()
+                                    ->title(collect($e->errors())->flatten()->first() ?? $e->getMessage())
+                                    ->danger()
+                                    ->send();
+                            }
+                        }),
                 ]),
             ])
             ->bulkActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->action(function (Collection $records): void {
+                            try {
+                                RoscaFundService::deletePayments($records);
+                                Notification::make()
+                                    ->title(__('filament-actions::delete.multiple.notifications.deleted.title'))
+                                    ->success()
+                                    ->send();
+                            } catch (ValidationException $e) {
+                                Notification::make()
+                                    ->title(collect($e->errors())->flatten()->first() ?? $e->getMessage())
+                                    ->danger()
+                                    ->send();
+                            }
+                        }),
                 ]),
             ]);
     }

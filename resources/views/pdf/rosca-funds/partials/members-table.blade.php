@@ -12,6 +12,7 @@
         'paid_amount' => 'installments',
         'remaining_amount' => 'installments',
         'has_received_payout' => 'payout',
+        'payout_amount' => 'payout',
         'payout_date' => 'payout',
         'status' => 'payout',
     ];
@@ -21,6 +22,7 @@
         'total_final_amount',
         'paid_amount',
         'remaining_amount',
+        'payout_amount',
     ];
 
     $intCols = ['installments_count'];
@@ -103,6 +105,15 @@
                             $received = ! empty($row['has_received_payout']);
                             $classes[] = $received ? 'val-paid' : 'val-pending';
                             $display = $row['has_received_payout_label'] ?? '—';
+                        } elseif ($col === 'payout_amount') {
+                            $classes[] = 'col-num';
+                            if ($raw === null) {
+                                $classes[] = ! empty($row['payout_is_unsettled']) ? 'val-remaining' : 'val-zero';
+                                $display = $row['payout_amount_display'] ?? '—';
+                            } else {
+                                $classes[] = 'val-strong';
+                                $display = number_format((float) $raw, 2);
+                            }
                         } elseif ($col === 'status') {
                             $display = $row['status_label'] ?? '—';
                         } elseif (in_array($col, ['phone', 'payout_month', 'payout_date'], true)) {

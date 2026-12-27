@@ -3,7 +3,6 @@
 namespace App\Filament\Resources\RoscaFundPayments\Schemas;
 
 use App\Enums\FundPaymentStatus;
-use App\Models\RoscaFund;
 use App\Models\RoscaFundMember;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -30,23 +29,30 @@ class RoscaFundPaymentForm
                             ->searchable()
                             ->preload()
                             ->required()
+                            ->disabled(fn ($record): bool => $record !== null)
+                            ->dehydrated(fn ($record): bool => $record === null)
                             ->reactive()
                             ->afterStateUpdated(fn (callable $set) => $set('rosca_fund_member_id', null)),
 
                         Select::make('rosca_fund_member_id')
                             ->label(__('funds.rosca_fund_payments.fields.member'))
-                            ->options(function (callable $get) {
-                                $fundId = $get('rosca_fund_id');
-                                if (!$fundId) {
-                                    return RoscaFundMember::where('status', 'active')->pluck('full_name', 'id');
+                            ->options(function (callable $get, $record) {
+                                $fundId = $record?->rosca_fund_id ?? $get('rosca_fund_id');
+                                $query = RoscaFundMember::query();
+                                if ($fundId) {
+                                    $query->where('rosca_fund_id', $fundId);
                                 }
-                                return RoscaFundMember::where('rosca_fund_id', $fundId)
-                                    ->where('status', 'active')
-                                    ->pluck('full_name', 'id');
+                                if ($record === null) {
+                                    $query->where('status', 'active');
+                                }
+
+                                return $query->pluck('full_name', 'id');
                             })
                             ->searchable()
                             ->preload()
                             ->required()
+                            ->disabled(fn ($record): bool => $record !== null)
+                            ->dehydrated(fn ($record): bool => $record === null)
                             ->reactive()
                             ->afterStateUpdated(function ($state, callable $set) {
                                 if ($state) {
@@ -56,6 +62,7 @@ class RoscaFundPaymentForm
                                         $set('scheduled_amount', $member->monthly_installment);
                                         $set('paid_amount', $member->monthly_installment);
                                         $set('payment_status', FundPaymentStatus::PAID->value);
+                                        $set('payment_date', now()->toDateString());
                                     }
                                 }
                             }),
@@ -71,7 +78,7 @@ class RoscaFundPaymentForm
                             ->default(1)
                             ->minValue(1)
                             ->required()
-                            ->dehydrateStateUsing(fn ($state) => max(1, (int)($state ?: 1))),
+                            ->dehydrateStateUsing(fn ($state) => max(1, (int) ($state ?: 1))),
 
                         TextInput::make('scheduled_amount')
                             ->label(__('funds.rosca_fund_payments.fields.scheduled_amount'))
@@ -79,7 +86,9 @@ class RoscaFundPaymentForm
                             ->prefix('SAR')
                             ->default(0)
                             ->required()
-                            ->dehydrateStateUsing(fn ($state) => (float)($state ?? 0)),
+                            ->disabled()
+                            ->dehydrated()
+                            ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0)),
 
                         TextInput::make('paid_amount')
                             ->label(__('funds.rosca_fund_payments.fields.paid_amount'))
@@ -87,11 +96,11 @@ class RoscaFundPaymentForm
                             ->prefix('SAR')
                             ->default(0)
                             ->required()
-                            ->dehydrateStateUsing(fn ($state) => (float)($state ?? 0))
+                            ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0))
                             ->reactive()
                             ->afterStateUpdated(function ($state, callable $set, callable $get) {
-                                $scheduled = (float)($get('scheduled_amount') ?? 0);
-                                $paid = (float)$state;
+                                $scheduled = (float) ($get('scheduled_amount') ?? 0);
+                                $paid = (float) $state;
                                 if ($paid >= $scheduled && $scheduled > 0) {
                                     $set('payment_status', FundPaymentStatus::PAID->value);
                                     $set('payment_date', now()->toDateString());
@@ -109,7 +118,8 @@ class RoscaFundPaymentForm
                             ->required(),
 
                         DatePicker::make('payment_date')
-                            ->label(__('funds.rosca_fund_payments.fields.payment_date')),
+                            ->label(__('funds.rosca_fund_payments.fields.payment_date'))
+                            ->default(now()),
 
                         Toggle::make('is_bond_closed')
                             ->label(__('funds.rosca_fund_payments.fields.is_bond_closed'))

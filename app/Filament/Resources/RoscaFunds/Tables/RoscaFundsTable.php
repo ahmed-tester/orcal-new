@@ -2,9 +2,11 @@
 
 namespace App\Filament\Resources\RoscaFunds\Tables;
 
+use App\Enums\RoscaInstallmentType;
 use App\Filament\Pages\RoscaFundStatement;
 use App\Models\RoscaFundMember;
 use App\Models\RoscaFundPayment;
+use App\Services\Financial\Funds\RoscaFundService;
 use App\Services\Financial\Funds\RoscaFundStatementService;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -12,8 +14,11 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 class RoscaFundsTable
 {
@@ -38,9 +43,25 @@ class RoscaFundsTable
                     ->label(__('funds.rosca_funds.fields.members_count'))
                     ->sortable(),
 
+                TextColumn::make('installment_type')
+                    ->label(__('funds.rosca_funds.fields.installment_type'))
+                    ->badge()
+                    ->formatStateUsing(fn ($state): string => match ($state) {
+                        RoscaInstallmentType::FIXED, 'fixed' => __('funds.enums.installment_type.fixed'),
+                        RoscaInstallmentType::VARIABLE, 'variable' => __('funds.enums.installment_type.variable'),
+                        default => __('funds.enums.installment_type.untyped'),
+                    })
+                    ->color(fn ($state): string => match ($state) {
+                        RoscaInstallmentType::FIXED, 'fixed' => 'info',
+                        RoscaInstallmentType::VARIABLE, 'variable' => 'warning',
+                        default => 'gray',
+                    }),
+
                 TextColumn::make('monthly_installment')
                     ->label(__('funds.rosca_funds.fields.monthly_installment'))
-                    ->money('SAR')
+                    ->formatStateUsing(fn ($state, $record): string => $record->isVariable()
+                        ? __('funds.enums.installment_type.variable')
+                        : number_format((float) $state, 2).' '.__('funds.print.sar'))
                     ->sortable(),
 
                 TextColumn::make('total_pool_amount')
@@ -94,12 +115,40 @@ class RoscaFundsTable
                         ->openUrlInNewTab()
                         ->visible(fn (): bool => RoscaFundStatementService::canAccessStatement(auth()->user()) || (bool) auth()->user()?->can('viewAny', RoscaFundPayment::class)),
                     EditAction::make(),
-                    DeleteAction::make(),
+                    DeleteAction::make()
+                        ->action(function ($record): void {
+                            try {
+                                RoscaFundService::deleteFunds([$record]);
+                                Notification::make()
+                                    ->title(__('filament-actions::delete.single.notifications.deleted.title'))
+                                    ->success()
+                                    ->send();
+                            } catch (ValidationException $e) {
+                                Notification::make()
+                                    ->title(collect($e->errors())->flatten()->first() ?? $e->getMessage())
+                                    ->danger()
+                                    ->send();
+                            }
+                        }),
                 ]),
             ])
             ->bulkActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->action(function (Collection $records): void {
+                            try {
+                                RoscaFundService::deleteFunds($records);
+                                Notification::make()
+                                    ->title(__('filament-actions::delete.multiple.notifications.deleted.title'))
+                                    ->success()
+                                    ->send();
+                            } catch (ValidationException $e) {
+                                Notification::make()
+                                    ->title(collect($e->errors())->flatten()->first() ?? $e->getMessage())
+                                    ->danger()
+                                    ->send();
+                            }
+                        }),
                 ]),
             ]);
     }
