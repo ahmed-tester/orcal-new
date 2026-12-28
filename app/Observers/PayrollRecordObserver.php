@@ -5,6 +5,7 @@ namespace App\Observers;
 use App\Enums\PaymentStatus;
 use App\Models\Payroll\PayrollRecord;
 use App\Services\CodeGeneratorService;
+use App\Services\Payroll\PayrollBeneficiaryCategoryService;
 use App\Services\Payroll\PayrollCalculationService;
 use App\Services\Payroll\SaudiCompensationGrantService;
 use Carbon\Carbon;
@@ -34,6 +35,16 @@ class PayrollRecordObserver
 
         if (empty($record->company_id)) {
             $record->company_id = $record->employee?->company_id ?? auth()->user()?->company_id ?? auth()->user()?->employee?->company_id;
+        }
+
+        $employee = $record->employee()->with(['user', 'details'])->first();
+        $metadata = $record->metadata ?? [];
+        unset($metadata['beneficiary_category']);
+        if ($employee && ($category = PayrollBeneficiaryCategoryService::resolveCategory($employee)) !== null) {
+            $metadata['beneficiary_category'] = $category;
+        }
+        if ($metadata !== [] || $record->metadata !== null) {
+            $record->metadata = $metadata;
         }
 
         if (empty($record->created_by)) {

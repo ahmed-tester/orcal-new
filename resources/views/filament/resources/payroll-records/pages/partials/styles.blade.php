@@ -220,6 +220,11 @@
         color: #ffffff;
         box-shadow: 0 2px 8px rgba(2, 132, 199, 0.35);
     }
+    .op-btn-owner {
+        background: #d97706;
+        color: #ffffff;
+        box-shadow: 0 2px 8px rgba(217, 119, 6, 0.35);
+    }
     .op-btn-foreign {
         background: #059669;
         color: #ffffff;

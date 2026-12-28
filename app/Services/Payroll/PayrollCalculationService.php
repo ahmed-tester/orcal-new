@@ -177,17 +177,15 @@ class PayrollCalculationService
      */
     public static function syncTotalsForRecord(PayrollRecord $record): void
     {
-        // For collections: net amount is manually entered, clear salary component fields and skip recalculation
+        // Collection obligations are entered directly; retain existing historical component fields.
         if ($record->operation_type === 'collection') {
             $paid = (float) ($record->paid_amount ?? 0);
             $net = (float) ($record->net_amount ?? 0);
-            $record->basic_salary = 0;
-            $record->overtime_amount = 0;
-            $record->rewards_amount = 0;
-            $record->additional_amount = 0;
-            $record->advance_deduction = 0;
-            $record->absence_deduction = 0;
-            $record->deduction_amount = 0;
+            foreach (['basic_salary', 'overtime_amount', 'rewards_amount', 'additional_amount', 'advance_deduction', 'absence_deduction', 'deduction_amount'] as $component) {
+                $record->{$component} = $record->exists && $record->getOriginal('operation_type') === 'collection'
+                    ? $record->getOriginal($component)
+                    : 0;
+            }
             $record->remaining_amount = round(max(0, $net - $paid), 2);
             $record->payment_status = ($paid >= $net && $net > 0)
                 ? PaymentStatus::PAID

@@ -6,6 +6,8 @@
             <span style="font-weight: 800; font-size: 0.925rem; color: #0f172a;" class="dark:text-white">
                 @if($nationalityScope === 'foreign')
                     {{ $operationType === 'payroll' ? __('finance.payroll_records.sheet.title_payroll_foreign', ['month' => $payrollMonth]) : __('finance.payroll_records.sheet.title_collection_foreign', ['month' => $payrollMonth]) }}
+                @elseif($nationalityScope === 'owner')
+                    {{ $operationType === 'payroll' ? __('finance.payroll_records.sheet.title_payroll_owner', ['month' => $payrollMonth]) : __('finance.payroll_records.sheet.title_collection_owner', ['month' => $payrollMonth]) }}
                 @else
                     {{ $operationType === 'payroll' ? __('finance.payroll_records.sheet.title_payroll_saudi', ['month' => $payrollMonth]) : __('finance.payroll_records.sheet.title_collection_saudi', ['month' => $payrollMonth]) }}
                 @endif
@@ -80,9 +82,13 @@
                     </th>
                     <th style="text-align: center; width: 110px;">{{ __('finance.payroll_records.sheet.col_identity') }}</th>
                     <th style="text-align: center; min-width: 110px;">{{ __('finance.payroll_records.sheet.col_company') }}</th>
-                    <th style="text-align: center; width: 105px;">{{ __('finance.payroll_records.sheet.col_basic') }}</th>
-                    <th style="text-align: center; width: 80px;">{{ __('finance.payroll_records.sheet.col_additions') }}</th>
-                    <th style="text-align: center; width: 80px;">{{ __('finance.payroll_records.sheet.col_deductions') }}</th>
+                    <th style="text-align: center; width: 105px;">
+                        {{ $operationType === 'collection' ? __('finance.payroll_records.sheet.col_collection_amount') : __('finance.payroll_records.sheet.col_basic') }}
+                    </th>
+                    @if($operationType === 'payroll')
+                        <th style="text-align: center; width: 80px;">{{ __('finance.payroll_records.sheet.col_additions') }}</th>
+                        <th style="text-align: center; width: 80px;">{{ __('finance.payroll_records.sheet.col_deductions') }}</th>
+                    @endif
                     <th style="text-align: center; width: 100px;">{{ __('finance.payroll_records.sheet.col_net') }}</th>
                     <th style="text-align: center; width: 95px; color: #86efac;">{{ __('finance.payroll_records.sheet.col_paid') }}</th>
                     <th style="text-align: center; width: 95px; color: #fde047;">{{ __('finance.payroll_records.sheet.col_remaining') }}</th>
@@ -178,34 +184,39 @@
                             {{ $row['company_name'] }}
                         </td>
 
-                        {{-- 5. Basic Salary (Editable on sheet) --}}
+                        {{-- 5. Basic Salary (Payroll) or Obligation Amount (Collection) --}}
+                        @php
+                            $editableAmount = $operationType === 'collection' ? $netAmount : $basicAmount;
+                        @endphp
                         <td style="text-align: center;">
                             <input
                                 type="number"
                                 step="0.01"
                                 min="0"
                                 class="no-print"
-                                wire:key="basic-salary-{{ $empId }}-{{ number_format($basicAmount, 2, '.', '') }}"
-                                value="{{ $basicAmount }}"
+                                wire:key="sheet-amount-{{ $operationType }}-{{ $empId }}-{{ number_format($editableAmount, 2, '.', '') }}"
+                                value="{{ $editableAmount }}"
                                 wire:change="updateRowBasicSalary({{ $empId }}, $event.target.value)"
                                 @disabled($isProtected)
                                 style="width: 85px; text-align: center; font-family: monospace; font-weight: 700; font-size: 0.825rem; border: 1px solid #cbd5e1; border-radius: 0.35rem; padding: 0.2rem 0.35rem; background: {{ $isProtected ? '#f1f5f9' : '#ffffff' }}; cursor: {{ $isProtected ? 'not-allowed' : 'text' }};"
                                 title="{{ $isProtected ? __('finance.payroll_records.sheet.row_protected_warning') : __('finance.payroll_records.sheet.tip') }}"
                             />
                             <span class="print-only" style="display: none; font-family: monospace; font-weight: 700; font-size: 0.825rem; color: #334155;">
-                                {{ number_format($basicAmount, 2) }}
+                                {{ number_format($editableAmount, 2) }}
                             </span>
                         </td>
 
-                        {{-- 6. Additions --}}
-                        <td style="text-align: center; font-family: monospace; font-weight: 700; font-size: 0.825rem; color: {{ $additionAmount > 0 ? '#15803d' : '#94a3b8' }};">
-                            {{ $additionAmount > 0 ? '+' . number_format($additionAmount, 2) : '—' }}
-                        </td>
+                        @if($operationType === 'payroll')
+                            {{-- 6. Additions --}}
+                            <td style="text-align: center; font-family: monospace; font-weight: 700; font-size: 0.825rem; color: {{ $additionAmount > 0 ? '#15803d' : '#94a3b8' }};">
+                                {{ $additionAmount > 0 ? '+' . number_format($additionAmount, 2) : '—' }}
+                            </td>
 
-                        {{-- 7. Deductions --}}
-                        <td style="text-align: center; font-family: monospace; font-weight: 700; font-size: 0.825rem; color: {{ $deductionAmount > 0 ? '#b91c1c' : '#94a3b8' }};">
-                            {{ $deductionAmount > 0 ? '-' . number_format($deductionAmount, 2) : '—' }}
-                        </td>
+                            {{-- 7. Deductions --}}
+                            <td style="text-align: center; font-family: monospace; font-weight: 700; font-size: 0.825rem; color: {{ $deductionAmount > 0 ? '#b91c1c' : '#94a3b8' }};">
+                                {{ $deductionAmount > 0 ? '-' . number_format($deductionAmount, 2) : '—' }}
+                            </td>
+                        @endif
 
                         {{-- 8. Net Amount --}}
                         <td
@@ -234,7 +245,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="11" style="text-align: center; padding: 3.5rem 1rem; color: #94a3b8;">
+                        <td colspan="{{ $operationType === 'collection' ? 9 : 11 }}" style="text-align: center; padding: 3.5rem 1rem; color: #94a3b8;">
                             <div style="font-weight: 800; font-size: 1rem; color: #475569;" class="dark:text-slate-300">
                                 {{ __('finance.payroll_records.sheet.empty_heading') }}
                             </div>
@@ -255,14 +266,16 @@
                             </span>
                         </td>
                         <td style="text-align: center; font-family: monospace; font-size: 0.85rem; color: #334155; font-weight: 800;" class="dark:text-slate-200">
-                            {{ number_format($totalBasicAmount ?? $this->totalBasicAmount ?? 0, 2) }}
+                            {{ number_format($operationType === 'collection' ? ($totalNetAmount ?? $this->totalNetAmount ?? 0) : ($totalBasicAmount ?? $this->totalBasicAmount ?? 0), 2) }}
                         </td>
-                        <td style="text-align: center; font-family: monospace; font-size: 0.85rem; color: #15803d; font-weight: 800;">
-                            {{ number_format($totalAdditionalAmount ?? $this->totalAdditionalAmount ?? 0, 2) }}
-                        </td>
-                        <td style="text-align: center; font-family: monospace; font-size: 0.85rem; color: #b91c1c; font-weight: 800;">
-                            {{ number_format($totalDeductionAmount ?? $this->totalDeductionAmount ?? 0, 2) }}
-                        </td>
+                        @if($operationType === 'payroll')
+                            <td style="text-align: center; font-family: monospace; font-size: 0.85rem; color: #15803d; font-weight: 800;">
+                                {{ number_format($totalAdditionalAmount ?? $this->totalAdditionalAmount ?? 0, 2) }}
+                            </td>
+                            <td style="text-align: center; font-family: monospace; font-size: 0.85rem; color: #b91c1c; font-weight: 800;">
+                                {{ number_format($totalDeductionAmount ?? $this->totalDeductionAmount ?? 0, 2) }}
+                            </td>
+                        @endif
                         <td style="text-align: center; font-family: monospace; font-size: 0.9rem; color: #0f172a; font-weight: 900; background: #e2e8f0;" class="dark:bg-slate-700 dark:text-white">
                             {{ number_format($totalNetAmount ?? $this->totalNetAmount ?? 0, 2) }}
                         </td>

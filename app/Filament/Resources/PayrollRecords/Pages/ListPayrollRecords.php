@@ -9,6 +9,7 @@ use App\Models\Employee;
 use App\Models\Guarantor;
 use App\Services\CompanyAccessScopeService;
 use App\Services\CompanyAuthorizationService;
+use App\Services\Payroll\PayrollBeneficiaryCategoryService;
 use App\Services\Payroll\PayrollSheetService;
 use Carbon\Carbon;
 use Filament\Actions\CreateAction;
@@ -46,11 +47,11 @@ class ListPayrollRecords extends ListRecords
 
     public ?string $selectedGuarantor = null;
 
-    // Operation Type: 'payroll' (رواتب) or 'collection' (تحصيل)
+    // Operation Type: 'payroll' or 'collection'
     public string $operationType = 'payroll';
 
-    // Nationality Scope: 'saudi' (سعوديون وملاك) or 'foreign' (أجانب)
-    public string $nationalityScope = 'saudi';
+    // Beneficiary Category Scope: 'saudi' | 'owner' | 'foreign'
+    public string $nationalityScope = PayrollBeneficiaryCategoryService::CATEGORY_SAUDI;
 
     // Bulk Basic Salary tool
     public ?float $bulkBasicSalary = null;
@@ -59,12 +60,12 @@ class ListPayrollRecords extends ListRecords
 
     public string $printReportType = 'payroll';
 
-    // Employee Scope: 'all' (جميع موظفي المنشأة) or 'specific' (موظف معين)
+    // Employee Scope: 'all' or 'specific'
     public string $employeeScope = 'all';
 
     public int|string|null $selectedEmployeeId = null;
 
-    // Payment Scope: 'all' (الكل) | 'paid' (تم الصرف / التحصيل) | 'unpaid' (لم يتم الصرف / متبقي)
+    // Payment Scope: 'all' | 'paid' | 'unpaid'
     public string $paymentScope = 'all';
 
     public int $countAll = 0;
@@ -83,9 +84,10 @@ class ListPayrollRecords extends ListRecords
     public string $searchQuery = '';
 
     // Sheet Data
+    #[Locked]
     public array $employeeRows = [];
 
-    public array $checkedEmployees = []; // [emp_id => bool] - Checkbox (تم التحصيل / الصرف)
+    public array $checkedEmployees = []; // [emp_id => bool] - Checkbox (collected / paid)
 
     public array $notes = [];            // [emp_id => string]
 
@@ -367,15 +369,22 @@ class ListPayrollRecords extends ListRecords
 
     public function setOperationType(string $type): void
     {
+        if (! in_array($type, ['payroll', 'collection'], true)) {
+            return;
+        }
+
         $this->operationType = $type;
         $this->checkedEmployees = [];
         $this->notes = [];
+        $this->deletedEmployeeIds = [];
+        $this->bulkBasicSalary = null;
+        $this->sheetPage = 1;
         $this->loadSheet();
     }
 
     public function setNationalityScope(string $scope): ?string
     {
-        if (! in_array($scope, ['saudi', 'foreign'], true)) {
+        if (! PayrollBeneficiaryCategoryService::isValid($scope)) {
             return null;
         }
 
@@ -384,6 +393,7 @@ class ListPayrollRecords extends ListRecords
         $this->nationalityScope = $scope;
         $this->checkedEmployees = [];
         $this->notes = [];
+        $this->deletedEmployeeIds = [];
         $this->selectedEmployeeId = null;
         $this->sheetPage = 1;
         $this->loadSheetWithTrace($traceId);
@@ -489,18 +499,13 @@ class ListPayrollRecords extends ListRecords
 
     public function getCompanyEmployeesProperty(): Collection
     {
-        $query = Employee::query()->where('status', 'active')->with('user');
+        $query = Employee::query()->where('status', 'active')->with(['user', 'details']);
         CompanyAccessScopeService::apply($query, 'view_any_payroll_record');
+        PayrollBeneficiaryCategoryService::applyScope($query, $this->nationalityScope);
 
-        if ($this->nationalityScope === 'foreign') {
-            $query->foreign();
-        } else {
-            $query->saudi();
-        }
-
-        if ($this->filterMode === 'single_company' && $this->selectedCompanyId) {
-            $query->where('company_id', $this->selectedCompanyId);
-        } elseif ($this->filterMode === 'multiple_companies' && ! empty($this->selectedCompanyIds)) {
+        if ($this->filterMode === 'single_company') {
+            $query->where('company_id', $this->selectedCompanyId ?: 0);
+        } elseif ($this->filterMode === 'multiple_companies') {
             $query->whereIn('company_id', $this->selectedCompanyIds);
         }
 
@@ -646,16 +651,20 @@ class ListPayrollRecords extends ListRecords
 
     public function applyBulkBasicSalary(): void
     {
+        $isCollection = $this->operationType === 'collection';
+
         if ($this->bulkBasicSalary === null || $this->bulkBasicSalary < 0) {
             Notification::make()
-                ->title(__('finance.payroll_records.sheet.bulk_salary_invalid'))
+                ->title($isCollection
+                    ? __('finance.payroll_records.sheet.bulk_collection_invalid')
+                    : __('finance.payroll_records.sheet.bulk_salary_invalid'))
                 ->warning()
                 ->send();
 
             return;
         }
 
-        $salary = round((float) $this->bulkBasicSalary, 2);
+        $amount = round((float) $this->bulkBasicSalary, 2);
         $updatedCount = 0;
         $skippedProtectedCount = 0;
 
@@ -666,10 +675,18 @@ class ListPayrollRecords extends ListRecords
                 continue;
             }
 
-            $row['basic_salary'] = $salary;
-            $additions = (float) ($row['additional_amount'] ?? 0);
-            $deductions = (float) ($row['deduction_amount'] ?? 0);
-            $net = max(0.0, round($salary + $additions - $deductions, 2));
+            if ($isCollection) {
+                $row['basic_salary'] = 0.0;
+                $row['additional_amount'] = 0.0;
+                $row['deduction_amount'] = 0.0;
+                $net = $amount;
+            } else {
+                $row['basic_salary'] = $amount;
+                $additions = (float) ($row['additional_amount'] ?? 0);
+                $deductions = (float) ($row['deduction_amount'] ?? 0);
+                $net = max(0.0, round($amount + $additions - $deductions, 2));
+            }
+
             $row['net_amount'] = $net;
 
             $origPaid = (float) ($row['original_paid_amount'] ?? 0.0);
@@ -678,7 +695,7 @@ class ListPayrollRecords extends ListRecords
             $row['paid_amount'] = $origPaid;
             $row['remaining_amount'] = max(0.0, round($net - $origPaid, 2));
             $row['available_for_action'] = max(0.0, round($row['remaining_amount'] - $reservedDeduction - $underApproval, 2));
-            $row['can_select_for_action'] = ($row['available_for_action'] > 0) || ($this->operationType === 'payroll' && $reservedDeduction > 0);
+            $row['can_select_for_action'] = ($row['available_for_action'] > 0) || (! $isCollection && $reservedDeduction > 0);
             $updatedCount++;
         }
         unset($row);
@@ -686,17 +703,21 @@ class ListPayrollRecords extends ListRecords
         $this->recalculateTotalsFromRows();
         $this->recalculatePagination();
 
-        $body = __('finance.payroll_records.sheet.bulk_salary_applied_body', [
-            'amount' => number_format($salary, 2),
-            'count' => $updatedCount,
-        ]);
+        $body = __($isCollection
+            ? 'finance.payroll_records.sheet.bulk_collection_applied_body'
+            : 'finance.payroll_records.sheet.bulk_salary_applied_body', [
+                'amount' => number_format($amount, 2),
+                'count' => $updatedCount,
+            ]);
 
         if ($skippedProtectedCount > 0) {
             $body .= ' — '.__('finance.payroll_records.sheet.bulk_salary_skipped_protected', ['count' => $skippedProtectedCount]);
         }
 
         Notification::make()
-            ->title(__('finance.payroll_records.sheet.bulk_salary_applied_title'))
+            ->title($isCollection
+                ? __('finance.payroll_records.sheet.bulk_collection_applied_title')
+                : __('finance.payroll_records.sheet.bulk_salary_applied_title'))
             ->body($body)
             ->success()
             ->send();
@@ -704,7 +725,8 @@ class ListPayrollRecords extends ListRecords
 
     public function updateRowBasicSalary(int $employeeId, mixed $newSalary): void
     {
-        $salary = max(0.0, round((float) $newSalary, 2));
+        $amount = max(0.0, round((float) $newSalary, 2));
+        $isCollection = $this->operationType === 'collection';
 
         foreach ($this->employeeRows as &$row) {
             if ($row['employee_id'] === $employeeId) {
@@ -717,10 +739,18 @@ class ListPayrollRecords extends ListRecords
                     return;
                 }
 
-                $row['basic_salary'] = $salary;
-                $additions = (float) ($row['additional_amount'] ?? 0);
-                $deductions = (float) ($row['deduction_amount'] ?? 0);
-                $net = max(0.0, round($salary + $additions - $deductions, 2));
+                if ($isCollection) {
+                    $row['basic_salary'] = 0.0;
+                    $row['additional_amount'] = 0.0;
+                    $row['deduction_amount'] = 0.0;
+                    $net = $amount;
+                } else {
+                    $row['basic_salary'] = $amount;
+                    $additions = (float) ($row['additional_amount'] ?? 0);
+                    $deductions = (float) ($row['deduction_amount'] ?? 0);
+                    $net = max(0.0, round($amount + $additions - $deductions, 2));
+                }
+
                 $row['net_amount'] = $net;
 
                 $origPaid = (float) ($row['original_paid_amount'] ?? 0.0);
@@ -729,7 +759,7 @@ class ListPayrollRecords extends ListRecords
                 $row['paid_amount'] = $origPaid;
                 $row['remaining_amount'] = max(0.0, round($net - $origPaid, 2));
                 $row['available_for_action'] = max(0.0, round($row['remaining_amount'] - $reservedDeduction - $underApproval, 2));
-                $row['can_select_for_action'] = ($row['available_for_action'] > 0) || ($this->operationType === 'payroll' && $reservedDeduction > 0);
+                $row['can_select_for_action'] = ($row['available_for_action'] > 0) || (! $isCollection && $reservedDeduction > 0);
                 break;
             }
         }
@@ -788,9 +818,7 @@ class ListPayrollRecords extends ListRecords
 
     public function savePayrollDraft(): void
     {
-        if ($this->operationType === 'payroll') {
-            $this->persistPayrollSheet('draft');
-        }
+        $this->persistPayrollSheet('draft');
     }
 
     public function previewPayrollTreasury(): void
@@ -849,6 +877,7 @@ class ListPayrollRecords extends ListRecords
                 : null,
             previewOnly: $mode === 'preview',
             expectedPreviewFingerprint: $expectedPreviewFingerprint,
+            beneficiaryCategory: $this->nationalityScope,
         );
 
         if ($mode === 'preview') {
@@ -875,17 +904,17 @@ class ListPayrollRecords extends ListRecords
 
         $summaryParts = [
             __('finance.payroll_records.sheet.save_success_body', ['count' => $result['saved_count'], 'month' => $this->payrollMonth]),
-            'منفذ: '.count($result['executed']),
+            __('finance.payroll_records.sheet.result_executed', ['count' => count($result['executed'])]),
         ];
 
         if (! empty($result['approval_request'])) {
             $summaryParts[] = __('financial.approval.submitted_number', ['number' => $result['approval_request']->request_number]);
         }
         if ($result['already_executed'] !== []) {
-            $summaryParts[] = 'سبق تنفيذه: '.count($result['already_executed']);
+            $summaryParts[] = __('finance.payroll_records.sheet.result_already_executed', ['count' => count($result['already_executed'])]);
         }
         if ($result['pending'] !== []) {
-            $summaryParts[] = 'معلق للتأكيد: '.count($result['pending']);
+            $summaryParts[] = __('finance.payroll_records.sheet.result_pending', ['count' => count($result['pending'])]);
         }
         $failureReasons = collect([...$result['failed'], ...$result['save_failed']])
             ->map(fn (array $item): string => trim((string) ($item['reason'] ?? $item['error'] ?? '')))
@@ -895,9 +924,9 @@ class ListPayrollRecords extends ListRecords
             ->all();
 
         if ($result['failed'] !== [] || $result['save_failed'] !== []) {
-            $summaryParts[] = 'فشل: '.(count($result['failed']) + count($result['save_failed']));
+            $summaryParts[] = __('finance.payroll_records.sheet.result_failed', ['count' => count($result['failed']) + count($result['save_failed'])]);
             if ($failureReasons !== []) {
-                $summaryParts[] = 'السبب: '.implode(' — ', $failureReasons);
+                $summaryParts[] = __('finance.payroll_records.sheet.result_reason', ['reason' => implode(' — ', $failureReasons)]);
             }
         } elseif ($mode === 'submit') {
             // Rotate attempt key only after a clean completion so retries reuse the same key.
@@ -991,6 +1020,16 @@ class ListPayrollRecords extends ListRecords
             ->all();
     }
 
+    private function requireSheetRow(int $employeeId): array
+    {
+        $row = collect($this->employeeRows)->first(fn (array $row): bool => (int) $row['employee_id'] === $employeeId);
+        if (! $row) {
+            throw ValidationException::withMessages(['payroll_record' => __('finance.payroll_records.sheet.stale_row_context')]);
+        }
+
+        return $row;
+    }
+
     public function openEmployeeRecord(int $employeeId)
     {
         try {
@@ -998,7 +1037,9 @@ class ListPayrollRecords extends ListRecords
                 employeeId: $employeeId,
                 operationType: $this->operationType,
                 payrollMonth: $this->payrollMonth,
-                note: $this->notes[$employeeId] ?? null
+                note: $this->notes[$employeeId] ?? null,
+                row: $this->requireSheetRow($employeeId),
+                beneficiaryCategory: $this->nationalityScope,
             );
         } catch (AuthorizationException|ValidationException $e) {
             Notification::make()
@@ -1023,7 +1064,9 @@ class ListPayrollRecords extends ListRecords
                 employeeId: $employeeId,
                 operationType: $this->operationType,
                 payrollMonth: $this->payrollMonth,
-                recordId: $recordId
+                recordId: $recordId,
+                row: $this->requireSheetRow($employeeId),
+                beneficiaryCategory: $this->nationalityScope,
             );
         } catch (AuthorizationException|ValidationException $e) {
             Notification::make()

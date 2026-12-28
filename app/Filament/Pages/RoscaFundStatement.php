@@ -51,6 +51,10 @@ class RoscaFundStatement extends Page
     #[Session]
     public array $summary_cards = [];
 
+    /** @var array<int, string>|null */
+    #[Session]
+    public ?array $member_summary_cards = null;
+
     /** @var array<int, string> */
     #[Session]
     public array $members_columns = [];
@@ -72,6 +76,8 @@ class RoscaFundStatement extends Page
     public function mount(): void
     {
         abort_unless(static::canAccess(), 403);
+
+        $this->member_summary_cards ??= array_keys(RoscaFundStatementService::memberSummaryCards());
 
         if ($this->preset === 'all' && $this->summary_cards === []) {
             $this->applyPreset('all');
@@ -148,6 +154,7 @@ class RoscaFundStatement extends Page
         $this->preset = $presetKey;
         $this->filter_type = $p['filter_type'];
         $this->summary_cards = $p['cards'];
+        $this->member_summary_cards = array_keys(RoscaFundStatementService::memberSummaryCards());
         $this->members_columns = $p['members'];
         $this->payments_columns = $p['payments'];
         $this->resetPages();
@@ -167,6 +174,11 @@ class RoscaFundStatement extends Page
     public function selectAllGroup(string $group): void
     {
         $this->preset = 'custom';
+        if ($group === 'cards' && $this->member_id) {
+            $this->member_summary_cards = array_keys(RoscaFundStatementService::memberSummaryCards());
+
+            return;
+        }
         match ($group) {
             'cards' => $this->summary_cards = array_keys(RoscaFundStatementService::summaryCards()),
             'members' => $this->members_columns = array_keys(RoscaFundStatementService::membersColumns()),
@@ -178,6 +190,11 @@ class RoscaFundStatement extends Page
     public function clearGroup(string $group): void
     {
         $this->preset = 'custom';
+        if ($group === 'cards' && $this->member_id) {
+            $this->member_summary_cards = [];
+
+            return;
+        }
         match ($group) {
             'cards' => $this->summary_cards = [],
             'members' => $this->members_columns = [],
@@ -255,7 +272,7 @@ class RoscaFundStatement extends Page
             'fund_id' => $this->fund_id,
             'filter_type' => $section ?? $this->filter_type,
             'preset' => $this->preset,
-            'cards' => $section ? RoscaFundStatementService::encodeSelection([]) : RoscaFundStatementService::encodeSelection($this->summary_cards),
+            'cards' => RoscaFundStatementService::encodeSelection($section ? [] : ($this->member_id ? $this->member_summary_cards ?? [] : $this->summary_cards)),
             'members_cols' => RoscaFundStatementService::encodeSelection($this->members_columns),
             'payments_cols' => RoscaFundStatementService::encodeSelection($this->payments_columns),
         ];

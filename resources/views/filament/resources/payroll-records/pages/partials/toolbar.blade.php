@@ -33,18 +33,17 @@
     </div>
 
     <div class="payroll-toolbar-actions">
-        {{-- Bulk Basic Salary Input & Tool --}}
-        @if($operationType === 'payroll')
+        {{-- Bulk Amount Input & Tool (Basic Salary for Payroll / Obligation Amount for Collection) --}}
         <div style="display: flex; gap: 0.35rem; align-items: center; background: #f8fafc; padding: 0.2rem 0.5rem; border-radius: 0.7rem; border: 1px solid #cbd5e1; flex-shrink: 0;" class="dark:bg-slate-800 dark:border-slate-700">
             <label style="font-size: 0.725rem; font-weight: 700; color: #475569; white-space: nowrap;" class="dark:text-slate-300">
-                💵 {{ __('finance.payroll_records.sheet.bulk_salary_title') }}:
+                {{ $operationType === 'payroll' ? '💵 ' . __('finance.payroll_records.sheet.bulk_salary_title') : '📥 ' . __('finance.payroll_records.sheet.bulk_collection_title') }}:
             </label>
             <input
                 type="number"
                 step="0.01"
                 min="0"
                 wire:model.defer="bulkBasicSalary"
-                placeholder="{{ __('finance.payroll_records.sheet.bulk_salary_placeholder') }}"
+                placeholder="{{ $operationType === 'payroll' ? __('finance.payroll_records.sheet.bulk_salary_placeholder') : __('finance.payroll_records.sheet.bulk_collection_placeholder') }}"
                 style="width: 110px; padding: 0.3rem 0.45rem; font-size: 0.75rem; font-family: monospace; font-weight: 700; border: 1px solid #cbd5e1; border-radius: 0.5rem; background: #ffffff;"
                 class="dark:bg-slate-900 dark:border-slate-600 dark:text-white"
             />
@@ -61,7 +60,6 @@
                 <span>{{ __('finance.payroll_records.sheet.bulk_salary_apply') }}</span>
             </button>
         </div>
-        @endif
 
         @if($this->canSelectCollectionCollector)
         <div style="display: flex; align-items: center; gap: 0.45rem; background: #f8fafc; border: 1px solid #cbd5e1; padding: 0.35rem 0.65rem; border-radius: 0.6rem;" class="dark:bg-slate-800 dark:border-slate-700">
@@ -82,31 +80,20 @@
         </div>
         @endif
 
+        <x-filament::button size="sm" class="whitespace-nowrap" color="gray" icon="heroicon-o-document" wire:click="savePayrollDraft" wire:loading.attr="disabled">
+            {{ __('financial.payroll_treasury.save_draft') }}
+        </x-filament::button>
+
         @if($operationType === 'payroll')
-            <x-filament::button size="sm" class="whitespace-nowrap" color="gray" icon="heroicon-o-document" wire:click="savePayrollDraft" wire:loading.attr="disabled">
-                {{ __('financial.payroll_treasury.save_draft') }}
-            </x-filament::button>
             @if(auth()->user()?->isSuperAdmin() || auth()->user()?->can('submit_financial_request'))
                 <x-filament::button size="sm" class="whitespace-nowrap" color="info" icon="heroicon-o-banknotes" wire:click="previewPayrollTreasury" wire:loading.attr="disabled" :disabled="$selectedForActionCount === 0">
                     {{ __('financial.payroll_treasury.save_and_preview') }}
                 </x-filament::button>
             @endif
-        @endif
-
-        @if($operationType !== 'payroll')
-        <button
-            type="button"
-            wire:click="savePayrollSheet"
-            wire:loading.attr="disabled"
-            class="btn-save-payroll"
-        >
-            <x-heroicon-s-check-badge wire:loading.remove wire:target="savePayrollSheet" style="width: 1.15rem; height: 1.15rem;" />
-            <svg wire:loading wire:target="savePayrollSheet" style="width: 1.15rem; height: 1.15rem; animation: spin 1s linear infinite;" fill="none" viewBox="0 0 24 24">
-                <circle style="opacity: 0.25;" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                <path style="opacity: 0.75;" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-            </svg>
-            <span>{{ __('finance.payroll_records.sheet.save_btn') }}</span>
-        </button>
+        @else
+            <x-filament::button size="sm" class="whitespace-nowrap" color="success" icon="heroicon-s-check-badge" wire:click="savePayrollSheet" wire:loading.attr="disabled" :disabled="$selectedForActionCount === 0">
+                {{ __('finance.payroll_records.sheet.collect_selected_btn') }}
+            </x-filament::button>
         @endif
     </div>
 </div>
