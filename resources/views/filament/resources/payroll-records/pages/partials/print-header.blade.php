@@ -12,43 +12,16 @@
 
         <div style="text-align: center;">
             <div style="font-size: 18px; font-weight: 900; color: #2e3882; text-decoration: underline;">
-                @if($operationType === 'payroll')
-                    @if($nationalityScope === 'foreign')
-                        @if($paymentScope === 'paid')
-                            {{ __('finance.payroll_records.sheet.print_payroll_foreign_paid_title') }}
-                        @elseif($paymentScope === 'unpaid')
-                            {{ __('finance.payroll_records.sheet.print_payroll_foreign_unpaid_title') }}
-                        @else
-                            {{ __('finance.payroll_records.sheet.print_payroll_foreign_title') }}
-                        @endif
-                    @else
-                        @if($paymentScope === 'paid')
-                            {{ __('finance.payroll_records.sheet.print_payroll_saudi_paid_title') }}
-                        @elseif($paymentScope === 'unpaid')
-                            {{ __('finance.payroll_records.sheet.print_payroll_saudi_unpaid_title') }}
-                        @else
-                            {{ __('finance.payroll_records.sheet.print_payroll_saudi_title') }}
-                        @endif
-                    @endif
-                @else
-                    @if($nationalityScope === 'foreign')
-                        @if($paymentScope === 'paid')
-                            {{ __('finance.payroll_records.sheet.print_collection_foreign_paid_title') }}
-                        @elseif($paymentScope === 'unpaid')
-                            {{ __('finance.payroll_records.sheet.print_collection_foreign_unpaid_title') }}
-                        @else
-                            {{ __('finance.payroll_records.sheet.print_collection_foreign_title') }}
-                        @endif
-                    @else
-                        @if($paymentScope === 'paid')
-                            {{ __('finance.payroll_records.sheet.print_collection_saudi_paid_title') }}
-                        @elseif($paymentScope === 'unpaid')
-                            {{ __('finance.payroll_records.sheet.print_collection_saudi_unpaid_title') }}
-                        @else
-                            {{ __('finance.payroll_records.sheet.print_collection_saudi_title') }}
-                        @endif
-                    @endif
-                @endif
+                @php
+                    $printCategoryKey = in_array($nationalityScope, ['saudi', 'owner', 'foreign'], true) ? $nationalityScope : 'saudi';
+                    $printOpKey = $operationType === 'collection' ? 'collection' : 'payroll';
+                    $printScopeSuffix = match ($paymentScope) {
+                        'paid' => '_paid_title',
+                        'unpaid' => '_unpaid_title',
+                        default => '_title',
+                    };
+                @endphp
+                {{ __('finance.payroll_records.sheet.print_' . $printOpKey . '_' . $printCategoryKey . $printScopeSuffix) }}
             </div>
             <div style="font-size: 11px; font-weight: bold; color: #334155; margin-top: 4px;">
                 {{ __('finance.payroll_records.sheet.print_month_label', ['month' => $payrollMonth]) }}

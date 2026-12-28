@@ -3,6 +3,8 @@
 namespace App\Models\Payroll;
 
 use App\Enums\PaymentStatus;
+use App\Enums\Payroll\FinancialApprovalItemStatus;
+use App\Enums\Payroll\FinancialApprovalStatus;
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\FinancialReceipt;
@@ -105,6 +107,26 @@ class PayrollRecord extends Model
         return $this->hasMany(PayrollPayment::class);
     }
 
+    public function approvalRequestItems(): HasMany
+    {
+        return $this->hasMany(FinancialApprovalRequestItem::class, 'payroll_record_id');
+    }
+
+    public function hasActiveApprovalRequest(): bool
+    {
+        if (! $this->exists) {
+            return false;
+        }
+
+        return $this->approvalRequestItems()
+            ->where('status', FinancialApprovalItemStatus::PENDING->value)
+            ->whereHas('request', fn ($query) => $query->whereIn('status', [
+                FinancialApprovalStatus::PENDING_TREASURY->value,
+                FinancialApprovalStatus::PENDING_MANAGER->value,
+            ]))
+            ->exists();
+    }
+
     public function financialReceipts(): HasMany
     {
         return $this->hasMany(FinancialReceipt::class, 'source_id')
@@ -131,7 +153,7 @@ class PayrollRecord extends Model
         return $this->operation_type !== 'collection';
     }
 
-    public function hasFinancialImpact(): bool
+    public function hasFinancialImpact(bool $useLoadedRelations = false): bool
     {
         if (! $this->exists) {
             return false;
@@ -142,7 +164,7 @@ class PayrollRecord extends Model
                 || ! empty($this->metadata['linked_payroll_deductions']);
         }
 
-        return $this->payments()->exists()
+        return ($useLoadedRelations && $this->relationLoaded('payments') ? $this->payments->isNotEmpty() : $this->payments()->exists())
             || ! empty($this->metadata['linked_collection_deductions'])
             || ! empty($this->metadata['disbursement_requests'])
             || ! empty($this->metadata['pending_bank_transfers']);

@@ -9,7 +9,7 @@
         </div>
 
         <div style="display: flex; gap: 0.65rem; align-items: center; flex-wrap: wrap;">
-            {{-- Nationality Scope Switch (سعوديون وملاك / أجانب) --}}
+            {{-- Beneficiary Category Switch (موظفون سعوديون / ملاك / أجانب) --}}
             <div class="op-switch">
                 <span style="font-size: 0.75rem; font-weight: 700; color: #64748b; padding: 0 0.4rem;">{{ __('finance.payroll_records.sheet.nationality_label') }}</span>
                 <button
@@ -19,6 +19,14 @@
                 >
                     <x-heroicon-s-user-group style="width: 1rem; height: 1rem;" />
                     <span>{{ __('finance.payroll_records.sheet.badge_saudi') }}</span>
+                </button>
+                <button
+                    type="button"
+                    wire:click="setNationalityScope('owner')"
+                    class="op-btn {{ $nationalityScope === 'owner' ? 'op-btn-owner' : 'op-btn-inactive' }}"
+                >
+                    <x-heroicon-s-star style="width: 1rem; height: 1rem;" />
+                    <span>{{ __('finance.payroll_records.sheet.badge_owner') }}</span>
                 </button>
                 <button
                     type="button"

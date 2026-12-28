@@ -14,6 +14,7 @@ use App\Services\Installments\InstallmentApprovalReservationService;
 use App\Services\Installments\InstallmentApprovalScopeService;
 use App\Services\Installments\InstallmentApprovalService;
 use App\Services\Installments\InstallmentDirectCashService;
+use App\Services\Payroll\PayrollTreasuryPreviewService;
 use App\Services\Violations\ViolationApprovalData;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
@@ -293,6 +294,15 @@ class ViewFinancialApprovalRequest extends ViewRecord
         } catch (\Throwable) {
             return null;
         }
+    }
+
+    #[Computed]
+    public function payrollTreasuryPreview(): array
+    {
+        $user = auth()->user();
+        $request = $this->getApprovalRecord()->fresh(['companies']);
+
+        return $user && $request ? PayrollTreasuryPreviewService::forRequest($request, $user) : [];
     }
 
     #[Computed]

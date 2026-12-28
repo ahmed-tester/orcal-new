@@ -8,11 +8,13 @@ use App\Models\CashHandover;
 use App\Models\FinancialReceipt;
 use App\Models\Payroll\PayrollPayment;
 use App\Models\Payroll\PayrollRecord;
+use App\Models\User;
 use App\Services\CompanyAuthorizationService;
 use App\Services\Financial\CashHandoverService;
 use App\Services\Financial\FinancialReceiptService;
 use App\Services\Payroll\EmployeeSalaryProfileService;
 use App\Services\Payroll\PayrollCalculationService;
+use App\Services\Payroll\PayrollCollectionHandoverService;
 use App\Services\Payroll\PayrollDeductionSettlementService;
 use App\Services\Payroll\PayrollDisbursementService;
 use App\Services\Payroll\PayrollRecordFinancialService;
@@ -26,6 +28,9 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Utilities\Get;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -157,37 +162,77 @@ class PayrollFinancialActions
             ->form([
                 Hidden::make('request_key')->default(fn () => CashHandoverService::newRequestKey()),
 
+                Select::make('custody_group')
+                    ->label(fn (?PayrollRecord $record): string => __(static::managesPayrollCompany($record)
+                        ? 'financial.fields.handover_custody_group'
+                        : 'financial.fields.handover_custody_branch'))
+                    ->options(fn (?PayrollRecord $record, Get $get): array => $record && auth()->user()
+                        ? collect(PayrollCollectionHandoverService::formGroups($record, (string) $get('request_key'), auth()->user()))
+                            ->mapWithKeys(fn (array $group, string $key): array => [$key => $group['label']])->all()
+                        : [])
+                    ->default(function (?PayrollRecord $record): ?string {
+                        if (! $record) {
+                            return null;
+                        }
+
+                        $groups = static::availableHandoverCollectorGroups($record);
+
+                        return count($groups) === 1 ? array_key_first($groups) : null;
+                    })
+                    ->required()
+                    ->live(),
+
                 TextEntry::make('custody_info')
                     ->label(__('financial.fields.custody_available'))
-                    ->state(function (?PayrollRecord $record): string {
+                    ->state(function (?PayrollRecord $record, Get $get): string {
                         if (! $record) {
-                            return '0.00';
+                            return '0.00 '.__('services_tracking.currency_sar');
                         }
-                        $total = static::availableHandoverReceipts($record)->sum(fn (FinancialReceipt $r) => $r->availableForHandover());
+
+                        $groups = auth()->user()
+                            ? PayrollCollectionHandoverService::formGroups($record, (string) $get('request_key'), auth()->user())
+                            : [];
+                        $total = (float) ($groups[(string) $get('custody_group')]['total'] ?? 0);
 
                         return number_format((float) $total, 2).' '.__('services_tracking.currency_sar');
                     }),
+
+                TextEntry::make('requester_info')
+                    ->label(__('financial.fields.handover_requester'))
+                    ->state(fn (): string => auth()->user()?->name ?? '—')
+                    ->visible(fn (?PayrollRecord $record): bool => static::managesPayrollCompany($record)),
+
+                Select::make('delivered_by_employee_id')
+                    ->label(__('financial.fields.delivered_by_employee'))
+                    ->options(fn (): array => auth()->user()
+                        ? PayrollCollectionHandoverService::eligibleDelivererOptions(auth()->user())
+                        : [])
+                    ->visible(fn (?PayrollRecord $record): bool => static::managesPayrollCompany($record))
+                    ->required(fn (?PayrollRecord $record): bool => static::managesPayrollCompany($record))
+                    ->helperText(__('financial.fields.handover_delegated_hint')),
 
                 Textarea::make('notes')
                     ->label(__('finance.payroll_records.fields.notes'))
                     ->rows(2),
             ])
-            ->action(function (PayrollRecord $record, array $data): void {
-                $receipts = static::availableHandoverReceipts($record);
-                if ($receipts->isEmpty()) {
-                    throw ValidationException::withMessages([
-                        'items' => __('financial.errors.handover_items_required'),
-                    ]);
-                }
+            ->action(function (PayrollRecord $record, array $data, Action $action): void {
+                static::runWithValidationNotification($action, function () use ($record, $data): void {
+                    $handover = static::submitCollectionHandover($record, $data);
 
-                $items = $receipts->mapWithKeys(fn (FinancialReceipt $r) => [$r->id => $r->availableForHandover()])->all();
-                $handover = CashHandoverService::request($items, $data);
-
-                Notification::make()
-                    ->title(__('financial.notifications.handover_requested', ['number' => $handover->handover_number]))
-                    ->success()
-                    ->send();
+                    Notification::make()
+                        ->title(__('financial.notifications.handover_requested', ['number' => $handover->handover_number]))
+                        ->success()
+                        ->send();
+                });
             });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public static function submitCollectionHandover(PayrollRecord $record, array $data, ?User $user = null): CashHandover
+    {
+        return PayrollCollectionHandoverService::submitForRecord($record, $data, $user);
     }
 
     public static function handoverQr(): Action
@@ -582,6 +627,13 @@ class PayrollFinancialActions
                 ->send();
 
             $action->halt();
+        } catch (AuthorizationException $exception) {
+            Notification::make()
+                ->title($exception->getMessage() ?: __('financial.errors.unauthorized_action'))
+                ->danger()
+                ->send();
+
+            $action->halt();
         }
     }
 
@@ -594,13 +646,9 @@ class PayrollFinancialActions
             && app(CompanyAuthorizationService::class)->can($user, $permission, $record);
     }
 
-    private static function managesPayrollCompany(?PayrollRecord $record): bool
+    private static function managesPayrollCompany(?PayrollRecord $record, ?User $user = null, bool $fresh = false): bool
     {
-        $user = auth()->user();
-
-        return $record !== null
-            && $user !== null
-            && ($user->isSuperAdmin() || app(CompanyAuthorizationService::class)->managesCompany($user, $record->company_id ? (int) $record->company_id : null));
+        return PayrollCollectionHandoverService::managesRecordCompany($record, $user, $fresh);
     }
 
     private static function pendingCollectionReceipts(?PayrollRecord $record)
@@ -633,32 +681,31 @@ class PayrollFinancialActions
             ->values();
     }
 
-    private static function availableHandoverReceipts(?PayrollRecord $record)
-    {
-        if (! $record) {
-            return collect();
-        }
-
-        $user = auth()->user();
-        $collectorId = ($user && ! static::managesPayrollCompany($record))
-            ? $user->employee?->id
-            : null;
-
-        return FinancialReceiptService::availableForSource(
-            FinancialReceipt::SOURCE_PAYROLL_COLLECTION,
-            (int) $record->id,
-            $collectorId,
-        );
+    /**
+     * @return Collection<int, FinancialReceipt>
+     */
+    public static function availableHandoverReceipts(
+        ?PayrollRecord $record,
+        ?int $collectorEmployeeId = null,
+        ?User $user = null,
+    ): Collection {
+        return PayrollCollectionHandoverService::availableReceipts($record, $collectorEmployeeId, $user);
     }
 
-    private static function submittedHandovers(PayrollRecord $record)
+    /**
+     * @return array<string, array{name: string, total: float, label: string, receipts: Collection<int, FinancialReceipt>}>
+     */
+    public static function availableHandoverCollectorGroups(PayrollRecord $record, ?User $user = null): array
     {
-        return CashHandover::accessibleBy()
-            ->submitted()
-            ->whereHas('items', fn ($query) => $query->whereHas('receipt', fn ($receiptQuery) => $receiptQuery
-                ->forSource(FinancialReceipt::SOURCE_PAYROLL_COLLECTION, (int) $record->id)))
-            ->orderBy('id')
-            ->get();
+        return PayrollCollectionHandoverService::availableCollectorGroups($record, $user);
+    }
+
+    /**
+     * @return Collection<int, CashHandover>
+     */
+    public static function submittedHandovers(PayrollRecord $record, ?User $user = null): Collection
+    {
+        return PayrollCollectionHandoverService::submittedHandovers($record, $user);
     }
 
     private static function activePayrollPayments(?PayrollRecord $record)

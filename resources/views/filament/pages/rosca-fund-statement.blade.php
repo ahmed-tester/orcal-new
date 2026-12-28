@@ -59,6 +59,7 @@
         .rf-btn-gray { background: #e2e8f0; color: #1e293b; }
         .dark .rf-btn-gray { background: #334155; color: #f8fafc; }
         .rf-stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(225px, 1fr)); gap: .9rem; margin-bottom: 1.25rem; }
+        @media (min-width: 1280px) { .rf-stats-grid--member { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
         .rf-stat { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: .75rem; min-height: 108px; background: #fff; border: 1px solid #e2e8f0; border-top: 3px solid var(--stat-accent, #082c50); border-radius: .875rem; padding: .95rem 1.05rem; box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 4px 12px rgba(15,23,42,.03); transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
         .rf-stat:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(15,23,42,.07); }
         .dark .rf-stat { background: #1e293b; border-color: #334155; border-top-color: var(--stat-accent-dark, var(--stat-accent, #38bdf8)); box-shadow: 0 2px 8px rgba(0,0,0,.22); }
@@ -71,6 +72,7 @@
         .rf-stat-val-wrap { display: flex; align-items: baseline; gap: .32rem; flex-wrap: nowrap; min-width: 0; }
         .rf-stat-val { font-size: 1.25rem; font-weight: 800; line-height: 1.2; color: #0f172a; font-variant-numeric: tabular-nums; white-space: nowrap; }
         .rf-stat-val.is-compact { font-size: clamp(.98rem, 1.15vw, 1.12rem); }
+        .rf-stats-grid--member .rf-stat-val.is-compact { white-space: normal; overflow-wrap: anywhere; }
         .rf-stat-val.is-ltr { direction: ltr; unicode-bidi: isolate; }
         .dark .rf-stat-val { color: #f8fafc; }
         .rf-stat-unit { font-size: .76rem; font-weight: 700; color: #64748b; white-space: nowrap; flex-shrink: 0; }
@@ -116,7 +118,11 @@
     @php
         $statement = $this->statementData;
         $presets = \App\Services\Financial\Funds\RoscaFundStatementService::presets();
-        $allCards = \App\Services\Financial\Funds\RoscaFundStatementService::summaryCards();
+        $memberMode = ! empty($statement['selected_member']);
+        $allCards = $memberMode ? \App\Services\Financial\Funds\RoscaFundStatementService::memberSummaryCards() : \App\Services\Financial\Funds\RoscaFundStatementService::summaryCards();
+        $visibleCards = $memberMode
+            ? \App\Services\Financial\Funds\RoscaFundStatementService::visibleMemberCards($member_summary_cards ?? [], $statement['filters']['date_from'], $statement['filters']['date_to'])
+            : $summary_cards;
         $membersColsDefs = \App\Services\Financial\Funds\RoscaFundStatementService::membersColumns();
         $paymentsColsDefs = \App\Services\Financial\Funds\RoscaFundStatementService::paymentsColumns();
     @endphp
@@ -239,7 +245,7 @@
                         </div>
                         @foreach ($allCards as $cKey => $cDef)
                             <label style="display:flex; gap:.4rem; font-size:.76rem; margin-bottom:.25rem;">
-                                <input type="checkbox" wire:model.live="summary_cards" value="{{ $cKey }}" />
+                                <input type="checkbox" wire:key="rosca-card-{{ $memberMode ? 'member' : 'fund' }}-{{ $cKey }}" wire:model.live="{{ $memberMode ? 'member_summary_cards' : 'summary_cards' }}" value="{{ $cKey }}" />
                                 <span>{{ $cDef['label'] }}</span>
                             </label>
                         @endforeach
@@ -286,6 +292,7 @@
             {{ __('funds.rosca_statement.select_fund_prompt') }}
         </div>
     @else
+        @unless ($memberMode)
         <div class="rf-info">
             <strong>{{ __('funds.rosca_statement.sections.payout_notice_title') }}:</strong>
             @if (! ($statement['summary']['is_balance_reliable'] ?? true))
@@ -294,6 +301,7 @@
                 {{ __('funds.rosca_statement.sections.payout_notice_settled') }}
             @endif
         </div>
+        @endunless
 
         @if (! empty($statement['diagnostics']))
             <div class="rf-diag">
@@ -306,7 +314,7 @@
             </div>
         @endif
 
-        @if (! empty($summary_cards))
+        @if (! empty($visibleCards))
             @php
                 $sarLabel = __('funds.print.sar');
                 $cardStyles = [
@@ -324,17 +332,29 @@
                     'total_remaining' => ['tone' => 'amber', 'icon' => 'clock'],
                     'period_collected' => ['tone' => 'teal', 'icon' => 'trending'],
                     'payouts_received' => ['tone' => 'violet', 'icon' => 'badge-check'],
+                    'member_installments_count' => ['tone' => 'slate', 'icon' => 'layers'],
+                    'member_paid_installments' => ['tone' => 'emerald', 'icon' => 'check-circle'],
+                    'member_remaining_installments' => ['tone' => 'amber', 'icon' => 'clock'],
+                    'member_monthly_installment' => ['tone' => 'sky', 'icon' => 'coins'],
+                    'member_total_obligation' => ['tone' => 'indigo', 'icon' => 'coins'],
+                    'member_total_paid' => ['tone' => 'emerald', 'icon' => 'check-circle'],
+                    'member_remaining' => ['tone' => 'amber', 'icon' => 'clock'],
+                    'member_overpayment' => ['tone' => 'teal', 'icon' => 'wallet'],
+                    'member_payout_status' => ['tone' => 'violet', 'icon' => 'badge-check'],
+                    'member_payout_amount' => ['tone' => 'navy', 'icon' => 'wallet'],
                 ];
             @endphp
-            <div class="rf-stats-grid">
-                @foreach ($summary_cards as $cKey)
+            <div class="rf-stats-grid {{ $memberMode ? 'rf-stats-grid--member' : '' }}">
+                @foreach ($visibleCards as $cKey)
                     @if (isset($allCards[$cKey]))
                         @php
                             $def = $allCards[$cKey];
-                            $val = $statement['summary'][$cKey] ?? 0;
+                            $val = $statement['summary'][$cKey] ?? ($def['format'] === 'nullable_money' ? null : 0);
                             $meta = $cardStyles[$cKey] ?? ['tone' => 'navy', 'icon' => 'wallet'];
                             $unitText = null;
-                            if ($def['format'] === 'money') {
+                            if ($def['format'] === 'nullable_money' && $val === null) {
+                                $valueText = '—';
+                            } elseif (in_array($def['format'], ['money', 'nullable_money'], true)) {
                                 $valueText = number_format((float) $val, 2);
                                 $unitText = $sarLabel;
                             } elseif ($def['format'] === 'int') {
@@ -390,7 +410,7 @@
                                 </span>
                             </div>
                             <div class="rf-stat-val-wrap">
-                                <span class="rf-stat-val {{ $isCompact ? 'is-compact' : '' }} {{ $isDate ? 'is-ltr' : '' }}">{{ $valueText }}</span>
+                                <span class="rf-stat-val {{ $isCompact || $cKey === 'member_payout_status' ? 'is-compact' : '' }} {{ $isDate ? 'is-ltr' : '' }}">{{ $valueText }}</span>
                                 @if ($unitText)
                                     <span class="rf-stat-unit">{{ $unitText }}</span>
                                 @endif
@@ -402,6 +422,12 @@
                     @endif
                 @endforeach
             </div>
+            @if ($memberMode && in_array('member_total_paid', $visibleCards, true))
+                <div style="margin-bottom: 1.25rem;">
+                    <label for="rosca-member-progress">{{ __('funds.rosca_statement.cards.member_payment_progress') }}: {{ number_format($statement['summary']['member_payment_progress'], 1) }}%</label>
+                    <progress id="rosca-member-progress" value="{{ $statement['summary']['member_payment_progress'] }}" max="100" style="width:100%; accent-color:#15803d;"></progress>
+                </div>
+            @endif
         @endif
 
         @php

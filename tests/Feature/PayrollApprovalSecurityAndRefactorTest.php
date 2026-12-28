@@ -300,12 +300,14 @@ class PayrollApprovalSecurityAndRefactorTest extends TestCase
 
         $reviewed = FinancialApprovalService::approveByTreasury($request, $this->groupReviewer);
 
-        // Modify source payroll record financial figures after treasury review.
-        $recA->update([
-            'basic_salary' => 4000,
-            'net_amount' => 4000,
-            'remaining_amount' => 4000,
-        ]);
+        // Simulate out-of-band DB mutation of source payroll record financial figures after treasury review.
+        DB::table('payroll_records')
+            ->where('id', $recA->id)
+            ->update([
+                'basic_salary' => 4000,
+                'net_amount' => 4000,
+                'remaining_amount' => 4000,
+            ]);
 
         try {
             FinancialApprovalService::approveByManager($reviewed, $this->layer1Manager);

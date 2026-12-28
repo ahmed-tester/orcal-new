@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\FundPaymentStatus;
 use App\Services\Financial\Funds\RoscaFundCalculator;
 use App\Services\Financial\Funds\RoscaFundService;
+use App\Services\Financial\Funds\RoscaPaymentHistory;
 use App\Traits\HasHijriDates;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -68,7 +69,7 @@ class RoscaFundPayment extends Model
                 }
             }
 
-            if (empty($payment->received_by)) {
+            if (empty($payment->received_by) && RoscaFundCalculator::toCents($payment->paid_amount ?? 0) > 0) {
                 $payment->received_by = auth()->id();
             }
 
@@ -85,6 +86,14 @@ class RoscaFundPayment extends Model
             if ($payment->isDirty('rosca_fund_id') || $payment->isDirty('rosca_fund_member_id')) {
                 throw ValidationException::withMessages([
                     'rosca_fund_member_id' => __('funds.rosca_fund_payments.validation.fund_and_member_immutable'),
+                ]);
+            }
+
+            if (array_key_exists(RoscaPaymentHistory::KEY, $payment->getOriginal('metadata') ?? [])
+                && ($payment->isDirty(['paid_amount', 'payment_date', 'received_by', 'period_month', 'installment_order'])
+                    || ($payment->metadata[RoscaPaymentHistory::KEY] ?? null) !== ($payment->getOriginal('metadata')[RoscaPaymentHistory::KEY] ?? null))) {
+                throw ValidationException::withMessages([
+                    'paid_amount' => __('funds.rosca_fund_payments.validation.balance_mutation_requires_service'),
                 ]);
             }
 

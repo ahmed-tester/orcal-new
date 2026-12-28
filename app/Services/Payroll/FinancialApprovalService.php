@@ -29,6 +29,26 @@ class FinancialApprovalService
         return static::$executingRequestId === $requestId;
     }
 
+    public static function previewPayrollBatch(array $items, User $submitter, ?string $payrollMonth = null): array
+    {
+        static::authorizeSubmission($submitter);
+        $recordIds = static::extractValidatedRecordIds($items);
+
+        return DB::transaction(function () use ($items, $recordIds, $submitter, $payrollMonth): array {
+            [$preparedItems] = static::lockAndPreparePayrollItems($items, $recordIds, $payrollMonth, $submitter);
+
+            return PayrollTreasuryPreviewService::forPreparedItems($preparedItems, $submitter);
+        });
+    }
+
+    private static function authorizeSubmission(User $submitter): void
+    {
+        if (! DepartmentManagerResolverService::isActiveStatus($submitter->status)
+            || (! $submitter->isSuperAdmin() && ! $submitter->hasPermissionTo('submit_financial_request'))) {
+            throw new AuthorizationException(__('financial.errors.unauthorized_submit_request'));
+        }
+    }
+
     /**
      * Submit a batch of payroll records for treasury review and Layer 1 manager approval.
      *
@@ -41,10 +61,7 @@ class FinancialApprovalService
         ?string $notes = null,
         ?string $attemptKey = null,
     ): FinancialApprovalRequest {
-        if (! DepartmentManagerResolverService::isActiveStatus($submitter->status)
-            || (! $submitter->isSuperAdmin() && ! $submitter->hasPermissionTo('submit_financial_request'))) {
-            throw new AuthorizationException(__('financial.errors.unauthorized_submit_request'));
-        }
+        static::authorizeSubmission($submitter);
 
         $recordIds = static::extractValidatedRecordIds($items);
         $normalizedAttemptKey = $attemptKey !== null && trim($attemptKey) !== '' ? trim($attemptKey) : null;
@@ -71,6 +88,10 @@ class FinancialApprovalService
                 if ($existing = static::findIdempotentSubmission($normalizedAttemptKey, $submitter, $inputFingerprint)) {
                     return ['request' => $existing, 'reviewers' => collect(), 'idempotent' => true];
                 }
+
+                PayrollTreasuryPreviewService::assertSufficient(
+                    PayrollTreasuryPreviewService::forPreparedItems($preparedItems, $submitter)
+                );
 
                 $eligibleReviewers = PayrollApprovalScopeService::findEligibleReviewers($companyIds);
                 if ($eligibleReviewers->isEmpty()) {
@@ -302,6 +323,12 @@ class FinancialApprovalService
         if (! $record->isPayroll()) {
             throw ValidationException::withMessages([
                 'operation_type' => __('financial.errors.collection_cannot_disburse_salary'),
+            ]);
+        }
+
+        if (isset($input['expected_company_id']) && (int) $input['expected_company_id'] !== (int) $record->company_id) {
+            throw ValidationException::withMessages([
+                'company_id' => __('financial.payroll_treasury.selection_changed'),
             ]);
         }
 
@@ -639,6 +666,8 @@ class FinancialApprovalService
                 'items' => __('financial.errors.approval_items_required'),
             ]);
         }
+
+        PayrollTreasuryPreviewService::assertSufficientForExecution($items);
 
         foreach ($items as $item) {
             $disbursement = PayrollDisbursementService::disburseFromApprovedRequest($item, $locked, $manager);

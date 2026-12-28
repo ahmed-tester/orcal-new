@@ -29,7 +29,7 @@ class PayrollRecordFinancialService
         $record->metadata = $meta;
         $record->paid_amount = 0.0;
         $record->remaining_amount = $net;
-        $record->payment_status = $net > 0 ? PaymentStatus::UNPAID : PaymentStatus::PAID;
+        $record->payment_status = PaymentStatus::UNPAID;
         $record->saveQuietly();
 
         return $record;
@@ -150,7 +150,7 @@ class PayrollRecordFinancialService
         $record->paid_amount = $settled;
         $record->remaining_amount = $remaining;
         $record->payment_status = match (true) {
-            $remaining <= 0 && ($settled > 0 || $due <= 0) => PaymentStatus::PAID,
+            $remaining <= 0 && $settled > 0 => PaymentStatus::PAID,
             $settled > 0 => PaymentStatus::PARTIALLY_PAID,
             default => PaymentStatus::UNPAID,
         };
@@ -162,9 +162,9 @@ class PayrollRecordFinancialService
     /**
      * @return array<string, float>
      */
-    public static function payrollSummary(PayrollRecord $record): array
+    public static function payrollSummary(PayrollRecord $record, bool $useLoadedRelations = false): array
     {
-        $grossNet = $record->hasFinancialImpact()
+        $grossNet = $record->hasFinancialImpact($useLoadedRelations)
             ? round(max(0.0, (float) ($record->metadata['net_amount_snapshot'] ?? $record->net_amount)), 2)
             : round(max(0.0, (float) $record->net_amount), 2);
 
@@ -174,8 +174,11 @@ class PayrollRecordFinancialService
 
         $effectiveNet = round(max(0.0, $grossNet - $deductionConfirmed), 2);
 
-        $activePayments = $record->payments()
-            ->get()
+        $payments = $useLoadedRelations && $record->relationLoaded('payments')
+            ? $record->payments
+            : $record->payments()->get();
+
+        $activePayments = $payments
             ->filter(fn (PayrollPayment $p) => empty($p->metadata['reversed_at']));
 
         $paid = round((float) $activePayments->sum(fn (PayrollPayment $p) => (float) $p->amount), 2);
@@ -206,13 +209,14 @@ class PayrollRecordFinancialService
         $paid = (float) $summary['paid'];
         $remaining = (float) $summary['remaining'];
         $effectiveNet = (float) $summary['effective_net'];
+        $deductionConfirmed = (float) $summary['deduction_confirmed'];
 
         $record->metadata = $meta;
         $record->paid_amount = $paid;
         $record->remaining_amount = $remaining;
         $record->payment_status = match (true) {
-            $remaining <= 0 && ($paid > 0 || $effectiveNet <= 0) => PaymentStatus::PAID,
-            $paid > 0 => PaymentStatus::PARTIALLY_PAID,
+            $remaining <= 0 && ($paid > 0 || ($deductionConfirmed > 0 && $effectiveNet <= 0)) => PaymentStatus::PAID,
+            $paid > 0 || $deductionConfirmed > 0 => PaymentStatus::PARTIALLY_PAID,
             default => PaymentStatus::UNPAID,
         };
         $record->saveQuietly();

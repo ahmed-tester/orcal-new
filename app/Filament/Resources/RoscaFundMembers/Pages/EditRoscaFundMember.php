@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\RoscaFundMembers\Pages;
 
+use App\Filament\Components\RoscaPaymentActions;
 use App\Filament\Resources\RoscaFundMembers\RoscaFundMemberResource;
 use App\Services\Financial\Funds\RoscaFundCalculator;
 use App\Services\Financial\Funds\RoscaFundService;
@@ -23,7 +24,20 @@ class EditRoscaFundMember extends EditRecord
 
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
-        return RoscaFundService::updateMember($record, $data);
+        try {
+            $updated = RoscaFundService::updateMember($record, $data);
+        } catch (ValidationException $e) {
+            RoscaPaymentActions::rethrowFormValidationException($e, __('funds.rosca_fund_members.notifications.save_failed_title'));
+        }
+
+        $record->setRawAttributes($updated->getAttributes(), true);
+
+        return $record;
+    }
+
+    protected function onValidationError(ValidationException $exception): void
+    {
+        RoscaPaymentActions::notifyFormValidationError($exception, __('funds.rosca_fund_members.notifications.save_failed_title'));
     }
 
     protected function getHeaderActions(): array

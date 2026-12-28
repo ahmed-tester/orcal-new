@@ -139,11 +139,12 @@
     .scope-pill-btn {
         display: inline-flex;
         align-items: center;
-        gap: 0.4rem;
-        padding: 0.4rem 0.85rem;
-        border-radius: 0.65rem;
-        font-size: 0.775rem;
+        gap: 0.3rem;
+        padding: 0.35rem 0.65rem;
+        border-radius: 0.6rem;
+        font-size: 0.75rem;
         font-weight: 700;
+        white-space: nowrap;
         cursor: pointer;
         transition: all 0.2s ease;
         border: 1px solid transparent;
@@ -219,6 +220,11 @@
         color: #ffffff;
         box-shadow: 0 2px 8px rgba(2, 132, 199, 0.35);
     }
+    .op-btn-owner {
+        background: #d97706;
+        color: #ffffff;
+        box-shadow: 0 2px 8px rgba(217, 119, 6, 0.35);
+    }
     .op-btn-foreign {
         background: #059669;
         color: #ffffff;
@@ -291,8 +297,18 @@
     /* ─── KPI Dashboard Cards ─── */
     .stats-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 1rem;
+    }
+    @media (max-width: 1024px) {
+        .stats-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+    @media (max-width: 640px) {
+        .stats-grid {
+            grid-template-columns: 1fr;
+        }
     }
     .stat-card {
         background: #ffffff;
@@ -328,6 +344,8 @@
     .stat-card-indigo::before { background: linear-gradient(90deg, #6366f1, #818cf8); }
     .stat-card-emerald::before { background: linear-gradient(90deg, #10b981, #34d399); }
     .stat-card-amber::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+    .stat-card-purple::before { background: linear-gradient(90deg, #7c3aed, #a78bfa); }
+    .stat-card-sky::before { background: linear-gradient(90deg, #0284c7, #38bdf8); }
 
     .stat-info {
         display: flex;
@@ -358,6 +376,14 @@
     .stat-num-emerald { color: #059669; }
     .dark .stat-num-emerald { color: #34d399; }
     .stat-num-amber { color: #d97706; }
+    .stat-num-purple { color: #7c3aed; }
+    .dark .stat-num-purple { color: #c4b5fd; }
+    .stat-num-sky { color: #0284c7; }
+    .dark .stat-num-sky { color: #7dd3fc; }
+    .stat-icon-purple { background: #f3e8ff; color: #7c3aed; }
+    .dark .stat-icon-purple { background: rgba(124, 58, 237, 0.2); color: #c4b5fd; }
+    .stat-icon-sky { background: #e0f2fe; color: #0284c7; }
+    .dark .stat-icon-sky { background: rgba(2, 132, 199, 0.2); color: #7dd3fc; }
     .dark .stat-num-amber { color: #fbbf24; }
 
     .stat-unit {
@@ -601,13 +627,41 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
-        flex-wrap: wrap;
-        gap: 0.75rem;
-        padding: 0.75rem 1.25rem;
+        flex-wrap: nowrap;
+        gap: 0.5rem;
+        padding: 0.6rem 0.9rem;
         background: #ffffff;
         border: 1px solid #e2e8f0;
         border-radius: 0.85rem;
         box-shadow: 0 2px 6px -1px rgba(15, 23, 42, 0.04);
+        overflow-x: auto;
+    }
+    .payroll-toolbar-scopes {
+        display: flex;
+        gap: 0.25rem;
+        align-items: center;
+        flex-shrink: 0;
+        background: #f1f5f9;
+        padding: 0.2rem;
+        border-radius: 0.7rem;
+        border: 1px solid #e2e8f0;
+    }
+    .dark .payroll-toolbar-scopes {
+        background: #1e293b;
+        border-color: #334155;
+    }
+    .payroll-toolbar-actions {
+        display: flex;
+        gap: 0.45rem;
+        align-items: center;
+        flex-wrap: nowrap;
+        flex-shrink: 0;
+    }
+    @media (max-width: 768px) {
+        .payroll-toolbar,
+        .payroll-toolbar-actions {
+            flex-wrap: wrap;
+        }
     }
     .dark .payroll-toolbar {
         background: #111827;

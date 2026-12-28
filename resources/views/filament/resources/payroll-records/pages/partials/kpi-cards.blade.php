@@ -55,4 +55,32 @@
             <x-heroicon-o-clock style="width: 1.5rem; height: 1.5rem;" />
         </div>
     </div>
+
+    {{-- Card 5: Under Approval / Pending Confirmation --}}
+    <div class="stat-card stat-card-purple">
+        <div class="stat-info">
+            <span class="stat-title">{{ __('finance.payroll_records.sheet.kpi_under_approval') }}</span>
+            <div class="stat-num stat-num-purple">
+                {{ number_format($totalUnderApprovalAmount ?? $this->totalUnderApprovalAmount ?? 0, 2) }}
+                <span class="stat-unit">{{ __('finance.payroll_records.sheet.currency') }}</span>
+            </div>
+        </div>
+        <div class="stat-icon-wrap stat-icon-purple">
+            <x-heroicon-o-document-check style="width: 1.5rem; height: 1.5rem;" />
+        </div>
+    </div>
+
+    {{-- Card 6: Selected For Action Now --}}
+    <div class="stat-card stat-card-sky">
+        <div class="stat-info">
+            <span class="stat-title">{{ __('finance.payroll_records.sheet.kpi_selected_for_action', ['count' => $selectedForActionCount ?? $this->selectedForActionCount ?? 0]) }}</span>
+            <div class="stat-num stat-num-sky">
+                {{ number_format($selectedForActionAmount ?? $this->selectedForActionAmount ?? 0, 2) }}
+                <span class="stat-unit">{{ __('finance.payroll_records.sheet.currency') }}</span>
+            </div>
+        </div>
+        <div class="stat-icon-wrap stat-icon-sky">
+            <x-heroicon-o-cursor-arrow-rays style="width: 1.5rem; height: 1.5rem;" />
+        </div>
+    </div>
 </div>

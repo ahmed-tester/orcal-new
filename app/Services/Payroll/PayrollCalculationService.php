@@ -177,17 +177,15 @@ class PayrollCalculationService
      */
     public static function syncTotalsForRecord(PayrollRecord $record): void
     {
-        // For collections: net amount is manually entered, clear salary component fields and skip recalculation
+        // Collection obligations are entered directly; retain existing historical component fields.
         if ($record->operation_type === 'collection') {
             $paid = (float) ($record->paid_amount ?? 0);
             $net = (float) ($record->net_amount ?? 0);
-            $record->basic_salary = 0;
-            $record->overtime_amount = 0;
-            $record->rewards_amount = 0;
-            $record->additional_amount = 0;
-            $record->advance_deduction = 0;
-            $record->absence_deduction = 0;
-            $record->deduction_amount = 0;
+            foreach (['basic_salary', 'overtime_amount', 'rewards_amount', 'additional_amount', 'advance_deduction', 'absence_deduction', 'deduction_amount'] as $component) {
+                $record->{$component} = $record->exists && $record->getOriginal('operation_type') === 'collection'
+                    ? $record->getOriginal($component)
+                    : 0;
+            }
             $record->remaining_amount = round(max(0, $net - $paid), 2);
             $record->payment_status = ($paid >= $net && $net > 0)
                 ? PaymentStatus::PAID
@@ -244,7 +242,7 @@ class PayrollCalculationService
     /**
      * Resolve unified payroll financial data for an employee (whether existing or calculated on-the-fly).
      */
-    public static function resolveEmployeePayrollData(Employee $emp, ?PayrollRecord $existing, string $payrollMonth): array
+    public static function resolveEmployeePayrollData(Employee $emp, ?PayrollRecord $existing, string $payrollMonth, bool $useLoadedRelations = false): array
     {
         if ($existing) {
             $basic = (float) $existing->basic_salary;
@@ -255,6 +253,27 @@ class PayrollCalculationService
             $notes = $existing->notes ?? '';
 
             if ($existing->operation_type === 'collection') {
+                if ($existing->isManaged()) {
+                    $summary = PayrollRecordFinancialService::collectionSummary($existing);
+
+                    return [
+                        'basic_salary' => 0.0,
+                        'additional_amount' => 0.0,
+                        'deduction_amount' => 0.0,
+                        'collected_deduction' => 0.0,
+                        'collection_notes' => '',
+                        'net_amount' => (float) $summary['due'],
+                        'paid_amount' => (float) $summary['total_settled'],
+                        'remaining_amount' => (float) $summary['remaining'],
+                        'deduction_reserved' => (float) ($summary['deduction_reserved'] ?? 0.0),
+                        'pending_receipts' => (float) ($summary['pending_receipts'] ?? 0.0),
+                        'available_to_settle' => (float) ($summary['available_to_settle'] ?? $summary['remaining']),
+                        'payment_status' => $existing->payment_status,
+                        'record_number' => $recordNumber,
+                        'notes' => $notes,
+                    ];
+                }
+
                 $net = (float) $existing->net_amount;
                 $remaining = (float) ($existing->remaining_amount ?? max(0.0, $net - $paid));
 
@@ -267,6 +286,9 @@ class PayrollCalculationService
                     'net_amount' => $net,
                     'paid_amount' => $paid,
                     'remaining_amount' => $remaining,
+                    'deduction_reserved' => 0.0,
+                    'pending_receipts' => 0.0,
+                    'available_to_settle' => $remaining,
                     'payment_status' => $existing->payment_status,
                     'record_number' => $recordNumber,
                     'notes' => $notes,
@@ -274,7 +296,7 @@ class PayrollCalculationService
             }
 
             if ($existing->isManaged()) {
-                $summary = PayrollRecordFinancialService::payrollSummary($existing);
+                $summary = PayrollRecordFinancialService::payrollSummary($existing, $useLoadedRelations);
 
                 return [
                     'basic_salary' => $basic,
@@ -285,6 +307,8 @@ class PayrollCalculationService
                     'net_amount' => $summary['effective_net'],
                     'paid_amount' => $summary['paid'],
                     'remaining_amount' => $summary['remaining'],
+                    'deduction_reserved' => (float) ($summary['deduction_reserved'] ?? 0.0),
+                    'available_for_disbursement' => (float) ($summary['available_for_disbursement'] ?? $summary['remaining']),
                     'payment_status' => $existing->payment_status,
                     'record_number' => $recordNumber,
                     'notes' => $notes,

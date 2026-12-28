@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\RoscaFundPayments\Pages;
 
+use App\Filament\Components\RoscaPaymentActions;
 use App\Filament\Components\SectionSubNavigationActions;
 use App\Filament\Resources\RoscaFundPayments\RoscaFundPaymentResource;
 use App\Filament\Traits\HasFilterBarState;
@@ -29,6 +30,10 @@ class ListRoscaFundPayments extends ListRecords
     {
         return [
             ...SectionSubNavigationActions::roscaFunds('payments'),
+            RoscaPaymentActions::generateForFundAction(
+                resolveSelectedFundIds: fn (): array => FilterBarService::values($this->roscaFundId),
+                afterGenerated: fn () => $this->resetTable(),
+            ),
             CreateAction::make(),
         ];
     }

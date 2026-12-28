@@ -5,6 +5,7 @@ namespace App\Observers;
 use App\Enums\PaymentStatus;
 use App\Models\Payroll\PayrollRecord;
 use App\Services\CodeGeneratorService;
+use App\Services\Payroll\PayrollBeneficiaryCategoryService;
 use App\Services\Payroll\PayrollCalculationService;
 use App\Services\Payroll\SaudiCompensationGrantService;
 use Carbon\Carbon;
@@ -36,6 +37,16 @@ class PayrollRecordObserver
             $record->company_id = $record->employee?->company_id ?? auth()->user()?->company_id ?? auth()->user()?->employee?->company_id;
         }
 
+        $employee = $record->employee()->with(['user', 'details'])->first();
+        $metadata = $record->metadata ?? [];
+        unset($metadata['beneficiary_category']);
+        if ($employee && ($category = PayrollBeneficiaryCategoryService::resolveCategory($employee)) !== null) {
+            $metadata['beneficiary_category'] = $category;
+        }
+        if ($metadata !== [] || $record->metadata !== null) {
+            $record->metadata = $metadata;
+        }
+
         if (empty($record->created_by)) {
             $record->created_by = auth()->id();
         }
@@ -56,6 +67,25 @@ class PayrollRecordObserver
         $record->advance_deduction = (float) ($record->advance_deduction ?? 0);
         $record->absence_deduction = (float) ($record->absence_deduction ?? 0);
         $record->paid_amount = (float) ($record->paid_amount ?? 0);
+
+        if ($record->exists && $record->hasActiveApprovalRequest()) {
+            foreach ([
+                'basic_salary',
+                'overtime_amount',
+                'rewards_amount',
+                'additional_amount',
+                'advance_deduction',
+                'absence_deduction',
+                'deduction_amount',
+                'net_amount',
+            ] as $protectedColumn) {
+                if ($record->isDirty($protectedColumn)) {
+                    throw ValidationException::withMessages([
+                        'payroll_record' => __('financial.errors.cannot_modify_with_financial_records'),
+                    ]);
+                }
+            }
+        }
 
         if ($record->exists && $record->hasFinancialImpact()) {
             foreach ([
@@ -110,7 +140,7 @@ class PayrollRecordObserver
      */
     public function deleting(PayrollRecord $record): void
     {
-        if ($record->isManaged() && $record->hasFinancialImpact()) {
+        if ($record->hasActiveApprovalRequest() || ($record->isManaged() && $record->hasFinancialImpact())) {
             throw ValidationException::withMessages([
                 'payroll_record' => __('financial.errors.cannot_delete_with_financial_records'),
             ]);

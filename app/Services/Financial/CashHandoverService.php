@@ -17,6 +17,7 @@ use App\Services\Notifications\OperationsNotificationDiagnostics;
 use App\Services\Operations\OperationsAuditService;
 use App\Services\Operations\OperationsNotificationService;
 use App\Services\Operations\OperationsSettlementService;
+use App\Services\Payroll\PayrollCollectionHandoverService;
 use App\Services\ServiceTransactions\ServiceFinancialWorkflowService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -63,6 +64,17 @@ class CashHandoverService
             $existing = CashHandover::where('request_key', $requestKey)->lockForUpdate()->first();
 
             if ($existing) {
+                if (PayrollCollectionHandoverService::containsPayrollCollection($existing)) {
+                    return PayrollCollectionHandoverService::verifyReplay(
+                        existing: $existing,
+                        receiptIds: $receiptIds,
+                        receiptAmounts: $receiptAmounts,
+                        options: $options,
+                        legacyFingerprint: $fingerprint,
+                        user: $user,
+                    );
+                }
+
                 if (($existing->metadata['request_fingerprint'] ?? null) !== $fingerprint) {
                     throw ValidationException::withMessages([
                         'request_key' => __('financial.errors.request_key_reused'),
@@ -87,6 +99,25 @@ class CashHandoverService
             $collectorId = (int) $receipts->first()->collector_employee_id;
             $branchId = $receipts->first()->branch_id;
             $sourceType = (string) $receipts->first()->source_type;
+            $isPayrollCollection = $receipts->contains(
+                fn (FinancialReceipt $receipt): bool => (string) $receipt->source_type === FinancialReceipt::SOURCE_PAYROLL_COLLECTION
+            );
+
+            if ($isPayrollCollection) {
+                if (! $user) {
+                    throw new AuthorizationException(__('financial.errors.unauthenticated'));
+                }
+
+                foreach ($receipts as $receipt) {
+                    if ((string) $receipt->source_type !== FinancialReceipt::SOURCE_PAYROLL_COLLECTION) {
+                        throw ValidationException::withMessages([
+                            'items' => __('financial.errors.handover_mixed_sources'),
+                        ]);
+                    }
+                }
+
+                $branchId = PayrollCollectionHandoverService::validateBranches($receipts, $companyId);
+            }
 
             if ($user) {
                 foreach ($receipts as $receipt) {
@@ -139,22 +170,41 @@ class CashHandoverService
                 $totalRequested += $amount;
             }
 
+            $deliveredByEmployeeId = $options['delivered_by_employee_id'] ?? $collectorId;
+            $metadata = [
+                'request_fingerprint' => $fingerprint,
+                'source_type' => $sourceType,
+                'submitted_by' => $user?->id,
+                'submitted_at' => now()->toDateTimeString(),
+            ];
+
+            if ($isPayrollCollection) {
+                $deliveredByEmployeeId = PayrollCollectionHandoverService::validateActorAndDeliverer(
+                    user: $user,
+                    companyId: $companyId,
+                    collectorId: $collectorId,
+                    options: $options,
+                );
+                $metadata['payroll_request_fingerprint'] = PayrollCollectionHandoverService::requestFingerprint(
+                    actorUserId: (int) $user->id,
+                    collectorId: $collectorId,
+                    deliveredByEmployeeId: $deliveredByEmployeeId,
+                    receiptIds: $receiptIds,
+                    receiptAmounts: $receiptAmounts,
+                );
+            }
+
             $handover = CashHandover::create([
                 'company_id' => $companyId,
                 'branch_id' => $branchId,
                 'request_key' => $requestKey,
                 'collector_employee_id' => $collectorId,
-                'delivered_by_employee_id' => $options['delivered_by_employee_id'] ?? $collectorId,
+                'delivered_by_employee_id' => $deliveredByEmployeeId,
                 'requested_by' => $user?->id,
                 'total_requested_amount' => round($totalRequested, 2),
                 'status' => FinancialHandoverStatus::SUBMITTED->value,
                 'notes' => $options['notes'] ?? null,
-                'metadata' => [
-                    'request_fingerprint' => $fingerprint,
-                    'source_type' => $sourceType,
-                    'submitted_by' => $user?->id,
-                    'submitted_at' => now()->toDateTimeString(),
-                ],
+                'metadata' => $metadata,
             ]);
 
             foreach ($receipts as $receipt) {
@@ -260,6 +310,10 @@ class CashHandoverService
                 ->get()
                 ->keyBy('id');
 
+            if (PayrollCollectionHandoverService::validateStoredContext($locked, $receipts, $items->count())) {
+                static::authorizeHandover($locked, 'confirm_cash_handover', $user);
+            }
+
             $confirmedAmounts = (array) ($data['confirmed_amounts'] ?? []);
             $confirmedItemsTotal = 0.0;
 
@@ -323,6 +377,10 @@ class CashHandoverService
                 ]);
             }
 
+            $counterpartyName = PayrollCollectionHandoverService::isPayrollCollectionHandover($locked)
+                ? PayrollCollectionHandoverService::resolveHistoricalCollectorName((int) $locked->collector_employee_id, $locked->collector)
+                : $locked->collector?->user?->name;
+
             $treasury = FinancialTreasuryService::post(
                 companyId: (int) $locked->company_id,
                 direction: FinancialCashDirection::INCOMING,
@@ -334,7 +392,7 @@ class CashHandoverService
                     'handover_number' => $locked->handover_number,
                 ],
                 executedByEmployeeId: $locked->delivered_by_employee_id,
-                counterparty: $locked->collector?->user?->name,
+                counterparty: $counterpartyName,
                 category: static::resolveCategory($locked, $receipts->first()?->source_type),
             );
 
@@ -365,7 +423,7 @@ class CashHandoverService
                     'company_id' => (int) $locked->company_id,
                     'amount' => $extra,
                     'reference_number' => $locked->handover_number,
-                    'depositor_name' => $locked->collector?->user?->name,
+                    'depositor_name' => $counterpartyName,
                     'notes' => $data['extra_note'] ?? __('financial.descriptions.extra_cash_note', [
                         'number' => $locked->handover_number,
                     ]),
@@ -511,8 +569,17 @@ class CashHandoverService
                 ]);
             }
 
-            $receiptIds = $locked->items()->where('confirmed_amount', '>', 0)->pluck('financial_receipt_id');
-            $receipts = FinancialReceipt::whereIn('id', $receiptIds)->orderBy('id')->lockForUpdate()->get();
+            if (PayrollCollectionHandoverService::containsPayrollCollection($locked)) {
+                $allItems = $locked->items()->orderBy('id')->lockForUpdate()->get();
+                $allReceipts = FinancialReceipt::whereIn('id', $allItems->pluck('financial_receipt_id'))
+                    ->orderBy('id')->lockForUpdate()->get();
+                PayrollCollectionHandoverService::validateStoredContext($locked, $allReceipts, $allItems->count());
+                static::authorizeHandover($locked, 'confirm_cash_handover', $user);
+                $receipts = $allReceipts->whereIn('id', $allItems->where('confirmed_amount', '>', 0)->pluck('financial_receipt_id'))->values();
+            } else {
+                $receiptIds = $locked->items()->where('confirmed_amount', '>', 0)->pluck('financial_receipt_id');
+                $receipts = FinancialReceipt::whereIn('id', $receiptIds)->orderBy('id')->lockForUpdate()->get();
+            }
 
             if ($receipts->contains(fn (FinancialReceipt $receipt) => $receipt->refundedAmount() > 0)) {
                 throw ValidationException::withMessages([

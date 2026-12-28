@@ -36,4 +36,25 @@
         @endif
 
     </div>
+
+    <x-filament::modal id="payroll-treasury-preview" width="7xl">
+        <x-slot name="heading">{{ __('financial.payroll_treasury.heading') }}</x-slot>
+        <x-slot name="description">{{ __('financial.payroll_treasury.draft_saved_notice') }}</x-slot>
+        @include('filament.financial-approvals.partials.payroll-treasury-preview', ['rows' => $treasuryPreviewRows])
+        @if($treasuryPreviewRows === [])
+            <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('financial.payroll_treasury.no_cash_required') }}</p>
+        @endif
+        @if($previewDeductionCount > 0)
+            <p class="mt-3 text-sm text-gray-500 dark:text-gray-400">{{ __('financial.payroll_treasury.deduction_notice', ['count' => $previewDeductionCount]) }}</p>
+        @endif
+        <x-slot name="footerActions">
+            <x-filament::button color="gray" x-on:click="$dispatch('close-modal', { id: 'payroll-treasury-preview' })">
+                {{ __('financial.payroll_treasury.close') }}
+            </x-filament::button>
+            <x-filament::button wire:click="submitPreviewedPayrollSheet" wire:loading.attr="disabled"
+                :disabled="$treasuryPreviewFingerprint === null || collect($treasuryPreviewRows)->contains('sufficient', false) || ($treasuryPreviewRows === [] && $previewDeductionCount === 0)">
+                {{ __('financial.payroll_treasury.submit_selected') }}
+            </x-filament::button>
+        </x-slot>
+    </x-filament::modal>
 </x-filament-panels::page>

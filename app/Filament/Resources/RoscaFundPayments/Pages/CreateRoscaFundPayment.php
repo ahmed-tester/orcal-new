@@ -2,10 +2,12 @@
 
 namespace App\Filament\Resources\RoscaFundPayments\Pages;
 
+use App\Filament\Components\RoscaPaymentActions;
 use App\Filament\Resources\RoscaFundPayments\RoscaFundPaymentResource;
 use App\Services\Financial\Funds\RoscaFundService;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
 
 class CreateRoscaFundPayment extends CreateRecord
 {
@@ -13,6 +15,10 @@ class CreateRoscaFundPayment extends CreateRecord
 
     protected function handleRecordCreation(array $data): Model
     {
-        return RoscaFundService::savePayment($data);
+        try {
+            return RoscaFundService::savePayment($data);
+        } catch (ValidationException $e) {
+            RoscaPaymentActions::rethrowFormValidationException($e);
+        }
     }
 }

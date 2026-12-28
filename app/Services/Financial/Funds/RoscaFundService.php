@@ -292,7 +292,8 @@ class RoscaFundService
                 throw ValidationException::withMessages(['installments_count' => __('funds.rosca_fund_members.validation.installments_count_positive')]);
             }
 
-            $monthlyCents = $lockedFund->installment_type === RoscaInstallmentType::FIXED
+            $isFixedFund = $lockedFund->installment_type === RoscaInstallmentType::FIXED;
+            $monthlyCents = $isFixedFund
                 ? RoscaFundCalculator::toCents($lockedFund->monthly_installment)
                 : RoscaFundCalculator::toCents($data['monthly_installment'] ?? $lockedMember->monthly_installment);
 
@@ -300,7 +301,7 @@ class RoscaFundService
                 throw ValidationException::withMessages(['monthly_installment' => __('funds.rosca_fund_members.validation.monthly_installment_positive')]);
             }
 
-            self::assertObligationCoversActualPaid($lockedMember, $installmentsCount, $monthlyCents);
+            self::assertObligationCoversActualPaid($lockedMember, $installmentsCount, $monthlyCents, $isFixedFund);
 
             $turnOrder = array_key_exists('turn_order', $data) ? max(1, (int) $data['turn_order']) : (int) $lockedMember->turn_order;
             $payoutMonth = array_key_exists('payout_month', $data) ? $data['payout_month'] : $lockedMember->payout_month?->toDateString();
@@ -348,7 +349,9 @@ class RoscaFundService
             }
 
             if ($existing) {
-                $lockedPayment = RoscaFundPayment::query()->where('rosca_fund_id', $lockedFund->id)->whereKey($existing->id)->lockForUpdate()->firstOrFail();
+                $lockedPayment = RoscaFundPayment::query()->where('rosca_fund_id', $lockedFund->id)->where('rosca_fund_member_id', $lockedMember->id)->whereKey($existing->id)->lockForUpdate()->firstOrFail();
+                $expected = $data['payment_fingerprint'] ?? RoscaPaymentBatchService::confirmationFingerprint($existing);
+                self::assertFreshFingerprint((string) $expected, RoscaPaymentBatchService::confirmationFingerprint($lockedPayment), 'paid_amount');
                 $oldPaidCents = RoscaFundCalculator::toCents($lockedPayment->paid_amount);
 
                 if ($newPaidCents < $oldPaidCents) {
@@ -356,7 +359,9 @@ class RoscaFundService
                 }
 
                 $clean = $data;
-                unset($clean['rosca_fund_id'], $clean['rosca_fund_member_id'], $clean['scheduled_amount']);
+                unset($clean['rosca_fund_id'], $clean['rosca_fund_member_id'], $clean['scheduled_amount'], $clean['payment_fingerprint'], $clean['metadata'], $clean['received_by']);
+                self::assertPaymentSlotAvailable($lockedMember, $clean, $lockedPayment);
+                $clean = self::prepareManualPaymentUpdate($lockedPayment, $clean, $newPaidCents);
 
                 self::withInternalWrite(function () use ($lockedPayment, $clean): void {
                     $lockedPayment->fill($clean);
@@ -369,14 +374,102 @@ class RoscaFundService
             }
 
             $clean = $data;
+            unset($clean['payment_fingerprint']);
             $clean['rosca_fund_id'] = $lockedFund->id;
             $clean['rosca_fund_member_id'] = $lockedMember->id;
+            self::assertPaymentSlotAvailable($lockedMember, $clean);
 
             $payment = self::withInternalWrite(fn () => RoscaFundPayment::create($clean));
             self::reaggregateMemberPaid($lockedMember, forUpdate: true);
 
             return $payment->fresh();
         });
+    }
+
+    /** Check new or moved installment slots under the same fund lock as batch generation. */
+    private static function assertPaymentSlotAvailable(RoscaFundMember $member, array $data, ?RoscaFundPayment $existing = null): void
+    {
+        $order = max(1, (int) ($data['installment_order'] ?? $existing?->installment_order ?? 1));
+        $orderChanged = ! $existing || (int) $existing->installment_order !== $order;
+
+        if ($orderChanged) {
+            $duplicateOrder = RoscaFundPayment::query()
+                ->where('rosca_fund_id', $member->rosca_fund_id)
+                ->where('rosca_fund_member_id', $member->id)
+                ->where('installment_order', $order)
+                ->when($existing, fn ($query) => $query->where('id', '!=', $existing->id))
+                ->lockForUpdate()
+                ->first(['id', 'period_month']);
+
+            if ($duplicateOrder) {
+                throw ValidationException::withMessages([
+                    'installment_order' => __('funds.rosca_fund_payments.validation.installment_order_duplicate', [
+                        'order' => $order,
+                        'month' => $duplicateOrder->period_month?->format('Y-m') ?? '—',
+                    ]),
+                ]);
+            }
+        }
+
+        $date = $data['period_month'] ?? $existing?->period_month;
+        if (blank($date)) {
+            return;
+        }
+
+        $month = Carbon::parse($date)->startOfMonth();
+        $monthChanged = ! $existing || $existing->period_month?->format('Y-m') !== $month->format('Y-m');
+        if (! $monthChanged) {
+            return;
+        }
+
+        $sameMonth = RoscaFundPayment::query()
+            ->where('rosca_fund_id', $member->rosca_fund_id)
+            ->where('rosca_fund_member_id', $member->id)
+            ->whereBetween('period_month', [$month->toDateString(), $month->copy()->endOfMonth()->toDateString()])
+            ->when($existing, fn ($query) => $query->where('id', '!=', $existing->id))
+            ->lockForUpdate()
+            ->get(['id', 'metadata']);
+
+        foreach ($sameMonth as $payment) {
+            $generated = collect($payment->metadata['audit_log'] ?? [])->contains(fn ($entry) => ($entry['action'] ?? null) === 'bulk_generated');
+            if ($generated) {
+                throw ValidationException::withMessages(['period_month' => __('funds.rosca_fund_payments.validation.installment_already_exists')]);
+            }
+        }
+    }
+
+    /** Preserve individual collection dates when editing an existing voucher. */
+    private static function prepareManualPaymentUpdate(RoscaFundPayment $payment, array $data, int $newPaidCents): array
+    {
+        $oldPaidCents = RoscaFundCalculator::toCents($payment->paid_amount);
+        $oldDate = $payment->payment_date?->toDateString();
+        $date = array_key_exists('payment_date', $data)
+            ? (filled($data['payment_date']) ? Carbon::parse($data['payment_date'])->toDateString() : null)
+            : $oldDate;
+        $receipts = RoscaPaymentHistory::receipts($payment);
+
+        if ($newPaidCents > $oldPaidCents) {
+            $date ??= now()->toDateString();
+            $receiver = auth()->id();
+            $data['payment_date'] = $date;
+            $data['received_by'] = $receiver;
+            $data['metadata'] = RoscaPaymentHistory::append($payment, $newPaidCents - $oldPaidCents, $date, $receiver === null ? null : (int) $receiver);
+        } elseif ($newPaidCents !== $oldPaidCents || $date !== $oldDate) {
+            if (count($receipts) > 1) {
+                throw ValidationException::withMessages(['paid_amount' => __('funds.rosca_fund_payments.validation.multiple_receipts_immutable')]);
+            }
+            $receiver = $payment->received_by === null ? null : (int) $payment->received_by;
+            if ($newPaidCents > 0 && $date === null) {
+                throw ValidationException::withMessages(['payment_date' => __('funds.rosca_fund_payments.validation.payment_date_required')]);
+            }
+            $effectiveDate = $newPaidCents > 0 ? $date : null;
+            $effectiveReceiver = $newPaidCents > 0 ? $receiver : null;
+            $data['payment_date'] = $effectiveDate;
+            $data['received_by'] = $effectiveReceiver;
+            $data['metadata'] = RoscaPaymentHistory::replaceSingle($payment, $newPaidCents, $effectiveDate, $effectiveReceiver);
+        }
+
+        return $data;
     }
 
     /**
@@ -709,23 +802,40 @@ class RoscaFundService
         }
     }
 
-    private static function assertObligationCoversActualPaid(RoscaFundMember $member, int $installmentsCount, int $monthlyCents): void
-    {
-        $actualPaidCents = RoscaFundCalculator::toCents(
-            RoscaFundPayment::query()
-                ->where('rosca_fund_member_id', $member->id)
-                ->selectRaw('COALESCE(SUM(paid_amount), 0) as paid_sum')
-                ->lockForUpdate()
-                ->value('paid_sum') ?? 0
-        );
+    private static function assertObligationCoversActualPaid(
+        RoscaFundMember $member,
+        int $installmentsCount,
+        int $monthlyCents,
+        bool $isFixedFund = false,
+    ): void {
+        $paidStats = RoscaFundPayment::query()
+            ->where('rosca_fund_member_id', $member->id)
+            ->selectRaw('COALESCE(SUM(paid_amount), 0) as paid_sum')
+            ->selectRaw('SUM(CASE WHEN paid_amount > 0 THEN 1 ELSE 0 END) as paid_vouchers_count')
+            ->lockForUpdate()
+            ->first();
+
+        $actualPaidCents = RoscaFundCalculator::toCents($paidStats?->paid_sum ?? 0);
         $newTotalCents = RoscaFundCalculator::obligationCents($installmentsCount, $monthlyCents);
 
         if ($newTotalCents < $actualPaidCents) {
+            $safeCount = max(1, $installmentsCount);
+            $field = $isFixedFund ? 'installments_count' : 'monthly_installment';
+            $key = $isFixedFund
+                ? 'funds.rosca_fund_members.validation.obligation_below_paid_fixed'
+                : 'funds.rosca_fund_members.validation.obligation_below_paid_variable';
+
             throw ValidationException::withMessages([
-                'monthly_installment' => __('funds.rosca_funds.validation.member_obligation_below_paid', [
+                $field => __($key, [
                     'member' => $member->full_name,
+                    'count' => $safeCount,
+                    'monthly' => number_format(RoscaFundCalculator::fromCents($monthlyCents), 2),
                     'obligation' => number_format(RoscaFundCalculator::fromCents($newTotalCents), 2),
                     'paid' => number_format(RoscaFundCalculator::fromCents($actualPaidCents), 2),
+                    'difference' => number_format(RoscaFundCalculator::fromCents($actualPaidCents - $newTotalCents), 2),
+                    'vouchers' => (int) ($paidStats?->paid_vouchers_count ?? 0),
+                    'min_installments' => $monthlyCents > 0 ? intdiv($actualPaidCents + $monthlyCents - 1, $monthlyCents) : $safeCount,
+                    'min_monthly' => number_format(RoscaFundCalculator::fromCents(intdiv($actualPaidCents + $safeCount - 1, $safeCount)), 2),
                 ]),
             ]);
         }
@@ -761,6 +871,32 @@ class RoscaFundService
         $collection = $records instanceof Collection ? $records : collect($records);
 
         return $collection->pluck('id')->filter()->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
+    }
+
+    /**
+     * @internal Bridge for sibling ROSCA domain services sharing the internal-write guard.
+     *
+     * @template TReturn
+     *
+     * @param  callable(): TReturn  $callback
+     * @return TReturn
+     */
+    public static function runInternalWrite(callable $callback): mixed
+    {
+        $caller = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2)[1]['class'] ?? null;
+        if ($caller !== RoscaPaymentBatchService::class || DB::transactionLevel() === 0) {
+            throw new \LogicException('ROSCA internal writes require the authorized batch service and an active transaction.');
+        }
+
+        return self::withInternalWrite($callback);
+    }
+
+    /**
+     * @internal Shared structured audit log helper for sibling ROSCA domain services.
+     */
+    public static function appendAuditLog(mixed $existingMetadata, array $entry): array
+    {
+        return self::appendAuditEntry($existingMetadata, $entry);
     }
 
     private static function appendAuditEntry(mixed $existingMetadata, array $entry): array

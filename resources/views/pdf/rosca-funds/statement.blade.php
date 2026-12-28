@@ -85,7 +85,8 @@
     $fund = $data['fund'];
     $summary = $data['summary'];
     $filters = $data['filters'];
-    $allCards = \App\Services\Financial\Funds\RoscaFundStatementService::summaryCards();
+    $memberMode = ! empty($data['selected_member']);
+    $allCards = $memberMode ? \App\Services\Financial\Funds\RoscaFundStatementService::memberSummaryCards() : \App\Services\Financial\Funds\RoscaFundStatementService::summaryCards();
     $membersDefs = \App\Services\Financial\Funds\RoscaFundStatementService::membersColumns();
     $paymentsDefs = \App\Services\Financial\Funds\RoscaFundStatementService::paymentsColumns();
     $filterType = $filters['filter_type'];
@@ -105,9 +106,22 @@
         'total_remaining' => 'amber',
         'period_collected' => 'teal',
         'payouts_received' => 'navy',
+        'member_installments_count' => 'slate',
+        'member_paid_installments' => 'emerald',
+        'member_remaining_installments' => 'amber',
+        'member_monthly_installment' => 'blue',
+        'member_total_obligation' => 'indigo',
+        'member_total_paid' => 'emerald',
+        'member_remaining' => 'amber',
+        'member_overpayment' => 'teal',
+        'member_payout_status' => 'navy',
+        'member_payout_amount' => 'navy',
     ];
 
     $validCards = array_values(array_filter($cards ?? [], fn ($k) => isset($allCards[$k])));
+    if ($memberMode) {
+        $validCards = \App\Services\Financial\Funds\RoscaFundStatementService::visibleMemberCards($validCards, $filters['date_from'], $filters['date_to']);
+    }
     $cardCount = count($validCards);
     if ($cardCount <= 5) {
         $cardsPerRow = max(1, $cardCount);
@@ -149,6 +163,7 @@
     </table>
 </div>
 
+@unless ($memberMode)
 <div class="info-box">
     <strong>{{ __('funds.rosca_statement.sections.payout_notice_title') }}:</strong>
     @if (! ($summary['is_balance_reliable'] ?? true))
@@ -157,6 +172,7 @@
         {{ __('funds.rosca_statement.sections.payout_notice_settled') }}
     @endif
 </div>
+@endunless
 
 @if (! empty($data['diagnostics']))
     <div class="diag-box">
@@ -180,13 +196,15 @@
                 <tr>
                     @foreach ($chunk as $cKey)
                         @php
-                            $val = $summary[$cKey] ?? 0;
                             $color = $cardColors[$cKey] ?? 'navy';
                             $fmt = $allCards[$cKey]['format'] ?? 'text';
+                            $val = $summary[$cKey] ?? ($fmt === 'nullable_money' ? null : 0);
                             $isZero = in_array($fmt, ['money', 'int'], true) && (float) $val == 0.0;
                         @endphp
                         <td class="card-val {{ $isZero ? 'val-zero' : 'c-'.$color }}">
-                            @if ($fmt === 'money')
+                            @if ($fmt === 'nullable_money' && $val === null)
+                                —
+                            @elseif (in_array($fmt, ['money', 'nullable_money'], true))
                                 {{ number_format((float) $val, 2).' '.__('funds.print.sar') }}
                             @elseif ($fmt === 'int')
                                 {{ number_format((int) $val) }}
@@ -198,6 +216,9 @@
                 </tr>
             </table>
         @endforeach
+        @if ($memberMode && in_array('member_total_paid', $validCards, true))
+            <div>{{ __('funds.rosca_statement.cards.member_payment_progress') }}: {{ number_format($summary['member_payment_progress'], 1) }}%</div>
+        @endif
     </div>
 @endif
 

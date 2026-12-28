@@ -4,7 +4,10 @@ namespace App\Filament\Resources\RoscaFundPayments\Schemas;
 
 use App\Enums\FundPaymentStatus;
 use App\Models\RoscaFundMember;
+use App\Models\RoscaFundPayment;
+use Closure;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -23,6 +26,9 @@ class RoscaFundPaymentForm
                     ->icon('heroicon-o-banknotes')
                     ->columns(3)
                     ->schema([
+                        Hidden::make('payment_fingerprint')
+                            ->dehydrated(fn ($record): bool => $record !== null),
+
                         Select::make('rosca_fund_id')
                             ->label(__('funds.rosca_fund_payments.fields.fund'))
                             ->relationship('roscaFund', 'fund_name')
@@ -58,7 +64,13 @@ class RoscaFundPaymentForm
                                 if ($state) {
                                     $member = RoscaFundMember::find($state);
                                     if ($member) {
+                                        $nextOrder = ((int) RoscaFundPayment::query()
+                                            ->where('rosca_fund_id', $member->rosca_fund_id)
+                                            ->where('rosca_fund_member_id', $member->id)
+                                            ->max('installment_order')) + 1;
+
                                         $set('rosca_fund_id', $member->rosca_fund_id);
+                                        $set('installment_order', max(1, $nextOrder));
                                         $set('scheduled_amount', $member->monthly_installment);
                                         $set('paid_amount', $member->monthly_installment);
                                         $set('payment_status', FundPaymentStatus::PAID->value);
@@ -78,6 +90,34 @@ class RoscaFundPaymentForm
                             ->default(1)
                             ->minValue(1)
                             ->required()
+                            ->rule(function (callable $get, ?RoscaFundPayment $record): Closure {
+                                return function (string $attribute, $value, Closure $fail) use ($get, $record): void {
+                                    $memberId = $record?->rosca_fund_member_id ?? $get('rosca_fund_member_id');
+                                    if (! $memberId || ! is_numeric($value)) {
+                                        return;
+                                    }
+
+                                    $order = max(1, (int) $value);
+                                    if ($record && $order === (int) $record->installment_order) {
+                                        return;
+                                    }
+
+                                    $fundId = $record?->rosca_fund_id ?? $get('rosca_fund_id');
+                                    $existing = RoscaFundPayment::query()
+                                        ->where('rosca_fund_member_id', (int) $memberId)
+                                        ->when($fundId, fn ($q) => $q->where('rosca_fund_id', (int) $fundId))
+                                        ->where('installment_order', $order)
+                                        ->when($record, fn ($q) => $q->whereKeyNot($record->id))
+                                        ->first(['id', 'period_month']);
+
+                                    if ($existing) {
+                                        $fail(__('funds.rosca_fund_payments.validation.installment_order_duplicate', [
+                                            'order' => $order,
+                                            'month' => $existing->period_month?->format('Y-m') ?? '—',
+                                        ]));
+                                    }
+                                };
+                            })
                             ->dehydrateStateUsing(fn ($state) => max(1, (int) ($state ?: 1))),
 
                         TextInput::make('scheduled_amount')

@@ -38,7 +38,7 @@ class RoscaFundPrintController extends Controller
 
         $cards = RoscaFundStatementService::sanitizeSelection(
             $request->query('cards'),
-            array_keys(RoscaFundStatementService::summaryCards()),
+            array_keys(isset($member) ? RoscaFundStatementService::memberSummaryCards() : RoscaFundStatementService::summaryCards()),
             $request->has('cards'),
         );
         $membersCols = RoscaFundStatementService::sanitizeSelection(
