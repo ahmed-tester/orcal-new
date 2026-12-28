@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\PayrollRecords\Pages;
 
 use App\Filament\Components\SectionSubNavigationActions;
+use App\Filament\Resources\PayrollRecords\Pages\Concerns\HasPayrollSheetDraftState;
 use App\Filament\Resources\PayrollRecords\PayrollRecordResource;
 use App\Models\Company;
 use App\Models\Employee;
@@ -29,6 +30,8 @@ use Livewire\Attributes\Locked;
 
 class ListPayrollRecords extends ListRecords
 {
+    use HasPayrollSheetDraftState;
+
     protected static string $resource = PayrollRecordResource::class;
 
     protected string $view = 'filament.resources.payroll-records.pages.list-payroll-records';
@@ -207,7 +210,6 @@ class ListPayrollRecords extends ListRecords
                         if ($normalized !== (array) $state) {
                             $component->state($normalized);
                         }
-                        $this->deletedEmployeeIds = [];
                         $this->sheetPage = 1;
                         $this->loadSheet();
                     }),
@@ -216,7 +218,6 @@ class ListPayrollRecords extends ListRecords
 
     public function updatedFilterMode(): void
     {
-        $this->deletedEmployeeIds = [];
         $this->sheetPage = 1;
         if ($this->filterMode === 'all_companies' && ! (auth()->user()?->canAccessAllCompanies() ?? false)) {
             $this->filterMode = 'single_company';
@@ -286,11 +287,15 @@ class ListPayrollRecords extends ListRecords
             $offset = ($this->sheetPage - 1) * (int) $this->sheetPerPage;
             $this->paginatedRows = array_slice($this->employeeRows, $offset, (int) $this->sheetPerPage);
         }
+
+        if ($this->loadedSheetView !== []) {
+            $this->loadedSheetView['sheetPage'] = $this->sheetPage;
+            $this->loadedSheetView['sheetPerPage'] = $this->sheetPerPage;
+        }
     }
 
     public function updatedSelectedCompanyId(): void
     {
-        $this->deletedEmployeeIds = [];
         $this->sheetPage = 1;
         if ($this->selectedCompanyId !== null && $this->selectedCompanyId !== '') {
             $this->selectedCompanyId = (int) $this->selectedCompanyId;
@@ -304,7 +309,6 @@ class ListPayrollRecords extends ListRecords
     public function updatedSelectedCompanyIds(): void
     {
         $this->selectedCompanyIds = $this->normalizeSelectedCompanyIds($this->selectedCompanyIds);
-        $this->deletedEmployeeIds = [];
         $this->sheetPage = 1;
         $this->loadSheet();
     }
@@ -378,10 +382,6 @@ class ListPayrollRecords extends ListRecords
         }
 
         $this->operationType = $type;
-        $this->checkedEmployees = [];
-        $this->notes = [];
-        $this->deletedEmployeeIds = [];
-        $this->bulkBasicSalary = null;
         $this->sheetPage = 1;
         $this->loadSheet();
     }
@@ -395,9 +395,6 @@ class ListPayrollRecords extends ListRecords
         $traceId = (string) Str::uuid();
 
         $this->nationalityScope = $scope;
-        $this->checkedEmployees = [];
-        $this->notes = [];
-        $this->deletedEmployeeIds = [];
         $this->selectedEmployeeId = null;
         $this->sheetPage = 1;
         $this->loadSheetWithTrace($traceId);
@@ -407,8 +404,6 @@ class ListPayrollRecords extends ListRecords
 
     public function updatedOperationType(): void
     {
-        $this->checkedEmployees = [];
-        $this->notes = [];
         $this->loadSheet();
     }
 
@@ -427,7 +422,6 @@ class ListPayrollRecords extends ListRecords
 
     public function updatedPayrollMonth(): void
     {
-        $this->deletedEmployeeIds = [];
         $this->sheetPage = 1;
         if ($this->payrollMonth) {
             try {
@@ -449,6 +443,9 @@ class ListPayrollRecords extends ListRecords
     public function switchTab(string $tab): void
     {
         $this->pageViewTab = $tab;
+        if ($this->loadedSheetView !== []) {
+            $this->loadedSheetView['pageViewTab'] = $tab;
+        }
     }
 
     protected function scopedPayrollCompaniesQuery(): Builder
@@ -521,8 +518,13 @@ class ListPayrollRecords extends ListRecords
         $this->loadSheetWithTrace(null);
     }
 
-    private function loadSheetWithTrace(?string $traceId): void
+    private function loadSheetWithTrace(?string $traceId, bool $print = false): void
     {
+        if (! $this->prepareSheetReload($print)) {
+            return;
+        }
+
+        $previousChecked = $this->checkedEmployees;
         $result = PayrollSheetService::buildSheetData(
             filters: [
                 'filterMode' => $this->filterMode,
@@ -541,7 +543,7 @@ class ListPayrollRecords extends ListRecords
             ],
             deletedEmployeeIds: $this->deletedEmployeeIds,
             checkedEmployees: $this->checkedEmployees,
-            notes: $this->notes,
+            notes: [],
         );
 
         $this->employeeRows = $result['rows'];
@@ -558,10 +560,16 @@ class ListPayrollRecords extends ListRecords
         $this->totalPaidAmount = $result['totals']['totalPaidAmount'];
         $this->totalPendingAmount = $result['totals']['totalPendingAmount'];
         $this->totalUnderApprovalAmount = $result['totals']['totalUnderApprovalAmount'] ?? 0.0;
-        $this->recalculateSelectionTotals();
+        $this->restoreSheetDraftEdits($previousChecked);
+        $this->recalculateTotalsFromRows();
 
         $this->notifySkippedEmployees($result['skippedEmployees'] ?? []);
         $this->recalculatePagination();
+        $this->loadedSheetView = $this->sheetView();
+
+        if ($print) {
+            $this->js('window.print()');
+        }
     }
 
     private function notifySkippedEmployees(array $skippedEmployees): void
@@ -611,8 +619,7 @@ class ListPayrollRecords extends ListRecords
         $this->printReportType = $this->operationType;
         $this->sheetPerPage = 'all';
         $this->pageViewTab = 'sheet';
-        $this->loadSheet();
-        $this->js('window.print()');
+        $this->loadSheetWithTrace(null, true);
     }
 
     public function setOperationTypeAndPrint(string $type, string $paymentScope = 'all'): void
@@ -622,8 +629,7 @@ class ListPayrollRecords extends ListRecords
         $this->printReportType = $this->operationType;
         $this->sheetPerPage = 'all';
         $this->pageViewTab = 'sheet';
-        $this->loadSheet();
-        $this->js('window.print()');
+        $this->loadSheetWithTrace(null, true);
     }
 
     public function toggleEmployeeCheck(int $employeeId): void
@@ -699,27 +705,7 @@ class ListPayrollRecords extends ListRecords
                 continue;
             }
 
-            if ($isCollection) {
-                $row['basic_salary'] = 0.0;
-                $row['additional_amount'] = 0.0;
-                $row['deduction_amount'] = 0.0;
-                $net = $amount;
-            } else {
-                $row['basic_salary'] = $amount;
-                $additions = (float) ($row['additional_amount'] ?? 0);
-                $deductions = (float) ($row['deduction_amount'] ?? 0);
-                $net = max(0.0, round($amount + $additions - $deductions, 2));
-            }
-
-            $row['net_amount'] = $net;
-
-            $origPaid = (float) ($row['original_paid_amount'] ?? 0.0);
-            $underApproval = (float) ($row['under_approval_amount'] ?? 0.0);
-            $reservedDeduction = (float) ($row['reserved_deduction_amount'] ?? 0.0);
-            $row['paid_amount'] = $origPaid;
-            $row['remaining_amount'] = max(0.0, round($net - $origPaid, 2));
-            $row['available_for_action'] = max(0.0, round($row['remaining_amount'] - $reservedDeduction - $underApproval, 2));
-            $row['can_select_for_action'] = ($row['available_for_action'] > 0) || (! $isCollection && $reservedDeduction > 0);
+            $this->applySheetRowAmount($row, $amount);
             $updatedCount++;
         }
         unset($row);
@@ -750,8 +736,6 @@ class ListPayrollRecords extends ListRecords
     public function updateRowBasicSalary(int $employeeId, mixed $newSalary): void
     {
         $amount = max(0.0, round((float) $newSalary, 2));
-        $isCollection = $this->operationType === 'collection';
-
         foreach ($this->employeeRows as &$row) {
             if ($row['employee_id'] === $employeeId) {
                 if (! empty($row['is_protected'])) {
@@ -763,27 +747,7 @@ class ListPayrollRecords extends ListRecords
                     return;
                 }
 
-                if ($isCollection) {
-                    $row['basic_salary'] = 0.0;
-                    $row['additional_amount'] = 0.0;
-                    $row['deduction_amount'] = 0.0;
-                    $net = $amount;
-                } else {
-                    $row['basic_salary'] = $amount;
-                    $additions = (float) ($row['additional_amount'] ?? 0);
-                    $deductions = (float) ($row['deduction_amount'] ?? 0);
-                    $net = max(0.0, round($amount + $additions - $deductions, 2));
-                }
-
-                $row['net_amount'] = $net;
-
-                $origPaid = (float) ($row['original_paid_amount'] ?? 0.0);
-                $underApproval = (float) ($row['under_approval_amount'] ?? 0.0);
-                $reservedDeduction = (float) ($row['reserved_deduction_amount'] ?? 0.0);
-                $row['paid_amount'] = $origPaid;
-                $row['remaining_amount'] = max(0.0, round($net - $origPaid, 2));
-                $row['available_for_action'] = max(0.0, round($row['remaining_amount'] - $reservedDeduction - $underApproval, 2));
-                $row['can_select_for_action'] = ($row['available_for_action'] > 0) || (! $isCollection && $reservedDeduction > 0);
+                $this->applySheetRowAmount($row, $amount);
                 break;
             }
         }
@@ -791,6 +755,31 @@ class ListPayrollRecords extends ListRecords
 
         $this->recalculateTotalsFromRows();
         $this->recalculatePagination();
+    }
+
+    private function applySheetRowAmount(array &$row, float $amount): void
+    {
+        $isCollection = $this->operationType === 'collection';
+        if ($isCollection) {
+            $row['basic_salary'] = 0.0;
+            $row['additional_amount'] = 0.0;
+            $row['deduction_amount'] = 0.0;
+            $net = $amount;
+        } else {
+            $row['basic_salary'] = $amount;
+            $additions = (float) ($row['additional_amount'] ?? 0);
+            $deductions = (float) ($row['deduction_amount'] ?? 0);
+            $net = max(0.0, round($amount + $additions - $deductions, 2));
+        }
+
+        $row['net_amount'] = $net;
+        $origPaid = (float) ($row['original_paid_amount'] ?? 0.0);
+        $underApproval = (float) ($row['under_approval_amount'] ?? 0.0);
+        $reservedDeduction = (float) ($row['reserved_deduction_amount'] ?? 0.0);
+        $row['paid_amount'] = $origPaid;
+        $row['remaining_amount'] = max(0.0, round($net - $origPaid, 2));
+        $row['available_for_action'] = max(0.0, round($row['remaining_amount'] - $reservedDeduction - $underApproval, 2));
+        $row['can_select_for_action'] = ($row['available_for_action'] > 0) || (! $isCollection && $reservedDeduction > 0);
     }
 
     public function recalculateTotalsFromRows(): void
@@ -861,7 +850,7 @@ class ListPayrollRecords extends ListRecords
         $this->persistPayrollSheet('preview');
     }
 
-    private function persistPayrollSheet(string $mode, ?string $expectedPreviewFingerprint = null): void
+    private function persistPayrollSheet(string $mode, ?string $expectedPreviewFingerprint = null): bool
     {
         $user = auth()->user();
         if (! $this->canPersistCurrentSheet($user, $mode)) {
@@ -870,7 +859,14 @@ class ListPayrollRecords extends ListRecords
                 ->danger()
                 ->send();
 
-            return;
+            return false;
+        }
+
+        $this->captureSheetDraftEdits();
+        if ($this->hasHiddenSheetEdits()) {
+            Notification::make()->title(__('finance.payroll_records.sheet.hidden_draft_edits'))->warning()->persistent()->send();
+
+            return false;
         }
 
         if (empty($this->employeeRows)) {
@@ -879,7 +875,7 @@ class ListPayrollRecords extends ListRecords
                 ->warning()
                 ->send();
 
-            return;
+            return false;
         }
 
         if ($this->sheetAttemptKey === '') {
@@ -898,6 +894,8 @@ class ListPayrollRecords extends ListRecords
             beneficiaryCategory: $this->nationalityScope,
         );
 
+        $this->forgetSavedSheetEdits($result['save_failed']);
+
         if ($mode === 'preview') {
             $this->loadSheet();
             $failures = collect([...$result['failed'], ...$result['save_failed']])->pluck('reason')->filter()->unique();
@@ -905,7 +903,7 @@ class ListPayrollRecords extends ListRecords
                 Notification::make()->title(__('financial.payroll_treasury.preview_failed'))
                     ->body($failures->implode(' | '))->warning()->persistent()->send();
 
-                return;
+                return false;
             }
 
             $this->treasuryPreviewRows = $result['treasury_preview'] ?? [];
@@ -913,7 +911,7 @@ class ListPayrollRecords extends ListRecords
             $this->treasuryPreviewFingerprint = $result['preview_fingerprint'] ?? null;
             $this->dispatch('open-modal', id: 'payroll-treasury-preview');
 
-            return;
+            return true;
         }
 
         $opLabel = $this->operationType === 'payroll'
@@ -969,6 +967,8 @@ class ListPayrollRecords extends ListRecords
         }
 
         $this->loadSheet();
+
+        return $result['failed'] === [] && $result['save_failed'] === [];
     }
 
     private function canPersistCurrentSheet(?User $user, string $mode): bool
@@ -1121,6 +1121,7 @@ class ListPayrollRecords extends ListRecords
 
         unset($this->checkedEmployees[$employeeId]);
         unset($this->notes[$employeeId]);
+        unset($this->sheetRowBaselines[$employeeId], $this->sheetDraftEdits[$employeeId]);
 
         Notification::make()
             ->title(__('finance.payroll_records.sheet.delete_success'))
@@ -1167,8 +1168,7 @@ class ListPayrollRecords extends ListRecords
         $this->printReportType = $operationType;
         $this->sheetPerPage = 'all';
         $this->pageViewTab = 'sheet';
-        $this->loadSheet();
-        $this->js('window.print()');
+        $this->loadSheetWithTrace(null, true);
     }
 
     public function getArchiveYearsProperty(): array
