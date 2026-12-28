@@ -139,11 +139,12 @@
     .scope-pill-btn {
         display: inline-flex;
         align-items: center;
-        gap: 0.4rem;
-        padding: 0.4rem 0.85rem;
-        border-radius: 0.65rem;
-        font-size: 0.775rem;
+        gap: 0.3rem;
+        padding: 0.35rem 0.65rem;
+        border-radius: 0.6rem;
+        font-size: 0.75rem;
         font-weight: 700;
+        white-space: nowrap;
         cursor: pointer;
         transition: all 0.2s ease;
         border: 1px solid transparent;
@@ -621,13 +622,41 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
-        flex-wrap: wrap;
-        gap: 0.75rem;
-        padding: 0.75rem 1.25rem;
+        flex-wrap: nowrap;
+        gap: 0.5rem;
+        padding: 0.6rem 0.9rem;
         background: #ffffff;
         border: 1px solid #e2e8f0;
         border-radius: 0.85rem;
         box-shadow: 0 2px 6px -1px rgba(15, 23, 42, 0.04);
+        overflow-x: auto;
+    }
+    .payroll-toolbar-scopes {
+        display: flex;
+        gap: 0.25rem;
+        align-items: center;
+        flex-shrink: 0;
+        background: #f1f5f9;
+        padding: 0.2rem;
+        border-radius: 0.7rem;
+        border: 1px solid #e2e8f0;
+    }
+    .dark .payroll-toolbar-scopes {
+        background: #1e293b;
+        border-color: #334155;
+    }
+    .payroll-toolbar-actions {
+        display: flex;
+        gap: 0.45rem;
+        align-items: center;
+        flex-wrap: nowrap;
+        flex-shrink: 0;
+    }
+    @media (max-width: 768px) {
+        .payroll-toolbar,
+        .payroll-toolbar-actions {
+            flex-wrap: wrap;
+        }
     }
     .dark .payroll-toolbar {
         background: #111827;

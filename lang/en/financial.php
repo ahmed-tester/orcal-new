@@ -31,6 +31,7 @@ return [
         'draft_saved_notice' => 'Entitlements have been saved as a draft. No approval request was submitted, payment made or deduction confirmed.',
         'no_cash_required' => 'No cash or bank amount is available to submit for the current selection.',
         'deduction_notice' => 'Records selected for non-cash deduction settlement: :count.',
+        'total' => 'Total',
         'close' => 'Close',
     ],
 
