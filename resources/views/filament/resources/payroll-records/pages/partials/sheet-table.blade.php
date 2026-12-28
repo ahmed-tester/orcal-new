@@ -62,7 +62,7 @@
         <table class="payroll-table" id="payroll-main-table">
             <thead>
                 @php
-                    $selectableRows = collect($employeeRows)->filter(fn (array $row): bool => ! empty($row['can_select_for_action']));
+                    $selectableRows = collect($employeeRows)->filter(fn (array $row): bool => ! empty($row['can_select_for_action']) && empty($sheetDraftEdits[$row['employee_id']]['conflicted']));
                     $allChecked = $selectableRows->isNotEmpty() && $selectableRows->every(fn (array $row): bool => ! empty($checkedEmployees[$row['employee_id']]));
                 @endphp
                 <tr>
@@ -72,8 +72,10 @@
                             <input
                                 type="checkbox"
                                 class="no-print"
+                                wire:key="sheet-select-all-{{ $operationType }}-{{ (int) $allChecked }}"
                                 wire:click="toggleCheckAll({{ $allChecked ? 'false' : 'true' }})"
                                 @checked($allChecked)
+                                @disabled($selectableRows->isEmpty())
                                 style="width: 1.15rem; height: 1.15rem; border-radius: 0.25rem; accent-color: #16a34a; cursor: pointer; flex-shrink: 0;"
                                 title="{{ $allChecked ? __('finance.payroll_records.sheet.btn_deselect_all') : __('finance.payroll_records.sheet.btn_select_all') }}"
                             />
@@ -108,8 +110,11 @@
                         $remainingAmount = (float) ($row['remaining_amount'] ?? 0);
                         $underApprovalAmount = (float) ($row['under_approval_amount'] ?? 0);
                         $availableForAction = (float) ($row['available_for_action'] ?? $remainingAmount);
-                        $canSelectForAction = ! empty($row['can_select_for_action']);
+                        $hasDraftConflict = ! empty($sheetDraftEdits[$empId]['conflicted']);
+                        $canSelectForAction = ! empty($row['can_select_for_action']) && ! $hasDraftConflict;
+                        $isSelected = $canSelectForAction && ! empty($checkedEmployees[$empId]);
                         $isProtected = ! empty($row['is_protected']);
+                        $canEditAmount = ! $isProtected && ! $hasDraftConflict;
                         $isFullyPaid = ! empty($row['is_paid']);
                         $isPartiallyPaid = (! $isFullyPaid && $paidAmount > 0);
                     @endphp
@@ -129,11 +134,12 @@
                                 <input
                                     type="checkbox"
                                     class="no-print"
+                                    wire:key="sheet-select-{{ $operationType }}-{{ $empId }}-{{ (int) $isSelected }}"
                                     wire:click.stop="toggleEmployeeCheck({{ $empId }})"
-                                    @checked($checkedEmployees[$empId] ?? false)
+                                    @checked($isSelected)
                                     @disabled(! $canSelectForAction)
                                     style="width: 1.15rem; height: 1.15rem; border-radius: 0.25rem; accent-color: #16a34a; cursor: {{ $canSelectForAction ? 'pointer' : 'not-allowed' }}; flex-shrink: 0;"
-                                    title="{{ ($checkedEmployees[$empId] ?? false) ? __('finance.payroll_records.sheet.deselect_for_action') : __('finance.payroll_records.sheet.select_for_action') }}"
+                                    title="{{ $hasDraftConflict ? __('finance.payroll_records.sheet.row_conflict_warning') : (($checkedEmployees[$empId] ?? false) ? __('finance.payroll_records.sheet.deselect_for_action') : __('finance.payroll_records.sheet.select_for_action')) }}"
                                 />
                                 {{-- Print checkmark: Only for confirmed paid rows in paid/all scope. Never from checkbox selection. --}}
                                 @if($isFullyPaid && $paymentScope !== 'unpaid')
@@ -197,9 +203,9 @@
                                 wire:key="sheet-amount-{{ $operationType }}-{{ $empId }}-{{ number_format($editableAmount, 2, '.', '') }}"
                                 value="{{ $editableAmount }}"
                                 wire:change="updateRowBasicSalary({{ $empId }}, $event.target.value)"
-                                @disabled($isProtected)
-                                style="width: 85px; text-align: center; font-family: monospace; font-weight: 700; font-size: 0.825rem; border: 1px solid #cbd5e1; border-radius: 0.35rem; padding: 0.2rem 0.35rem; background: {{ $isProtected ? '#f1f5f9' : '#ffffff' }}; cursor: {{ $isProtected ? 'not-allowed' : 'text' }};"
-                                title="{{ $isProtected ? __('finance.payroll_records.sheet.row_protected_warning') : __('finance.payroll_records.sheet.tip') }}"
+                                @disabled(! $canEditAmount)
+                                style="width: 85px; text-align: center; font-family: monospace; font-weight: 700; font-size: 0.825rem; border: 1px solid #cbd5e1; border-radius: 0.35rem; padding: 0.2rem 0.35rem; background: {{ $canEditAmount ? '#ffffff' : '#f1f5f9' }}; cursor: {{ $canEditAmount ? 'text' : 'not-allowed' }};"
+                                title="{{ $hasDraftConflict ? __('finance.payroll_records.sheet.row_conflict_warning') : ($isProtected ? __('finance.payroll_records.sheet.row_protected_warning') : __('finance.payroll_records.sheet.tip')) }}"
                             />
                             <span class="print-only" style="display: none; font-family: monospace; font-weight: 700; font-size: 0.825rem; color: #334155;">
                                 {{ number_format($editableAmount, 2) }}

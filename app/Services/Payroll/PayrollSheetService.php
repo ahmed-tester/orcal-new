@@ -72,6 +72,7 @@ class PayrollSheetService
         bool $previewOnly = false,
         ?string $expectedPreviewFingerprint = null,
         ?string $beneficiaryCategory = null,
+        array $draftEdits = [],
     ): array {
         return PayrollSheetSaver::saveSheetDetailed(
             $employeeRows,
@@ -85,6 +86,7 @@ class PayrollSheetService
             $previewOnly,
             $expectedPreviewFingerprint,
             $beneficiaryCategory,
+            $draftEdits,
         );
     }
 

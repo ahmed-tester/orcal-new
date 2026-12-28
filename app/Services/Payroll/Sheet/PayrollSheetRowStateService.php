@@ -6,6 +6,13 @@ use App\Models\Employee;
 
 class PayrollSheetRowStateService
 {
+    public static function normalizeNote(mixed $note): string
+    {
+        $note = (string) ($note ?? '');
+
+        return trim($note) === '' ? '' : $note;
+    }
+
     /**
      * Update row and totals when an employee checkbox is toggled.
      */

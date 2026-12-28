@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\PayrollRecords\Pages\Concerns;
 
+use App\Services\Payroll\Sheet\PayrollSheetRowStateService;
 use Filament\Notifications\Notification;
 use Livewire\Attributes\Locked;
 
@@ -63,7 +64,7 @@ trait HasPayrollSheetDraftState
 
         if ($this->sheetDraftEdits !== []) {
             $this->pendingSheetView = ['view' => $requested, 'print' => $print];
-            $this->restoreSheetView($this->loadedSheetView);
+            $this->restoreSheetView(array_replace($this->loadedSheetView, ['pageViewTab' => 'sheet']));
             $this->recalculatePagination();
             $this->dispatch('open-modal', id: 'payroll-sheet-unsaved');
 
@@ -96,7 +97,7 @@ trait HasPayrollSheetDraftState
             'company' => (int) $row['company_id'],
             'record' => (int) ($row['existing_id'] ?? 0),
             'amount' => number_format((float) $row[$row['operation_type'] === 'collection' ? 'net_amount' : 'basic_salary'], 2, '.', ''),
-            'note' => (string) ($notes[$row['employee_id']] ?? ''),
+            'note' => PayrollSheetRowStateService::normalizeNote($notes[$row['employee_id']] ?? null),
         ];
     }
 
@@ -105,7 +106,7 @@ trait HasPayrollSheetDraftState
         foreach ($this->employeeRows as $row) {
             $id = (int) $row['employee_id'];
             $baseline = $this->sheetRowBaselines[$id] ?? null;
-            if ($baseline === null) {
+            if ($baseline === null || $this->isSheetRowConflicted($id)) {
                 continue;
             }
 
@@ -113,7 +114,11 @@ trait HasPayrollSheetDraftState
             if ($current === $baseline) {
                 unset($this->sheetDraftEdits[$id]);
             } else {
-                $this->sheetDraftEdits[$id] = ['baseline' => $baseline, 'current' => $current];
+                $this->sheetDraftEdits[$id] = [
+                    'baseline' => $baseline,
+                    'current' => $current,
+                    'name' => $row['employee_name'] ?? $row['name'] ?? '#'.$id,
+                ];
             }
         }
     }
@@ -131,8 +136,15 @@ trait HasPayrollSheetDraftState
                 continue;
             }
 
+            if (! empty($edit['conflicted'])) {
+                unset($this->checkedEmployees[$id]);
+
+                continue;
+            }
+
             if (! empty($row['is_protected']) || $baseline !== $edit['baseline']) {
-                unset($this->sheetDraftEdits[$id], $this->checkedEmployees[$id]);
+                $this->sheetDraftEdits[$id]['conflicted'] = true;
+                unset($this->checkedEmployees[$id]);
                 $conflicts[] = $row['employee_name'] ?? $row['name'] ?? '#'.$id;
 
                 continue;
@@ -146,23 +158,74 @@ trait HasPayrollSheetDraftState
         }
         unset($row);
 
+        if (! $this->isSheetViewFiltered()) {
+            foreach (array_diff_key($this->sheetDraftEdits, $this->sheetRowBaselines) as $missingId => $missingEdit) {
+                if (empty($missingEdit['conflicted'])) {
+                    $this->sheetDraftEdits[$missingId]['conflicted'] = true;
+                    unset($this->checkedEmployees[$missingId]);
+                    $conflicts[] = $missingEdit['name'] ?? '#'.$missingId;
+                }
+            }
+        }
+
         if ($conflicts !== []) {
             Notification::make()->title(__('finance.payroll_records.sheet.draft_conflict'))
                 ->body(implode(' | ', $conflicts))->warning()->persistent()->send();
         }
     }
 
-    private function hasHiddenSheetEdits(): bool
+    private function isSheetViewFiltered(): bool
     {
-        return array_diff_key($this->sheetDraftEdits, $this->sheetRowBaselines) !== [];
+        if (trim($this->searchQuery) !== '') {
+            return true;
+        }
+
+        if (in_array($this->paymentScope, ['paid', 'unpaid'], true)) {
+            return true;
+        }
+
+        return $this->filterMode === 'single_company'
+            && $this->employeeScope === 'specific'
+            && ! empty($this->selectedEmployeeId);
     }
 
-    private function forgetSavedSheetEdits(array $failures): void
+    private function hasHiddenSheetEdits(): bool
     {
+        return array_diff_key(array_filter($this->sheetDraftEdits, fn (array $edit): bool => empty($edit['conflicted'])), $this->sheetRowBaselines) !== [];
+    }
+
+    public function getHasHiddenSheetEditsProperty(): bool
+    {
+        return $this->hasHiddenSheetEdits();
+    }
+
+    public function getConflictedSheetEditsProperty(): array
+    {
+        return array_filter($this->sheetDraftEdits, fn (array $edit): bool => ! empty($edit['conflicted']));
+    }
+
+    private function isSheetRowConflicted(int $employeeId): bool
+    {
+        return ! empty($this->sheetDraftEdits[$employeeId]['conflicted']);
+    }
+
+    public function discardConflictedSheetEdit(int $employeeId): void
+    {
+        if (! $this->isSheetRowConflicted($employeeId)) {
+            return;
+        }
+
+        unset($this->sheetDraftEdits[$employeeId], $this->sheetRowBaselines[$employeeId], $this->checkedEmployees[$employeeId]);
+        $this->loadSheet();
+    }
+
+    private function forgetSavedSheetEdits(array $savedEditIds, array $failures): void
+    {
+        $savedIds = array_flip($savedEditIds);
         $failedIds = array_flip(array_column($failures, 'employee_id'));
         foreach ($this->employeeRows as $row) {
             $id = (int) $row['employee_id'];
-            if (! isset($failedIds[$id])) {
+            if (! isset($failedIds[$id]) && (! isset($this->sheetDraftEdits[$id]) || isset($savedIds[$id]))) {
                 unset($this->sheetRowBaselines[$id], $this->sheetDraftEdits[$id]);
             }
         }
@@ -170,13 +233,16 @@ trait HasPayrollSheetDraftState
 
     public function cancelSheetContextChange(): void
     {
+        if ($this->pendingSheetView !== null) {
+            $this->pageViewTab = 'sheet';
+        }
         $this->pendingSheetView = null;
         $this->dispatch('close-modal', id: 'payroll-sheet-unsaved');
     }
 
     public function discardAndChangeSheetContext(): void
     {
-        $this->completeSheetContextChange();
+        $this->completeSheetContextChange(discard: true);
     }
 
     public function saveAndChangeSheetContext(): void
@@ -185,27 +251,16 @@ trait HasPayrollSheetDraftState
             return;
         }
 
-        $this->captureSheetDraftEdits();
-        $expected = $this->sheetDraftEdits;
         if (! $this->persistPayrollSheet('draft')) {
+            $this->cancelSheetContextChange();
+
             return;
-        }
-
-        // Even a protected record returned by the saver must not be mistaken for a saved edit.
-        foreach ($expected as $id => $edit) {
-            $saved = $this->sheetRowBaselines[$id] ?? null;
-            if ($saved === null || $saved['company'] !== $edit['current']['company']
-                || $saved['amount'] !== $edit['current']['amount'] || $saved['note'] !== $edit['current']['note']) {
-                Notification::make()->title(__('finance.payroll_records.sheet.draft_conflict'))->warning()->persistent()->send();
-
-                return;
-            }
         }
 
         $this->completeSheetContextChange();
     }
 
-    private function completeSheetContextChange(): void
+    private function completeSheetContextChange(bool $discard = false): void
     {
         if ($this->pendingSheetView === null) {
             return;
@@ -213,6 +268,19 @@ trait HasPayrollSheetDraftState
 
         $pending = $this->pendingSheetView;
         $this->cancelSheetContextChange();
+
+        if (isset($pending['employee_id'])) {
+            if ($discard) {
+                $this->resetSheetContextState();
+                $this->restoreSheetView($pending['view']);
+                $this->loadSheet();
+            }
+
+            $this->redirectToEmployeeRecord((int) $pending['employee_id']);
+
+            return;
+        }
+
         $this->resetSheetContextState();
         $this->restoreSheetView($pending['view']);
         $this->loadSheetWithTrace(null, $pending['print']);

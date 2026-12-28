@@ -76,7 +76,7 @@
         </div>
         @endif
 
-        @if($operationType === 'payroll' || $this->canSaveCollectionDraft)
+        @if($this->canSaveSheetDraft)
         <x-filament::button size="sm" class="whitespace-nowrap" color="gray" icon="heroicon-o-document" wire:click="savePayrollDraft" wire:loading.attr="disabled">
             {{ __('financial.payroll_treasury.save_draft') }}
         </x-filament::button>
