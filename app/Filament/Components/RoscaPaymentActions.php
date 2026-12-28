@@ -59,6 +59,13 @@ class RoscaPaymentActions
             ->modalHeading(__('funds.rosca_fund_payments.actions.generate_for_fund_heading'))
             ->modalWidth(Width::FourExtraLarge)
             ->modalSubmitActionLabel(__('funds.rosca_fund_payments.actions.generate_for_fund_submit'))
+            ->modalSubmitAction(function (Action $action, mixed $livewire) use ($resolvePreview): Action {
+                $mounted = is_array($livewire->mountedActions ?? null) ? end($livewire->mountedActions) : null;
+                $formData = is_array($mounted['data'] ?? null) ? $mounted['data'] : [];
+                $preview = $resolvePreview($formData['rosca_fund_id'] ?? null, $formData['period_month'] ?? null);
+
+                return $action->disabled(! (bool) ($preview['can_generate'] ?? false));
+            })
             ->visible(fn (): bool => (bool) auth()->user()?->can('create', RoscaFundPayment::class))
             ->fillForm(function () use ($resolveSelectedFundIds, $resolvePreview): array {
                 $defaultFundId = RoscaPaymentBatchService::resolveSingleActiveFundId($resolveSelectedFundIds());
@@ -275,6 +282,21 @@ class RoscaPaymentActions
                 ->rows(2)
                 ->maxLength(1000),
         ];
+    }
+
+    public static function rethrowFormValidationException(ValidationException $exception): never
+    {
+        $messages = [];
+        foreach ($exception->errors() as $field => $fieldMessages) {
+            $key = str_starts_with($field, 'data.') ? $field : "data.{$field}";
+            $messages[$key] = $fieldMessages;
+        }
+
+        if ($firstMessage = collect($exception->errors())->flatten()->first()) {
+            self::notifyDanger((string) $firstMessage);
+        }
+
+        throw ValidationException::withMessages($messages);
     }
 
     private static function notifyException(ValidationException|AuthorizationException $exception): void

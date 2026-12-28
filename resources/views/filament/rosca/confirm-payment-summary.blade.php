@@ -65,7 +65,9 @@
 
     @if (! empty($preview['exceeds_member_obligation']))
         <div class="rosca-pay-modal__alert rosca-pay-modal__alert--warn">
-            {{ __('funds.rosca_fund_payments.confirm_modal.exceeds_member_obligation_warning') }}
+            {{ __('funds.rosca_fund_payments.confirm_modal.exceeds_member_obligation_warning', [
+                'excess' => number_format((float) ($preview['member_projected_excess'] ?? 0), 2),
+            ]) }}
         </div>
     @endif
 </div>

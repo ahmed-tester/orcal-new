@@ -5,6 +5,7 @@ namespace App\Filament\Resources\RoscaFundPayments\Schemas;
 use App\Enums\FundPaymentStatus;
 use App\Models\RoscaFundMember;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -23,6 +24,9 @@ class RoscaFundPaymentForm
                     ->icon('heroicon-o-banknotes')
                     ->columns(3)
                     ->schema([
+                        Hidden::make('payment_fingerprint')
+                            ->dehydrated(fn ($record): bool => $record !== null),
+
                         Select::make('rosca_fund_id')
                             ->label(__('funds.rosca_fund_payments.fields.fund'))
                             ->relationship('roscaFund', 'fund_name')

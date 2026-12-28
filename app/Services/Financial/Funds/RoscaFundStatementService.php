@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\CompanyAuthorizationService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Single source of truth for ROSCA (RoscaFund) statement calculations,
@@ -282,7 +283,9 @@ class RoscaFundStatementService
                 ->count();
         }
         if ($sections['payments'] ?? false) {
-            $count += self::paymentsQuery($fund->id, $parsed)->count();
+            $count += self::hasDateFilter($parsed)
+                ? self::scanPeriodPayments($fund->id, $parsed)['total']
+                : self::paymentsQuery($fund->id, $parsed)->count();
         }
 
         return $count;
@@ -303,12 +306,17 @@ class RoscaFundStatementService
             ->get();
 
         $memberStats = self::buildMemberRows($allMembers, $parsed['selected_member_id'], $parsed['payout_status']);
-        $periodCollectedCents = LoanFundStatementService::toCents(self::paymentsQuery($fund->id, $parsed)->sum('paid_amount'));
         $fundSnapshot = RoscaFundCalculator::fundSnapshot($fund->id);
 
-        $paymentsResult = $sections['payments']
-            ? self::fetchPaymentRowsSql($fund->id, $parsed, $sorts['payments'] ?? 'period_month:desc', $pagination['payments'] ?? null)
-            : ['rows' => collect(), 'total' => self::paymentsQuery($fund->id, $parsed)->count()];
+        if (self::hasDateFilter($parsed)) {
+            $paymentsResult = self::scanPeriodPayments($fund->id, $parsed, $sections['payments'], $sorts['payments'] ?? 'period_month:desc', $pagination['payments'] ?? null);
+            $periodCollectedCents = $paymentsResult['collected_cents'];
+        } else {
+            $periodCollectedCents = LoanFundStatementService::toCents(self::paymentsQuery($fund->id, $parsed)->sum('paid_amount'));
+            $paymentsResult = $sections['payments']
+                ? self::fetchPaymentRowsSql($fund->id, $parsed, $sorts['payments'] ?? 'period_month:desc', $pagination['payments'] ?? null)
+                : ['rows' => collect(), 'total' => self::paymentsQuery($fund->id, $parsed)->count()];
+        }
 
         $sortedMembers = $sections['members']
             ? self::sortCollection($memberStats['rows'], $sorts['members'] ?? 'turn_order:asc', 'id')
@@ -348,7 +356,9 @@ class RoscaFundStatementService
     public static function buildVoucherData(RoscaFund $fund, array $filters): array
     {
         $parsed = self::parseFilters($fund, $filters);
-        $payments = self::fetchPaymentRowsSql($fund->id, $parsed, 'period_month:desc', null);
+        $payments = self::hasDateFilter($parsed)
+            ? self::scanPeriodPayments($fund->id, $parsed, true)
+            : self::fetchPaymentRowsSql($fund->id, $parsed, 'period_month:desc', null);
 
         return [
             'fund' => $fund,
@@ -398,22 +408,71 @@ class RoscaFundStatementService
 
     private static function paymentsQuery(int $fundId, array $parsed): Builder
     {
-        $query = RoscaFundPayment::query()
+        return RoscaFundPayment::query()
             ->where('rosca_fund_id', $fundId)
             ->when($parsed['selected_member_id'], fn (Builder $q, int $id) => $q->where('rosca_fund_member_id', $id))
-            ->when($parsed['payment_status'], fn (Builder $q, string $s) => $q->where('payment_status', $s));
+            ->when($parsed['payment_status'], fn (Builder $q, string $s) => $q->where('payment_status', $s))
+            ->when($parsed['voucher_id'], fn (Builder $q, int $id) => $q->whereKey($id));
+    }
 
-        if ($parsed['date_from'] !== null || $parsed['date_to'] !== null) {
-            $query->whereNotNull('payment_date');
-            if ($parsed['date_from'] !== null) {
-                $query->whereDate('payment_date', '>=', $parsed['date_from']);
+    private static function hasDateFilter(array $parsed): bool
+    {
+        return $parsed['date_from'] !== null || $parsed['date_to'] !== null;
+    }
+
+    /** Stream ledger-bearing vouchers on SQLite and MariaDB without JSON_TABLE or unbounded export rows. */
+    private static function scanPeriodPayments(int $fundId, array $parsed, bool $includeRows = false, ?string $sort = 'period_month:desc', ?array $pageSpec = null): array
+    {
+        $query = self::paymentsQuery($fundId, $parsed);
+        $query->where(function (Builder $q) use ($parsed): void {
+            $q->whereNotNull('metadata->'.RoscaPaymentHistory::KEY)
+                ->orWhereNotNull('metadata->audit_log')
+                ->orWhere(function (Builder $legacy) use ($parsed): void {
+                    $legacy->whereNotNull('payment_date')
+                        ->when($parsed['date_from'], fn (Builder $b, string $date) => $b->whereDate('payment_date', '>=', $date))
+                        ->when($parsed['date_to'], fn (Builder $b, string $date) => $b->whereDate('payment_date', '<=', $date));
+                });
+        });
+        if ($includeRows) {
+            $query->with('member:id,full_name');
+        } else {
+            $query->select(['id', 'paid_amount', 'payment_date', 'received_by', 'metadata']);
+        }
+
+        $offset = $pageSpec ? (max(1, (int) ($pageSpec['page'] ?? 1)) - 1) * max(1, (int) ($pageSpec['per_page'] ?? 25)) : 0;
+        $limit = $pageSpec ? max(1, (int) ($pageSpec['per_page'] ?? 25)) : self::MAX_EXPORT_ROWS;
+        $keep = $offset + $limit;
+        $rows = collect();
+        $total = $collected = 0;
+        $sort = $sort ?: 'period_month:desc';
+        $sort = str_replace(['record_ref:', 'payment_date:'], ['id:', 'payment_date_sort:'], $sort);
+
+        foreach ($query->lazyById(250) as $payment) {
+            $receipts = RoscaPaymentHistory::inPeriod($payment, $parsed['date_from'], $parsed['date_to']);
+            $date = $payment->payment_date?->toDateString();
+            $legacyZeroInRange = RoscaFundCalculator::toCents($payment->paid_amount) === 0 && $date !== null
+                && (! $parsed['date_from'] || $date >= $parsed['date_from']) && (! $parsed['date_to'] || $date <= $parsed['date_to']);
+            if ($receipts === [] && ! $legacyZeroInRange) {
+                continue;
             }
-            if ($parsed['date_to'] !== null) {
-                $query->whereDate('payment_date', '<=', $parsed['date_to']);
+
+            $total++;
+            $collected += array_sum(array_column($receipts, 'amount_cents'));
+            if ($includeRows) {
+                $rows->push(self::paymentRow($payment, $receipts));
+                if ($rows->count() >= $keep + 250) {
+                    $rows = self::sortCollection($rows, $sort, 'id')->take($keep);
+                }
             }
         }
 
-        return $query;
+        if ($includeRows && ! $pageSpec && $total > $limit) {
+            throw ValidationException::withMessages([
+                'payments' => __('funds.print.export_limit_exceeded', ['count' => $total, 'max' => $limit]),
+            ]);
+        }
+
+        return ['rows' => self::sortCollection($rows, $sort, 'id')->slice($offset, $limit)->values(), 'total' => $total, 'collected_cents' => $collected];
     }
 
     private static function buildMemberRows(Collection $allMembers, ?int $selectedMemberId, ?string $payoutStatusFilter): array
@@ -511,8 +570,7 @@ class RoscaFundStatementService
 
     private static function fetchPaymentRowsSql(int $fundId, array $parsed, ?string $sort, ?array $pageSpec): array
     {
-        $query = self::paymentsQuery($fundId, $parsed)->with('member:id,full_name')
-            ->when($parsed['voucher_id'], fn (Builder $q, int $id) => $q->whereKey($id));
+        $query = self::paymentsQuery($fundId, $parsed)->with('member:id,full_name');
         $total = (clone $query)->count();
 
         $colMap = [
@@ -538,32 +596,41 @@ class RoscaFundStatementService
             $query->forPage(max(1, (int) ($pageSpec['page'] ?? 1)), max(1, (int) ($pageSpec['per_page'] ?? 25)));
         }
 
-        $rows = $query->get()->map(function (RoscaFundPayment $p): array {
-            $statusVal = $p->payment_status instanceof FundPaymentStatus ? $p->payment_status->value : (string) $p->payment_status;
-
-            return [
-                'id' => $p->id,
-                'record_ref' => '#'.$p->id,
-                'member_id' => (int) $p->rosca_fund_member_id,
-                'member_name' => (string) ($p->member?->full_name ?? '—'),
-                'period_month' => $p->period_month?->format('Y-m') ?? '—',
-                'installment_order' => (int) $p->installment_order,
-                'scheduled_amount' => LoanFundStatementService::fromCents(LoanFundStatementService::toCents($p->scheduled_amount)),
-                'paid_amount' => LoanFundStatementService::fromCents(LoanFundStatementService::toCents($p->paid_amount)),
-                'payment_date' => $p->payment_date?->toDateString() ?? '—',
-                'payment_status' => $statusVal,
-                'payment_status_label' => __('funds.enums.payment_status.'.$statusVal),
-                'is_bond_closed' => (bool) $p->is_bond_closed,
-                'is_bond_closed_label' => $p->is_bond_closed ? __('funds.filters.closed') : __('funds.filters.open'),
-                'notes' => (string) ($p->notes ?? ''),
-            ];
-        })->values();
+        $rows = $query->get()->map(fn (RoscaFundPayment $p): array => self::paymentRow($p))->values();
 
         if ($sort && str_starts_with($sort, 'member_name:')) {
             $rows = self::sortCollection($rows, $sort, 'id');
         }
 
         return ['rows' => $rows, 'total' => $total];
+    }
+
+    private static function paymentRow(RoscaFundPayment $p, ?array $periodReceipts = null): array
+    {
+        $statusVal = $p->payment_status instanceof FundPaymentStatus ? $p->payment_status->value : (string) $p->payment_status;
+        $receipts = $periodReceipts ?? RoscaPaymentHistory::receipts($p);
+        $dates = array_values(array_unique(array_filter(array_column($receipts, 'date'))));
+        sort($dates);
+        $displayDate = $dates ? implode(', ', $dates) : ($p->payment_date?->toDateString() ?? '—');
+
+        return [
+            'id' => $p->id,
+            'record_ref' => '#'.$p->id,
+            'member_id' => (int) $p->rosca_fund_member_id,
+            'member_name' => (string) ($p->member?->full_name ?? '—'),
+            'period_month' => $p->period_month?->format('Y-m') ?? '—',
+            'installment_order' => (int) $p->installment_order,
+            'scheduled_amount' => LoanFundStatementService::fromCents(LoanFundStatementService::toCents($p->scheduled_amount)),
+            'paid_amount' => LoanFundStatementService::fromCents($periodReceipts === null ? LoanFundStatementService::toCents($p->paid_amount) : array_sum(array_column($periodReceipts, 'amount_cents'))),
+            'payment_date' => $displayDate,
+            'payment_date_sort' => $dates ? end($dates) : ($p->payment_date?->toDateString() ?? '—'),
+            'collection_receipts' => $receipts,
+            'payment_status' => $statusVal,
+            'payment_status_label' => __('funds.enums.payment_status.'.$statusVal),
+            'is_bond_closed' => (bool) $p->is_bond_closed,
+            'is_bond_closed_label' => $p->is_bond_closed ? __('funds.filters.closed') : __('funds.filters.open'),
+            'notes' => (string) ($p->notes ?? ''),
+        ];
     }
 
     private static function buildDiagnostics(RoscaFund $fund, Collection $allMembers, array $memberStats, array $fundSnapshot): array

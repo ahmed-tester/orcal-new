@@ -407,7 +407,7 @@ return [
             'member_paid' => 'Member Total Paid',
             'member_remaining' => 'Member Overall Remaining',
             'exceeds_scheduled_warning' => 'Note: Total paid on this voucher will exceed the monthly scheduled amount.',
-            'exceeds_member_obligation_warning' => 'Note: Member total payments after this confirmation will exceed their recorded obligation in this fund.',
+            'exceeds_member_obligation_warning' => 'Warning: Member total payments after this confirmation will exceed their recorded obligation in this fund by :excess SAR (overpayment remains allowed).',
         ],
         'notifications' => [
             'bulk_generated' => 'Generated :created unpaid payment record(s) for :month totaling :amount SAR (:skipped skipped).',
@@ -424,6 +424,9 @@ return [
             'unauthorized_generate' => 'You are not authorized to generate ROSCA payment records.',
             'unauthorized_confirm' => 'You are not authorized to confirm ROSCA installment payments.',
             'period_month_invalid' => 'Please provide a valid due month.',
+            'period_before_fund_start' => 'Installments cannot be generated for a month before the fund starts.',
+            'installment_already_exists' => 'A voucher already exists for this installment. Confirm or complete payment on the existing voucher.',
+            'multiple_receipts_immutable' => 'This voucher has multiple collections. Its total or date cannot be edited directly because that would overwrite past collection details.',
             'generate_fund_not_active' => 'Cannot generate payment records because the ROSCA fund is not active.',
             'nothing_to_generate' => 'No eligible members are available to generate new payment records for this month.',
             'confirm_amount_positive' => 'Collected amount must be greater than zero to confirm payment.',
@@ -433,6 +436,9 @@ return [
             'already_paid' => 'This payment voucher is already fully paid.',
             'cannot_close_partial_bond' => 'Cannot close the voucher before the full scheduled installment amount is paid.',
             'payment_not_found' => 'The selected payment record no longer exists or was deleted. Please refresh the table and try again.',
+            'installment_already_exists' => 'A payment record already exists for this member in the same month or for the same installment number. Please confirm payment on the existing record instead of creating a duplicate.',
+            'multiple_receipts_immutable' => 'Cannot directly modify the amount or date of a voucher with multiple recorded collection receipts. Add an additional collection or delete and recreate the voucher instead.',
+            'period_before_fund_start' => 'Cannot generate payment records for a month earlier than the ROSCA fund start month (:start).',
         ],
     ],
 

@@ -126,7 +126,7 @@ class RoscaPaymentBatchService
         }
 
         $fund = RoscaFund::query()
-            ->select(['id', 'fund_name', 'status', 'installment_type', 'monthly_installment'])
+            ->select(['id', 'fund_name', 'status', 'installment_type', 'monthly_installment', 'start_date'])
             ->find((int) $fundId);
 
         return $fund ? self::previewGeneration($fund, $periodMonth) : null;
@@ -236,6 +236,7 @@ class RoscaPaymentBatchService
                 'status' => (string) $fund->status,
                 'type' => $fund->installment_type?->value,
                 'monthly' => RoscaFundCalculator::toCents($fund->monthly_installment),
+                'start_date' => $fund->start_date?->toDateString(),
             ],
             'month' => $monthKey,
             'mismatches' => $crossFundMismatchCount,
@@ -284,7 +285,7 @@ class RoscaPaymentBatchService
 
         return DB::transaction(function () use ($fundId, $month, $notes, $expectedFingerprint, $resolvedActor): array {
             $lockedFund = RoscaFund::query()
-                ->select(['id', 'fund_name', 'status', 'installment_type', 'monthly_installment', 'metadata'])
+                ->select(['id', 'fund_name', 'status', 'installment_type', 'monthly_installment', 'start_date', 'metadata'])
                 ->whereKey($fundId)
                 ->lockForUpdate()
                 ->first();
@@ -359,6 +360,7 @@ class RoscaPaymentBatchService
             'member_remaining' => RoscaFundCalculator::fromCents(max(0, $memberObligationCents - $memberActualPaidCents)),
             'member_projected_paid' => RoscaFundCalculator::fromCents($memberProjectedPaidCents),
             'member_projected_remaining' => RoscaFundCalculator::fromCents(max(0, $memberObligationCents - $memberProjectedPaidCents)),
+            'member_projected_excess' => RoscaFundCalculator::fromCents(max(0, $memberProjectedPaidCents - $memberObligationCents)),
             'exceeds_member_obligation' => $memberObligationCents > 0 && $memberProjectedPaidCents > $memberObligationCents,
             'fingerprint' => self::confirmationFingerprint($payment),
         ];
@@ -376,6 +378,11 @@ class RoscaPaymentBatchService
             'paid_cents' => RoscaFundCalculator::toCents($payment->paid_amount),
             'status' => $payment->payment_status instanceof FundPaymentStatus ? $payment->payment_status->value : (string) $payment->payment_status,
             'is_bond_closed' => (bool) $payment->is_bond_closed,
+            'payment_date' => $payment->payment_date?->toDateString(),
+            'received_by' => $payment->received_by,
+            'notes' => $payment->notes,
+            'updated_at' => $payment->getRawOriginal('updated_at'),
+            'metadata' => $payment->metadata,
         ];
 
         return hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR));
@@ -448,6 +455,11 @@ class RoscaPaymentBatchService
         }
         if ($fund->status !== 'active') {
             $conflicts[] = __('funds.rosca_fund_payments.validation.generate_fund_not_active');
+        }
+        if ($month !== null && $fund->start_date && $month['month_key'] < $fund->start_date->format('Y-m')) {
+            $conflicts[] = __('funds.rosca_fund_payments.validation.period_before_fund_start', [
+                'start' => $fund->start_date->format('Y-m'),
+            ]);
         }
         if ($crossFundMismatchCount > 0) {
             $conflicts[] = __('funds.rosca_funds.validation.cross_fund_payment_mismatch', [
@@ -692,6 +704,7 @@ class RoscaPaymentBatchService
 
         RoscaFundService::runInternalWrite(function () use ($payment, $member, $addedCents, $newPaidCents, $confirmedDate, $closeBond, $notes, $updateNotes, $before, $actor): void {
             $payment->setRelation('member', $member);
+            $payment->metadata = RoscaPaymentHistory::append($payment, $addedCents, $confirmedDate, (int) $actor->id);
             $payment->paid_amount = RoscaFundCalculator::fromCents($newPaidCents);
             $payment->payment_date = $confirmedDate;
             $payment->received_by = $actor->id;

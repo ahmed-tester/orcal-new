@@ -348,7 +348,9 @@ class RoscaFundService
             }
 
             if ($existing) {
-                $lockedPayment = RoscaFundPayment::query()->where('rosca_fund_id', $lockedFund->id)->whereKey($existing->id)->lockForUpdate()->firstOrFail();
+                $lockedPayment = RoscaFundPayment::query()->where('rosca_fund_id', $lockedFund->id)->where('rosca_fund_member_id', $lockedMember->id)->whereKey($existing->id)->lockForUpdate()->firstOrFail();
+                $expected = $data['payment_fingerprint'] ?? RoscaPaymentBatchService::confirmationFingerprint($existing);
+                self::assertFreshFingerprint((string) $expected, RoscaPaymentBatchService::confirmationFingerprint($lockedPayment), 'paid_amount');
                 $oldPaidCents = RoscaFundCalculator::toCents($lockedPayment->paid_amount);
 
                 if ($newPaidCents < $oldPaidCents) {
@@ -356,7 +358,9 @@ class RoscaFundService
                 }
 
                 $clean = $data;
-                unset($clean['rosca_fund_id'], $clean['rosca_fund_member_id'], $clean['scheduled_amount']);
+                unset($clean['rosca_fund_id'], $clean['rosca_fund_member_id'], $clean['scheduled_amount'], $clean['payment_fingerprint'], $clean['metadata'], $clean['received_by']);
+                self::assertPaymentSlotAvailable($lockedMember, $clean, $lockedPayment);
+                $clean = self::prepareManualPaymentUpdate($lockedPayment, $clean, $newPaidCents);
 
                 self::withInternalWrite(function () use ($lockedPayment, $clean): void {
                     $lockedPayment->fill($clean);
@@ -369,14 +373,80 @@ class RoscaFundService
             }
 
             $clean = $data;
+            unset($clean['payment_fingerprint']);
             $clean['rosca_fund_id'] = $lockedFund->id;
             $clean['rosca_fund_member_id'] = $lockedMember->id;
+            self::assertPaymentSlotAvailable($lockedMember, $clean);
 
             $payment = self::withInternalWrite(fn () => RoscaFundPayment::create($clean));
             self::reaggregateMemberPaid($lockedMember, forUpdate: true);
 
             return $payment->fresh();
         });
+    }
+
+    /** Check new or moved installment slots under the same fund lock as batch generation. */
+    private static function assertPaymentSlotAvailable(RoscaFundMember $member, array $data, ?RoscaFundPayment $existing = null): void
+    {
+        $date = $data['period_month'] ?? $existing?->period_month;
+        if (blank($date)) {
+            return;
+        }
+
+        $month = Carbon::parse($date)->startOfMonth();
+        $order = max(1, (int) ($data['installment_order'] ?? $existing?->installment_order ?? 1));
+        if ($existing && $existing->period_month?->format('Y-m') === $month->format('Y-m') && (int) $existing->installment_order === $order) {
+            return;
+        }
+
+        $sameMonth = RoscaFundPayment::query()
+            ->where('rosca_fund_id', $member->rosca_fund_id)
+            ->where('rosca_fund_member_id', $member->id)
+            ->whereBetween('period_month', [$month->toDateString(), $month->copy()->endOfMonth()->toDateString()])
+            ->when($existing, fn ($query) => $query->where('id', '!=', $existing->id))
+            ->lockForUpdate()
+            ->get(['id', 'installment_order', 'metadata']);
+
+        foreach ($sameMonth as $payment) {
+            $generated = collect($payment->metadata['audit_log'] ?? [])->contains(fn ($entry) => ($entry['action'] ?? null) === 'bulk_generated');
+            if ((int) $payment->installment_order === $order || $generated) {
+                throw ValidationException::withMessages(['period_month' => __('funds.rosca_fund_payments.validation.installment_already_exists')]);
+            }
+        }
+    }
+
+    /** Preserve individual collection dates when editing an existing voucher. */
+    private static function prepareManualPaymentUpdate(RoscaFundPayment $payment, array $data, int $newPaidCents): array
+    {
+        $oldPaidCents = RoscaFundCalculator::toCents($payment->paid_amount);
+        $oldDate = $payment->payment_date?->toDateString();
+        $date = array_key_exists('payment_date', $data)
+            ? (filled($data['payment_date']) ? Carbon::parse($data['payment_date'])->toDateString() : null)
+            : $oldDate;
+        $receipts = RoscaPaymentHistory::receipts($payment);
+
+        if ($newPaidCents > $oldPaidCents) {
+            $date ??= now()->toDateString();
+            $receiver = auth()->id();
+            $data['payment_date'] = $date;
+            $data['received_by'] = $receiver;
+            $data['metadata'] = RoscaPaymentHistory::append($payment, $newPaidCents - $oldPaidCents, $date, $receiver === null ? null : (int) $receiver);
+        } elseif ($newPaidCents !== $oldPaidCents || $date !== $oldDate) {
+            if (count($receipts) > 1) {
+                throw ValidationException::withMessages(['paid_amount' => __('funds.rosca_fund_payments.validation.multiple_receipts_immutable')]);
+            }
+            $receiver = $payment->received_by === null ? null : (int) $payment->received_by;
+            if ($newPaidCents > 0 && $date === null) {
+                throw ValidationException::withMessages(['payment_date' => __('funds.rosca_fund_payments.validation.payment_date_required')]);
+            }
+            $effectiveDate = $newPaidCents > 0 ? $date : null;
+            $effectiveReceiver = $newPaidCents > 0 ? $receiver : null;
+            $data['payment_date'] = $effectiveDate;
+            $data['received_by'] = $effectiveReceiver;
+            $data['metadata'] = RoscaPaymentHistory::replaceSingle($payment, $newPaidCents, $effectiveDate, $effectiveReceiver);
+        }
+
+        return $data;
     }
 
     /**
@@ -773,6 +843,11 @@ class RoscaFundService
      */
     public static function runInternalWrite(callable $callback): mixed
     {
+        $caller = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2)[1]['class'] ?? null;
+        if ($caller !== RoscaPaymentBatchService::class || DB::transactionLevel() === 0) {
+            throw new \LogicException('ROSCA internal writes require the authorized batch service and an active transaction.');
+        }
+
         return self::withInternalWrite($callback);
     }
 
