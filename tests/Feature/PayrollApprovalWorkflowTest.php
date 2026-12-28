@@ -395,6 +395,13 @@ class PayrollApprovalWorkflowTest extends TestCase
 
         // Collection sheet still executes directly via FinancialReceiptService without FinancialApprovalRequest.
         $this->superAdmin->givePermissionTo(['record_service_receipt', 'confirm_service_receipt']);
+        $superAdminEmp = Employee::create([
+            'user_id' => $this->superAdmin->id,
+            'company_id' => $this->companyA->id,
+            'basic_salary' => 5000,
+            'daily_working_hours' => 8,
+            'status' => 'active',
+        ]);
         $this->actingAs($this->superAdmin);
         $colEmp = $this->createEmployee($this->companyA, UserType::FOREIGN_EMPLOYEE);
         $colResult = PayrollSheetService::saveSheetDetailed(
@@ -413,7 +420,7 @@ class PayrollApprovalWorkflowTest extends TestCase
             operationType: 'collection',
             payrollMonth: '2026-11',
             attemptKey: 'sheet:collection-unchanged',
-            collectorEmployeeId: $colEmp->id,
+            collectorEmployeeId: $superAdminEmp->id,
         );
         $this->assertSame([], $colResult['save_failed']);
         $this->assertSame([], $colResult['failed']);

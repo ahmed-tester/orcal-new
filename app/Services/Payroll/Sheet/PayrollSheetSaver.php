@@ -233,9 +233,10 @@ class PayrollSheetSaver
         $incomingBasic = round((float) ($row['basic_salary'] ?? 0), 2);
         $incomingNet = round((float) ($row['net_amount'] ?? 0), 2);
         $incomingNotes = array_key_exists($empId, $notes) ? $notes[$empId] : $record->notes;
+        $notesChanged = (string) ($incomingNotes ?? '') !== (string) ($record->notes ?? '');
         $isModified = $operationType === 'payroll'
-            ? (abs($incomingBasic - round((float) $record->basic_salary, 2)) > 0.009 || $incomingNotes !== $record->notes)
-            : (abs($incomingNet - round((float) $record->net_amount, 2)) > 0.009 || $incomingNotes !== $record->notes);
+            ? (abs($incomingBasic - round((float) $record->basic_salary, 2)) > 0.009 || $notesChanged)
+            : (abs($incomingNet - round((float) $record->net_amount, 2)) > 0.009 || $notesChanged);
 
         if (! $isModified && $operationType === 'payroll' && PayrollApprovalScopeService::canSubmitPayrollRecord($actor, $record)) {
             return false;

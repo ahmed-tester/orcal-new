@@ -5,6 +5,7 @@ namespace App\Services\Authorization;
 use App\Contracts\HasAuthorizationCompany;
 use App\Models\Branch;
 use App\Models\CashHandover;
+use App\Models\CashHandoverItem;
 use App\Models\Company;
 use App\Models\DebtCollection;
 use App\Models\FinancialReceipt;
@@ -146,6 +147,10 @@ class AuthorizationContextResolver
             return ['ok' => false, 'company_id' => null, 'effective_branch_id' => null, 'source_record' => $sourceRecord];
         }
 
+        if ($sourceRecord !== null && $this->hasCorruptPayrollBranchContext($sourceRecord, $companyId, $fresh)) {
+            return ['ok' => false, 'company_id' => $companyId, 'effective_branch_id' => null, 'source_record' => $sourceRecord];
+        }
+
         if ($explicitBranchId !== null) {
             if ($explicitBranchId <= 0 || ! $this->isBranchInCompany($explicitBranchId, $companyId, $fresh)) {
                 return ['ok' => false, 'company_id' => $companyId, 'effective_branch_id' => null, 'source_record' => $sourceRecord];
@@ -230,7 +235,19 @@ class AuthorizationContextResolver
                 ?? $this->extractRelatedEmployeeBranchId($source, 'executor', $fresh);
         }
 
-        if ($source instanceof CashHandover || $source instanceof FinancialReceipt) {
+        if ($source instanceof FinancialReceipt) {
+            if ((string) $source->source_type === FinancialReceipt::SOURCE_PAYROLL_COLLECTION) {
+                return null;
+            }
+
+            return $this->extractRelatedEmployeeBranchId($source, 'collector', $fresh);
+        }
+
+        if ($source instanceof CashHandover) {
+            if ($this->isPayrollCollectionHandover($source)) {
+                return null;
+            }
+
             return $this->extractRelatedEmployeeBranchId($source, 'collector', $fresh);
         }
 
@@ -310,12 +327,74 @@ class AuthorizationContextResolver
 
     protected function extractPayrollRecordBranchId(PayrollRecord $record, bool $fresh): ?int
     {
-        $snapshot = $record->metadata['branch_id_snapshot'] ?? null;
-        if (is_numeric($snapshot) && (int) $snapshot > 0) {
-            return (int) $snapshot;
+        $meta = is_array($record->metadata) ? $record->metadata : [];
+        if (array_key_exists('branch_id_snapshot', $meta) && $meta['branch_id_snapshot'] !== null) {
+            $snapshot = $meta['branch_id_snapshot'];
+            if (is_numeric($snapshot) && (int) $snapshot > 0) {
+                return (int) $snapshot;
+            }
+
+            if ($record->isCollection()) {
+                return null;
+            }
         }
 
         return $this->extractRelatedEmployeeBranchId($record, 'employee', $fresh);
+    }
+
+    protected function hasCorruptPayrollBranchContext(Model $source, int $companyId, bool $fresh): bool
+    {
+        if ($source instanceof PayrollRecord && $source->isCollection()) {
+            $meta = is_array($source->metadata) ? $source->metadata : [];
+            if (array_key_exists('branch_id_snapshot', $meta) && $meta['branch_id_snapshot'] !== null) {
+                $snapshot = $meta['branch_id_snapshot'];
+                if (! is_numeric($snapshot) || (int) $snapshot <= 0) {
+                    return true;
+                }
+
+                return ! $this->isBranchInCompany((int) $snapshot, $companyId, $fresh);
+            }
+
+            return false;
+        }
+
+        if (($source instanceof FinancialReceipt && (string) $source->source_type === FinancialReceipt::SOURCE_PAYROLL_COLLECTION)
+            || ($source instanceof CashHandover && $this->isPayrollCollectionHandover($source))) {
+            $rawBranch = $source->getAttribute('branch_id');
+            if ($rawBranch !== null) {
+                if (! is_numeric($rawBranch) || (int) $rawBranch <= 0) {
+                    return true;
+                }
+
+                return ! $this->isBranchInCompany((int) $rawBranch, $companyId, $fresh);
+            }
+        }
+
+        return false;
+    }
+
+    protected function isPayrollCollectionHandover(CashHandover $handover): bool
+    {
+        $metaSource = is_array($handover->metadata) ? ($handover->metadata['source_type'] ?? null) : null;
+        if ($metaSource !== null && $metaSource !== '' && $metaSource !== FinancialReceipt::SOURCE_PAYROLL_COLLECTION) {
+            return false;
+        }
+
+        if ($handover->exists) {
+            $sourceTypes = CashHandoverItem::query()
+                ->join('financial_receipts', 'financial_receipts.id', '=', 'cash_handover_items.financial_receipt_id')
+                ->where('cash_handover_items.cash_handover_id', $handover->getKey())
+                ->distinct()
+                ->pluck('financial_receipts.source_type')
+                ->all();
+
+            if ($sourceTypes !== []) {
+                return count($sourceTypes) === 1
+                    && (string) $sourceTypes[0] === FinancialReceipt::SOURCE_PAYROLL_COLLECTION;
+            }
+        }
+
+        return $metaSource === FinancialReceipt::SOURCE_PAYROLL_COLLECTION;
     }
 
     protected function extractRelatedEmployeeBranchId(Model $source, string $relation, bool $fresh): ?int

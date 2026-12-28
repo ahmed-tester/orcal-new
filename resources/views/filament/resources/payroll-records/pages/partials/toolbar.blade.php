@@ -61,28 +61,26 @@
             </button>
         </div>
 
-        @if($this->canSelectCollectionCollector)
-        <div style="display: flex; align-items: center; gap: 0.45rem; background: #f8fafc; border: 1px solid #cbd5e1; padding: 0.35rem 0.65rem; border-radius: 0.6rem;" class="dark:bg-slate-800 dark:border-slate-700">
-            <label for="collection-collector-select" style="font-size: 0.75rem; font-weight: 700; color: #334155; white-space: nowrap;" class="dark:text-slate-300">
-                {{ __('financial.fields.collector') }}:
-            </label>
-            <select
-                id="collection-collector-select"
-                wire:model="collectionCollectorEmployeeId"
-                style="min-width: 170px; padding: 0.35rem 0.5rem; font-size: 0.775rem; font-weight: 600; border: 1px solid #cbd5e1; border-radius: 0.5rem; background: #ffffff;"
-                class="dark:bg-slate-900 dark:border-slate-600 dark:text-white"
-            >
-                <option value="">—</option>
-                @foreach($this->collectionCollectorOptions as $empId => $empName)
-                    <option value="{{ $empId }}">{{ $empName }}</option>
-                @endforeach
-            </select>
+        @if($operationType === 'collection' && ($collectorDisplay = $this->currentCollectorDisplay))
+        <div
+            style="display: flex; align-items: center; gap: 0.45rem; background: {{ $collectorDisplay['linked'] ? '#f8fafc' : '#fef2f2' }}; border: 1px solid {{ $collectorDisplay['linked'] ? '#cbd5e1' : '#fca5a5' }}; padding: 0.35rem 0.65rem; border-radius: 0.6rem;"
+            class="dark:bg-slate-800 dark:border-slate-700"
+            title="{{ __('financial.fields.payroll_collection_custody_hint') }}"
+        >
+            <span style="font-size: 0.75rem; font-weight: 700; color: #334155; white-space: nowrap;" class="dark:text-slate-300">
+                {{ __('financial.fields.payroll_collector_readonly') }}:
+            </span>
+            <span style="font-size: 0.775rem; font-weight: 700; color: {{ $collectorDisplay['linked'] ? '#0f172a' : '#b91c1c' }}; white-space: nowrap;" class="{{ $collectorDisplay['linked'] ? 'dark:text-white' : 'dark:text-red-400' }}">
+                {{ $collectorDisplay['name'] }}
+            </span>
         </div>
         @endif
 
+        @if($operationType === 'payroll' || $this->canSaveCollectionDraft)
         <x-filament::button size="sm" class="whitespace-nowrap" color="gray" icon="heroicon-o-document" wire:click="savePayrollDraft" wire:loading.attr="disabled">
             {{ __('financial.payroll_treasury.save_draft') }}
         </x-filament::button>
+        @endif
 
         @if($operationType === 'payroll')
             @if(auth()->user()?->isSuperAdmin() || auth()->user()?->can('submit_financial_request'))
@@ -90,7 +88,7 @@
                     {{ __('financial.payroll_treasury.save_and_preview') }}
                 </x-filament::button>
             @endif
-        @else
+        @elseif($this->canExecuteCollectionSheet)
             <x-filament::button size="sm" class="whitespace-nowrap" color="success" icon="heroicon-s-check-badge" wire:click="savePayrollSheet" wire:loading.attr="disabled" :disabled="$selectedForActionCount === 0">
                 {{ __('finance.payroll_records.sheet.collect_selected_btn') }}
             </x-filament::button>

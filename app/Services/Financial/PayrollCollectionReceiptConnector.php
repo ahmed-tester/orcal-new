@@ -2,13 +2,15 @@
 
 namespace App\Services\Financial;
 
+use App\Enums\FinancialPaymentMethod;
 use App\Enums\FinancialReceiptStatus;
+use App\Enums\GeneralStatus;
 use App\Enums\PaymentItemCategory;
+use App\Models\Branch;
 use App\Models\Employee;
 use App\Models\FinancialReceipt;
 use App\Models\Payroll\PayrollRecord;
 use App\Models\User;
-use App\Services\CompanyAuthorizationService;
 use App\Services\Financial\Contracts\FinancialReceiptSourceConnector;
 use App\Services\Notifications\NotificationDispatcher;
 use App\Services\Operations\OperationsAuditService;
@@ -57,6 +59,12 @@ class PayrollCollectionReceiptConnector implements FinancialReceiptSourceConnect
             default => $action,
         };
 
+        if ($action === 'record' && $source instanceof PayrollRecord) {
+            $branchId = $this->resolveValidatedBranchId($source);
+
+            return ServiceFinancialWorkflowService::authorizeRecord($source, $permission, $user, branchId: $branchId);
+        }
+
         return ServiceFinancialWorkflowService::authorizeRecord($source, $permission, $user);
     }
 
@@ -69,39 +77,133 @@ class PayrollCollectionReceiptConnector implements FinancialReceiptSourceConnect
     public function branchId(Model $source): ?int
     {
         /** @var PayrollRecord $source */
-        $branchId = $source->metadata['branch_id_snapshot'] ?? $source->employee?->branch_id;
+        return $this->resolveValidatedBranchId($source);
+    }
 
-        return $branchId ? (int) $branchId : null;
+    /**
+     * Freshly resolve the authenticated actor's active, non-deleted linked employee.
+     */
+    public static function resolveActiveCollectorEmployee(User $user): ?Employee
+    {
+        return Employee::query()
+            ->where('user_id', $user->id)
+            ->where('status', GeneralStatus::ACTIVE->value)
+            ->first();
     }
 
     public function defaultCollectorEmployeeId(Model $source, User $user, array $data): ?int
     {
-        $hasPrivilegedCompany = $user->isSuperAdmin()
-            || app(CompanyAuthorizationService::class)->managesCompany($user, $this->companyId($source));
+        $rawMethod = $data['payment_method'] ?? FinancialPaymentMethod::CASH;
+        $method = $rawMethod instanceof FinancialPaymentMethod
+            ? $rawMethod
+            : FinancialPaymentMethod::tryFrom((string) $rawMethod);
+        $isCash = $method instanceof FinancialPaymentMethod ? $method->isCash() : true;
 
-        $collectorId = $hasPrivilegedCompany
-            ? ($data['collector_employee_id'] ?? $user->employee?->id)
-            : $user->employee?->id;
+        $actorEmployee = static::resolveActiveCollectorEmployee($user);
+        $actorEmployeeId = $actorEmployee ? (int) $actorEmployee->id : null;
 
-        if (! $collectorId) {
-            return null;
-        }
+        $hasExplicitCollector = array_key_exists('collector_employee_id', $data)
+            && $data['collector_employee_id'] !== null
+            && $data['collector_employee_id'] !== '';
 
-        if ($hasPrivilegedCompany && ! empty($data['collector_employee_id'])) {
-            $inScope = Employee::query()
-                ->whereKey((int) $collectorId)
-                ->where('company_id', $this->companyId($source))
-                ->where('status', 'active')
-                ->exists();
-
-            if (! $inScope) {
+        if ($hasExplicitCollector) {
+            if ($actorEmployeeId === null) {
                 throw ValidationException::withMessages([
-                    'collector_employee_id' => __('financial.errors.collector_required'),
+                    'collector_employee_id' => $isCash
+                        ? __('financial.errors.payroll_collector_active_employee_required')
+                        : __('financial.errors.payroll_collector_must_match_actor'),
+                ]);
+            }
+
+            if (! is_numeric($data['collector_employee_id']) || (int) $data['collector_employee_id'] !== $actorEmployeeId) {
+                throw ValidationException::withMessages([
+                    'collector_employee_id' => __('financial.errors.payroll_collector_must_match_actor'),
                 ]);
             }
         }
 
-        return (int) $collectorId;
+        if ($actorEmployeeId === null) {
+            if ($isCash) {
+                throw ValidationException::withMessages([
+                    'collector_employee_id' => __('financial.errors.payroll_collector_active_employee_required'),
+                ]);
+            }
+
+            return null;
+        }
+
+        return $actorEmployeeId;
+    }
+
+    /**
+     * Resolve and validate the record's authoritative branch using a fresh read.
+     * Rejects corrupt or cross-company snapshots/branches even for super admins.
+     */
+    protected function resolveValidatedBranchId(PayrollRecord $source): ?int
+    {
+        $freshRecord = $source->exists
+            ? (PayrollRecord::query()->select(['id', 'company_id', 'employee_id', 'metadata'])->find($source->getKey()) ?? $source)
+            : $source;
+
+        $companyId = (int) $freshRecord->company_id;
+        $meta = is_array($freshRecord->metadata) ? $freshRecord->metadata : [];
+
+        if (array_key_exists('branch_id_snapshot', $meta) && $meta['branch_id_snapshot'] !== null) {
+            $snapshot = $meta['branch_id_snapshot'];
+            if (! is_numeric($snapshot) || (int) $snapshot <= 0) {
+                throw ValidationException::withMessages([
+                    'branch_id' => __('financial.errors.payroll_invalid_branch_snapshot'),
+                ]);
+            }
+
+            $snapshotBranchId = (int) $snapshot;
+            if (! Branch::query()->whereKey($snapshotBranchId)->where('company_id', $companyId)->exists()) {
+                throw ValidationException::withMessages([
+                    'branch_id' => __('financial.errors.payroll_invalid_branch_snapshot'),
+                ]);
+            }
+
+            return $snapshotBranchId;
+        }
+
+        $employeeBranch = $freshRecord->employee_id
+            ? Employee::query()->whereKey((int) $freshRecord->employee_id)->value('branch_id')
+            : null;
+
+        if ($employeeBranch === null) {
+            return null;
+        }
+
+        if (! is_numeric($employeeBranch) || (int) $employeeBranch <= 0) {
+            throw ValidationException::withMessages([
+                'branch_id' => __('financial.errors.payroll_invalid_branch_snapshot'),
+            ]);
+        }
+
+        $employeeBranchId = (int) $employeeBranch;
+        if (! Branch::query()->whereKey($employeeBranchId)->where('company_id', $companyId)->exists()) {
+            throw ValidationException::withMessages([
+                'branch_id' => __('financial.errors.payroll_invalid_branch_snapshot'),
+            ]);
+        }
+
+        return $employeeBranchId;
+    }
+
+    protected function safeNotificationBranchId(PayrollRecord $source, FinancialReceipt $receipt): ?int
+    {
+        if (is_numeric($receipt->branch_id) && (int) $receipt->branch_id > 0) {
+            return (int) $receipt->branch_id;
+        }
+
+        $snapshot = is_array($source->metadata) ? ($source->metadata['branch_id_snapshot'] ?? null) : null;
+        if (is_numeric($snapshot) && (int) $snapshot > 0) {
+            return (int) $snapshot;
+        }
+
+        $empBranch = $source->employee?->branch_id;
+
+        return is_numeric($empBranch) && (int) $empBranch > 0 ? (int) $empBranch : null;
     }
 
     public function defaultPayerName(Model $source, array $data): ?string
@@ -184,7 +286,7 @@ class PayrollCollectionReceiptConnector implements FinancialReceiptSourceConnect
                         'subject_type' => FinancialReceipt::class,
                         'subject_id' => $receipt->id,
                         'company_id' => (int) $source->company_id,
-                        'branch_id' => $this->branchId($source),
+                        'branch_id' => $this->safeNotificationBranchId($source, $receipt),
                         'is_action_request' => true,
                     ],
                 );
@@ -235,7 +337,7 @@ class PayrollCollectionReceiptConnector implements FinancialReceiptSourceConnect
                         'subject_type' => FinancialReceipt::class,
                         'subject_id' => $receipt->id,
                         'company_id' => (int) $source->company_id,
-                        'branch_id' => $this->branchId($source),
+                        'branch_id' => $this->safeNotificationBranchId($source, $receipt),
                     ],
                 );
             });
@@ -291,7 +393,7 @@ class PayrollCollectionReceiptConnector implements FinancialReceiptSourceConnect
                         'subject_type' => FinancialReceipt::class,
                         'subject_id' => $receipt->id,
                         'company_id' => (int) $source->company_id,
-                        'branch_id' => $this->branchId($source),
+                        'branch_id' => $this->safeNotificationBranchId($source, $receipt),
                     ],
                 );
             });

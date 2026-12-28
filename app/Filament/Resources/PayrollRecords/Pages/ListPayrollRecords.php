@@ -7,8 +7,10 @@ use App\Filament\Resources\PayrollRecords\PayrollRecordResource;
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\Guarantor;
+use App\Models\User;
 use App\Services\CompanyAccessScopeService;
 use App\Services\CompanyAuthorizationService;
+use App\Services\Financial\PayrollCollectionReceiptConnector;
 use App\Services\Payroll\PayrollBeneficiaryCategoryService;
 use App\Services\Payroll\PayrollSheetService;
 use Carbon\Carbon;
@@ -55,8 +57,6 @@ class ListPayrollRecords extends ListRecords
 
     // Bulk Basic Salary tool
     public ?float $bulkBasicSalary = null;
-
-    public int|string|null $collectionCollectorEmployeeId = null;
 
     public string $printReportType = 'payroll';
 
@@ -840,10 +840,7 @@ class ListPayrollRecords extends ListRecords
     private function persistPayrollSheet(string $mode, ?string $expectedPreviewFingerprint = null): void
     {
         $user = auth()->user();
-        if (! $user || (! $user->isSuperAdmin()
-            && ! $user->can('create_payroll_record')
-            && ! $user->can('update_payroll_record')
-            && ! $user->can('submit_financial_request'))) {
+        if (! $this->canPersistCurrentSheet($user, $mode)) {
             Notification::make()
                 ->title(__('financial.errors.unauthorized_submit_request'))
                 ->danger()
@@ -872,9 +869,6 @@ class ListPayrollRecords extends ListRecords
             operationType: $this->operationType,
             payrollMonth: $this->payrollMonth,
             attemptKey: $this->sheetAttemptKey,
-            collectorEmployeeId: $this->canSelectCollectionCollector && $this->collectionCollectorEmployeeId
-                ? (int) $this->collectionCollectorEmployeeId
-                : null,
             previewOnly: $mode === 'preview',
             expectedPreviewFingerprint: $expectedPreviewFingerprint,
             beneficiaryCategory: $this->nationalityScope,
@@ -953,71 +947,82 @@ class ListPayrollRecords extends ListRecords
         $this->loadSheet();
     }
 
-    public function getCanSelectCollectionCollectorProperty(): bool
+    private function canPersistCurrentSheet(?User $user, string $mode): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        if ($this->operationType === 'collection') {
+            $auth = app(CompanyAuthorizationService::class);
+
+            if ($auth->canAccessAnyCompanyFor($user, 'create_payroll_record', fresh: true, delegatedByPolicy: true)
+                || $auth->canAccessAnyCompanyFor($user, 'update_payroll_record', fresh: true, delegatedByPolicy: true)) {
+                return true;
+            }
+
+            if ($mode === 'submit') {
+                return $auth->canAccessAnyCompanyFor($user, 'record_service_receipt', fresh: true);
+            }
+
+            return false;
+        }
+
+        return $user->isSuperAdmin()
+            || $user->can('create_payroll_record')
+            || $user->can('update_payroll_record')
+            || $user->can('submit_financial_request');
+    }
+
+    public function getCanSaveCollectionDraftProperty(): bool
+    {
+        $user = auth()->user();
+        if (! $user) {
+            return false;
+        }
+
+        if ($this->operationType !== 'collection') {
+            return true;
+        }
+
+        $auth = app(CompanyAuthorizationService::class);
+
+        return $auth->canAccessAnyCompanyFor($user, 'create_payroll_record', delegatedByPolicy: true)
+            || $auth->canAccessAnyCompanyFor($user, 'update_payroll_record', delegatedByPolicy: true);
+    }
+
+    public function getCanExecuteCollectionSheetProperty(): bool
     {
         $user = auth()->user();
         if ($this->operationType !== 'collection' || ! $user) {
             return false;
         }
 
-        if ($user->isSuperAdmin()) {
-            return true;
-        }
-
-        $activeCompanyIds = $this->resolveActiveSheetCompanyIds();
-        if ($activeCompanyIds === []) {
-            return false;
-        }
-
-        $auth = app(CompanyAuthorizationService::class);
-        foreach ($activeCompanyIds as $companyId) {
-            if ($auth->managesCompany($user, $companyId)) {
-                return true;
-            }
-        }
-
-        return false;
+        return app(CompanyAuthorizationService::class)->canAccessAnyCompanyFor($user, 'record_service_receipt');
     }
 
     /**
-     * @return array<int, string>
+     * @return array{linked: bool, name: string}|null
      */
-    public function getCollectionCollectorOptionsProperty(): array
+    public function getCurrentCollectorDisplayProperty(): ?array
     {
         $user = auth()->user();
-        if (! $user || ! $this->canSelectCollectionCollector) {
-            return [];
+        if ($this->operationType !== 'collection' || ! $user) {
+            return null;
         }
 
-        $query = Employee::query()
-            ->where('status', 'active')
-            ->with('user');
-
-        if (! $user->isSuperAdmin()) {
-            $managedIds = app(CompanyAuthorizationService::class)->managedCompanyIds($user);
-            $query->whereIn('company_id', $managedIds !== [] ? $managedIds : [0]);
+        $employee = PayrollCollectionReceiptConnector::resolveActiveCollectorEmployee($user);
+        if (! $employee) {
+            return [
+                'linked' => false,
+                'name' => __('financial.fields.payroll_collector_unlinked'),
+            ];
         }
 
-        if ($this->filterMode === 'single_company' && $this->selectedCompanyId) {
-            $query->where('company_id', (int) $this->selectedCompanyId);
-        } elseif ($this->filterMode === 'multiple_companies' && ! empty($this->selectedCompanyIds)) {
-            $query->whereIn('company_id', array_map('intval', $this->selectedCompanyIds));
-        } elseif ($this->filterMode === 'by_guarantor' && $this->selectedGuarantorId) {
-            $guarId = (int) $this->selectedGuarantorId;
-            $guarName = Guarantor::find($guarId)?->name;
-
-            $query->whereHas('details', function ($q) use ($guarId, $guarName): void {
-                $q->where('guarantor_id', $guarId);
-                if ($guarName) {
-                    $q->orWhere('sponsor_name', $guarName);
-                }
-            });
-        }
-
-        return $query
-            ->get()
-            ->mapWithKeys(fn (Employee $emp) => [$emp->id => $emp->user?->name ?? ('#'.$emp->id)])
-            ->all();
+        return [
+            'linked' => true,
+            'name' => $employee->user?->name ?? $user->name ?? ('#'.$employee->id),
+        ];
     }
 
     private function requireSheetRow(int $employeeId): array

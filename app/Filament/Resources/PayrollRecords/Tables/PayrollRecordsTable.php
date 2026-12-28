@@ -31,7 +31,10 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 class PayrollRecordsTable
 {
@@ -216,32 +219,56 @@ class PayrollRecordsTable
                                 ->label(__('finance.payroll_records.actions.payment_notes'))
                                 ->rows(2),
                         ])
-                        ->action(function (Collection $records, array $data) {
-                            $count = 0;
-                            $attemptKey = (string) ($data['request_key'] ?? PayrollDisbursementService::newRequestKey());
-                            foreach ($records as $record) {
-                                if ($record->isCollection() && (float) $record->remaining_amount > 0 && $record->payment_status !== PaymentStatus::PAID) {
-                                    try {
-                                        $rowKey = $attemptKey.':'.$record->operation_type.':'.$record->id;
-                                        FinancialReceiptService::recordFor(
-                                            FinancialReceipt::SOURCE_PAYROLL_COLLECTION,
-                                            (int) $record->id,
-                                            [
-                                                'request_key' => $rowKey,
-                                                'amount' => (float) $record->remaining_amount,
-                                                'payment_method' => $data['payment_method'],
-                                                'notes' => $data['notes'] ?? null,
-                                            ],
-                                        );
-                                        $count++;
-                                    } catch (\Throwable $e) {
-                                    }
+                        ->action(function (Collection $records, array $data): void {
+                            $outcome = static::executeBulkCollection($records, $data);
+                            $succeeded = $outcome['succeeded'];
+                            $failed = $outcome['failed'];
+                            $skipped = $outcome['skipped'];
+
+                            $bodyParts = [
+                                __('finance.payroll_records.sheet.result_executed', ['count' => $succeeded]),
+                            ];
+
+                            if ($skipped > 0) {
+                                $bodyParts[] = __('finance.payroll_records.actions.bulk_collect_skipped', ['count' => $skipped]);
+                            }
+
+                            if ($failed !== []) {
+                                $bodyParts[] = __('finance.payroll_records.sheet.result_failed', ['count' => count($failed)]);
+                                $reasons = collect($failed)
+                                    ->pluck('reason')
+                                    ->filter()
+                                    ->unique()
+                                    ->values()
+                                    ->all();
+                                if ($reasons !== []) {
+                                    $bodyParts[] = __('finance.payroll_records.sheet.result_reason', ['reason' => implode(' — ', $reasons)]);
                                 }
                             }
-                            Notification::make()
-                                ->title(__('finance.payroll_records.actions.bulk_disburse_success', ['count' => $count]))
-                                ->success()
-                                ->send();
+
+                            $body = implode(' | ', $bodyParts);
+
+                            if ($succeeded > 0 && $failed === []) {
+                                Notification::make()
+                                    ->title(__('finance.payroll_records.actions.bulk_disburse_success', ['count' => $succeeded]))
+                                    ->body($body)
+                                    ->success()
+                                    ->send();
+                            } elseif ($succeeded > 0) {
+                                Notification::make()
+                                    ->title(__('finance.payroll_records.actions.bulk_collect_partial_title'))
+                                    ->body($body)
+                                    ->warning()
+                                    ->persistent()
+                                    ->send();
+                            } else {
+                                Notification::make()
+                                    ->title(__('finance.payroll_records.actions.bulk_collect_failed_title'))
+                                    ->body($body)
+                                    ->danger()
+                                    ->persistent()
+                                    ->send();
+                            }
                         })
                         ->deselectRecordsAfterCompletion(),
                     DeleteBulkAction::make(),
@@ -338,6 +365,79 @@ class PayrollRecordsTable
                         ->send();
                 }
             });
+    }
+
+    /**
+     * @param  Collection<int, PayrollRecord>  $records
+     * @param  array<string, mixed>  $data
+     * @return array{succeeded: int, failed: list<array{record_id: int, reason: string}>, skipped: int}
+     */
+    public static function executeBulkCollection(Collection $records, array $data): array
+    {
+        $succeeded = 0;
+        $skipped = 0;
+        $failed = [];
+        $attemptKey = trim((string) ($data['request_key'] ?? '')) !== ''
+            ? trim((string) $data['request_key'])
+            : PayrollDisbursementService::newRequestKey();
+
+        foreach ($records as $record) {
+            if (! $record instanceof PayrollRecord
+                || ! $record->isCollection()
+                || $record->payment_status === PaymentStatus::PAID) {
+                $skipped++;
+
+                continue;
+            }
+
+            try {
+                $available = static::availableActionAmount($record);
+                if ($available <= 0) {
+                    $skipped++;
+
+                    continue;
+                }
+
+                $rowKey = $attemptKey.':'.$record->operation_type.':'.$record->id;
+                FinancialReceiptService::recordFor(
+                    FinancialReceipt::SOURCE_PAYROLL_COLLECTION,
+                    (int) $record->id,
+                    [
+                        'request_key' => $rowKey,
+                        'amount' => $available,
+                        'payment_method' => $data['payment_method'] ?? 'cash',
+                        'notes' => $data['notes'] ?? null,
+                    ],
+                );
+                $succeeded++;
+            } catch (ValidationException $e) {
+                $failed[] = [
+                    'record_id' => (int) $record->id,
+                    'reason' => $e->validator?->errors()->first() ?: $e->getMessage(),
+                ];
+            } catch (AuthorizationException $e) {
+                $failed[] = [
+                    'record_id' => (int) $record->id,
+                    'reason' => trim($e->getMessage()) !== '' ? $e->getMessage() : __('financial.errors.unauthorized_action'),
+                ];
+            } catch (\Throwable $e) {
+                Log::error('Payroll bulk collection failed unexpectedly', [
+                    'record_id' => (int) $record->id,
+                    'exception' => $e::class,
+                    'message' => $e->getMessage(),
+                ]);
+                $failed[] = [
+                    'record_id' => (int) $record->id,
+                    'reason' => __('finance.payroll_records.actions.bulk_collect_unexpected_error'),
+                ];
+            }
+        }
+
+        return [
+            'succeeded' => $succeeded,
+            'failed' => $failed,
+            'skipped' => $skipped,
+        ];
     }
 
     protected static function availableActionAmount(PayrollRecord $record): float

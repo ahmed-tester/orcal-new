@@ -256,16 +256,20 @@ class PayrollSheetSubmissionService
             }
 
             $existing = FinancialReceipt::where('request_key', $rowKey)->first();
+            $payload = [
+                'request_key' => $rowKey,
+                'amount' => $remaining,
+                'payment_method' => $paymentMethod,
+                'notes' => $fresh->notes,
+            ];
+            if ($collectorEmployeeId !== null) {
+                $payload['collector_employee_id'] = $collectorEmployeeId;
+            }
+
             $receipt = FinancialReceiptService::recordFor(
                 FinancialReceipt::SOURCE_PAYROLL_COLLECTION,
                 (int) $fresh->id,
-                [
-                    'request_key' => $rowKey,
-                    'amount' => $remaining,
-                    'payment_method' => $paymentMethod,
-                    'collector_employee_id' => $collectorEmployeeId,
-                    'notes' => $fresh->notes,
-                ],
+                $payload,
             );
 
             if ($existing) {
