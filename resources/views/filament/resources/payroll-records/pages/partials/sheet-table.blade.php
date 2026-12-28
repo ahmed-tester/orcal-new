@@ -72,6 +72,7 @@
                             <input
                                 type="checkbox"
                                 class="no-print"
+                                wire:key="sheet-select-all-{{ $operationType }}-{{ (int) $allChecked }}"
                                 wire:click="toggleCheckAll({{ $allChecked ? 'false' : 'true' }})"
                                 @checked($allChecked)
                                 @disabled($selectableRows->isEmpty())
@@ -111,6 +112,7 @@
                         $availableForAction = (float) ($row['available_for_action'] ?? $remainingAmount);
                         $hasDraftConflict = ! empty($sheetDraftEdits[$empId]['conflicted']);
                         $canSelectForAction = ! empty($row['can_select_for_action']) && ! $hasDraftConflict;
+                        $isSelected = $canSelectForAction && ! empty($checkedEmployees[$empId]);
                         $isProtected = ! empty($row['is_protected']);
                         $canEditAmount = ! $isProtected && ! $hasDraftConflict;
                         $isFullyPaid = ! empty($row['is_paid']);
@@ -132,8 +134,9 @@
                                 <input
                                     type="checkbox"
                                     class="no-print"
+                                    wire:key="sheet-select-{{ $operationType }}-{{ $empId }}-{{ (int) $isSelected }}"
                                     wire:click.stop="toggleEmployeeCheck({{ $empId }})"
-                                    @checked($canSelectForAction && ! empty($checkedEmployees[$empId]))
+                                    @checked($isSelected)
                                     @disabled(! $canSelectForAction)
                                     style="width: 1.15rem; height: 1.15rem; border-radius: 0.25rem; accent-color: #16a34a; cursor: {{ $canSelectForAction ? 'pointer' : 'not-allowed' }}; flex-shrink: 0;"
                                     title="{{ $hasDraftConflict ? __('finance.payroll_records.sheet.row_conflict_warning') : (($checkedEmployees[$empId] ?? false) ? __('finance.payroll_records.sheet.deselect_for_action') : __('finance.payroll_records.sheet.select_for_action')) }}"
