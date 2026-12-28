@@ -7,6 +7,11 @@
         'partial' => 'rosca-pay-modal__stat-val--amber',
         default => 'rosca-pay-modal__stat-val--muted',
     };
+    $pillModifier = match ($projectedStatus) {
+        'paid' => 'rosca-pay-modal__pill--paid',
+        'partial' => 'rosca-pay-modal__pill--partial',
+        default => 'rosca-pay-modal__pill--unpaid',
+    };
 @endphp
 
 <div class="rosca-pay-modal" dir="{{ $dir }}">
@@ -15,11 +20,11 @@
     <div class="rosca-pay-modal__meta">
         <div>
             <div class="rosca-pay-modal__meta-label">{{ __('funds.rosca_fund_payments.fields.member') }}</div>
-            <div class="rosca-pay-modal__meta-val">{{ $preview['member_name'] ?? '—' }}</div>
+            <div class="rosca-pay-modal__meta-val" title="{{ $preview['member_name'] ?? '—' }}">{{ $preview['member_name'] ?? '—' }}</div>
         </div>
         <div>
             <div class="rosca-pay-modal__meta-label">{{ __('funds.rosca_fund_payments.fields.fund') }}</div>
-            <div class="rosca-pay-modal__meta-val">{{ $preview['fund_name'] ?? '—' }}</div>
+            <div class="rosca-pay-modal__meta-val" title="{{ $preview['fund_name'] ?? '—' }}">{{ $preview['fund_name'] ?? '—' }}</div>
         </div>
         <div>
             <div class="rosca-pay-modal__meta-label">{{ __('funds.rosca_fund_payments.fields.period_month') }}</div>
@@ -45,9 +50,11 @@
             <div class="rosca-pay-modal__stat-val rosca-pay-modal__stat-val--amber">{{ number_format((float) ($preview['remaining_on_voucher'] ?? 0), 2) }} {{ $sar }}</div>
         </div>
         <div class="rosca-pay-modal__stat {{ $projectedStatus === 'paid' ? 'rosca-pay-modal__stat--emerald' : 'rosca-pay-modal__stat--amber' }}">
-            <div class="rosca-pay-modal__stat-label">{{ __('funds.rosca_fund_payments.confirm_modal.projected_paid') }}</div>
+            <div class="rosca-pay-modal__stat-head">
+                <div class="rosca-pay-modal__stat-label">{{ __('funds.rosca_fund_payments.confirm_modal.projected_paid') }}</div>
+                <span class="rosca-pay-modal__pill {{ $pillModifier }}">{{ $preview['projected_status_label'] ?? '' }}</span>
+            </div>
             <div class="rosca-pay-modal__stat-val {{ $statusModifier }}">{{ number_format((float) ($preview['projected_paid_amount'] ?? 0), 2) }} {{ $sar }}</div>
-            <div class="rosca-pay-modal__stat-sub">{{ $preview['projected_status_label'] ?? '' }}</div>
         </div>
     </div>
 

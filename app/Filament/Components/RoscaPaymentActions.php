@@ -13,7 +13,6 @@ use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Grid;
 use Filament\Support\Enums\Width;
@@ -125,7 +124,7 @@ class RoscaPaymentActions
             ->button()
             ->size('sm')
             ->modalHeading(__('funds.rosca_fund_payments.actions.confirm_payment_heading'))
-            ->modalWidth(Width::TwoExtraLarge)
+            ->modalWidth(Width::ThreeExtraLarge)
             ->modalSubmitActionLabel(__('funds.rosca_fund_payments.actions.confirm_payment_submit'))
             ->visible(fn (RoscaFundPayment $record): bool => ! $record->is_bond_closed
                 && $record->payment_status !== FundPaymentStatus::PAID
@@ -138,7 +137,7 @@ class RoscaPaymentActions
                         payment: $record,
                         amountToPay: (float) ($data['amount_to_pay'] ?? 0),
                         paymentDate: $data['payment_date'] ?? null,
-                        closeBond: (bool) ($data['is_bond_closed'] ?? false),
+                        closeBond: false,
                         notes: $data['notes'] ?? null,
                         expectedFingerprint: (string) ($data['fingerprint'] ?? ''),
                         actor: auth()->user(),
@@ -227,7 +226,6 @@ class RoscaPaymentActions
             'fingerprint' => RoscaPaymentBatchService::confirmationFingerprint($record),
             'amount_to_pay' => $remainingCents > 0 ? RoscaFundCalculator::fromCents($remainingCents) : null,
             'payment_date' => now()->toDateString(),
-            'is_bond_closed' => false,
             'notes' => $record->notes,
         ];
     }
@@ -251,7 +249,8 @@ class RoscaPaymentActions
                     ])->render()
                 )),
 
-            Grid::make(2)
+            Grid::make(12)
+                ->extraAttributes(['class' => 'rosca-confirm-grid-end'])
                 ->schema([
                     TextInput::make('amount_to_pay')
                         ->label(__('funds.rosca_fund_payments.confirm_modal.amount_to_pay'))
@@ -260,26 +259,19 @@ class RoscaPaymentActions
                         ->minValue(0.01)
                         ->required()
                         ->live(onBlur: true)
-                        ->afterStateUpdated(function ($state, callable $set, RoscaFundPayment $record): void {
-                            if (! RoscaPaymentBatchService::canCloseBondForAmount($record, $state)) {
-                                $set('is_bond_closed', false);
-                            }
-                        }),
+                        ->columnSpan(['default' => 12, 'sm' => 5]),
 
                     DatePicker::make('payment_date')
                         ->label(__('funds.rosca_fund_payments.fields.payment_date'))
                         ->default(now())
-                        ->required(),
+                        ->required()
+                        ->columnSpan(['default' => 12, 'sm' => 7]),
                 ]),
-
-            Toggle::make('is_bond_closed')
-                ->label(__('funds.rosca_fund_payments.fields.is_bond_closed'))
-                ->default(false)
-                ->disabled(fn (callable $get, RoscaFundPayment $record): bool => ! RoscaPaymentBatchService::canCloseBondForAmount($record, $get('amount_to_pay'))),
 
             Textarea::make('notes')
                 ->label(__('funds.rosca_fund_payments.fields.notes'))
-                ->rows(2)
+                ->rows(1)
+                ->autosize()
                 ->maxLength(1000),
         ];
     }

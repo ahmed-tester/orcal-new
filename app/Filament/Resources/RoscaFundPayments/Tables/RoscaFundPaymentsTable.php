@@ -2,7 +2,9 @@
 
 namespace App\Filament\Resources\RoscaFundPayments\Tables;
 
+use App\Enums\FundPaymentStatus;
 use App\Filament\Components\RoscaPaymentActions;
+use App\Models\RoscaFundPayment;
 use App\Services\Financial\Funds\RoscaFundService;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -74,7 +76,8 @@ class RoscaFundPaymentsTable
                         ->label(__('funds.print.download_voucher_pdf'))
                         ->icon('heroicon-o-arrow-down-tray')
                         ->url(fn ($record): string => route('rosca-funds.vouchers.pdf', ['fund' => $record->rosca_fund_id, 'voucher_id' => $record->id, 'download' => 1])),
-                    EditAction::make(),
+                    EditAction::make()
+                        ->visible(fn (RoscaFundPayment $record): bool => $record->payment_status !== FundPaymentStatus::PAID),
                     DeleteAction::make()
                         ->action(function ($record): void {
                             try {

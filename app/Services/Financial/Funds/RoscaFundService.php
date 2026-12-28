@@ -388,14 +388,36 @@ class RoscaFundService
     /** Check new or moved installment slots under the same fund lock as batch generation. */
     private static function assertPaymentSlotAvailable(RoscaFundMember $member, array $data, ?RoscaFundPayment $existing = null): void
     {
+        $order = max(1, (int) ($data['installment_order'] ?? $existing?->installment_order ?? 1));
+        $orderChanged = ! $existing || (int) $existing->installment_order !== $order;
+
+        if ($orderChanged) {
+            $duplicateOrder = RoscaFundPayment::query()
+                ->where('rosca_fund_id', $member->rosca_fund_id)
+                ->where('rosca_fund_member_id', $member->id)
+                ->where('installment_order', $order)
+                ->when($existing, fn ($query) => $query->where('id', '!=', $existing->id))
+                ->lockForUpdate()
+                ->first(['id', 'period_month']);
+
+            if ($duplicateOrder) {
+                throw ValidationException::withMessages([
+                    'installment_order' => __('funds.rosca_fund_payments.validation.installment_order_duplicate', [
+                        'order' => $order,
+                        'month' => $duplicateOrder->period_month?->format('Y-m') ?? '—',
+                    ]),
+                ]);
+            }
+        }
+
         $date = $data['period_month'] ?? $existing?->period_month;
         if (blank($date)) {
             return;
         }
 
         $month = Carbon::parse($date)->startOfMonth();
-        $order = max(1, (int) ($data['installment_order'] ?? $existing?->installment_order ?? 1));
-        if ($existing && $existing->period_month?->format('Y-m') === $month->format('Y-m') && (int) $existing->installment_order === $order) {
+        $monthChanged = ! $existing || $existing->period_month?->format('Y-m') !== $month->format('Y-m');
+        if (! $monthChanged) {
             return;
         }
 
@@ -405,11 +427,11 @@ class RoscaFundService
             ->whereBetween('period_month', [$month->toDateString(), $month->copy()->endOfMonth()->toDateString()])
             ->when($existing, fn ($query) => $query->where('id', '!=', $existing->id))
             ->lockForUpdate()
-            ->get(['id', 'installment_order', 'metadata']);
+            ->get(['id', 'metadata']);
 
         foreach ($sameMonth as $payment) {
             $generated = collect($payment->metadata['audit_log'] ?? [])->contains(fn ($entry) => ($entry['action'] ?? null) === 'bulk_generated');
-            if ((int) $payment->installment_order === $order || $generated) {
+            if ($generated) {
                 throw ValidationException::withMessages(['period_month' => __('funds.rosca_fund_payments.validation.installment_already_exists')]);
             }
         }
