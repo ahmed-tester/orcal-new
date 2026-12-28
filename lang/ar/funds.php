@@ -319,6 +319,7 @@ return [
         ],
         'notifications' => [
             'payout_confirmed' => 'تم تأكيد استلام الجمعية وتثبيت مبلغ الصرف (:amount ر.س) بنجاح.',
+            'save_failed_title' => 'تعذّر حفظ بيانات عضو الجمعية',
         ],
         'validation' => [
             'fund_required' => 'يرجى اختيار صندوق الجمعية.',
@@ -326,6 +327,8 @@ return [
             'dropped_status_disabled' => 'خيار حالة «منسحب» غير متاح للتعيين.',
             'installments_count_positive' => 'يجب أن يكون عدد الأقساط 1 على الأقل.',
             'monthly_installment_positive' => 'يجب أن يكون مبلغ القسط الشهري أكبر من الصفر.',
+            'obligation_below_paid_variable' => 'الالتزام الجديد (:count قسط × :monthly = :obligation ر.س) أقل من المسدّد الفعلي للعضو (:paid ر.س من :vouchers سند في كشف سداد أقساط الجمعية — بفارق :difference ر.س). ارفع عدد الأقساط إلى :min_installments على الأقل أو مبلغ القسط إلى :min_monthly ر.س على الأقل، أو راجع سندات العضو.',
+            'obligation_below_paid_fixed' => 'الالتزام الجديد (:count قسط × :monthly = :obligation ر.س) أقل من المسدّد الفعلي للعضو (:paid ر.س من :vouchers سند في كشف سداد أقساط الجمعية — بفارق :difference ر.س). ارفع عدد الأقساط الشهرية إلى :min_installments على الأقل، أو راجع سندات العضو.',
             'already_received_payout' => 'تم تسجيل استلام الجمعية لهذا العضو مسبقاً.',
             'payout_requires_confirmation_action' => 'لا يمكن تعديل حالة أو مبلغ أو تاريخ الاستلام مباشرةً؛ يجب استخدام إجراء «تأكيد استلام الجمعية».',
             'paid_amount_from_vouchers_only' => 'لا يمكن تعديل المبلغ المسدد للعضو مباشرةً؛ يُحتسب آلياً من سندات التحصيل فقط.',

@@ -328,6 +328,7 @@ return [
         ],
         'notifications' => [
             'payout_confirmed' => 'Payout confirmed and locked (:amount SAR) successfully.',
+            'save_failed_title' => 'Could Not Save ROSCA Member',
         ],
         'validation' => [
             'fund_required' => 'Please select a ROSCA fund.',
@@ -335,6 +336,8 @@ return [
             'dropped_status_disabled' => 'The "Dropped" status cannot be assigned.',
             'installments_count_positive' => 'Installments count must be at least 1.',
             'monthly_installment_positive' => 'Monthly installment must be greater than zero.',
+            'obligation_below_paid_variable' => 'New obligation (:count × :monthly = :obligation SAR) is below actual collected payments (:paid SAR across :vouchers voucher(s) in the ROSCA Monthly Payment Sheet — shortfall: :difference SAR). Increase installments to at least :min_installments or monthly installment to at least :min_monthly SAR, or review the member\'s vouchers.',
+            'obligation_below_paid_fixed' => 'New obligation (:count × :monthly = :obligation SAR) is below actual collected payments (:paid SAR across :vouchers voucher(s) in the ROSCA Monthly Payment Sheet — shortfall: :difference SAR). Increase Monthly Installments Count to at least :min_installments, or review the member\'s vouchers.',
             'already_received_payout' => 'This member has already received their payout.',
             'payout_requires_confirmation_action' => 'Payout status, date, and amount cannot be modified directly; use the Confirm Payout action.',
             'paid_amount_from_vouchers_only' => 'Member paid_amount cannot be edited directly; it is derived strictly from payment vouchers.',

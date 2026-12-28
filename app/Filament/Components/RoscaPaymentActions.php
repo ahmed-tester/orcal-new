@@ -276,7 +276,7 @@ class RoscaPaymentActions
         ];
     }
 
-    public static function rethrowFormValidationException(ValidationException $exception): never
+    public static function rethrowFormValidationException(ValidationException $exception, ?string $title = null): never
     {
         $messages = [];
         foreach ($exception->errors() as $field => $fieldMessages) {
@@ -284,11 +284,26 @@ class RoscaPaymentActions
             $messages[$key] = $fieldMessages;
         }
 
-        if ($firstMessage = collect($exception->errors())->flatten()->first()) {
-            self::notifyDanger((string) $firstMessage);
-        }
+        self::notifyFormValidationError($exception, $title);
 
         throw ValidationException::withMessages($messages);
+    }
+
+    public static function notifyFormValidationError(ValidationException $exception, ?string $title = null): void
+    {
+        if (! ($firstMessage = collect($exception->errors())->flatten()->first())) {
+            return;
+        }
+
+        $notification = Notification::make()->danger();
+
+        if ($title !== null) {
+            $notification->title($title)->body(e((string) $firstMessage))->seconds(10);
+        } else {
+            $notification->title((string) $firstMessage);
+        }
+
+        $notification->send();
     }
 
     private static function notifyException(ValidationException|AuthorizationException $exception): void

@@ -292,7 +292,8 @@ class RoscaFundService
                 throw ValidationException::withMessages(['installments_count' => __('funds.rosca_fund_members.validation.installments_count_positive')]);
             }
 
-            $monthlyCents = $lockedFund->installment_type === RoscaInstallmentType::FIXED
+            $isFixedFund = $lockedFund->installment_type === RoscaInstallmentType::FIXED;
+            $monthlyCents = $isFixedFund
                 ? RoscaFundCalculator::toCents($lockedFund->monthly_installment)
                 : RoscaFundCalculator::toCents($data['monthly_installment'] ?? $lockedMember->monthly_installment);
 
@@ -300,7 +301,7 @@ class RoscaFundService
                 throw ValidationException::withMessages(['monthly_installment' => __('funds.rosca_fund_members.validation.monthly_installment_positive')]);
             }
 
-            self::assertObligationCoversActualPaid($lockedMember, $installmentsCount, $monthlyCents);
+            self::assertObligationCoversActualPaid($lockedMember, $installmentsCount, $monthlyCents, $isFixedFund);
 
             $turnOrder = array_key_exists('turn_order', $data) ? max(1, (int) $data['turn_order']) : (int) $lockedMember->turn_order;
             $payoutMonth = array_key_exists('payout_month', $data) ? $data['payout_month'] : $lockedMember->payout_month?->toDateString();
@@ -801,23 +802,40 @@ class RoscaFundService
         }
     }
 
-    private static function assertObligationCoversActualPaid(RoscaFundMember $member, int $installmentsCount, int $monthlyCents): void
-    {
-        $actualPaidCents = RoscaFundCalculator::toCents(
-            RoscaFundPayment::query()
-                ->where('rosca_fund_member_id', $member->id)
-                ->selectRaw('COALESCE(SUM(paid_amount), 0) as paid_sum')
-                ->lockForUpdate()
-                ->value('paid_sum') ?? 0
-        );
+    private static function assertObligationCoversActualPaid(
+        RoscaFundMember $member,
+        int $installmentsCount,
+        int $monthlyCents,
+        bool $isFixedFund = false,
+    ): void {
+        $paidStats = RoscaFundPayment::query()
+            ->where('rosca_fund_member_id', $member->id)
+            ->selectRaw('COALESCE(SUM(paid_amount), 0) as paid_sum')
+            ->selectRaw('SUM(CASE WHEN paid_amount > 0 THEN 1 ELSE 0 END) as paid_vouchers_count')
+            ->lockForUpdate()
+            ->first();
+
+        $actualPaidCents = RoscaFundCalculator::toCents($paidStats?->paid_sum ?? 0);
         $newTotalCents = RoscaFundCalculator::obligationCents($installmentsCount, $monthlyCents);
 
         if ($newTotalCents < $actualPaidCents) {
+            $safeCount = max(1, $installmentsCount);
+            $field = $isFixedFund ? 'installments_count' : 'monthly_installment';
+            $key = $isFixedFund
+                ? 'funds.rosca_fund_members.validation.obligation_below_paid_fixed'
+                : 'funds.rosca_fund_members.validation.obligation_below_paid_variable';
+
             throw ValidationException::withMessages([
-                'monthly_installment' => __('funds.rosca_funds.validation.member_obligation_below_paid', [
+                $field => __($key, [
                     'member' => $member->full_name,
+                    'count' => $safeCount,
+                    'monthly' => number_format(RoscaFundCalculator::fromCents($monthlyCents), 2),
                     'obligation' => number_format(RoscaFundCalculator::fromCents($newTotalCents), 2),
                     'paid' => number_format(RoscaFundCalculator::fromCents($actualPaidCents), 2),
+                    'difference' => number_format(RoscaFundCalculator::fromCents($actualPaidCents - $newTotalCents), 2),
+                    'vouchers' => (int) ($paidStats?->paid_vouchers_count ?? 0),
+                    'min_installments' => $monthlyCents > 0 ? intdiv($actualPaidCents + $monthlyCents - 1, $monthlyCents) : $safeCount,
+                    'min_monthly' => number_format(RoscaFundCalculator::fromCents(intdiv($actualPaidCents + $safeCount - 1, $safeCount)), 2),
                 ]),
             ]);
         }
