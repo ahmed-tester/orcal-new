@@ -763,6 +763,27 @@ class RoscaFundService
         return $collection->pluck('id')->filter()->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
     }
 
+    /**
+     * @internal Bridge for sibling ROSCA domain services sharing the internal-write guard.
+     *
+     * @template TReturn
+     *
+     * @param  callable(): TReturn  $callback
+     * @return TReturn
+     */
+    public static function runInternalWrite(callable $callback): mixed
+    {
+        return self::withInternalWrite($callback);
+    }
+
+    /**
+     * @internal Shared structured audit log helper for sibling ROSCA domain services.
+     */
+    public static function appendAuditLog(mixed $existingMetadata, array $entry): array
+    {
+        return self::appendAuditEntry($existingMetadata, $entry);
+    }
+
     private static function appendAuditEntry(mixed $existingMetadata, array $entry): array
     {
         $meta = is_array($existingMetadata) ? $existingMetadata : [];

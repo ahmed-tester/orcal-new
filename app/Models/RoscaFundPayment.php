@@ -68,7 +68,7 @@ class RoscaFundPayment extends Model
                 }
             }
 
-            if (empty($payment->received_by)) {
+            if (empty($payment->received_by) && RoscaFundCalculator::toCents($payment->paid_amount ?? 0) > 0) {
                 $payment->received_by = auth()->id();
             }
 

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\RoscaFundPayments\Tables;
 
+use App\Filament\Components\RoscaPaymentActions;
 use App\Services\Financial\Funds\RoscaFundService;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -61,6 +62,8 @@ class RoscaFundPaymentsTable
                     ->boolean(),
             ])
             ->actions([
+                RoscaPaymentActions::confirmPaymentAction(),
+
                 ActionGroup::make([
                     Action::make('printVoucher')
                         ->label(__('funds.print.print_voucher'))

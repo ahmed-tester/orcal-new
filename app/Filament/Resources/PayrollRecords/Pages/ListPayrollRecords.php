@@ -16,6 +16,7 @@ use App\Services\Payroll\PayrollSheetService;
 use Carbon\Carbon;
 use Filament\Actions\CreateAction;
 use Filament\Forms\Components\Select;
+use Filament\Notifications\Livewire\Notifications;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Schema;
@@ -86,6 +87,9 @@ class ListPayrollRecords extends ListRecords
     // Sheet Data
     #[Locked]
     public array $employeeRows = [];
+
+    #[Locked]
+    public ?string $skippedEmployeesWarningFingerprint = null;
 
     public array $checkedEmployees = []; // [emp_id => bool] - Checkbox (collected / paid)
 
@@ -556,22 +560,42 @@ class ListPayrollRecords extends ListRecords
         $this->totalUnderApprovalAmount = $result['totals']['totalUnderApprovalAmount'] ?? 0.0;
         $this->recalculateSelectionTotals();
 
-        $skippedEmployees = $result['skippedEmployees'] ?? [];
-        if ($skippedEmployees !== []) {
-            $details = implode(' | ', array_map(
-                fn (array $item): string => trim(($item['name'] ?? '').' ('.($item['employee_number'] ?? '#'.$item['employee_id']).'): '.($item['message'] ?? '')),
-                $skippedEmployees
-            ));
+        $this->notifySkippedEmployees($result['skippedEmployees'] ?? []);
+        $this->recalculatePagination();
+    }
 
-            Notification::make()
-                ->title(__('finance.payroll_records.sheet.skipped_employees_title', ['count' => count($skippedEmployees)]))
-                ->body(__('finance.payroll_records.sheet.skipped_employees_body', ['details' => $details]))
-                ->warning()
-                ->persistent()
-                ->send();
+    private function notifySkippedEmployees(array $skippedEmployees): void
+    {
+        $notificationId = 'payroll-skipped-employees-'.$this->getId();
+
+        if ($skippedEmployees === []) {
+            if ($this->skippedEmployeesWarningFingerprint !== null) {
+                $this->skippedEmployeesWarningFingerprint = null;
+                $this->dispatch('notificationClosed', id: $notificationId)->to(Notifications::class);
+            }
+
+            return;
         }
 
-        $this->recalculatePagination();
+        $skippedEmployees = collect($skippedEmployees)->sortBy('employee_id')->values()->all();
+        $fingerprint = hash('sha256', json_encode($skippedEmployees, JSON_THROW_ON_ERROR));
+
+        if ($this->skippedEmployeesWarningFingerprint === $fingerprint) {
+            return;
+        }
+
+        $this->skippedEmployeesWarningFingerprint = $fingerprint;
+        $details = implode(' | ', array_map(
+            fn (array $item): string => trim(($item['name'] ?? '').' ('.($item['employee_number'] ?? '#'.$item['employee_id']).'): '.($item['message'] ?? '')),
+            $skippedEmployees
+        ));
+
+        Notification::make($notificationId)
+            ->title(__('finance.payroll_records.sheet.skipped_employees_title', ['count' => count($skippedEmployees)]))
+            ->body(__('finance.payroll_records.sheet.skipped_employees_body', ['details' => $details]))
+            ->warning()
+            ->persistent()
+            ->send();
     }
 
     public function setPaymentScope(string $scope): void
