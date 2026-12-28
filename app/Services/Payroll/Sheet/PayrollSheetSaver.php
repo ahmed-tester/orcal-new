@@ -14,6 +14,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class PayrollSheetSaver
 {
@@ -48,6 +49,7 @@ class PayrollSheetSaver
     /**
      * @return array{
      *   saved_count: int,
+     *   saved_edit_ids: list<int>,
      *   executed: array<int, array<string, mixed>>,
      *   already_executed: array<int, array<string, mixed>>,
      *   pending: array<int, array<string, mixed>>,
@@ -67,10 +69,12 @@ class PayrollSheetSaver
         bool $previewOnly = false,
         ?string $expectedPreviewFingerprint = null,
         ?string $beneficiaryCategory = null,
+        array $draftEdits = [],
     ): array {
         PayrollSheetScope::assertOperationType($operationType);
         $result = [
             'saved_count' => 0,
+            'saved_edit_ids' => [],
             'executed' => [],
             'already_executed' => [],
             'pending' => [],
@@ -82,6 +86,7 @@ class PayrollSheetSaver
             return $result;
         }
 
+        $notes = array_map(static fn ($note) => $note === null ? null : PayrollSheetRowStateService::normalizeNote($note), $notes);
         $monthDate = Carbon::parse($payrollMonth)->startOfMonth()->toDateString();
         $attemptKey = trim($attemptKey) !== '' ? trim($attemptKey) : ('sheet:'.Str::uuid()->toString());
         $savedRecords = [];
@@ -94,10 +99,14 @@ class PayrollSheetSaver
             }
 
             try {
-                $record = static::saveSheetRowEntitlement($row, $empId, $notes, $operationType, $monthDate, $beneficiaryCategory);
+                $edit = $draftEdits[$empId] ?? null;
+                $record = static::saveSheetRowEntitlement($row, $empId, $notes, $operationType, $monthDate, $beneficiaryCategory, $edit);
                 if ($record) {
                     $savedRecords[$empId] = $record;
                     $result['saved_count']++;
+                    if ($edit !== null) {
+                        $result['saved_edit_ids'][] = $empId;
+                    }
                 }
             } catch (\Throwable $e) {
                 $result['save_failed'][] = [
@@ -147,11 +156,12 @@ class PayrollSheetSaver
         string $operationType,
         string $monthDate,
         ?string $beneficiaryCategory,
+        ?array $edit,
     ): ?PayrollRecord {
-        return DB::transaction(function () use ($row, $empId, $notes, $operationType, $monthDate, $beneficiaryCategory): ?PayrollRecord {
+        return DB::transaction(function () use ($row, $empId, $notes, $operationType, $monthDate, $beneficiaryCategory, $edit): ?PayrollRecord {
             $employee = Employee::query()->whereKey($empId)->lockForUpdate()->first();
-            if (! $employee || empty($employee->company_id) || ! Company::whereKey($employee->company_id)->exists()) {
-                if ($beneficiaryCategory !== null) {
+            if (! $employee || empty($employee->company_id)) {
+                if ($beneficiaryCategory !== null || $edit !== null) {
                     PayrollSheetScope::invalidContext();
                 }
 
@@ -166,10 +176,62 @@ class PayrollSheetSaver
                 ->lockForUpdate()
                 ->first();
 
+            // Establish non-locking reads only after acquiring the entitlement lock.
+            if (! Company::whereKey($employee->company_id)->exists()) {
+                if ($beneficiaryCategory !== null || $edit !== null) {
+                    PayrollSheetScope::invalidContext();
+                }
+
+                return null;
+            }
+
             PayrollSheetScope::assertRowContext($employee, $record, $row, $operationType, $monthDate, $beneficiaryCategory);
 
-            return static::saveLockedSheetRowEntitlement($employee, $record, $row, $notes, $operationType, $monthDate);
+            if ($edit !== null) {
+                static::assertDraftBaseline($record, $edit, $operationType);
+            }
+
+            $saved = static::saveLockedSheetRowEntitlement($employee, $record, $row, $notes, $operationType, $monthDate);
+
+            if ($edit !== null && (! $saved || ! static::matchesDraftValues($saved, $edit['current'], $operationType))) {
+                static::draftConflict();
+            }
+
+            return $saved;
         });
+    }
+
+    private static function assertDraftBaseline(?PayrollRecord $record, array $edit, string $operationType): void
+    {
+        if (! empty($edit['conflicted'])) {
+            static::draftConflict();
+        }
+
+        $baseline = $edit['baseline'];
+        if ((int) ($record?->id ?? 0) !== (int) $baseline['record']) {
+            static::draftConflict();
+        }
+
+        if ($record && (! static::matchesDraftValues($record, $baseline, $operationType)
+            || $record->hasFinancialImpact() || $record->hasActiveApprovalRequest())) {
+            static::draftConflict();
+        }
+    }
+
+    private static function matchesDraftValues(PayrollRecord $record, array $values, string $operationType): bool
+    {
+        $amount = number_format((float) ($operationType === 'collection' ? $record->net_amount : $record->basic_salary), 2, '.', '');
+
+        return (int) $record->company_id === (int) $values['company']
+            && $amount === $values['amount']
+            && PayrollSheetRowStateService::normalizeNote($record->notes) === PayrollSheetRowStateService::normalizeNote($values['note']);
+    }
+
+    private static function draftConflict(): never
+    {
+        throw ValidationException::withMessages([
+            'payroll_record' => __('finance.payroll_records.sheet.draft_conflict'),
+        ]);
     }
 
     private static function saveLockedSheetRowEntitlement(
@@ -183,7 +245,7 @@ class PayrollSheetSaver
         $empId = (int) $employee->id;
         if (! $record && $operationType === 'collection'
             && round(max(0.0, (float) ($row['net_amount'] ?? 0)), 2) <= 0
-            && trim((string) ($notes[$empId] ?? '')) === '') {
+            && ($notes[$empId] ?? '') === '') {
             return null;
         }
 
@@ -233,7 +295,7 @@ class PayrollSheetSaver
         $incomingBasic = round((float) ($row['basic_salary'] ?? 0), 2);
         $incomingNet = round((float) ($row['net_amount'] ?? 0), 2);
         $incomingNotes = array_key_exists($empId, $notes) ? $notes[$empId] : $record->notes;
-        $notesChanged = (string) ($incomingNotes ?? '') !== (string) ($record->notes ?? '');
+        $notesChanged = PayrollSheetRowStateService::normalizeNote($incomingNotes) !== PayrollSheetRowStateService::normalizeNote($record->notes);
         $isModified = $operationType === 'payroll'
             ? (abs($incomingBasic - round((float) $record->basic_salary, 2)) > 0.009 || $notesChanged)
             : (abs($incomingNet - round((float) $record->net_amount, 2)) > 0.009 || $notesChanged);

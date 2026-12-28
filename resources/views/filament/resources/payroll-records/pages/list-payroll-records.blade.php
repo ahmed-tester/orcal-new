@@ -20,9 +20,29 @@
                 {{-- 1. Main Scope & Mode Filter Card --}}
                 @include('filament.resources.payroll-records.pages.partials.filters')
 
-                @if(array_diff_key($sheetDraftEdits, $sheetRowBaselines) !== [])
+                @if($this->hasHiddenSheetEdits)
                     <div class="no-print rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">
                         {{ __('finance.payroll_records.sheet.hidden_draft_edits') }}
+                    </div>
+                @endif
+
+                @if($this->conflictedSheetEdits !== [])
+                    <div class="no-print space-y-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                        <p>{{ __('finance.payroll_records.sheet.draft_conflict_review') }}</p>
+                        @foreach($this->conflictedSheetEdits as $employeeId => $edit)
+                            <div wire:key="draft-conflict-{{ $employeeId }}" class="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <p class="font-medium">{{ $edit['name'] }}</p>
+                                    <p>{{ __('finance.payroll_records.sheet.draft_conflict_amount', ['amount' => $edit['current']['amount']]) }}</p>
+                                    @if($edit['current']['note'] !== '')
+                                        <p class="break-all">{{ $edit['current']['note'] }}</p>
+                                    @endif
+                                </div>
+                                <x-filament::button color="gray" size="sm" wire:click="discardConflictedSheetEdit({{ (int) $employeeId }})" wire:loading.attr="disabled">
+                                    {{ __('finance.payroll_records.sheet.draft_conflict_discard') }}
+                                </x-filament::button>
+                            </div>
+                        @endforeach
                     </div>
                 @endif
 
@@ -46,6 +66,12 @@
     <x-filament::modal id="payroll-sheet-unsaved" width="md" :close-by-clicking-away="false" :close-by-escaping="false" :close-button="false">
         <x-slot name="heading">{{ __('finance.payroll_records.sheet.unsaved_draft_title') }}</x-slot>
         <x-slot name="description">{{ __('finance.payroll_records.sheet.unsaved_draft_body') }}</x-slot>
+        @if($this->hasHiddenSheetEdits)
+            <p class="text-sm text-amber-700 dark:text-amber-300">{{ __('finance.payroll_records.sheet.hidden_draft_edits') }}</p>
+        @endif
+        @if($this->conflictedSheetEdits !== [])
+            <p class="text-sm text-amber-700 dark:text-amber-300">{{ __('finance.payroll_records.sheet.draft_conflict_review') }}</p>
+        @endif
         <x-slot name="footerActions">
             <x-filament::button color="gray" wire:click="cancelSheetContextChange" wire:loading.attr="disabled">
                 {{ __('finance.payroll_records.sheet.unsaved_draft_cancel') }}
@@ -53,8 +79,8 @@
             <x-filament::button color="danger" wire:click="discardAndChangeSheetContext" wire:loading.attr="disabled">
                 {{ __('finance.payroll_records.sheet.unsaved_draft_discard') }}
             </x-filament::button>
-            @if($operationType === 'payroll' || $this->canSaveCollectionDraft)
-                <x-filament::button wire:click="saveAndChangeSheetContext" wire:loading.attr="disabled">
+            @if($this->canSaveSheetDraft)
+                <x-filament::button wire:click="saveAndChangeSheetContext" wire:loading.attr="disabled" :disabled="$this->hasHiddenSheetEdits || $this->conflictedSheetEdits !== []">
                     {{ __('finance.payroll_records.sheet.unsaved_draft_save') }}
                 </x-filament::button>
             @endif

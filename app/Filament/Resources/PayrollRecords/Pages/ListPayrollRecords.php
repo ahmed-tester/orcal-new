@@ -203,16 +203,7 @@ class ListPayrollRecords extends ListRecords
                     ->multiple()
                     ->searchable()
                     ->preload()
-                    ->live()
-                    ->afterStateUpdated(function ($state, Select $component) {
-                        $normalized = $this->normalizeSelectedCompanyIds((array) $state);
-                        $this->selectedCompanyIds = $normalized;
-                        if ($normalized !== (array) $state) {
-                            $component->state($normalized);
-                        }
-                        $this->sheetPage = 1;
-                        $this->loadSheet();
-                    }),
+                    ->live(),
             ]);
     }
 
@@ -443,9 +434,6 @@ class ListPayrollRecords extends ListRecords
     public function switchTab(string $tab): void
     {
         $this->pageViewTab = $tab;
-        if ($this->loadedSheetView !== []) {
-            $this->loadedSheetView['pageViewTab'] = $tab;
-        }
     }
 
     protected function scopedPayrollCompaniesQuery(): Builder
@@ -635,7 +623,7 @@ class ListPayrollRecords extends ListRecords
     public function toggleEmployeeCheck(int $employeeId): void
     {
         $row = collect($this->employeeRows)->first(fn ($row) => (int) $row['employee_id'] === $employeeId);
-        if (! $row || empty($row['can_select_for_action'])) {
+        if (! $row || empty($row['can_select_for_action']) || $this->isSheetRowConflicted($employeeId)) {
             unset($this->checkedEmployees[$employeeId]);
             $this->recalculateSelectionTotals();
 
@@ -650,7 +638,7 @@ class ListPayrollRecords extends ListRecords
     {
         foreach ($this->employeeRows as $row) {
             $empId = (int) $row['employee_id'];
-            $canSelect = ! empty($row['can_select_for_action']);
+            $canSelect = ! empty($row['can_select_for_action']) && ! $this->isSheetRowConflicted($empId);
             $this->checkedEmployees[$empId] = $checkState && $canSelect;
         }
         $this->recalculateSelectionTotals();
@@ -666,6 +654,11 @@ class ListPayrollRecords extends ListRecords
 
         foreach ($this->employeeRows as $row) {
             $empId = (int) ($row['employee_id'] ?? 0);
+            if ($this->isSheetRowConflicted($empId)) {
+                unset($this->checkedEmployees[$empId]);
+
+                continue;
+            }
             if ($empId <= 0 || empty($this->checkedEmployees[$empId]) || empty($row['can_select_for_action'])) {
                 continue;
             }
@@ -697,8 +690,14 @@ class ListPayrollRecords extends ListRecords
         $amount = round((float) $this->bulkBasicSalary, 2);
         $updatedCount = 0;
         $skippedProtectedCount = 0;
+        $skippedConflictCount = 0;
 
         foreach ($this->employeeRows as &$row) {
+            if ($this->isSheetRowConflicted((int) $row['employee_id'])) {
+                $skippedConflictCount++;
+
+                continue;
+            }
             if (! empty($row['is_protected'])) {
                 $skippedProtectedCount++;
 
@@ -723,18 +722,32 @@ class ListPayrollRecords extends ListRecords
         if ($skippedProtectedCount > 0) {
             $body .= ' — '.__('finance.payroll_records.sheet.bulk_salary_skipped_protected', ['count' => $skippedProtectedCount]);
         }
+        if ($skippedConflictCount > 0) {
+            $body .= ' - '.__('finance.payroll_records.sheet.bulk_salary_skipped_conflicted', ['count' => $skippedConflictCount]);
+        }
 
-        Notification::make()
+        $notification = Notification::make()
             ->title($isCollection
                 ? __('finance.payroll_records.sheet.bulk_collection_applied_title')
                 : __('finance.payroll_records.sheet.bulk_salary_applied_title'))
-            ->body($body)
-            ->success()
-            ->send();
+            ->body($body);
+
+        if ($updatedCount === 0 && $skippedConflictCount > 0) {
+            $notification->title(__('finance.payroll_records.sheet.row_conflict_warning'))->warning();
+        } else {
+            $notification->success();
+        }
+        $notification->send();
     }
 
     public function updateRowBasicSalary(int $employeeId, mixed $newSalary): void
     {
+        if ($this->isSheetRowConflicted($employeeId)) {
+            Notification::make()->title(__('finance.payroll_records.sheet.row_conflict_warning'))->warning()->send();
+
+            return;
+        }
+
         $amount = max(0.0, round((float) $newSalary, 2));
         foreach ($this->employeeRows as &$row) {
             if ($row['employee_id'] === $employeeId) {
@@ -863,6 +876,15 @@ class ListPayrollRecords extends ListRecords
         }
 
         $this->captureSheetDraftEdits();
+        $conflictedEdits = $this->getConflictedSheetEditsProperty();
+        if ($conflictedEdits !== []) {
+            Notification::make()->title(__('finance.payroll_records.sheet.draft_conflict'))
+                ->body(implode(' | ', array_column($conflictedEdits, 'name')))
+                ->warning()->persistent()->send();
+
+            return false;
+        }
+
         if ($this->hasHiddenSheetEdits()) {
             Notification::make()->title(__('finance.payroll_records.sheet.hidden_draft_edits'))->warning()->persistent()->send();
 
@@ -892,12 +914,21 @@ class ListPayrollRecords extends ListRecords
             previewOnly: $mode === 'preview',
             expectedPreviewFingerprint: $expectedPreviewFingerprint,
             beneficiaryCategory: $this->nationalityScope,
+            draftEdits: $this->sheetDraftEdits,
         );
 
-        $this->forgetSavedSheetEdits($result['save_failed']);
+        $this->forgetSavedSheetEdits($result['saved_edit_ids'], $result['save_failed']);
+
+        foreach ([...$result['executed'], ...$result['pending'], ...$result['already_executed']] as $processedItem) {
+            $processedEmpId = (int) ($processedItem['employee_id'] ?? 0);
+            if ($processedEmpId > 0) {
+                $this->checkedEmployees[$processedEmpId] = false;
+            }
+        }
+
+        $this->loadSheet();
 
         if ($mode === 'preview') {
-            $this->loadSheet();
             $failures = collect([...$result['failed'], ...$result['save_failed']])->pluck('reason')->filter()->unique();
             if ($failures->isNotEmpty()) {
                 Notification::make()->title(__('financial.payroll_treasury.preview_failed'))
@@ -914,6 +945,7 @@ class ListPayrollRecords extends ListRecords
             return true;
         }
 
+        $hasFailures = $result['failed'] !== [] || $result['save_failed'] !== [];
         $opLabel = $this->operationType === 'payroll'
             ? __('finance.payroll_records.sheet.op_payroll')
             : __('finance.payroll_records.sheet.op_collection');
@@ -939,7 +971,7 @@ class ListPayrollRecords extends ListRecords
             ->values()
             ->all();
 
-        if ($result['failed'] !== [] || $result['save_failed'] !== []) {
+        if ($hasFailures) {
             $summaryParts[] = __('finance.payroll_records.sheet.result_failed', ['count' => count($result['failed']) + count($result['save_failed'])]);
             if ($failureReasons !== []) {
                 $summaryParts[] = __('finance.payroll_records.sheet.result_reason', ['reason' => implode(' — ', $failureReasons)]);
@@ -950,25 +982,16 @@ class ListPayrollRecords extends ListRecords
         }
 
         $notification = Notification::make()
-            ->title(__('finance.payroll_records.sheet.save_success_title', ['op' => $opLabel]))
+            ->title(__($hasFailures ? 'finance.payroll_records.sheet.save_incomplete_title' : 'finance.payroll_records.sheet.save_success_title', ['op' => $opLabel]))
             ->body(implode(' | ', $summaryParts));
 
-        if ($result['failed'] !== [] || $result['save_failed'] !== []) {
+        if ($hasFailures) {
             $notification->warning()->persistent()->send();
         } else {
             $notification->success()->send();
         }
 
-        foreach ([...$result['executed'], ...$result['pending'], ...$result['already_executed']] as $processedItem) {
-            $processedEmpId = (int) ($processedItem['employee_id'] ?? 0);
-            if ($processedEmpId > 0) {
-                $this->checkedEmployees[$processedEmpId] = false;
-            }
-        }
-
-        $this->loadSheet();
-
-        return $result['failed'] === [] && $result['save_failed'] === [];
+        return ! $hasFailures;
     }
 
     private function canPersistCurrentSheet(?User $user, string $mode): bool
@@ -995,24 +1018,12 @@ class ListPayrollRecords extends ListRecords
         return $user->isSuperAdmin()
             || $user->can('create_payroll_record')
             || $user->can('update_payroll_record')
-            || $user->can('submit_financial_request');
+            || ($mode !== 'draft' && $user->can('submit_financial_request'));
     }
 
-    public function getCanSaveCollectionDraftProperty(): bool
+    public function getCanSaveSheetDraftProperty(): bool
     {
-        $user = auth()->user();
-        if (! $user) {
-            return false;
-        }
-
-        if ($this->operationType !== 'collection') {
-            return true;
-        }
-
-        $auth = app(CompanyAuthorizationService::class);
-
-        return $auth->canAccessAnyCompanyFor($user, 'create_payroll_record', delegatedByPolicy: true)
-            || $auth->canAccessAnyCompanyFor($user, 'update_payroll_record', delegatedByPolicy: true);
+        return $this->canPersistCurrentSheet(auth()->user(), 'draft');
     }
 
     public function getCanExecuteCollectionSheetProperty(): bool
@@ -1060,6 +1071,27 @@ class ListPayrollRecords extends ListRecords
     }
 
     public function openEmployeeRecord(int $employeeId)
+    {
+        try {
+            $this->requireSheetRow($employeeId);
+        } catch (ValidationException $e) {
+            Notification::make()->title($e->getMessage())->danger()->send();
+
+            return null;
+        }
+
+        $this->captureSheetDraftEdits();
+        if ($this->sheetDraftEdits !== []) {
+            $this->pendingSheetView = ['view' => $this->sheetView(), 'print' => false, 'employee_id' => $employeeId];
+            $this->dispatch('open-modal', id: 'payroll-sheet-unsaved');
+
+            return null;
+        }
+
+        return $this->redirectToEmployeeRecord($employeeId);
+    }
+
+    private function redirectToEmployeeRecord(int $employeeId)
     {
         try {
             $record = PayrollSheetService::findOrCreateEmployeeRecord(
