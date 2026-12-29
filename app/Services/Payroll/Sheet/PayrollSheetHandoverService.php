@@ -16,11 +16,101 @@ use Illuminate\Validation\ValidationException;
 
 final class PayrollSheetHandoverService
 {
+    public static function hasCustody(array $rows, string $month, User $user): bool
+    {
+        return self::eligibleCustody($rows, $month, $user)['receipts']->isNotEmpty();
+    }
+
     public static function preview(array $rows, string $month, User $user): array
+    {
+        $state = self::eligibleCustody($rows, $month, $user);
+        $receipts = $state['receipts'];
+        if ($receipts->isEmpty()) {
+            return [];
+        }
+
+        $sheet = $state['sheet'];
+        $managed = $state['managed'];
+        $actorId = $state['actorId'];
+
+        $available = $receipts->mapWithKeys(fn (FinancialReceipt $receipt): array => [
+            $receipt->id => max(0, round($receipt->amount - $receipt->reserved - $receipt->delivered, 2)),
+        ])->all();
+        $groups = PayrollCollectionHandoverService::groupReceipts($receipts, $available, byCompany: true);
+        $pendingByGroup = self::pendingHandoversByGroup($groups, $user);
+        $result = [];
+        foreach ($groups as $key => $group) {
+            $first = $group['receipts']->first();
+            $company = (int) $first->company_id;
+            $result[$key] = [
+                'company' => $company,
+                'month' => $month,
+                'label' => $sheet[$first->source_id]['company_name'].' — '.$group['label'],
+                'manager' => $user->isSuperAdmin() || in_array($company, $managed, true),
+                'own' => (int) $first->collector_employee_id === (int) $actorId,
+                'available' => (int) round($group['total'] * 100),
+                'reserved' => (int) round($group['receipts']->sum('reserved') * 100),
+                'items' => self::items($group['receipts'], $sheet, $available),
+                'pending_handovers' => $pendingByGroup[$key] ?? [],
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Load submitted handovers linked to the previewed receipts in a single query, grouped by custody group key.
+     *
+     * @param  array<string, array<string, mixed>>  $groups
+     * @return array<string, list<array{id: int, number: string, amount: int}>>
+     */
+    private static function pendingHandoversByGroup(array $groups, User $user): array
+    {
+        $receiptGroupMap = [];
+        foreach ($groups as $groupKey => $group) {
+            foreach ($group['receipts'] as $receipt) {
+                $receiptGroupMap[(int) $receipt->id] = $groupKey;
+            }
+        }
+
+        if ($receiptGroupMap === []) {
+            return [];
+        }
+
+        $query = CashHandover::query()
+            ->submitted()
+            ->whereHas('items', fn ($q) => $q->whereIn('financial_receipt_id', array_keys($receiptGroupMap)))
+            ->with(['items' => fn ($q) => $q->whereIn('financial_receipt_id', array_keys($receiptGroupMap))->select(['id', 'cash_handover_id', 'financial_receipt_id'])])
+            ->orderByDesc('id');
+
+        app(CompanyAuthorizationService::class)->scopeForAbility($query, $user, 'view_any_payroll_record');
+
+        $byGroup = [];
+        foreach ($query->get(['id', 'handover_number', 'total_requested_amount', 'company_id', 'branch_id', 'requested_by', 'collector_employee_id', 'delivered_by_employee_id']) as $handover) {
+            $firstReceiptId = (int) ($handover->items->first()?->financial_receipt_id ?? 0);
+            $groupKey = $receiptGroupMap[$firstReceiptId] ?? null;
+            if ($groupKey === null) {
+                continue;
+            }
+
+            $byGroup[$groupKey][] = [
+                'id' => (int) $handover->id,
+                'number' => (string) $handover->handover_number,
+                'amount' => (int) round((float) $handover->total_requested_amount * 100),
+            ];
+        }
+
+        return $byGroup;
+    }
+
+    /**
+     * @return array{sheet: Collection, receipts: Collection, managed: list<int>, actorId: ?int}
+     */
+    private static function eligibleCustody(array $rows, string $month, User $user): array
     {
         $sheet = collect($rows)->where('operation_type', 'collection')->whereNotNull('existing_id')->keyBy('existing_id');
         if ($sheet->isEmpty()) {
-            return [];
+            return ['sheet' => $sheet, 'receipts' => collect(), 'managed' => [], 'actorId' => null];
         }
 
         $auth = app(CompanyAuthorizationService::class);
@@ -37,32 +127,16 @@ final class PayrollSheetHandoverService
                 && (int) $record->company_id === (int) $row['company_id'];
         })->keyBy('id');
 
-        $receipts = self::custody($records, $user, $managed, $actorId);
-        if ($receipts->isEmpty()) {
-            return [];
+        if ($records->isEmpty()) {
+            return ['sheet' => $sheet, 'receipts' => collect(), 'managed' => $managed, 'actorId' => $actorId];
         }
 
-        $available = $receipts->mapWithKeys(fn (FinancialReceipt $receipt): array => [
-            $receipt->id => max(0, round($receipt->amount - $receipt->reserved - $receipt->delivered, 2)),
-        ])->all();
-        $groups = PayrollCollectionHandoverService::groupReceipts($receipts, $available, byCompany: true);
-        $result = [];
-        foreach ($groups as $key => $group) {
-            $first = $group['receipts']->first();
-            $company = (int) $first->company_id;
-            $result[$key] = [
-                'company' => $company,
-                'month' => $month,
-                'label' => $sheet[$first->source_id]['company_name'].' — '.$group['label'],
-                'manager' => $user->isSuperAdmin() || in_array($company, $managed, true),
-                'own' => (int) $first->collector_employee_id === (int) $actorId,
-                'available' => (int) round($group['total'] * 100),
-                'reserved' => (int) round($group['receipts']->sum('reserved') * 100),
-                'items' => self::items($group['receipts'], $sheet, $available),
-            ];
-        }
-
-        return $result;
+        return [
+            'sheet' => $sheet,
+            'receipts' => self::custody($records, $user, $managed, $actorId),
+            'managed' => $managed,
+            'actorId' => $actorId,
+        ];
     }
 
     private static function custody(Collection $records, User $user, array $managed, ?int $actorId): Collection

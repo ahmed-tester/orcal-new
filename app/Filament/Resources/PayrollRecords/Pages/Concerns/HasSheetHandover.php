@@ -18,6 +18,17 @@ trait HasSheetHandover
     #[Locked]
     public array $sheetHandover = [];
 
+    #[Locked]
+    public bool $hasSheetCustody = false;
+
+    private function refreshSheetCustodyAvailability(): void
+    {
+        $user = auth()->user();
+        $this->hasSheetCustody = $user !== null
+            && $this->canRequestSheetHandover
+            && PayrollSheetHandoverService::hasCustody($this->employeeRows, $this->payrollMonth, $user);
+    }
+
     public function getCanRequestSheetHandoverProperty(): bool
     {
         $user = auth()->user();
@@ -37,6 +48,7 @@ trait HasSheetHandover
 
         $user = auth()->user();
         $groups = PayrollSheetHandoverService::preview($this->employeeRows, $this->payrollMonth, $user);
+        $this->hasSheetCustody = $groups !== [];
         $this->sheetHandover = [
             'key' => CashHandoverService::newRequestKey(),
             'view' => $this->sheetView(),
@@ -71,6 +83,7 @@ trait HasSheetHandover
         }
 
         $this->sheetHandover = ['handover_id' => (int) $handover->id];
+        $this->refreshSheetCustodyAvailability();
         if ($handover->isSubmitted()) {
             Notification::make()->title(__('financial.notifications.handover_requested', ['number' => $handover->handover_number]))
                 ->success()->send();
@@ -81,6 +94,28 @@ trait HasSheetHandover
         }
     }
 
+    public function showSheetHandoverQr(int $handoverId): void
+    {
+        if (! $this->canRequestSheetHandover || ! isset($this->sheetHandover['groups'])) {
+            return;
+        }
+
+        $allowed = collect($this->sheetHandover['groups'])
+            ->flatMap(fn (array $group): array => $group['pending_handovers'] ?? [])
+            ->contains(fn (array $item): bool => (int) $item['id'] === $handoverId);
+
+        if (! $allowed) {
+            return;
+        }
+
+        $this->sheetHandover['handover_id'] = $handoverId;
+    }
+
+    public function backToSheetHandoverList(): void
+    {
+        unset($this->sheetHandover['handover_id']);
+    }
+
     public function getSheetHandoverCardProperty(): ?array
     {
         $id = $this->sheetHandover['handover_id'] ?? null;
@@ -88,8 +123,9 @@ trait HasSheetHandover
             return null;
         }
 
-        $handover = CashHandover::where('requested_by', auth()->id())->find($id);
-        if (! $handover || ! app(CompanyAuthorizationService::class)->can(auth()->user(), 'view_any_payroll_record', $handover, fresh: true)) {
+        $user = auth()->user();
+        $handover = CashHandover::find($id);
+        if (! $handover || ! $user || ! app(CompanyAuthorizationService::class)->can($user, 'view_any_payroll_record', $handover, fresh: true)) {
             return null;
         }
 

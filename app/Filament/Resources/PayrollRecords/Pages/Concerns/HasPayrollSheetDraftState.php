@@ -86,6 +86,7 @@ trait HasPayrollSheetDraftState
             $this->cancelCollectionPreview();
         }
         $this->collectionRetries = [];
+        $this->hasSheetCustody = false;
         $this->bulkBasicSalary = null;
         $this->sheetRowBaselines = [];
         $this->sheetDraftEdits = [];

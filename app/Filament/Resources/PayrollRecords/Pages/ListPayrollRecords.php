@@ -565,6 +565,7 @@ class ListPayrollRecords extends ListRecords
         $this->notifySkippedEmployees($result['skippedEmployees'] ?? []);
         $this->recalculatePagination();
         $this->loadedSheetView = $this->sheetView();
+        $this->refreshSheetCustodyAvailability();
 
         if ($print) {
             $this->js('window.print()');
