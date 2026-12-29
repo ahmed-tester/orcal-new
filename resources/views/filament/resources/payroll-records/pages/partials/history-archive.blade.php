@@ -122,6 +122,143 @@
                     <span>{{ __('finance.payroll_records.sheet.archive_view_table') }}</span>
                 </button>
             </div>
+
+            {{-- Searchable Company Filter within Archive & Table --}}
+            @php
+                $archiveCompanyOptions = collect([
+                    ['value' => '', 'label' => __('finance.payroll_records.sheet.scope_all')],
+                ])->concat(
+                    $this->companies->map(fn ($comp): array => [
+                        'value' => (string) $comp->id,
+                        'label' => (string) $comp->trade_name,
+                    ])
+                )->values()->all();
+            @endphp
+            <div style="display: inline-flex; align-items: center; gap: 0.45rem;">
+                <span style="font-size: 0.75rem; font-weight: 700; color: #64748b; white-space: nowrap;">
+                    {{ __('finance.payroll_records.fields.company') }}:
+                </span>
+                <div
+                    wire:key="archive-company-searchable-select"
+                    class="payroll-search-select"
+                    style="min-width: 13.5rem; max-width: 18rem;"
+                    x-data="{
+                        open: false,
+                        search: '',
+                        highlightedIndex: 0,
+                        value: @entangle('archiveCompanyId').live,
+                        options: @js($archiveCompanyOptions),
+                        normalize(str) {
+                            return (str || '')
+                                .toLowerCase()
+                                .replace(/[\u064B-\u065F\u0670]/g, '')
+                                .replace(/[إأآا]/g, 'ا')
+                                .replace(/ة/g, 'ه')
+                                .replace(/ى/g, 'ي')
+                                .trim();
+                        },
+                        get selectedLabel() {
+                            const found = this.options.find(o => String(o.value) === String(this.value ?? ''));
+                            return found ? found.label : this.options[0].label;
+                        },
+                        get filteredOptions() {
+                            const q = this.normalize(this.search);
+                            if (!q) return this.options;
+                            return this.options.filter(o => this.normalize(o.label).includes(q));
+                        },
+                        toggleOpen() {
+                            this.open = !this.open;
+                            if (this.open) {
+                                const currentIdx = this.filteredOptions.findIndex(o => String(o.value) === String(this.value ?? ''));
+                                this.highlightedIndex = currentIdx >= 0 ? currentIdx : 0;
+                                this.$nextTick(() => this.$refs.archiveCompanySearch?.focus());
+                            } else {
+                                this.search = '';
+                            }
+                        },
+                        selectOption(val) {
+                            const next = val === '' ? null : Number(val);
+                            if (String(this.value ?? '') !== String(val)) {
+                                this.value = next;
+                            }
+                            this.open = false;
+                            this.search = '';
+                        },
+                        moveHighlight(delta) {
+                            const len = this.filteredOptions.length;
+                            if (len === 0) return;
+                            this.highlightedIndex = (this.highlightedIndex + delta + len) % len;
+                        },
+                        selectHighlighted() {
+                            const item = this.filteredOptions[this.highlightedIndex];
+                            if (item) this.selectOption(item.value);
+                        }
+                    }"
+                    @click.outside="open = false; search = ''"
+                >
+                    <button
+                        type="button"
+                        @click="toggleOpen()"
+                        class="payroll-ss-trigger"
+                        :class="{ 'is-open': open }"
+                        :aria-expanded="open"
+                        style="min-height: 2.25rem; padding: 0.35rem 0.65rem; font-size: 0.8rem;"
+                    >
+                        <span class="payroll-ss-label" x-text="selectedLabel"></span>
+                        <x-heroicon-m-chevron-down class="payroll-ss-icon payroll-ss-arrow" x-bind:class="{ 'is-rotated': open }" />
+                    </button>
+
+                    <div x-show="open" x-transition x-cloak class="payroll-ss-dropdown">
+                        <div class="payroll-ss-search-box">
+                            <x-heroicon-m-magnifying-glass class="payroll-ss-icon payroll-ss-search-icon" />
+                            <input
+                                type="text"
+                                x-ref="archiveCompanySearch"
+                                x-model="search"
+                                @input="highlightedIndex = 0"
+                                @keydown.arrow-down.prevent="moveHighlight(1)"
+                                @keydown.arrow-up.prevent="moveHighlight(-1)"
+                                @keydown.enter.prevent="selectHighlighted()"
+                                @keydown.escape.prevent="open = false; search = ''"
+                                placeholder="{{ __('finance.payroll_records.sheet.search_company_placeholder') }}"
+                                class="payroll-ss-search-input"
+                            />
+                            <button
+                                type="button"
+                                x-show="search.length > 0"
+                                @click="search = ''; highlightedIndex = 0; $refs.archiveCompanySearch?.focus()"
+                                class="payroll-ss-clear-btn"
+                            >
+                                <x-heroicon-m-x-mark class="payroll-ss-icon" />
+                            </button>
+                        </div>
+
+                        <ul class="payroll-ss-list" role="listbox">
+                            <template x-for="(opt, idx) in filteredOptions" :key="opt.value">
+                                <li
+                                    role="option"
+                                    :aria-selected="String(opt.value) === String(value ?? '')"
+                                    @click="selectOption(opt.value)"
+                                    @mouseenter="highlightedIndex = idx"
+                                    class="payroll-ss-option"
+                                    :class="{
+                                        'is-selected': String(opt.value) === String(value ?? ''),
+                                        'is-highlighted': highlightedIndex === idx
+                                    }"
+                                >
+                                    <span x-text="opt.label"></span>
+                                    <template x-if="String(opt.value) === String(value ?? '')">
+                                        <x-heroicon-m-check class="payroll-ss-icon payroll-ss-check" />
+                                    </template>
+                                </li>
+                            </template>
+                            <template x-if="filteredOptions.length === 0">
+                                <li class="payroll-ss-empty">{{ __('finance.payroll_records.sheet.no_matching_company') }}</li>
+                            </template>
+                        </ul>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 

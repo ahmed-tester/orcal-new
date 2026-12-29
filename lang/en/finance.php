@@ -692,6 +692,7 @@ return [
             'badge_under_approval' => 'Under Approval: :amount SAR',
             'skipped_employees_title' => 'Could not calculate payroll for some employees (:count)',
             'skipped_employees_body' => 'The following employees were skipped due to incomplete data: :details',
+            'skipped_employees_more' => 'and +:count more',
             'mark_paid' => 'Select row for action (disbursement / collection)',
             'mark_unpaid' => 'Deselect row',
             'select_for_action' => 'Select row for action (does not disburse)',

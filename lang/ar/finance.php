@@ -692,6 +692,7 @@ return [
             'badge_under_approval' => 'تحت الاعتماد: :amount ر.س',
             'skipped_employees_title' => 'تعذر احتساب رواتب بعض الموظفين (:count)',
             'skipped_employees_body' => 'تم تخطي الموظفين التاليين لعدم اكتمال بياناتهم: :details',
+            'skipped_employees_more' => 'وآخرون (+:count)',
             'mark_paid' => 'تحديد الصف للإجراء (طلب صرف / تحصيل)',
             'mark_unpaid' => 'إلغاء تحديد الصف للإجراء',
             'select_for_action' => 'تحديد الصف للإجراء (لا يعني الصرف الفعلي)',

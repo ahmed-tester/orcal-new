@@ -27,6 +27,7 @@ use Filament\Schemas\Schema;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
@@ -152,6 +153,8 @@ class ListPayrollRecords extends ListRecords
     public string $archiveViewMode = 'folders'; // 'folders' | 'table'
 
     public string $archiveOperationType = 'all'; // 'all' | 'payroll' | 'collection'
+
+    public ?int $archiveCompanyId = null;
 
     public function mount(): void
     {
@@ -593,14 +596,32 @@ class ListPayrollRecords extends ListRecords
         }
 
         $this->skippedEmployeesWarningFingerprint = $fingerprint;
-        $details = implode(' | ', array_map(
-            fn (array $item): string => trim(($item['name'] ?? '').' ('.($item['employee_number'] ?? '#'.$item['employee_id']).'): '.($item['message'] ?? '')),
-            $skippedEmployees
-        ));
+
+        $grouped = collect($skippedEmployees)->groupBy(fn (array $item): string => trim((string) ($item['message'] ?? '')));
+        $blocks = [];
+        foreach ($grouped as $reason => $items) {
+            $previewNames = $items->take(3)->map(fn (array $item): string => e(trim(($item['name'] ?? '').' ('.($item['employee_number'] ?? '#'.$item['employee_id']).')')))->all();
+            $remaining = $items->count() - count($previewNames);
+            $namesLine = implode('، ', $previewNames);
+            if ($remaining > 0) {
+                $namesLine .= ' <strong>'.e(__('finance.payroll_records.sheet.skipped_employees_more', ['count' => $remaining])).'</strong>';
+            }
+
+            $blocks[] = '<div style="padding:0.45rem 0.6rem;border-radius:0.5rem;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.25);">'
+                .'<div style="font-weight:700;font-size:0.8rem;margin-bottom:0.2rem;">'.e($reason).' <span style="opacity:0.75;">('.$items->count().')</span></div>'
+                .'<div style="font-size:0.76rem;line-height:1.5;opacity:0.9;">'.$namesLine.'</div>'
+                .'</div>';
+        }
+
+        $body = new HtmlString(
+            '<div style="display:flex;flex-direction:column;gap:0.45rem;max-height:14rem;overflow-y:auto;margin-top:0.25rem;">'
+            .implode('', $blocks)
+            .'</div>'
+        );
 
         Notification::make($notificationId)
             ->title(__('finance.payroll_records.sheet.skipped_employees_title', ['count' => count($skippedEmployees)]))
-            ->body(__('finance.payroll_records.sheet.skipped_employees_body', ['details' => $details]))
+            ->body($body)
             ->warning()
             ->persistent()
             ->send();
@@ -1211,12 +1232,33 @@ class ListPayrollRecords extends ListRecords
 
     public function setArchiveOperationType(string $type): void
     {
-        $this->archiveOperationType = in_array($type, ['all', 'payroll', 'collection']) ? $type : 'all';
+        $this->archiveOperationType = in_array($type, ['all', 'payroll', 'collection'], true) ? $type : 'all';
+        $this->syncArchiveTableFilters();
+    }
+
+    public function updatedArchiveCompanyId(mixed $value): void
+    {
+        $id = is_numeric($value) && (int) $value > 0 ? (int) $value : null;
+        if ($id !== null && ! $this->companies->contains('id', $id)) {
+            $id = null;
+        }
+        $this->archiveCompanyId = $id;
+        $this->syncArchiveTableFilters();
     }
 
     public function toggleArchiveViewMode(string $mode): void
     {
-        $this->archiveViewMode = in_array($mode, ['folders', 'table']) ? $mode : 'folders';
+        $this->archiveViewMode = in_array($mode, ['folders', 'table'], true) ? $mode : 'folders';
+        if ($this->archiveViewMode === 'table') {
+            $this->syncArchiveTableFilters();
+        }
+    }
+
+    private function syncArchiveTableFilters(): void
+    {
+        $this->tableFilters['operation_type']['value'] = $this->archiveOperationType === 'all' ? null : $this->archiveOperationType;
+        $this->tableFilters['company_id']['value'] = $this->archiveCompanyId;
+        $this->resetPage();
     }
 
     public function openArchivedMonth(string $month, string $operationType = 'payroll'): void
@@ -1241,26 +1283,35 @@ class ListPayrollRecords extends ListRecords
 
     public function getArchiveYearsProperty(): array
     {
-        return PayrollSheetService::getAvailablePayrollYears($this->selectedCompanyId, $this->selectedCompanyIds);
+        $companyId = $this->archiveCompanyId ?? $this->selectedCompanyId;
+        $companyIds = $this->archiveCompanyId ? [$this->archiveCompanyId] : $this->selectedCompanyIds;
+
+        return PayrollSheetService::getAvailablePayrollYears($companyId, $companyIds);
     }
 
     public function getArchivedPayrollMonthsProperty(): array
     {
+        $companyId = $this->archiveCompanyId ?? $this->selectedCompanyId;
+        $companyIds = $this->archiveCompanyId ? [$this->archiveCompanyId] : $this->selectedCompanyIds;
+
         return PayrollSheetService::getArchivedMonthsSummary(
             year: $this->archiveYear,
             operationType: 'payroll',
-            companyId: $this->selectedCompanyId,
-            companyIds: $this->selectedCompanyIds
+            companyId: $companyId,
+            companyIds: $companyIds,
         );
     }
 
     public function getArchivedCollectionMonthsProperty(): array
     {
+        $companyId = $this->archiveCompanyId ?? $this->selectedCompanyId;
+        $companyIds = $this->archiveCompanyId ? [$this->archiveCompanyId] : $this->selectedCompanyIds;
+
         return PayrollSheetService::getArchivedMonthsSummary(
             year: $this->archiveYear,
             operationType: 'collection',
-            companyId: $this->selectedCompanyId,
-            companyIds: $this->selectedCompanyIds
+            companyId: $companyId,
+            companyIds: $companyIds,
         );
     }
 
