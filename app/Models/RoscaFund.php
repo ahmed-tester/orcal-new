@@ -156,7 +156,7 @@ class RoscaFund extends Model
         }
 
         if ($fund->start_date && $count > 0 && (empty($fund->end_date) || ($fund->exists && ($fund->isDirty('start_date') || $fund->isDirty('members_count'))))) {
-            $fund->end_date = Carbon::parse($fund->start_date)->addMonthsNoOverflow(max(0, $count - 1))->toDateString();
+            $fund->end_date = static::calculateEndDate($fund->start_date, $count);
         }
 
         if ($fund->assigned_manager_id) {
@@ -165,6 +165,15 @@ class RoscaFund extends Model
         } else {
             $fund->manager_name = null;
         }
+    }
+
+    public static function calculateEndDate(mixed $startDate, int $monthsCount): string
+    {
+        return Carbon::parse($startDate)
+            ->startOfMonth()
+            ->addMonths(max(0, $monthsCount - 1))
+            ->endOfMonth()
+            ->toDateString();
     }
 
     private static function hasStartDateChanged(RoscaFund $fund): bool
