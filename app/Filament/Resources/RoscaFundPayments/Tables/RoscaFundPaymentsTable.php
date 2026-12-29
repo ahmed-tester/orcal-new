@@ -39,7 +39,7 @@ class RoscaFundPaymentsTable
 
                 TextColumn::make('period_month')
                     ->label(__('funds.rosca_fund_payments.fields.period_month'))
-                    ->date('Y-m')
+                    ->date('Y-m-d')
                     ->sortable(),
 
                 TextColumn::make('installment_order')
