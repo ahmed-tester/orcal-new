@@ -153,6 +153,8 @@ class ListPayrollRecords extends ListRecords
 
     public string $archiveOperationType = 'all'; // 'all' | 'payroll' | 'collection'
 
+    public ?int $archiveCompanyId = null;
+
     public function mount(): void
     {
         parent::mount();
@@ -1211,12 +1213,33 @@ class ListPayrollRecords extends ListRecords
 
     public function setArchiveOperationType(string $type): void
     {
-        $this->archiveOperationType = in_array($type, ['all', 'payroll', 'collection']) ? $type : 'all';
+        $this->archiveOperationType = in_array($type, ['all', 'payroll', 'collection'], true) ? $type : 'all';
+        $this->syncArchiveTableFilters();
+    }
+
+    public function updatedArchiveCompanyId(mixed $value): void
+    {
+        $id = is_numeric($value) && (int) $value > 0 ? (int) $value : null;
+        if ($id !== null && ! $this->companies->contains('id', $id)) {
+            $id = null;
+        }
+        $this->archiveCompanyId = $id;
+        $this->syncArchiveTableFilters();
     }
 
     public function toggleArchiveViewMode(string $mode): void
     {
-        $this->archiveViewMode = in_array($mode, ['folders', 'table']) ? $mode : 'folders';
+        $this->archiveViewMode = in_array($mode, ['folders', 'table'], true) ? $mode : 'folders';
+        if ($this->archiveViewMode === 'table') {
+            $this->syncArchiveTableFilters();
+        }
+    }
+
+    private function syncArchiveTableFilters(): void
+    {
+        $this->tableFilters['operation_type']['value'] = $this->archiveOperationType === 'all' ? null : $this->archiveOperationType;
+        $this->tableFilters['company_id']['value'] = $this->archiveCompanyId;
+        $this->resetPage();
     }
 
     public function openArchivedMonth(string $month, string $operationType = 'payroll'): void
@@ -1241,26 +1264,35 @@ class ListPayrollRecords extends ListRecords
 
     public function getArchiveYearsProperty(): array
     {
-        return PayrollSheetService::getAvailablePayrollYears($this->selectedCompanyId, $this->selectedCompanyIds);
+        $companyId = $this->archiveCompanyId ?? $this->selectedCompanyId;
+        $companyIds = $this->archiveCompanyId ? [$this->archiveCompanyId] : $this->selectedCompanyIds;
+
+        return PayrollSheetService::getAvailablePayrollYears($companyId, $companyIds);
     }
 
     public function getArchivedPayrollMonthsProperty(): array
     {
+        $companyId = $this->archiveCompanyId ?? $this->selectedCompanyId;
+        $companyIds = $this->archiveCompanyId ? [$this->archiveCompanyId] : $this->selectedCompanyIds;
+
         return PayrollSheetService::getArchivedMonthsSummary(
             year: $this->archiveYear,
             operationType: 'payroll',
-            companyId: $this->selectedCompanyId,
-            companyIds: $this->selectedCompanyIds
+            companyId: $companyId,
+            companyIds: $companyIds,
         );
     }
 
     public function getArchivedCollectionMonthsProperty(): array
     {
+        $companyId = $this->archiveCompanyId ?? $this->selectedCompanyId;
+        $companyIds = $this->archiveCompanyId ? [$this->archiveCompanyId] : $this->selectedCompanyIds;
+
         return PayrollSheetService::getArchivedMonthsSummary(
             year: $this->archiveYear,
             operationType: 'collection',
-            companyId: $this->selectedCompanyId,
-            companyIds: $this->selectedCompanyIds
+            companyId: $companyId,
+            companyIds: $companyIds,
         );
     }
 
