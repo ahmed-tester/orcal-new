@@ -250,7 +250,8 @@ class PayrollRecordsTable
                                 ->label(__('finance.payroll_records.actions.payment_method'))
                                 ->options([
                                     'cash' => __('finance.payroll_records.actions.payment_methods.cash'),
-                                    'bank_transfer' => __('finance.payroll_records.actions.payment_methods.bank_transfer'),
+                                    // Temporarily disabled until bank transfer confirmation is handled directly in Treasury.
+                                    // 'bank_transfer' => __('finance.payroll_records.actions.payment_methods.bank_transfer'),
                                 ])
                                 ->default('cash')
                                 ->required(),
@@ -317,7 +318,8 @@ class PayrollRecordsTable
                     ->label(__('finance.payroll_records.actions.payment_method'))
                     ->options([
                         'cash' => __('finance.payroll_records.actions.payment_methods.cash'),
-                        'bank_transfer' => __('finance.payroll_records.actions.payment_methods.bank_transfer'),
+                        // Temporarily disabled until bank transfer confirmation is handled directly in Treasury.
+                        // 'bank_transfer' => __('finance.payroll_records.actions.payment_methods.bank_transfer'),
                     ])
                     ->default('cash')
                     ->required(),
