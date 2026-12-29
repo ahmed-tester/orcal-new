@@ -4,6 +4,8 @@ namespace App\Filament\Resources\PayrollRecords\Tables;
 
 use App\Enums\FinancialPaymentMethod;
 use App\Enums\PaymentStatus;
+use App\Enums\Payroll\FinancialApprovalItemStatus;
+use App\Enums\Payroll\FinancialApprovalStatus;
 use App\Filament\Components\OrgSelect;
 use App\Filament\Components\PayrollCollectionNotification;
 use App\Filament\Components\PayrollFinancialActions;
@@ -23,8 +25,6 @@ use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteAction;
-use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
@@ -56,6 +56,15 @@ class PayrollRecordsTable
                     if ($user = auth()->user()) {
                         app(CompanyAuthorizationService::class)->scopeForAbility($query, $user, 'confirm_service_receipt');
                     }
+                },
+                'financialReceipts as has_financial_receipts',
+                'payments as has_payroll_payments',
+                'approvalRequestItems as has_active_approval_request' => function ($query): void {
+                    $query->where('status', FinancialApprovalItemStatus::PENDING->value)
+                        ->whereHas('request', fn ($requestQuery) => $requestQuery->whereIn('status', [
+                            FinancialApprovalStatus::PENDING_TREASURY->value,
+                            FinancialApprovalStatus::PENDING_MANAGER->value,
+                        ]));
                 },
             ]))
             ->heading(fn () => __('finance.payroll_records.table_heading', [
@@ -230,7 +239,7 @@ class PayrollRecordsTable
                         ->url(fn (PayrollRecord $record) => route('payroll-records.print', $record))
                         ->openUrlInNewTab(),
                     EditAction::make(),
-                    DeleteAction::make(),
+                    PayrollFinancialActions::deleteRecord(),
                 ])
                     ->icon('heroicon-m-ellipsis-vertical'),
             ])
@@ -265,7 +274,7 @@ class PayrollRecordsTable
                             PayrollCollectionNotification::summary(static::executeBulkCollection($records, $data));
                         })
                         ->deselectRecordsAfterCompletion(),
-                    DeleteBulkAction::make(),
+                    PayrollFinancialActions::deleteBulkRecords(),
                 ]),
             ])
             ->defaultSort('id', 'desc');

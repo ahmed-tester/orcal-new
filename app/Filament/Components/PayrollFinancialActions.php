@@ -22,6 +22,8 @@ use App\Services\Payroll\PayrollRecordFinancialService;
 use App\Services\Printing\BarcodeService;
 use Carbon\Carbon;
 use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
@@ -639,6 +641,92 @@ class PayrollFinancialActions
                     'footerNote' => __('financial.summary.description'),
                 ]);
             });
+    }
+
+    public static function deleteRecord(): DeleteAction
+    {
+        return DeleteAction::make()
+            ->visible(fn (?PayrollRecord $record): bool => $record !== null && ! static::isDeletionBlocked($record))
+            ->using(function (PayrollRecord $record, DeleteAction $action): bool {
+                try {
+                    return (bool) $record->delete();
+                } catch (ValidationException $exception) {
+                    Notification::make()
+                        ->title($exception->validator->errors()->first() ?: __('financial.errors.cannot_delete_with_financial_records'))
+                        ->danger()
+                        ->send();
+
+                    $action->cancel();
+                } catch (AuthorizationException $exception) {
+                    Notification::make()
+                        ->title($exception->getMessage() ?: __('financial.errors.unauthorized_action'))
+                        ->danger()
+                        ->send();
+
+                    $action->cancel();
+                }
+
+                return false;
+            });
+    }
+
+    public static function deleteBulkRecords(): DeleteBulkAction
+    {
+        return DeleteBulkAction::make()
+            ->using(function (DeleteBulkAction $action, iterable $records): void {
+                foreach ($records as $record) {
+                    if (! $record instanceof PayrollRecord) {
+                        $action->reportBulkProcessingFailure();
+
+                        continue;
+                    }
+
+                    try {
+                        $record->delete() || $action->reportBulkProcessingFailure();
+                    } catch (ValidationException $exception) {
+                        $message = $exception->validator->errors()->first()
+                            ?: __('financial.errors.cannot_delete_with_financial_records');
+
+                        $action->reportBulkProcessingFailure('financial_protected', e($message));
+                    } catch (AuthorizationException $exception) {
+                        $message = $exception->getMessage() ?: __('financial.errors.unauthorized_action');
+
+                        $action->reportBulkProcessingFailure('unauthorized', e($message));
+                    }
+                }
+            });
+    }
+
+    public static function isDeletionBlocked(PayrollRecord $record): bool
+    {
+        $hasActiveApproval = array_key_exists('has_active_approval_request', $record->getAttributes())
+            ? (bool) $record->getAttribute('has_active_approval_request')
+            : $record->hasActiveApprovalRequest();
+
+        if ($hasActiveApproval) {
+            return true;
+        }
+
+        if (! $record->isManaged()) {
+            return false;
+        }
+
+        if ($record->isCollection()) {
+            $hasReceipts = array_key_exists('has_financial_receipts', $record->getAttributes())
+                ? (bool) $record->getAttribute('has_financial_receipts')
+                : $record->financialReceipts()->exists();
+
+            return $hasReceipts || ! empty($record->metadata['linked_payroll_deductions']);
+        }
+
+        $hasPayments = array_key_exists('has_payroll_payments', $record->getAttributes())
+            ? (bool) $record->getAttribute('has_payroll_payments')
+            : $record->payments()->exists();
+
+        return $hasPayments
+            || ! empty($record->metadata['linked_collection_deductions'])
+            || ! empty($record->metadata['disbursement_requests'])
+            || ! empty($record->metadata['pending_bank_transfers']);
     }
 
     private static function runWithValidationNotification(Action $action, callable $callback): void

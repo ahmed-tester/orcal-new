@@ -8,7 +8,6 @@ use App\Models\Payroll\PayrollRecord;
 use App\Services\Payroll\PayrollEntitlementService;
 use Carbon\Carbon;
 use Filament\Actions\Action;
-use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
@@ -83,7 +82,7 @@ class EditPayrollRecord extends EditRecord
                 ->color('info')
                 ->url(fn () => route('payroll-records.print', $this->record))
                 ->openUrlInNewTab(),
-            DeleteAction::make(),
+            PayrollFinancialActions::deleteRecord(),
         ];
     }
 }
