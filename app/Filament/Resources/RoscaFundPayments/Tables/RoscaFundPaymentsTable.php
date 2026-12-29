@@ -79,18 +79,16 @@ class RoscaFundPaymentsTable
                     EditAction::make()
                         ->visible(fn (RoscaFundPayment $record): bool => $record->payment_status !== FundPaymentStatus::PAID),
                     DeleteAction::make()
-                        ->action(function ($record): void {
+                        ->action(function ($record, DeleteAction $action): void {
                             try {
                                 RoscaFundService::deletePayments([$record]);
-                                Notification::make()
-                                    ->title(__('filament-actions::delete.single.notifications.deleted.title'))
-                                    ->success()
-                                    ->send();
                             } catch (ValidationException $e) {
                                 Notification::make()
                                     ->title(collect($e->errors())->flatten()->first() ?? $e->getMessage())
                                     ->danger()
                                     ->send();
+
+                                $action->cancel();
                             }
                         }),
                 ]),
@@ -98,18 +96,16 @@ class RoscaFundPaymentsTable
             ->bulkActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make()
-                        ->action(function (Collection $records): void {
+                        ->action(function (Collection $records, DeleteBulkAction $action): void {
                             try {
                                 RoscaFundService::deletePayments($records);
-                                Notification::make()
-                                    ->title(__('filament-actions::delete.multiple.notifications.deleted.title'))
-                                    ->success()
-                                    ->send();
                             } catch (ValidationException $e) {
                                 Notification::make()
                                     ->title(collect($e->errors())->flatten()->first() ?? $e->getMessage())
                                     ->danger()
                                     ->send();
+
+                                $action->cancel();
                             }
                         }),
                 ]),
