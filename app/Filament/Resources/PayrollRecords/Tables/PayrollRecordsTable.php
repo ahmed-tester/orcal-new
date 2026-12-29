@@ -33,6 +33,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -96,42 +97,70 @@ class PayrollRecordsTable
                 TextColumn::make('basic_salary')
                     ->label(__('finance.payroll_records.fields.basic_salary'))
                     ->money('SAR')
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable()
+                    ->hidden(fn (HasTable $livewire): bool => static::activeOperationFilter($livewire) === 'collection'),
 
                 TextColumn::make('additional_amount')
                     ->label(__('finance.payroll_records.fields.additional_amount'))
                     ->money('SAR')
                     ->sortable()
-                    ->color('success'),
+                    ->color('success')
+                    ->toggleable()
+                    ->hidden(fn (HasTable $livewire): bool => static::activeOperationFilter($livewire) === 'collection'),
 
                 TextColumn::make('deduction_amount')
                     ->label(__('finance.payroll_records.fields.deduction_amount'))
                     ->money('SAR')
                     ->sortable()
-                    ->color('danger'),
+                    ->color('danger')
+                    ->toggleable()
+                    ->hidden(fn (HasTable $livewire): bool => static::activeOperationFilter($livewire) === 'collection'),
 
                 TextColumn::make('net_amount')
-                    ->label(__('finance.payroll_records.fields.net_amount'))
+                    ->label(fn (HasTable $livewire): string => match (static::activeOperationFilter($livewire)) {
+                        'collection' => __('finance.payroll_records.fields.collection_amount'),
+                        'payroll' => __('finance.payroll_records.fields.net_amount'),
+                        default => __('finance.payroll_records.fields.net_amount_neutral'),
+                    })
                     ->money('SAR')
                     ->sortable()
                     ->weight('bold')
                     ->color('primary'),
 
                 TextColumn::make('paid_amount')
-                    ->label(__('finance.payroll_records.fields.paid_amount'))
+                    ->label(fn (HasTable $livewire): string => match (static::activeOperationFilter($livewire)) {
+                        'collection' => __('finance.payroll_records.fields.collected_amount'),
+                        'payroll' => __('finance.payroll_records.fields.disbursed_amount'),
+                        default => __('finance.payroll_records.fields.paid_amount_neutral'),
+                    })
                     ->money('SAR')
                     ->sortable()
                     ->color('success'),
 
                 TextColumn::make('remaining_amount')
-                    ->label(__('finance.payroll_records.fields.remaining_amount'))
+                    ->label(fn (HasTable $livewire): string => match (static::activeOperationFilter($livewire)) {
+                        'collection' => __('finance.payroll_records.fields.remaining_to_collect'),
+                        'payroll' => __('finance.payroll_records.fields.remaining_amount'),
+                        default => __('finance.payroll_records.fields.remaining_amount_neutral'),
+                    })
                     ->money('SAR')
                     ->sortable()
                     ->color('warning'),
 
                 TextColumn::make('payment_status')
                     ->label(__('finance.payroll_records.fields.payment_status'))
-                    ->badge(),
+                    ->badge()
+                    ->formatStateUsing(function ($state, PayrollRecord $record): string {
+                        $status = $state instanceof PaymentStatus ? $state : PaymentStatus::tryFrom((string) $state);
+                        if (! $status) {
+                            return (string) $state;
+                        }
+
+                        $group = $record->isCollection() ? 'collection_statuses' : 'payroll_statuses';
+
+                        return __('finance.payroll_records.fields.'.$group.'.'.$status->value);
+                    }),
             ])
             ->filters([
                 OrgSelect::tableFilterCompany('company_id', __('finance.payroll_records.fields.company')),
@@ -254,11 +283,16 @@ class PayrollRecordsTable
                     'employee' => $record->employee?->user?->name ?? "#{$record->employee_id}",
                 ])
             )
-            ->modalDescription(fn (PayrollRecord $record) => __('finance.payroll_records.actions.pay_salary_description', [
-                'month' => Carbon::parse($record->payroll_month)->format('Y-m'),
-                'net' => number_format((float) $record->net_amount, 2),
-                'remaining' => number_format(static::availableActionAmount($record), 2),
-            ]))
+            ->modalDescription(fn (PayrollRecord $record) => __(
+                $record->isCollection()
+                    ? 'finance.payroll_records.actions.collect_description'
+                    : 'finance.payroll_records.actions.pay_salary_description',
+                [
+                    'month' => Carbon::parse($record->payroll_month)->format('Y-m'),
+                    'net' => number_format((float) $record->net_amount, 2),
+                    'remaining' => number_format(static::availableActionAmount($record), 2),
+                ],
+            ))
             ->form([
                 Hidden::make('request_key')
                     ->default(fn (PayrollRecord $record) => $record->isCollection()
@@ -352,6 +386,13 @@ class PayrollRecordsTable
     public static function executeBulkCollection(Collection $records, array $data): array
     {
         return PayrollSheetSubmissionService::collectRecords($records, $data);
+    }
+
+    protected static function activeOperationFilter(HasTable $livewire): ?string
+    {
+        $value = $livewire->getTableFilterState('operation_type')['value'] ?? null;
+
+        return in_array($value, ['payroll', 'collection'], true) ? $value : null;
     }
 
     protected static function availableActionAmount(PayrollRecord $record): float
