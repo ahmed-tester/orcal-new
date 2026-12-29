@@ -48,6 +48,10 @@ class PayrollRecordsTable
                 'employee.user',
                 'employee.details.guarantor',
                 'company',
+                'financialReceipts' => fn ($receiptQuery) => $receiptQuery
+                    ->select(['id', 'company_id', 'branch_id', 'source_type', 'source_id', 'payment_method', 'status', 'metadata'])
+                    ->with('branch:id,company_id')
+                    ->withExists('handoverItems as has_handover_items'),
             ])->withExists([
                 'financialReceipts as has_pending_bank_collection' => function ($query): void {
                     $query->pending()
@@ -57,7 +61,6 @@ class PayrollRecordsTable
                         app(CompanyAuthorizationService::class)->scopeForAbility($query, $user, 'confirm_service_receipt');
                     }
                 },
-                'financialReceipts as has_financial_receipts',
                 'payments as has_payroll_payments',
                 'approvalRequestItems as has_active_approval_request' => function ($query): void {
                     $query->where('status', FinancialApprovalItemStatus::PENDING->value)

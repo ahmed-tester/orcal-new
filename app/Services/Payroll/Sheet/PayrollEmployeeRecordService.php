@@ -5,6 +5,7 @@ namespace App\Services\Payroll\Sheet;
 use App\Enums\PaymentStatus;
 use App\Models\Employee;
 use App\Models\Payroll\PayrollRecord;
+use App\Services\Payroll\PayrollCollectionDeletionService;
 use App\Services\Payroll\PayrollEntitlementService;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -132,10 +133,21 @@ class PayrollEmployeeRecordService
             PayrollSheetScope::apply($recordQuery);
         }
 
-        return DB::transaction(function () use ($recordQuery, $actor, $employeeId, $operationType, $c, $row, $beneficiaryCategory): bool {
+        $candidateCompanyId = $row !== null
+            ? (int) (Employee::query()->whereKey($employeeId)->value('company_id') ?? ($row['company_id'] ?? 0))
+            : (int) ((clone $recordQuery)->value('company_id') ?? 0);
+
+        return DB::transaction(function () use ($recordQuery, $actor, $employeeId, $operationType, $c, $row, $beneficiaryCategory, $candidateCompanyId): bool {
+            if ($candidateCompanyId > 0) {
+                DB::table('companies')->where('id', $candidateCompanyId)->lockForUpdate()->first();
+            }
+
             if ($row !== null) {
                 $employee = Employee::query()->whereKey($employeeId)->lockForUpdate()->first();
                 if (! $employee) {
+                    PayrollSheetScope::invalidContext();
+                }
+                if ($candidateCompanyId > 0 && (int) $employee->company_id !== $candidateCompanyId) {
                     PayrollSheetScope::invalidContext();
                 }
                 $recordQuery->where('company_id', $employee->company_id);
@@ -150,6 +162,14 @@ class PayrollEmployeeRecordService
 
             if (! $record) {
                 return false;
+            }
+
+            if ($candidateCompanyId > 0 && (int) $record->company_id !== $candidateCompanyId) {
+                PayrollSheetScope::invalidContext();
+            }
+
+            if ($record->isCollection() && $record->isManaged()) {
+                return PayrollCollectionDeletionService::deleteLockedCollection($record, $actor);
             }
 
             if ($actor && ! Gate::forUser($actor)->allows('delete', $record)) {

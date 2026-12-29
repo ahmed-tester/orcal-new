@@ -8,6 +8,7 @@ use App\Enums\Payroll\FinancialApprovalStatus;
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\FinancialReceipt;
+use App\Models\UnifiedAuditLog;
 use App\Models\User;
 use App\Observers\PayrollRecordObserver;
 use App\Services\Payroll\PayrollCalculationService;
@@ -30,6 +31,86 @@ class PayrollRecord extends Model
     public const FLOW_MANAGED = 'managed';
 
     public bool $skipObserverTotalsSync = false;
+
+    /** @var array<int, list<string>> */
+    private static array $deletedRecordNumbersCache = [];
+
+    /**
+     * Load retired payroll record numbers for a company once per request/process
+     * so sequential code generation never reuses a deleted record number.
+     *
+     * @return list<string>
+     */
+    public static function deletedRecordNumbersForCompany(?int $companyId): array
+    {
+        $cacheKey = ($companyId !== null && $companyId > 0) ? $companyId : 0;
+        if (array_key_exists($cacheKey, self::$deletedRecordNumbersCache)) {
+            return self::$deletedRecordNumbersCache[$cacheKey];
+        }
+
+        $numbers = UnifiedAuditLog::query()
+            ->whereIn('action_type', [
+                'payroll_collection_record_deleted',
+                'payroll_record_deleted_permanently',
+            ])
+            ->when(
+                $cacheKey > 0,
+                fn ($query) => $query->where('company_id', $cacheKey),
+            )
+            ->get(['payload'])
+            ->map(function (UnifiedAuditLog $log) use ($cacheKey): ?string {
+                $payload = $log->payload;
+                if (! is_array($payload) || empty($payload['record_number'])) {
+                    return null;
+                }
+
+                $payloadCompanyId = isset($payload['company_id']) ? (int) $payload['company_id'] : null;
+                if ($cacheKey > 0 && $payloadCompanyId !== $cacheKey) {
+                    return null;
+                }
+
+                if ($cacheKey === 0 && $payloadCompanyId !== null && $payloadCompanyId > 0) {
+                    return null;
+                }
+
+                return (string) $payload['record_number'];
+            })
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        return self::$deletedRecordNumbersCache[$cacheKey] = $numbers;
+    }
+
+    public static function rememberDeletedRecordNumber(?int $companyId, string $recordNumber): void
+    {
+        $recordNumber = trim($recordNumber);
+        if ($recordNumber === '') {
+            return;
+        }
+
+        $cacheKey = ($companyId !== null && $companyId > 0) ? $companyId : 0;
+        if (! array_key_exists($cacheKey, self::$deletedRecordNumbersCache)) {
+            return;
+        }
+
+        if (! in_array($recordNumber, self::$deletedRecordNumbersCache[$cacheKey], true)) {
+            self::$deletedRecordNumbersCache[$cacheKey][] = $recordNumber;
+        }
+    }
+
+    public static function clearDeletedRecordNumbersCache(?int $companyId = null): void
+    {
+        if ($companyId === null) {
+            self::$deletedRecordNumbersCache = [];
+
+            return;
+        }
+
+        $cacheKey = $companyId > 0 ? $companyId : 0;
+        unset(self::$deletedRecordNumbersCache[$cacheKey]);
+    }
 
     public function getHijriDateFieldNames(): array
     {
