@@ -84,9 +84,14 @@
     @if ($collectionPreview !== [])
         @php
             $rows = collect($collectionPreview['rows']);
-            $methods = $rows->map(fn ($row) => $row['retry']['method'] ?? '');
+            // Temporary: payroll collection UI restricted to cash custody only until bank transfer confirmation moves to Treasury.
+            $methods = $rows->map(fn ($row) => 'cash');
+            // $methods = $rows->map(fn ($row) => $row['retry']['method'] ?? '');
             $amounts = $rows->map(fn ($row) => $row['context']['cents']);
-            $labels = ['cash' => __('financial.payment_methods.cash'), 'bank_transfer' => __('financial.payment_methods.bank_transfer')];
+            $labels = [
+                'cash' => __('financial.payment_methods.cash'),
+                // 'bank_transfer' => __('financial.payment_methods.bank_transfer'),
+            ];
         @endphp
         <div wire:key="collection-review-{{ $collectionPreview['id'] }}" class="pcm-wrap"
             x-data="{
@@ -118,9 +123,11 @@
                     <x-filament::button color="success" outlined size="sm" icon="heroicon-o-banknotes" x-on:click="applyAll('cash')">
                         {{ $labels['cash'] }}
                     </x-filament::button>
+                    {{-- Temporarily disabled until bank transfer confirmation is handled directly in Treasury.
                     <x-filament::button color="info" outlined size="sm" icon="heroicon-o-building-library" x-on:click="applyAll('bank_transfer')">
                         {{ $labels['bank_transfer'] }}
                     </x-filament::button>
+                    --}}
                 </div>
             </div>
 
@@ -155,7 +162,7 @@
                 </table>
             </div>
 
-            <div class="pcm-cards">
+            <div class="pcm-cards" style="grid-template-columns: 1fr;">
                 <div class="pcm-card pcm-card--cash">
                     <span class="pcm-card-title">{{ $labels['cash'] }} (<span x-text="totals.cash[0]"></span>)</span>
                     <span class="pcm-card-val">
@@ -163,6 +170,7 @@
                         <span style="font-size:0.75rem;font-weight:600;">{{ __('finance.payroll_records.sheet.currency') }}</span>
                     </span>
                 </div>
+                {{-- Temporarily disabled until bank transfer confirmation is handled directly in Treasury.
                 <div class="pcm-card pcm-card--bank">
                     <span class="pcm-card-title">{{ $labels['bank_transfer'] }} (<span x-text="totals.bank_transfer[0]"></span>)</span>
                     <span class="pcm-card-val">
@@ -170,6 +178,7 @@
                         <span style="font-size:0.75rem;font-weight:600;">{{ __('finance.payroll_records.sheet.currency') }}</span>
                     </span>
                 </div>
+                --}}
             </div>
 
             @if (! ($this->currentCollectorDisplay['linked'] ?? false))
