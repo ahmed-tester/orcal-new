@@ -8,6 +8,7 @@ use App\Enums\FinancialReceiptStatus;
 use App\Services\CodeGeneratorService;
 use App\Services\Installments\InstallmentApprovalData;
 use App\Services\Payroll\PayrollCollectionDeletionService;
+use App\Services\Payroll\PayrollRecordDeletionService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -113,7 +114,10 @@ class FinancialReceipt extends Model
                 && ($newSourceType !== $originalSourceType || $newSourceId !== $originalSourceId)) {
                 $isAuthorizedArchiving = $newSourceType === self::SOURCE_PAYROLL_COLLECTION
                     && $newSourceId === 0
-                    && PayrollCollectionDeletionService::isAuthorizedReceiptArchivingInProgress((int) $receipt->id);
+                    && (
+                        PayrollCollectionDeletionService::isAuthorizedReceiptArchivingInProgress((int) $receipt->id)
+                        || PayrollRecordDeletionService::isAuthorizedReceiptArchivingInProgress((int) $receipt->id)
+                    );
 
                 if (! $isAuthorizedArchiving) {
                     throw ValidationException::withMessages([

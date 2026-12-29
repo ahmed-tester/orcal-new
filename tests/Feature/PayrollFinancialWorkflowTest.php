@@ -456,8 +456,8 @@ class PayrollFinancialWorkflowTest extends TestCase
         FinancialTreasuryService::post(
             companyId: $this->company->id,
             direction: FinancialCashDirection::INCOMING,
-            amount: 2500,
-            description: 'Partial treasury',
+            amount: 10000,
+            description: 'Sufficient funds for submission and retry',
         );
 
         $emp2User = User::factory()->create([
@@ -486,14 +486,15 @@ class PayrollFinancialWorkflowTest extends TestCase
 
         $this->assertSame([], $res1['save_failed']);
         $this->assertSame(2, $res1['saved_count']);
+        $this->assertSame([], $res1['failed']);
         $this->assertNotEmpty($res1['approval_request']);
         $this->assertCount(2, $res1['pending']);
-        $this->assertSame(2500.0, FinancialTreasuryService::balance($this->company->id));
+        $this->assertSame(10000.0, FinancialTreasuryService::balance($this->company->id));
 
         // Retry with same attempt key returns the same pending approval request without duplicating
         $res2 = PayrollSheetService::saveSheetDetailed($rows, $checked, [], 'payroll', '2026-11', $attemptKey);
         $this->assertSame($res1['approval_request']->id, $res2['approval_request']->id);
-        $this->assertSame(2500.0, FinancialTreasuryService::balance($this->company->id));
+        $this->assertSame(10000.0, FinancialTreasuryService::balance($this->company->id));
     }
 
     public function test_multiple_deductions_covering_full_salary_and_empty_record_snapshot_update(): void

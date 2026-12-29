@@ -9,6 +9,7 @@ use App\Enums\Payroll\FinancialApprovalStatus;
 use App\Filament\Components\OrgSelect;
 use App\Filament\Components\PayrollCollectionNotification;
 use App\Filament\Components\PayrollFinancialActions;
+use App\Filament\Components\PayrollRecordDeletionActions;
 use App\Filament\Resources\PayrollRecords\PayrollRecordResource;
 use App\Models\FinancialReceipt;
 use App\Models\Guarantor;
@@ -243,6 +244,7 @@ class PayrollRecordsTable
                         ->openUrlInNewTab(),
                     EditAction::make(),
                     PayrollFinancialActions::deleteRecord(),
+                    PayrollRecordDeletionActions::makeSingleAction(),
                 ])
                     ->icon('heroicon-m-ellipsis-vertical'),
             ])
@@ -278,6 +280,7 @@ class PayrollRecordsTable
                         })
                         ->deselectRecordsAfterCompletion(),
                     PayrollFinancialActions::deleteBulkRecords(),
+                    PayrollRecordDeletionActions::makeBulkAction(),
                 ]),
             ])
             ->defaultSort('id', 'desc');

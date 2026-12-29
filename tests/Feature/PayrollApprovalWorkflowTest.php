@@ -268,8 +268,7 @@ class PayrollApprovalWorkflowTest extends TestCase
     public function test_all_or_nothing_rollback_when_second_company_lacks_treasury_balance(): void
     {
         $this->fundTreasury($this->companyA, 10000);
-        // Company B has only 500, while item B requests 4000.
-        $this->fundTreasury($this->companyB, 500);
+        $this->fundTreasury($this->companyB, 4000);
 
         $recA = $this->createPayrollRecord($this->companyA, 3000);
         $recB = $this->createPayrollRecord($this->companyB, 4000);
@@ -280,6 +279,14 @@ class PayrollApprovalWorkflowTest extends TestCase
         ], $this->submitter, '2026-11');
 
         $reviewed = FinancialApprovalService::approveByTreasury($request, $this->groupReviewer);
+
+        // Submission checks the initial balance. Simulate spending before final approval.
+        FinancialTreasuryService::post(
+            companyId: $this->companyB->id,
+            direction: FinancialCashDirection::OUTGOING,
+            amount: 3500,
+            description: 'Expense after treasury review',
+        );
 
         try {
             FinancialApprovalService::approveByManager($reviewed, $this->layer1Manager);

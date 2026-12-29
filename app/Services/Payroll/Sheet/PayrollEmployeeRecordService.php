@@ -27,8 +27,12 @@ class PayrollEmployeeRecordService
     ): ?PayrollRecord {
         PayrollSheetScope::assertOperationType($operationType);
         $monthDate = Carbon::parse($payrollMonth ?: now())->startOfMonth()->toDateString();
+        $candidateCompanyId = (int) (Employee::query()->whereKey($employeeId)->value('company_id') ?? ($row['company_id'] ?? 0));
 
-        return DB::transaction(function () use ($employeeId, $operationType, $note, $row, $beneficiaryCategory, $monthDate): ?PayrollRecord {
+        return DB::transaction(function () use ($employeeId, $operationType, $note, $row, $beneficiaryCategory, $monthDate, $candidateCompanyId): ?PayrollRecord {
+            $companyLocked = $candidateCompanyId > 0
+                && DB::table('companies')->where('id', $candidateCompanyId)->lockForUpdate()->first() !== null;
+
             $actor = auth()->user();
             $employeeQuery = Employee::query()->whereKey($employeeId);
             if ($actor) {
@@ -37,6 +41,9 @@ class PayrollEmployeeRecordService
             $emp = $employeeQuery->lockForUpdate()->first();
             if (! $emp || empty($emp->company_id)) {
                 return null;
+            }
+            if (! $companyLocked || (int) $emp->company_id !== $candidateCompanyId) {
+                PayrollSheetScope::invalidContext();
             }
 
             $recordQuery = PayrollRecord::query()

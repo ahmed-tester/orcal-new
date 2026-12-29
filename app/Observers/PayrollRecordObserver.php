@@ -8,6 +8,7 @@ use App\Services\CodeGeneratorService;
 use App\Services\Payroll\PayrollBeneficiaryCategoryService;
 use App\Services\Payroll\PayrollCalculationService;
 use App\Services\Payroll\PayrollCollectionDeletionService;
+use App\Services\Payroll\PayrollRecordDeletionService;
 use App\Services\Payroll\SaudiCompensationGrantService;
 use Carbon\Carbon;
 use Illuminate\Validation\ValidationException;
@@ -25,16 +26,34 @@ class PayrollRecordObserver
 
         if (empty($record->record_number)) {
             $effectiveCompanyId = $record->company_id ? (int) $record->company_id : null;
+            $reservedCodes = PayrollRecord::deletedRecordNumbersForCompany($effectiveCompanyId);
 
-            $record->record_number = CodeGeneratorService::generate(
+            $candidate = CodeGeneratorService::generate(
                 modelClass: PayrollRecord::class,
                 column: 'record_number',
                 prefix: 'P',
                 companyId: $effectiveCompanyId,
                 padLength: 4,
                 datePart: 'Ym',
-                reservedCodes: PayrollRecord::deletedRecordNumbersForCompany($effectiveCompanyId),
+                reservedCodes: $reservedCodes,
             );
+
+            // Live cross-connection safeguard: verify the candidate against current audit logs
+            // even if the static cache was loaded before another connection deleted a record.
+            if (PayrollRecord::isDeletedRecordNumberLive($effectiveCompanyId, $candidate)) {
+                $freshReserved = PayrollRecord::freshDeletedRecordNumbersForCompany($effectiveCompanyId);
+                $candidate = CodeGeneratorService::generate(
+                    modelClass: PayrollRecord::class,
+                    column: 'record_number',
+                    prefix: 'P',
+                    companyId: $effectiveCompanyId,
+                    padLength: 4,
+                    datePart: 'Ym',
+                    reservedCodes: $freshReserved,
+                );
+            }
+
+            $record->record_number = $candidate;
         }
 
         if (empty($record->record_date)) {
@@ -147,6 +166,11 @@ class PayrollRecordObserver
         $authorizedCollectionDeletion = $record->exists
             && PayrollCollectionDeletionService::isAuthorizedDeletionInProgress((int) $record->id);
 
+        $authorizedPermanentDeletion = $record->exists
+            && PayrollRecordDeletionService::isAuthorizedDeletionInProgress((int) $record->id);
+
+        $authorizedServiceDeletion = $authorizedCollectionDeletion || $authorizedPermanentDeletion;
+
         if ($record->hasActiveApprovalRequest()) {
             throw ValidationException::withMessages([
                 'payroll_record' => __('financial.errors.cannot_delete_with_financial_records'),
@@ -155,13 +179,16 @@ class PayrollRecordObserver
 
         if ($record->isManaged()
             && ($record->hasFinancialImpact() || ($record->isCollection() && (float) $record->paid_amount > 0.0))
-            && ! $authorizedCollectionDeletion) {
+            && ! $authorizedServiceDeletion) {
             throw ValidationException::withMessages([
                 'payroll_record' => __('financial.errors.cannot_delete_with_financial_records'),
             ]);
         }
 
-        if (! $record->isManaged() && $record->isCollection() && $record->financialReceipts()->exists()) {
+        if (! $record->isManaged()
+            && $record->isCollection()
+            && $record->financialReceipts()->exists()
+            && ! $authorizedPermanentDeletion) {
             throw ValidationException::withMessages([
                 'payroll_record' => __('financial.errors.cannot_delete_with_financial_records'),
             ]);
@@ -169,7 +196,7 @@ class PayrollRecordObserver
 
         $record->isDeletingRecord = true;
 
-        if (! $authorizedCollectionDeletion) {
+        if (! $authorizedServiceDeletion) {
             SaudiCompensationGrantService::reverseAllocationsForRecord($record, 'إلغاء وحذف مسير');
             PayrollCalculationService::reverseDisbursementsForRecord($record, 'إلغاء وحذف مسير');
             $record->payments()->delete();

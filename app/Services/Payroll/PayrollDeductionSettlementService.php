@@ -308,8 +308,120 @@ class PayrollDeductionSettlementService
     }
 
     /**
+     * Cancel a reserved (not yet confirmed) salary deduction allocation in a coordinated transaction.
+     *
+     * @param  array<string, mixed>|null  $deletedRecordContext  Optional snapshot of deleted side preserved on surviving record.
+     * @return array<string, mixed>
+     */
+    public static function cancelReserved(
+        PayrollRecord $collection,
+        PayrollRecord $payroll,
+        string $requestKey,
+        string $reason,
+        ?User $actor = null,
+        ?array $deletedRecordContext = null,
+    ): array {
+        $actor = PayrollDisbursementService::authorize($payroll, 'reverse_financial_transaction', $actor);
+
+        $reason = trim($reason);
+        if ($reason === '') {
+            throw ValidationException::withMessages([
+                'reason' => __('financial.errors.reversal_reason_required'),
+            ]);
+        }
+
+        return DB::transaction(function () use ($collection, $payroll, $requestKey, $reason, $actor, $deletedRecordContext): array {
+            DB::table('companies')->where('id', $collection->company_id)->lockForUpdate()->first();
+
+            $ids = [(int) $collection->id, (int) $payroll->id];
+            sort($ids);
+            $lockedMap = PayrollRecord::whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+
+            /** @var PayrollRecord|null $lockedCollection */
+            $lockedCollection = $lockedMap->get((int) $collection->id);
+            /** @var PayrollRecord|null $lockedPayroll */
+            $lockedPayroll = $lockedMap->get((int) $payroll->id);
+
+            if (! $lockedCollection || ! $lockedPayroll) {
+                throw ValidationException::withMessages([
+                    'request_key' => __('financial.errors.deduction_allocation_not_found'),
+                ]);
+            }
+
+            $colMeta = $lockedCollection->metadata ?? [];
+            $allocations = is_array($colMeta['salary_deduction_allocations'] ?? null)
+                ? $colMeta['salary_deduction_allocations']
+                : [];
+
+            $payMeta = $lockedPayroll->metadata ?? [];
+            $linked = is_array($payMeta['linked_collection_deductions'] ?? null)
+                ? $payMeta['linked_collection_deductions']
+                : [];
+
+            $allocation = $allocations[$requestKey] ?? null;
+            $linkedEntry = $linked[$requestKey] ?? null;
+
+            self::assertTwoWayLinkMatches(
+                lockedCollection: $lockedCollection,
+                lockedPayroll: $lockedPayroll,
+                requestKey: $requestKey,
+                allocation: $allocation,
+                linkedEntry: $linkedEntry,
+                expectedStatus: 'reserved',
+            );
+
+            $now = now()->toDateTimeString();
+            $actorId = $actor?->id ?? auth()->id();
+
+            $allocations[$requestKey]['status'] = 'cancelled';
+            $allocations[$requestKey]['cancelled_by'] = $actorId;
+            $allocations[$requestKey]['cancelled_at'] = $now;
+            $allocations[$requestKey]['cancellation_reason'] = $reason;
+            if ($deletedRecordContext !== null && ($deletedRecordContext['operation_type'] ?? null) === 'payroll') {
+                $allocations[$requestKey]['deleted_counterpart'] = $deletedRecordContext;
+            }
+            $colMeta['salary_deduction_allocations'] = $allocations;
+            $lockedCollection->metadata = $colMeta;
+            $lockedCollection->saveQuietly();
+
+            $linked[$requestKey]['status'] = 'cancelled';
+            $linked[$requestKey]['cancelled_by'] = $actorId;
+            $linked[$requestKey]['cancelled_at'] = $now;
+            $linked[$requestKey]['cancellation_reason'] = $reason;
+            if ($deletedRecordContext !== null && ($deletedRecordContext['operation_type'] ?? null) === 'collection') {
+                $linked[$requestKey]['deleted_counterpart'] = $deletedRecordContext;
+            }
+            $payMeta['linked_collection_deductions'] = $linked;
+            $lockedPayroll->metadata = $payMeta;
+            $lockedPayroll->saveQuietly();
+
+            PayrollRecordFinancialService::syncCollection($lockedCollection);
+            PayrollRecordFinancialService::syncPayroll($lockedPayroll);
+
+            OperationsAuditService::recordFor(
+                model: $lockedCollection,
+                actionType: 'collection_deduction_cancelled',
+                payload: $allocations[$requestKey],
+                userId: $actorId,
+                companyId: (int) $lockedCollection->company_id,
+            );
+
+            OperationsAuditService::recordFor(
+                model: $lockedPayroll,
+                actionType: 'payroll_collection_deduction_cancelled',
+                payload: $allocations[$requestKey],
+                userId: $actorId,
+                companyId: (int) $lockedPayroll->company_id,
+            );
+
+            return $allocations[$requestKey];
+        });
+    }
+
+    /**
      * Reverse a confirmed salary deduction allocation in a coordinated transaction.
      *
+     * @param  array<string, mixed>|null  $deletedRecordContext  Optional snapshot of deleted side preserved on surviving record.
      * @return array<string, mixed>
      */
     public static function reverse(
@@ -318,49 +430,77 @@ class PayrollDeductionSettlementService
         string $requestKey,
         string $reason,
         ?User $actor = null,
+        ?array $deletedRecordContext = null,
     ): array {
         $actor = PayrollDisbursementService::authorize($payroll, 'reverse_financial_transaction', $actor);
 
-        if (trim($reason) === '') {
+        $reason = trim($reason);
+        if ($reason === '') {
             throw ValidationException::withMessages([
                 'reason' => __('financial.errors.reversal_reason_required'),
             ]);
         }
 
-        return DB::transaction(function () use ($collection, $payroll, $requestKey, $reason, $actor): array {
+        return DB::transaction(function () use ($collection, $payroll, $requestKey, $reason, $actor, $deletedRecordContext): array {
             DB::table('companies')->where('id', $collection->company_id)->lockForUpdate()->first();
 
-            $ids = [$collection->id, $payroll->id];
+            $ids = [(int) $collection->id, (int) $payroll->id];
             sort($ids);
             $lockedMap = PayrollRecord::whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
 
-            /** @var PayrollRecord $lockedCollection */
-            $lockedCollection = $lockedMap->get($collection->id);
-            /** @var PayrollRecord $lockedPayroll */
-            $lockedPayroll = $lockedMap->get($payroll->id);
+            /** @var PayrollRecord|null $lockedCollection */
+            $lockedCollection = $lockedMap->get((int) $collection->id);
+            /** @var PayrollRecord|null $lockedPayroll */
+            $lockedPayroll = $lockedMap->get((int) $payroll->id);
 
-            $colMeta = $lockedCollection->metadata ?? [];
-            $allocations = $colMeta['salary_deduction_allocations'] ?? [];
-
-            if (! isset($allocations[$requestKey]) || $allocations[$requestKey]['status'] !== 'confirmed') {
+            if (! $lockedCollection || ! $lockedPayroll) {
                 throw ValidationException::withMessages([
-                    'status' => __('financial.errors.deduction_allocation_not_confirmed'),
+                    'request_key' => __('financial.errors.deduction_allocation_not_found'),
                 ]);
             }
 
+            $colMeta = $lockedCollection->metadata ?? [];
+            $allocations = is_array($colMeta['salary_deduction_allocations'] ?? null)
+                ? $colMeta['salary_deduction_allocations']
+                : [];
+
+            $payMeta = $lockedPayroll->metadata ?? [];
+            $linked = is_array($payMeta['linked_collection_deductions'] ?? null)
+                ? $payMeta['linked_collection_deductions']
+                : [];
+
+            $allocation = $allocations[$requestKey] ?? null;
+            $linkedEntry = $linked[$requestKey] ?? null;
+
+            self::assertTwoWayLinkMatches(
+                lockedCollection: $lockedCollection,
+                lockedPayroll: $lockedPayroll,
+                requestKey: $requestKey,
+                allocation: $allocation,
+                linkedEntry: $linkedEntry,
+                expectedStatus: 'confirmed',
+            );
+
+            $now = now()->toDateTimeString();
+            $actorId = $actor?->id ?? auth()->id();
+
             $allocations[$requestKey]['status'] = 'reversed';
-            $allocations[$requestKey]['reversed_by'] = $actor?->id ?? auth()->id();
-            $allocations[$requestKey]['reversed_at'] = now()->toDateTimeString();
+            $allocations[$requestKey]['reversed_by'] = $actorId;
+            $allocations[$requestKey]['reversed_at'] = $now;
             $allocations[$requestKey]['reversal_reason'] = $reason;
+            if ($deletedRecordContext !== null && ($deletedRecordContext['operation_type'] ?? null) === 'payroll') {
+                $allocations[$requestKey]['deleted_counterpart'] = $deletedRecordContext;
+            }
             $colMeta['salary_deduction_allocations'] = $allocations;
             $lockedCollection->metadata = $colMeta;
             $lockedCollection->saveQuietly();
 
-            $payMeta = $lockedPayroll->metadata ?? [];
-            $linked = $payMeta['linked_collection_deductions'] ?? [];
-            if (isset($linked[$requestKey])) {
-                $linked[$requestKey]['status'] = 'reversed';
-                $linked[$requestKey]['reversed_at'] = $allocations[$requestKey]['reversed_at'];
+            $linked[$requestKey]['status'] = 'reversed';
+            $linked[$requestKey]['reversed_by'] = $actorId;
+            $linked[$requestKey]['reversed_at'] = $now;
+            $linked[$requestKey]['reversal_reason'] = $reason;
+            if ($deletedRecordContext !== null && ($deletedRecordContext['operation_type'] ?? null) === 'collection') {
+                $linked[$requestKey]['deleted_counterpart'] = $deletedRecordContext;
             }
             $payMeta['linked_collection_deductions'] = $linked;
             $lockedPayroll->metadata = $payMeta;
@@ -373,7 +513,7 @@ class PayrollDeductionSettlementService
                 model: $lockedCollection,
                 actionType: 'collection_deduction_reversed',
                 payload: $allocations[$requestKey],
-                userId: $actor?->id ?? auth()->id(),
+                userId: $actorId,
                 companyId: (int) $lockedCollection->company_id,
             );
 
@@ -381,11 +521,74 @@ class PayrollDeductionSettlementService
                 model: $lockedPayroll,
                 actionType: 'payroll_collection_deduction_reversed',
                 payload: $allocations[$requestKey],
-                userId: $actor?->id ?? auth()->id(),
+                userId: $actorId,
                 companyId: (int) $lockedPayroll->company_id,
             );
 
             return $allocations[$requestKey];
         });
+    }
+
+    /**
+     * Strictly validate two-way deduction metadata consistency between collection and payroll.
+     */
+    private static function assertTwoWayLinkMatches(
+        PayrollRecord $lockedCollection,
+        PayrollRecord $lockedPayroll,
+        string $requestKey,
+        mixed $allocation,
+        mixed $linkedEntry,
+        string $expectedStatus,
+    ): void {
+        if (! $lockedCollection->isCollection() || ! $lockedPayroll->isPayroll()) {
+            throw ValidationException::withMessages([
+                'operation_type' => __('financial.errors.invalid_settlement_types'),
+            ]);
+        }
+
+        if ((int) $lockedCollection->company_id !== (int) $lockedPayroll->company_id
+            || (int) $lockedCollection->employee_id !== (int) $lockedPayroll->employee_id) {
+            throw ValidationException::withMessages([
+                'employee_id' => __('financial.errors.settlement_scope_mismatch'),
+            ]);
+        }
+
+        if (! is_array($allocation) || ! is_array($linkedEntry)) {
+            throw ValidationException::withMessages([
+                'request_key' => __('financial.errors.deduction_allocation_not_found'),
+            ]);
+        }
+
+        $allocStatus = (string) ($allocation['status'] ?? '');
+        $linkedStatus = (string) ($linkedEntry['status'] ?? '');
+
+        if ($allocStatus !== $expectedStatus || $linkedStatus !== $expectedStatus) {
+            $errorKey = $expectedStatus === 'reserved'
+                ? 'financial.errors.deduction_allocation_not_reserved'
+                : 'financial.errors.deduction_allocation_not_confirmed';
+
+            throw ValidationException::withMessages([
+                'status' => __($errorKey),
+            ]);
+        }
+
+        $allocId = (string) ($allocation['id'] ?? '');
+        $linkedId = (string) ($linkedEntry['id'] ?? '');
+        $allocHalalas = (int) round((float) ($allocation['amount'] ?? 0) * 100);
+        $linkedHalalas = (int) round((float) ($linkedEntry['amount'] ?? 0) * 100);
+
+        if ($allocId === ''
+            || $allocId !== $linkedId
+            || (string) ($allocation['request_key'] ?? $requestKey) !== $requestKey
+            || (string) ($linkedEntry['request_key'] ?? $requestKey) !== $requestKey
+            || (int) ($allocation['collection_record_id'] ?? 0) !== (int) $lockedCollection->id
+            || (int) ($allocation['payroll_record_id'] ?? 0) !== (int) $lockedPayroll->id
+            || (int) ($linkedEntry['collection_record_id'] ?? 0) !== (int) $lockedCollection->id
+            || $allocHalalas <= 0
+            || $allocHalalas !== $linkedHalalas) {
+            throw ValidationException::withMessages([
+                'request_key' => __('financial.errors.deduction_allocation_not_found'),
+            ]);
+        }
     }
 }

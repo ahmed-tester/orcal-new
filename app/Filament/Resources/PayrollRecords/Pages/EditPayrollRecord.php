@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\PayrollRecords\Pages;
 
 use App\Filament\Components\PayrollFinancialActions;
+use App\Filament\Components\PayrollRecordDeletionActions;
 use App\Filament\Resources\PayrollRecords\PayrollRecordResource;
 use App\Models\Payroll\PayrollRecord;
 use App\Services\Payroll\PayrollEntitlementService;
@@ -83,6 +84,7 @@ class EditPayrollRecord extends EditRecord
                 ->url(fn () => route('payroll-records.print', $this->record))
                 ->openUrlInNewTab(),
             PayrollFinancialActions::deleteRecord(),
+            PayrollRecordDeletionActions::makeSingleAction(redirectToIndex: true),
         ];
     }
 }

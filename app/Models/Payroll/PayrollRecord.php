@@ -14,6 +14,7 @@ use App\Observers\PayrollRecordObserver;
 use App\Services\Payroll\PayrollCalculationService;
 use App\Traits\HasHijriDates;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -38,6 +39,20 @@ class PayrollRecord extends Model
 
     /** @var array<int, true> */
     private static array $uncommittedDeletedNumbersCompanies = [];
+
+    // Direct creation (including imports) must hold the company lock through
+    // the creating observer and the INSERT, just like the payroll sheet.
+    protected function performInsert(Builder $query)
+    {
+        return $this->getConnection()->transaction(function () use ($query) {
+            $companyId = $this->company_id ?: $this->employee?->company_id;
+            if ($companyId) {
+                $this->getConnection()->table('companies')->where('id', $companyId)->lockForUpdate()->firstOrFail();
+            }
+
+            return parent::performInsert($query);
+        });
+    }
 
     /**
      * Load retired payroll record numbers for a company once per request/process
@@ -70,6 +85,60 @@ class PayrollRecord extends Model
         }
 
         return self::$deletedRecordNumbersCache[$cacheKey] = $numbers;
+    }
+
+    /**
+     * Live check against unified_audit_logs for a candidate record number so concurrent
+     * deletions committed on another DB connection can never cause code reuse even when
+     * the per-request static cache was populated earlier.
+     */
+    public static function isDeletedRecordNumberLive(?int $companyId, string $recordNumber): bool
+    {
+        $recordNumber = trim($recordNumber);
+        if ($recordNumber === '') {
+            return false;
+        }
+
+        $cacheKey = ($companyId !== null && $companyId > 0) ? $companyId : 0;
+
+        return UnifiedAuditLog::query()
+            ->whereIn('action_type', [
+                'payroll_collection_record_deleted',
+                'payroll_record_deleted_permanently',
+            ])
+            ->when(
+                $cacheKey > 0,
+                fn ($query) => $query->where('company_id', $cacheKey),
+            )
+            ->where('payload->record_number', $recordNumber)
+            ->sharedLock()
+            ->get(['payload'])
+            ->contains(function (UnifiedAuditLog $log) use ($cacheKey, $recordNumber): bool {
+                $payload = $log->payload;
+                if (! is_array($payload) || (string) ($payload['record_number'] ?? '') !== $recordNumber) {
+                    return false;
+                }
+
+                $payloadCompanyId = isset($payload['company_id']) ? (int) $payload['company_id'] : null;
+                if ($cacheKey > 0) {
+                    return $payloadCompanyId === $cacheKey;
+                }
+
+                return $payloadCompanyId === null || $payloadCompanyId <= 0;
+            });
+    }
+
+    /**
+     * Read retired record numbers directly from unified_audit_logs without mutating
+     * the request-scoped static cache (safe inside uncommitted transactions).
+     *
+     * @return list<string>
+     */
+    public static function freshDeletedRecordNumbersForCompany(?int $companyId): array
+    {
+        $cacheKey = ($companyId !== null && $companyId > 0) ? $companyId : 0;
+
+        return self::queryDeletedRecordNumbers($cacheKey);
     }
 
     public static function markUncommittedDeletedRecordNumber(?int $companyId): void
@@ -127,6 +196,7 @@ class PayrollRecord extends Model
                 $cacheKey > 0,
                 fn ($query) => $query->where('company_id', $cacheKey),
             )
+            ->when(DB::transactionLevel() > 0, fn ($query) => $query->sharedLock())
             ->get(['payload'])
             ->map(function (UnifiedAuditLog $log) use ($cacheKey): ?string {
                 $payload = $log->payload;

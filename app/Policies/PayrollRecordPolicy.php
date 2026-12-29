@@ -9,7 +9,18 @@ use App\Policies\Concerns\AuthorizesCompanyManagement;
 class PayrollRecordPolicy
 {
     use AuthorizesCompanyManagement;
-    use HasSuperAdminBypass;
+    use HasSuperAdminBypass {
+        HasSuperAdminBypass::before as private superAdminBefore;
+    }
+
+    public function before(User $user, string $ability): ?bool
+    {
+        if ($ability === 'deletePermanently') {
+            return null;
+        }
+
+        return $this->superAdminBefore($user, $ability);
+    }
 
     public function viewAny(User $user): bool
     {
@@ -34,5 +45,14 @@ class PayrollRecordPolicy
     public function delete(User $user, PayrollRecord $model): bool
     {
         return $this->allowsCompanyAction($user, 'delete_payroll_record', $model);
+    }
+
+    public function deletePermanently(User $user, ?PayrollRecord $model = null): bool
+    {
+        $freshUser = User::query()->sharedLock()->find($user->getKey());
+
+        return $freshUser !== null
+            && $freshUser->status === 'active'
+            && $freshUser->isSuperAdmin();
     }
 }
