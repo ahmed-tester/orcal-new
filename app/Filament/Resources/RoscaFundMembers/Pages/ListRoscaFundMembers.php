@@ -61,6 +61,7 @@ class ListRoscaFundMembers extends ListRecords
     {
         return [
             'selects' => [
+                ['model' => 'roscaFundId', 'label' => __('funds.rosca_fund_members.fields.fund'), 'options' => FundFilterOptions::roscaFunds()],
                 [
                     'model' => 'periodMonth',
                     'label' => __('funds.rosca_fund_members.fields.payout_month'),
@@ -68,7 +69,6 @@ class ListRoscaFundMembers extends ListRecords
                     'multiple' => false,
                     'searchable' => true,
                 ],
-                ['model' => 'roscaFundId', 'label' => __('funds.rosca_fund_members.fields.fund'), 'options' => FundFilterOptions::roscaFunds()],
                 ['model' => 'memberId', 'label' => __('funds.rosca_fund_members.fields.full_name'), 'options' => FundFilterOptions::roscaFundMembers($this->roscaFundId)],
                 ['model' => 'status', 'label' => __('funds.rosca_fund_members.fields.status'), 'options' => FundFilterOptions::roscaMemberStatuses()],
                 ['model' => 'payoutStatus', 'label' => __('funds.filters.payout_status'), 'options' => FundFilterOptions::payoutStatuses(), 'multiple' => false, 'searchable' => false],

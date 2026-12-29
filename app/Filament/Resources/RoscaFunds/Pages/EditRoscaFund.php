@@ -172,21 +172,17 @@ class EditRoscaFund extends EditRecord
                 }),
 
             DeleteAction::make()
-                ->action(function (): void {
+                ->successRedirectUrl(fn (): string => RoscaFundResource::getUrl('index'))
+                ->action(function (DeleteAction $action): void {
                     try {
                         RoscaFundService::deleteFunds([$this->record]);
-
-                        Notification::make()
-                            ->title(__('filament-actions::delete.single.notifications.deleted.title'))
-                            ->success()
-                            ->send();
-
-                        $this->redirect(RoscaFundResource::getUrl('index'));
                     } catch (ValidationException $e) {
                         Notification::make()
                             ->title(collect($e->errors())->flatten()->first() ?? $e->getMessage())
                             ->danger()
                             ->send();
+
+                        $action->cancel();
                     }
                 }),
         ];

@@ -105,18 +105,16 @@ class RoscaFundMembersTable
                         ->url(fn ($record): string => route('rosca-funds.members.pdf', ['fund' => $record->rosca_fund_id, 'member_id' => $record->id, 'download' => 1])),
                     EditAction::make(),
                     DeleteAction::make()
-                        ->action(function ($record): void {
+                        ->action(function ($record, DeleteAction $action): void {
                             try {
                                 RoscaFundService::deleteMembers([$record]);
-                                Notification::make()
-                                    ->title(__('filament-actions::delete.single.notifications.deleted.title'))
-                                    ->success()
-                                    ->send();
                             } catch (ValidationException $e) {
                                 Notification::make()
                                     ->title(collect($e->errors())->flatten()->first() ?? $e->getMessage())
                                     ->danger()
                                     ->send();
+
+                                $action->cancel();
                             }
                         }),
                 ]),
@@ -124,18 +122,16 @@ class RoscaFundMembersTable
             ->bulkActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make()
-                        ->action(function (Collection $records): void {
+                        ->action(function (Collection $records, DeleteBulkAction $action): void {
                             try {
                                 RoscaFundService::deleteMembers($records);
-                                Notification::make()
-                                    ->title(__('filament-actions::delete.multiple.notifications.deleted.title'))
-                                    ->success()
-                                    ->send();
                             } catch (ValidationException $e) {
                                 Notification::make()
                                     ->title(collect($e->errors())->flatten()->first() ?? $e->getMessage())
                                     ->danger()
                                     ->send();
+
+                                $action->cancel();
                             }
                         }),
                 ]),
