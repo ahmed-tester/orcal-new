@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Filament\Components\SectionSubNavigationActions;
 use App\Models\RoscaFund;
+use App\Services\Financial\Funds\FundFilterOptions;
 use App\Services\Financial\Funds\RoscaFundStatementService;
 use App\Services\Panel\SectionNavigationService;
 use BackedEnum;
@@ -33,6 +34,8 @@ class RoscaFundStatement extends Page
     public ?int $fund_id = null;
 
     public ?int $member_id = null;
+
+    public ?string $period_month = null;
 
     public ?string $date_from = null;
 
@@ -101,11 +104,27 @@ class RoscaFundStatement extends Page
             $member = RoscaFundStatementService::resolveMemberForFund($this->fund_id, (int) $requestedMember);
             $this->member_id = $member?->id;
         }
+
+        $requestedMonth = request()->query('period_month');
+        if ($this->fund_id && is_string($requestedMonth) && $requestedMonth !== '') {
+            $this->period_month = FundFilterOptions::resolveSelectedRoscaMonth(
+                $requestedMonth,
+                $this->fund_id,
+                FundFilterOptions::ROSCA_MONTH_CONTEXT_STATEMENT,
+            );
+            $this->syncPeriodMonthBounds();
+        }
     }
 
     public function updatedFundId(): void
     {
         $this->member_id = null;
+        $this->period_month = FundFilterOptions::resolveSelectedRoscaMonth(
+            $this->period_month,
+            $this->fund_id,
+            FundFilterOptions::ROSCA_MONTH_CONTEXT_STATEMENT,
+        );
+        $this->syncPeriodMonthBounds();
         $this->resetPages();
     }
 
@@ -115,6 +134,17 @@ class RoscaFundStatement extends Page
             $member = RoscaFundStatementService::resolveMemberForFund($this->fund_id, $this->member_id);
             $this->member_id = $member?->id;
         }
+        $this->resetPages();
+    }
+
+    public function updatedPeriodMonth(): void
+    {
+        $this->period_month = FundFilterOptions::resolveSelectedRoscaMonth(
+            $this->period_month,
+            $this->fund_id,
+            FundFilterOptions::ROSCA_MONTH_CONTEXT_STATEMENT,
+        );
+        $this->syncPeriodMonthBounds();
         $this->resetPages();
     }
 
@@ -163,6 +193,7 @@ class RoscaFundStatement extends Page
     public function resetFilters(): void
     {
         $this->member_id = null;
+        $this->period_month = null;
         $this->date_from = null;
         $this->date_to = null;
         $this->filter_type = 'all';
@@ -232,6 +263,11 @@ class RoscaFundStatement extends Page
     public function getMemberOptionsProperty(): array
     {
         return $this->fund_id ? RoscaFundStatementService::memberOptions($this->fund_id) : [];
+    }
+
+    public function getMonthOptionsProperty(): array
+    {
+        return FundFilterOptions::roscaMonths($this->fund_id, FundFilterOptions::ROSCA_MONTH_CONTEXT_STATEMENT);
     }
 
     public function getStatementDataProperty(): ?array
@@ -313,6 +349,14 @@ class RoscaFundStatement extends Page
         sort($legacy);
 
         return $current === $legacy;
+    }
+
+    private function syncPeriodMonthBounds(): void
+    {
+        $bounds = FundFilterOptions::parseMonthBounds($this->period_month);
+        $this->period_month = $bounds['month_key'] ?? null;
+        $this->date_from = $bounds['start'] ?? null;
+        $this->date_to = $bounds['end'] ?? null;
     }
 
     private function resetPages(): void

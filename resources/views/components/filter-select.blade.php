@@ -52,6 +52,8 @@
     }
 
     $wireModel = $attributes->wire('model')->value();
+    $selectWireKey = $attributes->get('wire:key')
+        ?? ($wireModel ? 'filter-select-'.$wireModel.'-'.md5((string) json_encode($formattedOptions, JSON_INVALID_UTF8_SUBSTITUTE)) : null);
 @endphp
 
 <div class="fb-col" style="position: relative;">
@@ -60,6 +62,7 @@
     @endif
 
     <div
+        @if($selectWireKey) wire:key="{{ $selectWireKey }}" @endif
         x-data="{
             open: false,
             search: '',

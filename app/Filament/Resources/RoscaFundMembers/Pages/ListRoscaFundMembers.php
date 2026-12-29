@@ -23,6 +23,8 @@ class ListRoscaFundMembers extends ListRecords
 
     public ?string $payoutStatus = null;
 
+    public ?string $periodMonth = null;
+
     protected function getHeaderActions(): array
     {
         return [
@@ -33,13 +35,39 @@ class ListRoscaFundMembers extends ListRecords
 
     protected function filterBarExtraProperties(): array
     {
-        return ['roscaFundId', 'memberId', 'payoutStatus'];
+        return ['roscaFundId', 'memberId', 'payoutStatus', 'periodMonth'];
+    }
+
+    public function updatedRoscaFundId(): void
+    {
+        $this->memberId = is_array($this->memberId) ? [] : null;
+        $this->periodMonth = FundFilterOptions::resolveSelectedRoscaMonth(
+            $this->periodMonth,
+            $this->roscaFundId,
+            FundFilterOptions::ROSCA_MONTH_CONTEXT_MEMBERS,
+        );
+    }
+
+    public function updatedPeriodMonth(): void
+    {
+        $this->periodMonth = FundFilterOptions::resolveSelectedRoscaMonth(
+            $this->periodMonth,
+            $this->roscaFundId,
+            FundFilterOptions::ROSCA_MONTH_CONTEXT_MEMBERS,
+        );
     }
 
     public function filterBarSchema(): array
     {
         return [
             'selects' => [
+                [
+                    'model' => 'periodMonth',
+                    'label' => __('funds.rosca_fund_members.fields.payout_month'),
+                    'options' => FundFilterOptions::roscaMonths($this->roscaFundId, FundFilterOptions::ROSCA_MONTH_CONTEXT_MEMBERS),
+                    'multiple' => false,
+                    'searchable' => true,
+                ],
                 ['model' => 'roscaFundId', 'label' => __('funds.rosca_fund_members.fields.fund'), 'options' => FundFilterOptions::roscaFunds()],
                 ['model' => 'memberId', 'label' => __('funds.rosca_fund_members.fields.full_name'), 'options' => FundFilterOptions::roscaFundMembers($this->roscaFundId)],
                 ['model' => 'status', 'label' => __('funds.rosca_fund_members.fields.status'), 'options' => FundFilterOptions::roscaMemberStatuses()],
@@ -58,6 +86,7 @@ class ListRoscaFundMembers extends ListRecords
                 'rosca_fund_id' => $this->roscaFundId,
             ],
             'extra' => [
+                fn (Builder $query) => FundFilterOptions::applyMonthFilter($query, $this->periodMonth, 'payout_month'),
                 fn (Builder $query) => FundFilterOptions::applyPayoutFilter($query, $this->payoutStatus),
             ],
         ]);

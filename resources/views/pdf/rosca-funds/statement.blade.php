@@ -154,8 +154,15 @@
             <td>{{ $data['selected_member']?->full_name ?? __('funds.print.all_members') }}</td>
             <td class="label">{{ __('funds.print.period') }}:</td>
             <td>
-                {{ $filters['date_from'] ? __('funds.print.from').' '.$filters['date_from'] : __('funds.print.from_beginning') }}
-                {{ $filters['date_to'] ? ' '.__('funds.print.to').' '.$filters['date_to'] : ' '.__('funds.print.until_now') }}
+                @php
+                    $formattedPeriodMonth = \App\Services\Financial\Funds\FundFilterOptions::formatExactMonthRange($filters['date_from'], $filters['date_to']);
+                @endphp
+                @if ($formattedPeriodMonth)
+                    {{ $formattedPeriodMonth }}
+                @else
+                    {{ $filters['date_from'] ? __('funds.print.from').' '.$filters['date_from'] : __('funds.print.from_beginning') }}
+                    {{ $filters['date_to'] ? ' '.__('funds.print.to').' '.$filters['date_to'] : ' '.__('funds.print.until_now') }}
+                @endif
             </td>
             <td class="label">{{ __('funds.print.generated_at') }}:</td>
             <td>{{ now()->format('Y-m-d H:i') }}</td>
