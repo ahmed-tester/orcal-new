@@ -215,7 +215,7 @@ return [
             'fund_name' => 'Society Name',
             'company' => 'Company / Entity',
             'start_date' => 'Start Date',
-            'end_date' => 'Estimated End Date',
+            'end_date' => 'End Date',
             'members_count' => 'Members Count (Months)',
             'installment_type' => 'Monthly Installment Type',
             'monthly_installment' => 'Monthly Installment',
@@ -234,6 +234,7 @@ return [
             'change_type_via_action' => 'To change the installment type or uniform amount with an impact preview, use the "Change Installment Type / Amount" action above.',
             'change_installment_via_action' => 'Uniform installment changes are applied via the "Change Installment Type / Amount" action above after preview.',
             'start_date_locked_with_members' => 'Start date cannot be changed once members are registered in the fund.',
+            'end_date' => 'Estimated — auto-calculated from start date and members count.',
         ],
         'actions' => [
             'change_installment_type' => 'Change Installment Type / Amount',

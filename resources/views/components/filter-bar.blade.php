@@ -219,11 +219,10 @@
     }
 
     .fb-search-wrap {
-        grid-column: 1 / -1;
+        width: 100%;
         display: flex;
         flex-direction: column;
         gap: 0.35rem;
-        margin-top: 0.25rem;
     }
     .fb-search-inner {
         position: relative;
@@ -426,25 +425,25 @@
 
         {{-- Appended custom slot --}}
         {{ $append ?? '' }}
-
-        {{-- 7. Search Box Row --}}
-        @if($showSearch)
-            <div class="fb-search-wrap">
-                <div class="fb-search-inner">
-                    <x-heroicon-m-magnifying-glass class="fb-search-icon" />
-                    <input
-                        type="text"
-                        wire:model.live.debounce.350ms="search"
-                        placeholder="{{ $searchPlaceholder }}"
-                        class="fb-search-input"
-                    >
-                    @if(!empty($this->search))
-                        <button type="button" wire:click="$set('search', '')" class="fb-search-clear">
-                            <x-heroicon-m-x-mark />
-                        </button>
-                    @endif
-                </div>
-            </div>
-        @endif
     </div>
+
+    {{-- 7. Search Box Row --}}
+    @if($showSearch)
+        <div class="fb-search-wrap">
+            <div class="fb-search-inner">
+                <x-heroicon-m-magnifying-glass class="fb-search-icon" />
+                <input
+                    type="text"
+                    wire:model.live.debounce.350ms="search"
+                    placeholder="{{ $searchPlaceholder }}"
+                    class="fb-search-input"
+                >
+                @if(!empty($this->search))
+                    <button type="button" wire:click="$set('search', '')" class="fb-search-clear">
+                        <x-heroicon-m-x-mark />
+                    </button>
+                @endif
+            </div>
+        </div>
+    @endif
 </div>

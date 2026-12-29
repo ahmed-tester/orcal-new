@@ -155,8 +155,8 @@ class RoscaFund extends Model
             $fund->total_pool_amount = RoscaFundCalculator::fromCents(max(0, $count) * $monthlyCents);
         }
 
-        if ($fund->start_date && $count > 0 && empty($fund->end_date)) {
-            $fund->end_date = Carbon::parse($fund->start_date)->addMonths($count)->toDateString();
+        if ($fund->start_date && $count > 0 && (empty($fund->end_date) || ($fund->exists && ($fund->isDirty('start_date') || $fund->isDirty('members_count'))))) {
+            $fund->end_date = Carbon::parse($fund->start_date)->addMonthsNoOverflow(max(0, $count - 1))->toDateString();
         }
 
         if ($fund->assigned_manager_id) {

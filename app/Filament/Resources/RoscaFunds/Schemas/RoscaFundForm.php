@@ -107,7 +107,11 @@ class RoscaFundForm
                                 : __('funds.rosca_funds.helpers.total_pool_amount')),
 
                         DatePicker::make('end_date')
-                            ->label(__('funds.rosca_funds.fields.end_date')),
+                            ->label(__('funds.rosca_funds.fields.end_date'))
+                            ->default(fn () => now()->toDateString())
+                            ->disabled()
+                            ->dehydrated(false)
+                            ->helperText(__('funds.rosca_funds.helpers.end_date')),
 
                         Select::make('allocation_method')
                             ->label(__('funds.rosca_funds.fields.allocation_method'))
@@ -173,11 +177,9 @@ class RoscaFundForm
 
         $set('total_pool_amount', $total);
 
-        if ($record === null) {
-            $startDate = $get('start_date');
-            if ($startDate && $count > 0) {
-                $set('end_date', Carbon::parse($startDate)->addMonths($count)->toDateString());
-            }
+        $startDate = $get('start_date') ?? $record?->start_date;
+        if ($startDate && $count > 0) {
+            $set('end_date', Carbon::parse($startDate)->addMonthsNoOverflow(max(0, $count - 1))->toDateString());
         }
     }
 }
