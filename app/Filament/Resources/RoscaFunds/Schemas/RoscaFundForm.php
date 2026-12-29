@@ -114,7 +114,15 @@ class RoscaFundForm
 
                         Select::make('allocation_method')
                             ->label(__('funds.rosca_funds.fields.allocation_method'))
-                            ->options(RoscaAllocationMethod::class)
+                            ->options(function (?RoscaFund $record): array {
+                                $method = RoscaAllocationMethod::CONSENSUS;
+                                $options = [$method->value => $method->getLabel()];
+                                if ($current = $record?->allocation_method) {
+                                    $options[$current->value] = $current->getLabel();
+                                }
+
+                                return $options;
+                            })
                             ->default(RoscaAllocationMethod::CONSENSUS->value)
                             ->required(),
 

@@ -10,6 +10,7 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -36,16 +37,21 @@ class RoscaPaymentActions
     ): Action {
         $previewCache = [];
 
-        $resolvePreview = static function (mixed $fundId, mixed $periodMonth) use (&$previewCache): ?array {
+        $resolvePreview = static function (mixed $fundId, mixed $periodMonth, mixed $scope = null) use (&$previewCache): ?array {
             if (! is_numeric($fundId)) {
                 return null;
             }
 
-            $month = RoscaPaymentBatchService::normalizePeriodMonth($periodMonth);
-            $cacheKey = (int) $fundId.':'.($month['month_key'] ?? 'invalid');
+            $normalizedScope = $scope === RoscaPaymentBatchService::SCOPE_FULL_FUND
+                ? RoscaPaymentBatchService::SCOPE_FULL_FUND
+                : RoscaPaymentBatchService::SCOPE_SINGLE_MONTH;
+            $month = $normalizedScope === RoscaPaymentBatchService::SCOPE_SINGLE_MONTH
+                ? RoscaPaymentBatchService::normalizePeriodMonth($periodMonth)
+                : null;
+            $cacheKey = (int) $fundId.':'.$normalizedScope.':'.($normalizedScope === RoscaPaymentBatchService::SCOPE_FULL_FUND ? 'all' : ($month['month_key'] ?? 'invalid'));
 
             if (! array_key_exists($cacheKey, $previewCache)) {
-                $previewCache[$cacheKey] = RoscaPaymentBatchService::previewGenerationById((int) $fundId, $periodMonth);
+                $previewCache[$cacheKey] = RoscaPaymentBatchService::previewGenerationById((int) $fundId, $periodMonth, $normalizedScope);
             }
 
             return $previewCache[$cacheKey];
@@ -61,7 +67,11 @@ class RoscaPaymentActions
             ->modalSubmitAction(function (Action $action, mixed $livewire) use ($resolvePreview): Action {
                 $mounted = is_array($livewire->mountedActions ?? null) ? end($livewire->mountedActions) : null;
                 $formData = is_array($mounted['data'] ?? null) ? $mounted['data'] : [];
-                $preview = $resolvePreview($formData['rosca_fund_id'] ?? null, $formData['period_month'] ?? null);
+                $preview = $resolvePreview(
+                    $formData['rosca_fund_id'] ?? null,
+                    $formData['period_month'] ?? null,
+                    $formData['generation_scope'] ?? RoscaPaymentBatchService::SCOPE_SINGLE_MONTH,
+                );
 
                 return $action->disabled(! (bool) ($preview['can_generate'] ?? false));
             })
@@ -69,10 +79,12 @@ class RoscaPaymentActions
             ->fillForm(function () use ($resolveSelectedFundIds, $resolvePreview): array {
                 $defaultFundId = RoscaPaymentBatchService::resolveSingleActiveFundId($resolveSelectedFundIds());
                 $defaultMonth = now()->startOfMonth()->toDateString();
-                $preview = $resolvePreview($defaultFundId, $defaultMonth);
+                $defaultScope = RoscaPaymentBatchService::SCOPE_SINGLE_MONTH;
+                $preview = $resolvePreview($defaultFundId, $defaultMonth, $defaultScope);
 
                 return [
                     'rosca_fund_id' => $defaultFundId,
+                    'generation_scope' => $defaultScope,
                     'period_month' => $defaultMonth,
                     'notes' => null,
                     'fingerprint' => (string) ($preview['fingerprint'] ?? ''),
@@ -82,6 +94,7 @@ class RoscaPaymentActions
             ->action(function (array $data, Action $action) use ($afterGenerated, &$previewCache): void {
                 $previewCache = [];
                 $fundId = $data['rosca_fund_id'] ?? null;
+                $scope = (string) ($data['generation_scope'] ?? RoscaPaymentBatchService::SCOPE_SINGLE_MONTH);
 
                 if (! is_numeric($fundId)) {
                     self::notifyDanger(__('funds.rosca_fund_members.validation.fund_required'));
@@ -95,17 +108,27 @@ class RoscaPaymentActions
                         notes: $data['notes'] ?? null,
                         expectedFingerprint: (string) ($data['fingerprint'] ?? ''),
                         actor: auth()->user(),
+                        scope: $scope,
                     );
 
                     $afterGenerated();
 
-                    Notification::make()
-                        ->title(__('funds.rosca_fund_payments.notifications.bulk_generated', [
+                    $notificationTitle = $scope === RoscaPaymentBatchService::SCOPE_FULL_FUND
+                        ? __('funds.rosca_fund_payments.notifications.bulk_generated_full_fund', [
+                            'created' => $result['created_count'],
+                            'skipped' => $result['skipped_count'],
+                            'amount' => number_format($result['total_scheduled_amount'], 2),
+                            'range' => $result['period_label'],
+                        ])
+                        : __('funds.rosca_fund_payments.notifications.bulk_generated', [
                             'created' => $result['created_count'],
                             'skipped' => $result['skipped_count'],
                             'amount' => number_format($result['total_scheduled_amount'], 2),
                             'month' => $result['month_key'],
-                        ]))
+                        ]);
+
+                    Notification::make()
+                        ->title($notificationTitle)
                         ->success()
                         ->send();
                 } catch (ValidationException|AuthorizationException $e) {
@@ -160,7 +183,7 @@ class RoscaPaymentActions
     }
 
     /**
-     * @param  callable(mixed, mixed): ?array  $resolvePreview
+     * @param  callable(mixed, mixed, mixed): ?array  $resolvePreview
      * @return array<int, mixed>
      */
     private static function generateFormSchema(callable $resolvePreview): array
@@ -177,7 +200,7 @@ class RoscaPaymentActions
                         ->live()
                         ->afterStateUpdated(fn ($state, callable $set, callable $get) => $set(
                             'fingerprint',
-                            (string) ($resolvePreview($state, $get('period_month'))['fingerprint'] ?? '')
+                            (string) ($resolvePreview($state, $get('period_month'), $get('generation_scope'))['fingerprint'] ?? '')
                         )),
 
                     DatePicker::make('period_month')
@@ -187,11 +210,29 @@ class RoscaPaymentActions
                         ->format('Y-m-d')
                         ->closeOnDateSelection()
                         ->default(now()->startOfMonth()->toDateString())
-                        ->required()
+                        ->visible(fn (callable $get): bool => ($get('generation_scope') ?? RoscaPaymentBatchService::SCOPE_SINGLE_MONTH) === RoscaPaymentBatchService::SCOPE_SINGLE_MONTH)
+                        ->required(fn (callable $get): bool => ($get('generation_scope') ?? RoscaPaymentBatchService::SCOPE_SINGLE_MONTH) === RoscaPaymentBatchService::SCOPE_SINGLE_MONTH)
                         ->live()
                         ->afterStateUpdated(fn ($state, callable $set, callable $get) => $set(
                             'fingerprint',
-                            (string) ($resolvePreview($get('rosca_fund_id'), $state)['fingerprint'] ?? '')
+                            (string) ($resolvePreview($get('rosca_fund_id'), $state, $get('generation_scope'))['fingerprint'] ?? '')
+                        )),
+
+                    Radio::make('generation_scope')
+                        ->label(__('funds.rosca_fund_payments.fields.generation_scope'))
+                        ->options([
+                            RoscaPaymentBatchService::SCOPE_SINGLE_MONTH => __('funds.rosca_fund_payments.generate_modal.scope_single_month'),
+                            RoscaPaymentBatchService::SCOPE_FULL_FUND => __('funds.rosca_fund_payments.generate_modal.scope_full_fund'),
+                        ])
+                        ->default(RoscaPaymentBatchService::SCOPE_SINGLE_MONTH)
+                        ->inline()
+                        ->inlineLabel(false)
+                        ->required()
+                        ->live()
+                        ->columnSpanFull()
+                        ->afterStateUpdated(fn ($state, callable $set, callable $get) => $set(
+                            'fingerprint',
+                            (string) ($resolvePreview($get('rosca_fund_id'), $get('period_month'), $state)['fingerprint'] ?? '')
                         )),
                 ]),
 
@@ -201,7 +242,7 @@ class RoscaPaymentActions
                 ->hiddenLabel()
                 ->content(fn (callable $get): HtmlString => new HtmlString(
                     view('filament.rosca.generate-payments-preview', [
-                        'preview' => $resolvePreview($get('rosca_fund_id'), $get('period_month')),
+                        'preview' => $resolvePreview($get('rosca_fund_id'), $get('period_month'), $get('generation_scope')),
                     ])->render()
                 )),
 
