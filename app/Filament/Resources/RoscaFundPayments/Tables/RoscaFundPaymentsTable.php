@@ -15,6 +15,7 @@ use Filament\Actions\EditAction;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\ViewColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
@@ -59,13 +60,18 @@ class RoscaFundPaymentsTable
                     ->label(__('funds.rosca_fund_payments.fields.payment_status'))
                     ->badge(),
 
+                ViewColumn::make('confirm_payment')
+                    ->label(__('funds.rosca_fund_payments.actions.confirm_payment'))
+                    ->view('filament.rosca.confirm-payment-action-column')
+                    ->action(RoscaPaymentActions::confirmPaymentAction())
+                    ->disabledClick()
+                    ->alignCenter(),
+
                 IconColumn::make('is_bond_closed')
                     ->label(__('funds.rosca_fund_payments.fields.is_bond_closed'))
                     ->boolean(),
             ])
             ->actions([
-                RoscaPaymentActions::confirmPaymentAction(),
-
                 ActionGroup::make([
                     Action::make('printVoucher')
                         ->label(__('funds.print.print_voucher'))
