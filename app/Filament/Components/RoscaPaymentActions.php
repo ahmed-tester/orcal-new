@@ -206,11 +206,10 @@ class RoscaPaymentActions
                     DatePicker::make('period_month')
                         ->label(__('funds.rosca_fund_payments.fields.period_month'))
                         ->native(false)
-                        ->displayFormat('Y-m')
+                        ->displayFormat('Y-m-d')
                         ->format('Y-m-d')
                         ->closeOnDateSelection()
                         ->default(now()->startOfMonth()->toDateString())
-                        ->visible(fn (callable $get): bool => ($get('generation_scope') ?? RoscaPaymentBatchService::SCOPE_SINGLE_MONTH) === RoscaPaymentBatchService::SCOPE_SINGLE_MONTH)
                         ->required(fn (callable $get): bool => ($get('generation_scope') ?? RoscaPaymentBatchService::SCOPE_SINGLE_MONTH) === RoscaPaymentBatchService::SCOPE_SINGLE_MONTH)
                         ->live()
                         ->afterStateUpdated(fn ($state, callable $set, callable $get) => $set(

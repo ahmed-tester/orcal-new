@@ -40,7 +40,7 @@
                     {{ $isFullFund ? __('funds.rosca_fund_payments.generate_modal.period_range_label') : __('funds.rosca_fund_payments.fields.period_month') }}
                 </div>
                 <div class="rosca-pay-modal__stat-val">
-                    {{ $isFullFund ? ($preview['period_label'] ?? '—') : ($preview['month_key'] ?? '—') }}
+                    {{ $isFullFund ? ($preview['period_label'] ?? '—') : ($preview['period_month'] ?? '—') }}
                 </div>
             </div>
         </div>
