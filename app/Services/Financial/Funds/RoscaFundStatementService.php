@@ -618,7 +618,7 @@ class RoscaFundStatementService
             'record_ref' => '#'.$p->id,
             'member_id' => (int) $p->rosca_fund_member_id,
             'member_name' => (string) ($p->member?->full_name ?? '—'),
-            'period_month' => $p->period_month?->format('Y-m') ?? '—',
+            'period_month' => $p->period_month?->format('Y-m-d') ?? '—',
             'installment_order' => (int) $p->installment_order,
             'scheduled_amount' => LoanFundStatementService::fromCents(LoanFundStatementService::toCents($p->scheduled_amount)),
             'paid_amount' => LoanFundStatementService::fromCents($periodReceipts === null ? LoanFundStatementService::toCents($p->paid_amount) : array_sum(array_column($periodReceipts, 'amount_cents'))),

@@ -79,8 +79,29 @@ class RoscaPaymentBatchService
             : null;
     }
 
+    public static function resolveFundStartDate(mixed $fundId): ?string
+    {
+        if (! is_numeric($fundId)) {
+            return null;
+        }
+
+        $startDate = RoscaFund::query()
+            ->whereKey((int) $fundId)
+            ->value('start_date');
+
+        if (blank($startDate)) {
+            return null;
+        }
+
+        try {
+            return Carbon::parse((string) $startDate)->toDateString();
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
     /**
-     * @return array{month_key: string, month_start: string, month_end: string}|null
+     * @return array{month_key: string, target_date: string, day: int, month_start: string, month_end: string}|null
      */
     public static function normalizePeriodMonth(mixed $periodMonth): ?array
     {
@@ -91,14 +112,16 @@ class RoscaPaymentBatchService
         try {
             $parsed = ($periodMonth instanceof DateTimeInterface
                 ? Carbon::instance($periodMonth)
-                : Carbon::parse((string) $periodMonth))->startOfMonth();
+                : Carbon::parse((string) $periodMonth))->startOfDay();
         } catch (Throwable) {
             return null;
         }
 
         return [
             'month_key' => $parsed->format('Y-m'),
-            'month_start' => $parsed->toDateString(),
+            'target_date' => $parsed->toDateString(),
+            'day' => (int) $parsed->day,
+            'month_start' => $parsed->copy()->startOfMonth()->toDateString(),
             'month_end' => $parsed->copy()->endOfMonth()->toDateString(),
         ];
     }
@@ -218,23 +241,24 @@ class RoscaPaymentBatchService
         }
 
         $monthKeys = array_values(array_map(static fn (array $m): string => $m['month_key'], $targetMonths));
+        $targetDates = array_values(array_map(static fn (array $m): string => $m['target_date'], $targetMonths));
         $firstMonth = $targetMonths[0] ?? null;
         $lastMonth = $targetMonths !== [] ? $targetMonths[count($targetMonths) - 1] : null;
         $periodLabel = match (true) {
             $firstMonth === null => null,
-            count($targetMonths) === 1 => $firstMonth['month_key'],
-            default => $firstMonth['month_key'].' → '.$lastMonth['month_key'],
+            count($targetMonths) === 1 => $firstMonth['target_date'],
+            default => $firstMonth['target_date'].' → '.$lastMonth['target_date'],
         };
 
-        $fingerprint = $monthKeys !== []
-            ? self::generationFingerprint($fund, $monthKeys, $orderedMembers, $fundPayments, $crossFundMismatchCount, $normalizedScope)
+        $fingerprint = $targetDates !== []
+            ? self::generationFingerprint($fund, $targetDates, $orderedMembers, $fundPayments, $crossFundMismatchCount, $normalizedScope)
             : '';
 
         return [
             'scope' => $normalizedScope,
             'fund_id' => (int) $fund->id,
             'fund_name' => (string) $fund->fund_name,
-            'period_month' => $firstMonth['month_start'] ?? null,
+            'period_month' => $firstMonth['target_date'] ?? null,
             'month_key' => $firstMonth['month_key'] ?? null,
             'months_count' => count($targetMonths),
             'month_keys' => $monthKeys,
@@ -328,12 +352,12 @@ class RoscaPaymentBatchService
         $resolvedActor = self::authorizeGenerate($actor);
         self::assertFingerprintPresent($expectedFingerprint, 'rosca_fund_id');
         $normalizedScope = self::requireValidScope($scope);
-        $month = $normalizedScope === self::SCOPE_SINGLE_MONTH
-            ? self::requireValidPeriodMonth($periodMonth)
-            : null;
+        $resolvedPeriodMonth = $normalizedScope === self::SCOPE_SINGLE_MONTH
+            ? self::requireValidPeriodMonth($periodMonth)['target_date']
+            : (filled($periodMonth) ? self::requireValidPeriodMonth($periodMonth)['target_date'] : null);
         $fundId = $fund instanceof RoscaFund ? (int) $fund->id : $fund;
 
-        return DB::transaction(function () use ($fundId, $month, $notes, $expectedFingerprint, $resolvedActor, $normalizedScope): array {
+        return DB::transaction(function () use ($fundId, $resolvedPeriodMonth, $notes, $expectedFingerprint, $resolvedActor, $normalizedScope): array {
             $lockedFund = RoscaFund::query()
                 ->select(['id', 'fund_name', 'status', 'installment_type', 'monthly_installment', 'start_date', 'end_date', 'members_count', 'metadata'])
                 ->whereKey($fundId)
@@ -363,7 +387,7 @@ class RoscaPaymentBatchService
             $mismatches = RoscaFundCalculator::countCrossFundPaymentMismatches($lockedFund->id, forUpdate: true);
             $plan = self::buildGenerationPlan(
                 $lockedFund,
-                $month['month_start'] ?? null,
+                $resolvedPeriodMonth,
                 $lockedMembers,
                 $lockedPayments,
                 $mismatches,
@@ -401,7 +425,7 @@ class RoscaPaymentBatchService
             'fund_name' => (string) ($fund?->fund_name ?? '—'),
             'member_name' => (string) ($member?->full_name ?? '—'),
             'turn_order' => (int) ($member?->turn_order ?? 0),
-            'period_month' => $payment->period_month?->format('Y-m') ?? '—',
+            'period_month' => $payment->period_month?->toDateString() ?? '—',
             'installment_order' => (int) $payment->installment_order,
             'scheduled_amount' => RoscaFundCalculator::fromCents($scheduledCents),
             'current_paid_amount' => RoscaFundCalculator::fromCents($currentPaidCents),
@@ -501,7 +525,7 @@ class RoscaPaymentBatchService
     /**
      * @param  Collection<int, RoscaFundMember>  $orderedMembers
      * @return array{
-     *     0: array<int, array{month_key: string, month_start: string, month_end: string}>,
+     *     0: array<int, array{month_key: string, target_date: string, day: int, month_start: string, month_end: string}>,
      *     1: array<int, string>,
      *     2: array<int, string>
      * }
@@ -521,7 +545,24 @@ class RoscaPaymentBatchService
             if ($fund->start_date === null) {
                 $conflicts[] = __('funds.rosca_fund_payments.validation.fund_start_date_required');
             } else {
-                $start = $fund->start_date->copy()->startOfMonth();
+                $fundStartDate = $fund->start_date->copy()->startOfDay();
+                $targetDay = (int) $fundStartDate->day;
+
+                if (filled($periodMonth)) {
+                    $selected = self::normalizePeriodMonth($periodMonth);
+                    if ($selected === null) {
+                        $conflicts[] = __('funds.rosca_fund_payments.validation.period_month_invalid');
+                    } else {
+                        if ($selected['target_date'] < $fundStartDate->toDateString()) {
+                            $conflicts[] = __('funds.rosca_fund_payments.validation.period_before_fund_start', [
+                                'start' => $fundStartDate->toDateString(),
+                            ]);
+                        }
+                        $targetDay = $selected['day'];
+                    }
+                }
+
+                $start = $fundStartDate->copy()->startOfMonth();
                 $end = null;
 
                 if ($fund->end_date !== null) {
@@ -534,18 +575,26 @@ class RoscaPaymentBatchService
                     $monthsCount = (int) $fund->members_count > 0
                         ? (int) $fund->members_count
                         : max(1, (int) ($orderedMembers->max('installments_count') ?? 1));
-                    $end = $start->copy()->addMonths(max(0, $monthsCount - 1));
+                    $end = $start->copy()->addMonthsNoOverflow(max(0, $monthsCount - 1));
                 }
 
                 if ($end !== null) {
                     $cursor = $start->copy();
                     while ($cursor->lessThanOrEqualTo($end)) {
+                        $day = min($targetDay, $cursor->daysInMonth);
+                        $targetDate = $cursor->copy()->day($day);
+                        if ($targetDate->lessThan($fundStartDate)) {
+                            $targetDate = $fundStartDate->copy();
+                        }
+
                         $targetMonths[] = [
                             'month_key' => $cursor->format('Y-m'),
+                            'target_date' => $targetDate->toDateString(),
+                            'day' => (int) $targetDate->day,
                             'month_start' => $cursor->toDateString(),
                             'month_end' => $cursor->copy()->endOfMonth()->toDateString(),
                         ];
-                        $cursor->addMonth();
+                        $cursor->addMonthNoOverflow();
                     }
                 }
             }
@@ -555,9 +604,9 @@ class RoscaPaymentBatchService
                 $conflicts[] = __('funds.rosca_fund_payments.validation.period_month_invalid');
             } else {
                 $targetMonths[] = $month;
-                if ($fund->start_date && $month['month_key'] < $fund->start_date->format('Y-m')) {
+                if ($fund->start_date && $month['target_date'] < $fund->start_date->toDateString()) {
                     $conflicts[] = __('funds.rosca_fund_payments.validation.period_before_fund_start', [
-                        'start' => $fund->start_date->format('Y-m'),
+                        'start' => $fund->start_date->toDateString(),
                     ]);
                 }
             }
@@ -648,7 +697,7 @@ class RoscaPaymentBatchService
 
                 $items[] = [
                     'member_id' => (int) $member->id,
-                    'period_month' => $month['month_start'],
+                    'period_month' => $month['target_date'],
                     'month_key' => $month['month_key'],
                     'installment_order' => $nextOrder,
                     'scheduled_cents' => $monthlyCents,
@@ -667,8 +716,8 @@ class RoscaPaymentBatchService
         $lastItem = $toCreateCount > 0 ? $items[$toCreateCount - 1] : null;
         $periodRange = match (true) {
             $firstItem === null => null,
-            $toCreateCount === 1 => $firstItem['month_key'],
-            default => $firstItem['month_key'].' → '.$lastItem['month_key'],
+            $toCreateCount === 1 => $firstItem['period_month'],
+            default => $firstItem['period_month'].' → '.$lastItem['period_month'],
         };
 
         $primarySkipCode = null;

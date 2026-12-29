@@ -45,10 +45,8 @@ class RoscaPaymentActions
             $normalizedScope = $scope === RoscaPaymentBatchService::SCOPE_FULL_FUND
                 ? RoscaPaymentBatchService::SCOPE_FULL_FUND
                 : RoscaPaymentBatchService::SCOPE_SINGLE_MONTH;
-            $month = $normalizedScope === RoscaPaymentBatchService::SCOPE_SINGLE_MONTH
-                ? RoscaPaymentBatchService::normalizePeriodMonth($periodMonth)
-                : null;
-            $cacheKey = (int) $fundId.':'.$normalizedScope.':'.($normalizedScope === RoscaPaymentBatchService::SCOPE_FULL_FUND ? 'all' : ($month['month_key'] ?? 'invalid'));
+            $month = RoscaPaymentBatchService::normalizePeriodMonth($periodMonth);
+            $cacheKey = (int) $fundId.':'.$normalizedScope.':'.($month['target_date'] ?? (blank($periodMonth) ? 'none' : 'invalid'));
 
             if (! array_key_exists($cacheKey, $previewCache)) {
                 $previewCache[$cacheKey] = RoscaPaymentBatchService::previewGenerationById((int) $fundId, $periodMonth, $normalizedScope);
@@ -78,7 +76,9 @@ class RoscaPaymentActions
             ->visible(fn (): bool => (bool) auth()->user()?->can('create', RoscaFundPayment::class))
             ->fillForm(function () use ($resolveSelectedFundIds, $resolvePreview): array {
                 $defaultFundId = RoscaPaymentBatchService::resolveSingleActiveFundId($resolveSelectedFundIds());
-                $defaultMonth = now()->startOfMonth()->toDateString();
+                $today = now()->toDateString();
+                $fundStart = RoscaPaymentBatchService::resolveFundStartDate($defaultFundId);
+                $defaultMonth = ($fundStart !== null && $today < $fundStart) ? $fundStart : $today;
                 $defaultScope = RoscaPaymentBatchService::SCOPE_SINGLE_MONTH;
                 $preview = $resolvePreview($defaultFundId, $defaultMonth, $defaultScope);
 
@@ -124,7 +124,7 @@ class RoscaPaymentActions
                             'created' => $result['created_count'],
                             'skipped' => $result['skipped_count'],
                             'amount' => number_format($result['total_scheduled_amount'], 2),
-                            'month' => $result['month_key'],
+                            'month' => $result['period_month'],
                         ]);
 
                     Notification::make()
@@ -198,19 +198,30 @@ class RoscaPaymentActions
                         ->preload()
                         ->required()
                         ->live()
-                        ->afterStateUpdated(fn ($state, callable $set, callable $get) => $set(
-                            'fingerprint',
-                            (string) ($resolvePreview($state, $get('period_month'), $get('generation_scope'))['fingerprint'] ?? '')
-                        )),
+                        ->afterStateUpdated(function ($state, callable $set, callable $get) use ($resolvePreview): void {
+                            $periodMonth = $get('period_month');
+                            $fundStart = RoscaPaymentBatchService::resolveFundStartDate($state);
+                            $normalized = RoscaPaymentBatchService::normalizePeriodMonth($periodMonth);
+
+                            if ($fundStart !== null && ($normalized === null || $normalized['target_date'] < $fundStart)) {
+                                $periodMonth = $fundStart;
+                                $set('period_month', $fundStart);
+                            }
+
+                            $set(
+                                'fingerprint',
+                                (string) ($resolvePreview($state, $periodMonth, $get('generation_scope'))['fingerprint'] ?? '')
+                            );
+                        }),
 
                     DatePicker::make('period_month')
                         ->label(__('funds.rosca_fund_payments.fields.period_month'))
                         ->native(false)
-                        ->displayFormat('Y-m')
+                        ->displayFormat('Y-m-d')
                         ->format('Y-m-d')
+                        ->minDate(fn (callable $get): ?string => RoscaPaymentBatchService::resolveFundStartDate($get('rosca_fund_id')))
                         ->closeOnDateSelection()
-                        ->default(now()->startOfMonth()->toDateString())
-                        ->visible(fn (callable $get): bool => ($get('generation_scope') ?? RoscaPaymentBatchService::SCOPE_SINGLE_MONTH) === RoscaPaymentBatchService::SCOPE_SINGLE_MONTH)
+                        ->default(now()->toDateString())
                         ->required(fn (callable $get): bool => ($get('generation_scope') ?? RoscaPaymentBatchService::SCOPE_SINGLE_MONTH) === RoscaPaymentBatchService::SCOPE_SINGLE_MONTH)
                         ->live()
                         ->afterStateUpdated(fn ($state, callable $set, callable $get) => $set(

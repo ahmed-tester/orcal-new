@@ -464,7 +464,7 @@ return [
             'installment_already_exists' => 'A payment record already exists for this member in the same month or for the same installment number. Please confirm payment on the existing record instead of creating a duplicate.',
             'installment_order_duplicate' => 'Installment #:order is already recorded for this member in month (:month).',
             'multiple_receipts_immutable' => 'Cannot directly modify the amount or date of a voucher with multiple recorded collection receipts. Add an additional collection or delete and recreate the voucher instead.',
-            'period_before_fund_start' => 'Cannot generate payment records for a month earlier than the ROSCA fund start month (:start).',
+            'period_before_fund_start' => 'Cannot generate payment records for a date earlier than the ROSCA fund start date (:start).',
         ],
     ],
 
