@@ -27,6 +27,7 @@ use Filament\Schemas\Schema;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
@@ -595,14 +596,32 @@ class ListPayrollRecords extends ListRecords
         }
 
         $this->skippedEmployeesWarningFingerprint = $fingerprint;
-        $details = implode(' | ', array_map(
-            fn (array $item): string => trim(($item['name'] ?? '').' ('.($item['employee_number'] ?? '#'.$item['employee_id']).'): '.($item['message'] ?? '')),
-            $skippedEmployees
-        ));
+
+        $grouped = collect($skippedEmployees)->groupBy(fn (array $item): string => trim((string) ($item['message'] ?? '')));
+        $blocks = [];
+        foreach ($grouped as $reason => $items) {
+            $previewNames = $items->take(3)->map(fn (array $item): string => e(trim(($item['name'] ?? '').' ('.($item['employee_number'] ?? '#'.$item['employee_id']).')')))->all();
+            $remaining = $items->count() - count($previewNames);
+            $namesLine = implode('، ', $previewNames);
+            if ($remaining > 0) {
+                $namesLine .= ' <strong>'.e(__('finance.payroll_records.sheet.skipped_employees_more', ['count' => $remaining])).'</strong>';
+            }
+
+            $blocks[] = '<div style="padding:0.45rem 0.6rem;border-radius:0.5rem;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.25);">'
+                .'<div style="font-weight:700;font-size:0.8rem;margin-bottom:0.2rem;">'.e($reason).' <span style="opacity:0.75;">('.$items->count().')</span></div>'
+                .'<div style="font-size:0.76rem;line-height:1.5;opacity:0.9;">'.$namesLine.'</div>'
+                .'</div>';
+        }
+
+        $body = new HtmlString(
+            '<div style="display:flex;flex-direction:column;gap:0.45rem;max-height:14rem;overflow-y:auto;margin-top:0.25rem;">'
+            .implode('', $blocks)
+            .'</div>'
+        );
 
         Notification::make($notificationId)
             ->title(__('finance.payroll_records.sheet.skipped_employees_title', ['count' => count($skippedEmployees)]))
-            ->body(__('finance.payroll_records.sheet.skipped_employees_body', ['details' => $details]))
+            ->body($body)
             ->warning()
             ->persistent()
             ->send();
