@@ -13,6 +13,7 @@ use App\Models\FinancialReceipt;
 use App\Models\Payroll\PayrollRecord;
 use App\Models\ServiceTransaction;
 use App\Models\User;
+use App\Services\CompanyAuthorizationService;
 use App\Services\CompanyFormService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
@@ -83,8 +84,10 @@ class OperationsNotificationEligibilityService
 
         $effectiveCompanyId = $companyId ?? ($context['company_id'] ?? NotificationRecipientService::resolveCompanyId($record));
         $effectiveBranchId = $branchId ?? ($context['branch_id'] ?? NotificationRecipientService::resolveBranchId($record));
+        $managesCompany = $effectiveCompanyId !== null
+            && NotificationRecipientCandidateResolver::userManagesCompanyInContext($user, (int) $effectiveCompanyId, $context);
 
-        if (! $user->isSuperAdmin()) {
+        if (! $user->isSuperAdmin() && ! $managesCompany) {
             $authorizedCompanyIds = array_map('intval', CompanyFormService::getAuthorizedCompanyIds($user));
             if ($authorizedCompanyIds === []
                 || ($effectiveCompanyId !== null && ! in_array((int) $effectiveCompanyId, $authorizedCompanyIds, true))) {
@@ -111,6 +114,21 @@ class OperationsNotificationEligibilityService
 
         $isTargetUser = in_array((int) $user->id, $targetUserIds, true);
 
+        if (($context['event_key'] ?? '') === 'PayrollCollectionBankTransferRejected') {
+            if (! $isTargetUser || ! $record instanceof PayrollRecord || ! $record->isCollection()
+                || ! $subject instanceof FinancialReceipt || ! $subject->isRejectedPayrollBankTransfer()
+                || (int) $subject->created_by !== (int) $user->id || (int) $subject->source_id !== (int) $record->id
+                || (int) $subject->company_id !== (int) $record->company_id
+                || ! app(CompanyAuthorizationService::class)->can($user, 'record_service_receipt', (int) $record->company_id,
+                    fresh: true, branchId: $subject->branch_id, requireBranch: true)) {
+                $denialReason = 'collection_receipt_creator_ineligible';
+
+                return false;
+            }
+
+            return true;
+        }
+
         if ($isTargetUser) {
             if (! static::validatePersonalRelationship($user, $record, $subject, $context, $denialReason)) {
                 return false;
@@ -118,6 +136,7 @@ class OperationsNotificationEligibilityService
 
             if ($user->isSuperAdmin()
                 || $user->isOwner()
+                || $managesCompany
                 || $user->hasAnyPermission(self::PERSONAL_SERVICE_ACCESS_PERMISSIONS)) {
                 return true;
             }
@@ -128,14 +147,20 @@ class OperationsNotificationEligibilityService
         }
 
         if (($context['include_higher_management'] ?? false) === true
-            && ($user->isSuperAdmin() || $user->isOwner())) {
+            && ($user->isSuperAdmin() || $user->isOwner() || $managesCompany)) {
             return true;
         }
 
         $requiredPermissions = array_values(array_filter((array) ($context['required_permission'] ?? [])));
 
         if ($requiredPermissions !== []) {
-            if (! $user->hasAnyPermission($requiredPermissions)) {
+            $auth = app(CompanyAuthorizationService::class);
+            $hasRequiredPermission = $user->hasAnyPermission($requiredPermissions)
+                || ($managesCompany && collect($requiredPermissions)->contains(
+                    fn (string $perm): bool => $auth->isCompanyManagementOperation($perm)
+                ));
+
+            if (! $hasRequiredPermission) {
                 $denialReason = 'required_permission_denied';
 
                 return false;

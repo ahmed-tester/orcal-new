@@ -3,6 +3,7 @@
 namespace App\Filament\Components;
 
 use App\Enums\FinancialHandoverStatus;
+use App\Enums\FinancialPaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Models\CashHandover;
 use App\Models\FinancialReceipt;
@@ -104,14 +105,7 @@ class PayrollFinancialActions
                 && static::canPerform($record, 'confirm_service_receipt')
                 && static::pendingCollectionReceipts($record)->isNotEmpty())
             ->form([
-                Select::make('receipt_id')
-                    ->label(__('financial.fields.receipt'))
-                    ->options(fn (?PayrollRecord $record): array => static::pendingCollectionReceipts($record)
-                        ->mapWithKeys(fn (FinancialReceipt $r) => [
-                            $r->id => $r->receipt_number.' — '.number_format((float) $r->amount, 2).' '.__('services_tracking.currency_sar'),
-                        ])
-                        ->all())
-                    ->required(),
+                static::pendingReceiptSelect(),
 
                 Select::make('destination_type')
                     ->label(__('financial.fields.destination_type'))
@@ -145,6 +139,37 @@ class PayrollFinancialActions
                     ->title(__('financial.notifications.receipt_confirmed', ['number' => $receipt->receipt_number]))
                     ->success()
                     ->send();
+            });
+    }
+
+    public static function rejectCollectionBankTransfer(): Action
+    {
+        return Action::make('reject_collection_bank_transfer')
+            ->label(__('financial.actions.reject_collection_bank'))
+            ->icon('heroicon-o-x-circle')
+            ->color('danger')
+            ->modalWidth('md')
+            ->modalDescription(__('financial.actions.reject_collection_bank_hint'))
+            ->modalSubmitActionLabel(__('financial.actions.reject_collection_bank'))
+            ->visible(fn (?PayrollRecord $record): bool => $record?->isCollection() && $record->isManaged()
+                && static::canPerform($record, 'confirm_service_receipt')
+                && ($record->has_pending_bank_collection ?? static::pendingCollectionReceipts($record, bankOnly: true)->isNotEmpty()))
+            ->form([
+                static::pendingReceiptSelect(bankOnly: true),
+                Textarea::make('reason')
+                    ->label(__('financial.fields.rejection_reason'))
+                    ->maxLength(1000)
+                    ->required(),
+            ])
+            ->action(function (Action $action, PayrollRecord $record, array $data): void {
+                static::runWithValidationNotification($action, function () use ($record, $data): void {
+                    $receipt = FinancialReceiptService::rejectPayrollBankTransfer(
+                        $record, (int) $data['receipt_id'], (string) $data['reason'],
+                    );
+                    Notification::make()
+                        ->title(__('financial.notifications.collection_bank_rejected', ['receipt' => $receipt->receipt_number]))
+                        ->success()->send();
+                });
             });
     }
 
@@ -651,16 +676,48 @@ class PayrollFinancialActions
         return PayrollCollectionHandoverService::managesRecordCompany($record, $user, $fresh);
     }
 
-    private static function pendingCollectionReceipts(?PayrollRecord $record)
+    private static function pendingReceiptSelect(bool $bankOnly = false): Select
+    {
+        return Select::make('receipt_id')
+            ->label(__('financial.fields.receipt'))
+            ->options(fn (?PayrollRecord $record): array => static::pendingCollectionReceipts($record, $bankOnly)
+                ->mapWithKeys(fn (FinancialReceipt $receipt) => [
+                    $receipt->id => $receipt->receipt_number.' — '.number_format((float) $receipt->amount, 2).' '.__('services_tracking.currency_sar'),
+                ])->all())
+            ->required();
+    }
+
+    private static function pendingCollectionReceipts(?PayrollRecord $record, bool $bankOnly = false): Collection
     {
         if (! $record) {
             return collect();
         }
 
-        return FinancialReceipt::forSource(FinancialReceipt::SOURCE_PAYROLL_COLLECTION, (int) $record->id)
+        $receipts = FinancialReceipt::forSource(FinancialReceipt::SOURCE_PAYROLL_COLLECTION, (int) $record->id)
             ->pending()
+            ->when($bankOnly, fn ($query) => $query->where('payment_method', FinancialPaymentMethod::BANK_TRANSFER->value)
+                ->where('company_id', $record->company_id))
             ->orderByDesc('id')
             ->get();
+
+        if (! $bankOnly) {
+            return $receipts;
+        }
+
+        $user = auth()->user();
+        if (! $user) {
+            return collect();
+        }
+
+        $auth = app(CompanyAuthorizationService::class);
+
+        return $receipts->filter(fn (FinancialReceipt $receipt): bool => $auth->can(
+            $user,
+            'confirm_service_receipt',
+            (int) $receipt->company_id,
+            branchId: $receipt->branch_id === null ? null : (int) $receipt->branch_id,
+            requireBranch: true,
+        ))->values();
     }
 
     private static function confirmedCollectionReceipts(?PayrollRecord $record)

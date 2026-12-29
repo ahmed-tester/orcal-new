@@ -68,6 +68,7 @@ class EditPayrollRecord extends EditRecord
     {
         return [
             PayrollFinancialActions::confirmCollectionReceipt(),
+            PayrollFinancialActions::rejectCollectionBankTransfer(),
             PayrollFinancialActions::requestCollectionHandover(),
             PayrollFinancialActions::handoverQr(),
             PayrollFinancialActions::reverseCollectionReceipt(),

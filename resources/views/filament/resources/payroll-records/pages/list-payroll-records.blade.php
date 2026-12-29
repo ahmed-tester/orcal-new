@@ -87,6 +87,9 @@
         </x-slot>
     </x-filament::modal>
 
+    @include('filament.resources.payroll-records.pages.partials.collection-methods')
+    @include('filament.resources.payroll-records.pages.partials.sheet-handover')
+
     <x-filament::modal id="payroll-treasury-preview" width="7xl">
         <x-slot name="heading">{{ __('financial.payroll_treasury.heading') }}</x-slot>
         <x-slot name="description">{{ __('financial.payroll_treasury.draft_saved_notice') }}</x-slot>

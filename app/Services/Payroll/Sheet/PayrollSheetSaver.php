@@ -5,8 +5,11 @@ namespace App\Services\Payroll\Sheet;
 use App\Enums\PaymentStatus;
 use App\Models\Company;
 use App\Models\Employee;
+use App\Models\FinancialReceipt;
 use App\Models\Payroll\PayrollRecord;
+use App\Services\Financial\FinancialReceiptService;
 use App\Services\Payroll\PayrollApprovalScopeService;
+use App\Services\Payroll\PayrollCollectionResult;
 use App\Services\Payroll\PayrollEntitlementService;
 use App\Services\Payroll\PayrollRecordFinancialService;
 use Carbon\Carbon;
@@ -53,6 +56,7 @@ class PayrollSheetSaver
      *   executed: array<int, array<string, mixed>>,
      *   already_executed: array<int, array<string, mixed>>,
      *   pending: array<int, array<string, mixed>>,
+     *   skipped: int,
      *   failed: array<int, array<string, mixed>>,
      *   save_failed: array<int, array<string, mixed>>
      * }
@@ -70,6 +74,7 @@ class PayrollSheetSaver
         ?string $expectedPreviewFingerprint = null,
         ?string $beneficiaryCategory = null,
         array $draftEdits = [],
+        ?array $collectionChoices = null,
     ): array {
         PayrollSheetScope::assertOperationType($operationType);
         $result = [
@@ -78,6 +83,7 @@ class PayrollSheetSaver
             'executed' => [],
             'already_executed' => [],
             'pending' => [],
+            'skipped' => 0,
             'failed' => [],
             'save_failed' => [],
         ];
@@ -90,6 +96,12 @@ class PayrollSheetSaver
         $monthDate = Carbon::parse($payrollMonth)->startOfMonth()->toDateString();
         $attemptKey = trim($attemptKey) !== '' ? trim($attemptKey) : ('sheet:'.Str::uuid()->toString());
         $savedRecords = [];
+        if ($collectionChoices !== null) {
+            if ($operationType !== 'collection' || $previewOnly || $collectorEmployeeId !== null) {
+                PayrollSheetScope::invalidContext();
+            }
+            $employeeRows = PayrollCollectionPreview::selectedRows($employeeRows, $checkedEmployees, $collectionChoices, $notes);
+        }
 
         // Phase 1: Save entitlements in short per-row transactions without faking PAID from checkboxes.
         foreach ($employeeRows as $row) {
@@ -100,18 +112,26 @@ class PayrollSheetSaver
 
             try {
                 $edit = $draftEdits[$empId] ?? null;
-                $record = static::saveSheetRowEntitlement($row, $empId, $notes, $operationType, $monthDate, $beneficiaryCategory, $edit);
+                if ($collectionChoices !== null && $edit === null) {
+                    // Check unchanged rows under the same lock as edited drafts.
+                    $context = $collectionChoices[$empId]['context'];
+                    $values = $context + ['amount' => number_format((float) $row['net_amount'], 2, '.', '')];
+                    $edit = ['baseline' => $values, 'current' => $values];
+                }
+                $record = static::saveSheetRowEntitlement($row, $empId, $notes, $operationType, $monthDate, $beneficiaryCategory, $edit, $collectionChoices[$empId] ?? null);
                 if ($record) {
                     $savedRecords[$empId] = $record;
                     $result['saved_count']++;
                     if ($edit !== null) {
                         $result['saved_edit_ids'][] = $empId;
                     }
+                } elseif ($operationType === 'collection' && ! empty($checkedEmployees[$empId])) {
+                    $result['skipped']++;
                 }
             } catch (\Throwable $e) {
                 $result['save_failed'][] = [
                     'employee_id' => $empId,
-                    'reason' => $e->getMessage(),
+                    'reason' => $operationType === 'collection' ? PayrollCollectionResult::failureReason($e) : $e->getMessage(),
                 ];
             }
         }
@@ -137,6 +157,7 @@ class PayrollSheetSaver
                         paymentMethod: $paymentMethod,
                         collectorEmployeeId: $collectorEmployeeId,
                         result: $result,
+                        choice: $collectionChoices[$empId] ?? null,
                     );
                 }
             }
@@ -157,8 +178,14 @@ class PayrollSheetSaver
         string $monthDate,
         ?string $beneficiaryCategory,
         ?array $edit,
+        ?array $collectionChoice = null,
     ): ?PayrollRecord {
-        return DB::transaction(function () use ($row, $empId, $notes, $operationType, $monthDate, $beneficiaryCategory, $edit): ?PayrollRecord {
+        return DB::transaction(function () use ($row, $empId, $notes, $operationType, $monthDate, $beneficiaryCategory, $edit, $collectionChoice): ?PayrollRecord {
+            // Preserve canonical lock order (companies -> payroll_records -> financial_receipts) before replay checks.
+            if ($operationType === 'collection' && $collectionChoice !== null) {
+                DB::table('companies')->where('id', (int) $collectionChoice['context']['company'])->lockForUpdate()->first();
+            }
+
             $employee = Employee::query()->whereKey($empId)->lockForUpdate()->first();
             if (! $employee || empty($employee->company_id)) {
                 if ($beneficiaryCategory !== null || $edit !== null) {
@@ -186,6 +213,34 @@ class PayrollSheetSaver
             }
 
             PayrollSheetScope::assertRowContext($employee, $record, $row, $operationType, $monthDate, $beneficiaryCategory);
+
+            // Allow an authorized idempotent replay to pass through Phase 1 without mutating the entitlement.
+            if ($operationType === 'collection' && $collectionChoice !== null && $record !== null) {
+                $replay = FinancialReceiptService::findVerifiedReplay(
+                    FinancialReceipt::SOURCE_PAYROLL_COLLECTION,
+                    (int) $record->id,
+                    [
+                        'request_key' => $collectionChoice['key'],
+                        'payment_method' => $collectionChoice['method'],
+                        'amount' => $collectionChoice['context']['cents'] / 100,
+                    ],
+                );
+                if ($replay) {
+                    return $record;
+                }
+            }
+
+            // Recollect a rejected transfer without reopening or rewriting the original entitlement.
+            if ($operationType === 'collection' && ! empty($row['can_recollect']) && $edit !== null) {
+                if (! $record || ! empty($edit['conflicted']) || $edit['baseline'] !== $edit['current']
+                    || ! static::matchesDraftValues($record, $edit['baseline'], $operationType)
+                    || $record->hasActiveApprovalRequest() || ! PayrollCollectionPreview::onlyRejectedTransfers($record)) {
+                    static::draftConflict();
+                }
+                Gate::authorize('view', $record);
+
+                return $record;
+            }
 
             if ($edit !== null) {
                 static::assertDraftBaseline($record, $edit, $operationType);

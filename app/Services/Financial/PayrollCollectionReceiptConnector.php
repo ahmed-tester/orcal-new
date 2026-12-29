@@ -400,6 +400,54 @@ class PayrollCollectionReceiptConnector implements FinancialReceiptSourceConnect
         }
     }
 
+    public function onBankTransferRejected(PayrollRecord $source, FinancialReceipt $receipt, string $reason, User $actor): void
+    {
+        OperationsAuditService::recordFor(
+            model: $source,
+            actionType: 'payroll_bank_transfer_rejected',
+            oldStatus: FinancialReceiptStatus::PENDING_CONFIRMATION->value,
+            newStatus: FinancialReceiptStatus::CANCELLED->value,
+            payload: [
+                'receipt_id' => $receipt->id,
+                'receipt_number' => $receipt->receipt_number,
+                'amount' => $receipt->amount,
+                'reason' => $reason,
+            ],
+            userId: $actor->id,
+        );
+
+        if (! $receipt->created_by) {
+            return;
+        }
+
+        DB::afterCommit(static function () use ($source, $receipt, $reason, $actor): void {
+            NotificationDispatcher::translated(
+                record: $source,
+                eventKey: 'PayrollCollectionBankTransferRejected',
+                titleKey: 'financial.notifications.collection_bank_rejected_title',
+                bodyKey: 'financial.notifications.collection_bank_rejected_body',
+                parameters: [
+                    'record' => (string) $source->record_number,
+                    'receipt' => (string) $receipt->receipt_number,
+                    'amount' => number_format((float) $receipt->amount, 2),
+                    'reason' => $reason,
+                ],
+                icon: 'heroicon-o-x-circle',
+                color: 'danger',
+                excludeUserIds: [$actor->id],
+                context: [
+                    'routing_mode' => 'operations_targeted',
+                    'event_key' => 'PayrollCollectionBankTransferRejected',
+                    'target_user_ids' => [(int) $receipt->created_by],
+                    'subject_type' => FinancialReceipt::class,
+                    'subject_id' => $receipt->id,
+                    'company_id' => (int) $source->company_id,
+                    'branch_id' => $receipt->branch_id,
+                ],
+            );
+        });
+    }
+
     public function onHandoverChanged(Model $source): void
     {
         /** @var PayrollRecord $source */

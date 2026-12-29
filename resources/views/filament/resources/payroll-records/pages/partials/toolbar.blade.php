@@ -76,6 +76,13 @@
         </div>
         @endif
 
+        @if($this->canRequestSheetHandover)
+            <x-filament::button size="sm" class="whitespace-nowrap" color="warning" icon="heroicon-o-inbox-arrow-down"
+                wire:click="openSheetHandover" wire:loading.attr="disabled">
+                {{ __('finance.payroll_records.sheet.custody_title') }}
+            </x-filament::button>
+        @endif
+
         @if($this->canSaveSheetDraft)
         <x-filament::button size="sm" class="whitespace-nowrap" color="gray" icon="heroicon-o-document" wire:click="savePayrollDraft" wire:loading.attr="disabled">
             {{ __('financial.payroll_treasury.save_draft') }}
