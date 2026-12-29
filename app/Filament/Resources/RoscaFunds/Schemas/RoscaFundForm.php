@@ -5,7 +5,6 @@ namespace App\Filament\Resources\RoscaFunds\Schemas;
 use App\Enums\RoscaAllocationMethod;
 use App\Enums\RoscaInstallmentType;
 use App\Models\RoscaFund;
-use Carbon\Carbon;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -108,7 +107,7 @@ class RoscaFundForm
 
                         DatePicker::make('end_date')
                             ->label(__('funds.rosca_funds.fields.end_date'))
-                            ->default(fn () => now()->toDateString())
+                            ->default(fn () => RoscaFund::calculateEndDate(now(), 1))
                             ->disabled()
                             ->dehydrated(false)
                             ->helperText(__('funds.rosca_funds.helpers.end_date')),
@@ -179,7 +178,7 @@ class RoscaFundForm
 
         $startDate = $get('start_date') ?? $record?->start_date;
         if ($startDate && $count > 0) {
-            $set('end_date', Carbon::parse($startDate)->addMonthsNoOverflow(max(0, $count - 1))->toDateString());
+            $set('end_date', RoscaFund::calculateEndDate($startDate, $count));
         }
     }
 }
