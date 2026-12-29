@@ -141,6 +141,9 @@
                                     style="width: 1.15rem; height: 1.15rem; border-radius: 0.25rem; accent-color: #16a34a; cursor: {{ $canSelectForAction ? 'pointer' : 'not-allowed' }}; flex-shrink: 0;"
                                     title="{{ $hasDraftConflict ? __('finance.payroll_records.sheet.row_conflict_warning') : (($checkedEmployees[$empId] ?? false) ? __('finance.payroll_records.sheet.deselect_for_action') : __('finance.payroll_records.sheet.select_for_action')) }}"
                                 />
+                                @if ($operationType === 'collection' && $isProtected && ! $canSelectForAction && $availableForAction > 0)
+                                    <span class="no-print text-xs text-gray-500">{{ __('finance.payroll_records.sheet.collection_from_records') }}</span>
+                                @endif
                                 {{-- Print checkmark: Only for confirmed paid rows in paid/all scope. Never from checkbox selection. --}}
                                 @if($isFullyPaid && $paymentScope !== 'unpaid')
                                     <span class="print-only" style="display: none; font-size: 0.95rem; color: #16a34a; font-weight: 900; margin-left: 0.25rem;">✓</span>

@@ -191,6 +191,14 @@ class FinancialReceipt extends Model
         return round((float) array_sum(array_column($this->metadata['surplus_refunds'] ?? [], 'amount')), 2);
     }
 
+    public function isRejectedPayrollBankTransfer(): bool
+    {
+        return $this->source_type === self::SOURCE_PAYROLL_COLLECTION
+            && $this->payment_method === FinancialPaymentMethod::BANK_TRANSFER
+            && $this->status === FinancialReceiptStatus::CANCELLED
+            && ($this->metadata['payroll_bank_rejected'] ?? false) === true;
+    }
+
     public function isCash(): bool
     {
         return $this->payment_method === FinancialPaymentMethod::CASH;

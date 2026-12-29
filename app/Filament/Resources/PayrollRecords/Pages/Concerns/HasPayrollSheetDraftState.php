@@ -82,6 +82,11 @@ trait HasPayrollSheetDraftState
         $this->notes = [];
         $this->deletedEmployeeIds = [];
         $this->sheetAttemptKey = '';
+        if ($this->collectionPreview !== []) {
+            $this->cancelCollectionPreview();
+        }
+        $this->collectionRetries = [];
+        $this->hasSheetCustody = false;
         $this->bulkBasicSalary = null;
         $this->sheetRowBaselines = [];
         $this->sheetDraftEdits = [];

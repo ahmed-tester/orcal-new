@@ -6,9 +6,12 @@ use App\Enums\FinancialCashDirection;
 use App\Enums\FinancialHandoverStatus;
 use App\Enums\FinancialPaymentMethod;
 use App\Enums\FinancialReceiptStatus;
+use App\Models\Branch;
 use App\Models\FinancialReceipt;
+use App\Models\Payroll\PayrollRecord;
 use App\Models\ServiceTransaction;
 use App\Models\User;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Financial\Contracts\FinancialReceiptSourceConnector;
 use App\Services\Installments\InstallmentApprovalData;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -104,7 +107,10 @@ class FinancialReceiptService
             $existing = FinancialReceipt::where('request_key', $requestKey)->lockForUpdate()->first();
 
             if ($existing) {
-                if (($existing->metadata['fingerprint'] ?? null) !== $fingerprint) {
+                if ((string) $existing->source_type !== $sourceType
+                    || (int) $existing->source_id !== $sourceId
+                    || (int) $existing->company_id !== $companyId
+                    || ($existing->metadata['fingerprint'] ?? null) !== $fingerprint) {
                     throw ValidationException::withMessages([
                         'request_key' => __('financial.errors.request_key_reused'),
                     ]);
@@ -159,6 +165,90 @@ class FinancialReceiptService
             }
 
             return $receipt->refresh();
+        });
+    }
+
+    /**
+     * Verify an idempotent replay for an existing request_key under live authorization and locks.
+     * Returns the locked receipt when it matches, null when no receipt exists for request_key yet,
+     * or throws on authorization failure / mismatched replay parameters.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public static function findVerifiedReplay(
+        string $sourceType,
+        int $sourceId,
+        array $data,
+        ?User $user = null,
+        bool $matchAmount = true,
+    ): ?FinancialReceipt {
+        $connector = FinancialReceiptConnectorRegistry::for($sourceType);
+        $source = $connector->find($sourceId);
+        $user = $connector->authorize($source, 'record', $user);
+
+        $requestKey = trim((string) ($data['request_key'] ?? ''));
+        if ($requestKey === '') {
+            throw ValidationException::withMessages([
+                'request_key' => __('financial.errors.request_key_required'),
+            ]);
+        }
+
+        $method = $data['payment_method'] ?? FinancialPaymentMethod::CASH;
+        if (is_string($method)) {
+            $method = FinancialPaymentMethod::tryFrom($method);
+        }
+        if (! $method instanceof FinancialPaymentMethod) {
+            throw ValidationException::withMessages([
+                'payment_method' => __('financial.errors.invalid_payment_method'),
+            ]);
+        }
+
+        $companyId = $connector->companyId($source);
+
+        return DB::transaction(function () use ($connector, $companyId, $sourceType, $sourceId, $data, $user, $method, $requestKey, $matchAmount): ?FinancialReceipt {
+            DB::table('companies')->where('id', $companyId)->lockForUpdate()->first();
+            $lockedSource = $connector->findLocked($sourceId);
+            $existing = FinancialReceipt::where('request_key', $requestKey)->lockForUpdate()->first();
+
+            if (! $existing) {
+                return null;
+            }
+
+            $connector->authorize($lockedSource, 'record', $user);
+            $connector->assertManaged($lockedSource);
+            $collectorId = $connector->defaultCollectorEmployeeId($lockedSource, $user, $data);
+
+            $amount = $matchAmount
+                ? round((float) ($data['amount'] ?? 0), 2)
+                : round((float) $existing->amount, 2);
+
+            if ($amount <= 0) {
+                throw ValidationException::withMessages([
+                    'request_key' => __('financial.errors.request_key_reused'),
+                ]);
+            }
+
+            $fingerprint = static::fingerprint([
+                'source' => $sourceType.':'.$sourceId,
+                'amount' => $amount,
+                'method' => $method->value,
+                'collector' => $collectorId,
+                'reference' => $data['reference_number'] ?? null,
+            ]);
+
+            if ((string) $existing->source_type !== $sourceType
+                || (int) $existing->source_id !== $sourceId
+                || (int) $existing->company_id !== $companyId
+                || (int) $existing->created_by !== (int) $user->id
+                || $existing->payment_method !== $method
+                || (int) ($existing->collector_employee_id ?? 0) !== (int) ($collectorId ?? 0)
+                || ($existing->metadata['fingerprint'] ?? null) !== $fingerprint) {
+                throw ValidationException::withMessages([
+                    'request_key' => __('financial.errors.request_key_reused'),
+                ]);
+            }
+
+            return $existing;
         });
     }
 
@@ -389,18 +479,61 @@ class FinancialReceiptService
                 ]);
             }
 
-            $meta = $locked->metadata ?? [];
-            $meta['cancellation_reason'] = $reason;
-            $meta['cancelled_at'] = now()->toDateTimeString();
-            $meta['cancelled_by'] = $user?->id ?? auth()->id();
-
-            $locked->update([
-                'status' => FinancialReceiptStatus::CANCELLED->value,
-                'metadata' => $meta,
-            ]);
-
-            return $locked->refresh();
+            return self::cancelLockedReceipt($locked, $reason, $user);
         });
+    }
+
+    public static function rejectPayrollBankTransfer(PayrollRecord $record, int $receiptId, string $reason, ?User $user = null): FinancialReceipt
+    {
+        $reason = trim($reason);
+        if ($reason === '' || mb_strlen($reason) > 1000) {
+            throw ValidationException::withMessages(['reason' => __('financial.errors.bank_rejection_reason')]);
+        }
+
+        $connector = app(PayrollCollectionReceiptConnector::class);
+        $user = $connector->authorize($record, 'confirm', $user);
+
+        return DB::transaction(function () use ($record, $receiptId, $reason, $connector, $user): FinancialReceipt {
+            $companyId = (int) $record->company_id;
+            DB::table('companies')->where('id', $companyId)->lockForUpdate()->firstOrFail();
+            $source = PayrollRecord::whereKey($record->id)->where('company_id', $companyId)
+                ->where('operation_type', 'collection')->lockForUpdate()->firstOrFail();
+            $receipt = FinancialReceipt::forSource(FinancialReceipt::SOURCE_PAYROLL_COLLECTION, (int) $source->id)
+                ->whereKey($receiptId)->where('company_id', $companyId)
+                ->where('payment_method', FinancialPaymentMethod::BANK_TRANSFER->value)
+                ->lockForUpdate()->first();
+
+            if (! $receipt || ! $source->isManaged() || $receipt->status !== FinancialReceiptStatus::PENDING_CONFIRMATION
+                || ! empty($receipt->metadata['treasury_transaction_id'])) {
+                throw ValidationException::withMessages(['receipt_id' => __('financial.errors.only_pending_receipt_can_be_cancelled')]);
+            }
+
+            $connector->authorize($source, 'confirm', $user);
+            $branchId = $receipt->branch_id === null ? null : (int) $receipt->branch_id;
+            if ($branchId !== null && ! Branch::query()->whereKey($branchId)->where('company_id', $companyId)->exists()) {
+                throw ValidationException::withMessages(['receipt_id' => __('financial.errors.payroll_invalid_branch_snapshot')]);
+            }
+            app(CompanyAuthorizationService::class)->authorize($user, 'confirm_service_receipt', $companyId, branchId: $branchId, requireBranch: true);
+
+            self::cancelLockedReceipt($receipt, $reason, $user, ['payroll_bank_rejected' => true]);
+            $connector->onBankTransferRejected($source, $receipt, $reason, $user);
+
+            return $receipt;
+        });
+    }
+
+    private static function cancelLockedReceipt(FinancialReceipt $receipt, string $reason, User $user, array $metadata = []): FinancialReceipt
+    {
+        $receipt->update([
+            'status' => FinancialReceiptStatus::CANCELLED->value,
+            'metadata' => array_replace($receipt->metadata ?? [], $metadata, [
+                'cancellation_reason' => $reason,
+                'cancelled_at' => now()->toDateTimeString(),
+                'cancelled_by' => $user->id,
+            ]),
+        ]);
+
+        return $receipt->refresh();
     }
 
     /**

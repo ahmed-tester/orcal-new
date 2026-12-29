@@ -2,17 +2,22 @@
 
 namespace App\Filament\Resources\PayrollRecords\Tables;
 
+use App\Enums\FinancialPaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Filament\Components\OrgSelect;
+use App\Filament\Components\PayrollCollectionNotification;
 use App\Filament\Components\PayrollFinancialActions;
 use App\Filament\Resources\PayrollRecords\PayrollRecordResource;
 use App\Models\FinancialReceipt;
 use App\Models\Guarantor;
 use App\Models\Payroll\PayrollRecord;
+use App\Services\CompanyAuthorizationService;
 use App\Services\CompanyFormService;
 use App\Services\Financial\FinancialReceiptService;
+use App\Services\Payroll\PayrollCollectionResult;
 use App\Services\Payroll\PayrollDisbursementService;
 use App\Services\Payroll\PayrollRecordFinancialService;
+use App\Services\Payroll\Sheet\PayrollSheetSubmissionService;
 use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -28,13 +33,11 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Validation\ValidationException;
 
 class PayrollRecordsTable
 {
@@ -45,6 +48,15 @@ class PayrollRecordsTable
                 'employee.user',
                 'employee.details.guarantor',
                 'company',
+            ])->withExists([
+                'financialReceipts as has_pending_bank_collection' => function ($query): void {
+                    $query->pending()
+                        ->where('payment_method', FinancialPaymentMethod::BANK_TRANSFER->value)
+                        ->whereColumn('financial_receipts.company_id', 'payroll_records.company_id');
+                    if ($user = auth()->user()) {
+                        app(CompanyAuthorizationService::class)->scopeForAbility($query, $user, 'confirm_service_receipt');
+                    }
+                },
             ]))
             ->heading(fn () => __('finance.payroll_records.table_heading', [
                 'count' => PayrollRecordResource::getEloquentQuery()->count(),
@@ -85,42 +97,70 @@ class PayrollRecordsTable
                 TextColumn::make('basic_salary')
                     ->label(__('finance.payroll_records.fields.basic_salary'))
                     ->money('SAR')
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable()
+                    ->hidden(fn (HasTable $livewire): bool => static::activeOperationFilter($livewire) === 'collection'),
 
                 TextColumn::make('additional_amount')
                     ->label(__('finance.payroll_records.fields.additional_amount'))
                     ->money('SAR')
                     ->sortable()
-                    ->color('success'),
+                    ->color('success')
+                    ->toggleable()
+                    ->hidden(fn (HasTable $livewire): bool => static::activeOperationFilter($livewire) === 'collection'),
 
                 TextColumn::make('deduction_amount')
                     ->label(__('finance.payroll_records.fields.deduction_amount'))
                     ->money('SAR')
                     ->sortable()
-                    ->color('danger'),
+                    ->color('danger')
+                    ->toggleable()
+                    ->hidden(fn (HasTable $livewire): bool => static::activeOperationFilter($livewire) === 'collection'),
 
                 TextColumn::make('net_amount')
-                    ->label(__('finance.payroll_records.fields.net_amount'))
+                    ->label(fn (HasTable $livewire): string => match (static::activeOperationFilter($livewire)) {
+                        'collection' => __('finance.payroll_records.fields.collection_amount'),
+                        'payroll' => __('finance.payroll_records.fields.net_amount'),
+                        default => __('finance.payroll_records.fields.net_amount_neutral'),
+                    })
                     ->money('SAR')
                     ->sortable()
                     ->weight('bold')
                     ->color('primary'),
 
                 TextColumn::make('paid_amount')
-                    ->label(__('finance.payroll_records.fields.paid_amount'))
+                    ->label(fn (HasTable $livewire): string => match (static::activeOperationFilter($livewire)) {
+                        'collection' => __('finance.payroll_records.fields.collected_amount'),
+                        'payroll' => __('finance.payroll_records.fields.disbursed_amount'),
+                        default => __('finance.payroll_records.fields.paid_amount_neutral'),
+                    })
                     ->money('SAR')
                     ->sortable()
                     ->color('success'),
 
                 TextColumn::make('remaining_amount')
-                    ->label(__('finance.payroll_records.fields.remaining_amount'))
+                    ->label(fn (HasTable $livewire): string => match (static::activeOperationFilter($livewire)) {
+                        'collection' => __('finance.payroll_records.fields.remaining_to_collect'),
+                        'payroll' => __('finance.payroll_records.fields.remaining_amount'),
+                        default => __('finance.payroll_records.fields.remaining_amount_neutral'),
+                    })
                     ->money('SAR')
                     ->sortable()
                     ->color('warning'),
 
                 TextColumn::make('payment_status')
                     ->label(__('finance.payroll_records.fields.payment_status'))
-                    ->badge(),
+                    ->badge()
+                    ->formatStateUsing(function ($state, PayrollRecord $record): string {
+                        $status = $state instanceof PaymentStatus ? $state : PaymentStatus::tryFrom((string) $state);
+                        if (! $status) {
+                            return (string) $state;
+                        }
+
+                        $group = $record->isCollection() ? 'collection_statuses' : 'payroll_statuses';
+
+                        return __('finance.payroll_records.fields.'.$group.'.'.$status->value);
+                    }),
             ])
             ->filters([
                 OrgSelect::tableFilterCompany('company_id', __('finance.payroll_records.fields.company')),
@@ -175,6 +215,7 @@ class PayrollRecordsTable
                 static::getPaySalaryAction(),
                 ActionGroup::make([
                     PayrollFinancialActions::confirmCollectionReceipt(),
+                    PayrollFinancialActions::rejectCollectionBankTransfer(),
                     PayrollFinancialActions::requestCollectionHandover(),
                     PayrollFinancialActions::handoverQr(),
                     PayrollFinancialActions::reverseCollectionReceipt(),
@@ -196,7 +237,7 @@ class PayrollRecordsTable
             ->bulkActions([
                 BulkActionGroup::make([
                     BulkAction::make('bulkPaySalary')
-                        ->label(__('finance.payroll_records.actions.bulk_disburse'))
+                        ->label(__('finance.payroll_records.actions.bulk_collect'))
                         ->icon('heroicon-o-banknotes')
                         ->color('success')
                         ->requiresConfirmation()
@@ -220,55 +261,7 @@ class PayrollRecordsTable
                                 ->rows(2),
                         ])
                         ->action(function (Collection $records, array $data): void {
-                            $outcome = static::executeBulkCollection($records, $data);
-                            $succeeded = $outcome['succeeded'];
-                            $failed = $outcome['failed'];
-                            $skipped = $outcome['skipped'];
-
-                            $bodyParts = [
-                                __('finance.payroll_records.sheet.result_executed', ['count' => $succeeded]),
-                            ];
-
-                            if ($skipped > 0) {
-                                $bodyParts[] = __('finance.payroll_records.actions.bulk_collect_skipped', ['count' => $skipped]);
-                            }
-
-                            if ($failed !== []) {
-                                $bodyParts[] = __('finance.payroll_records.sheet.result_failed', ['count' => count($failed)]);
-                                $reasons = collect($failed)
-                                    ->pluck('reason')
-                                    ->filter()
-                                    ->unique()
-                                    ->values()
-                                    ->all();
-                                if ($reasons !== []) {
-                                    $bodyParts[] = __('finance.payroll_records.sheet.result_reason', ['reason' => implode(' — ', $reasons)]);
-                                }
-                            }
-
-                            $body = implode(' | ', $bodyParts);
-
-                            if ($succeeded > 0 && $failed === []) {
-                                Notification::make()
-                                    ->title(__('finance.payroll_records.actions.bulk_disburse_success', ['count' => $succeeded]))
-                                    ->body($body)
-                                    ->success()
-                                    ->send();
-                            } elseif ($succeeded > 0) {
-                                Notification::make()
-                                    ->title(__('finance.payroll_records.actions.bulk_collect_partial_title'))
-                                    ->body($body)
-                                    ->warning()
-                                    ->persistent()
-                                    ->send();
-                            } else {
-                                Notification::make()
-                                    ->title(__('finance.payroll_records.actions.bulk_collect_failed_title'))
-                                    ->body($body)
-                                    ->danger()
-                                    ->persistent()
-                                    ->send();
-                            }
+                            PayrollCollectionNotification::summary(static::executeBulkCollection($records, $data));
                         })
                         ->deselectRecordsAfterCompletion(),
                     DeleteBulkAction::make(),
@@ -290,11 +283,16 @@ class PayrollRecordsTable
                     'employee' => $record->employee?->user?->name ?? "#{$record->employee_id}",
                 ])
             )
-            ->modalDescription(fn (PayrollRecord $record) => __('finance.payroll_records.actions.pay_salary_description', [
-                'month' => Carbon::parse($record->payroll_month)->format('Y-m'),
-                'net' => number_format((float) $record->net_amount, 2),
-                'remaining' => number_format(static::availableActionAmount($record), 2),
-            ]))
+            ->modalDescription(fn (PayrollRecord $record) => __(
+                $record->isCollection()
+                    ? 'finance.payroll_records.actions.collect_description'
+                    : 'finance.payroll_records.actions.pay_salary_description',
+                [
+                    'month' => Carbon::parse($record->payroll_month)->format('Y-m'),
+                    'net' => number_format((float) $record->net_amount, 2),
+                    'remaining' => number_format(static::availableActionAmount($record), 2),
+                ],
+            ))
             ->form([
                 Hidden::make('request_key')
                     ->default(fn (PayrollRecord $record) => $record->isCollection()
@@ -331,7 +329,7 @@ class PayrollRecordsTable
             ->action(function (PayrollRecord $record, array $data) {
                 try {
                     if ($record->isCollection()) {
-                        FinancialReceiptService::recordFor(
+                        $receipt = FinancialReceiptService::recordFor(
                             FinancialReceipt::SOURCE_PAYROLL_COLLECTION,
                             (int) $record->id,
                             [
@@ -341,16 +339,19 @@ class PayrollRecordsTable
                                 'notes' => $data['notes'] ?? null,
                             ],
                         );
-                    } else {
-                        PayrollDisbursementService::disburse($record, [
-                            'request_key' => $data['request_key'] ?? PayrollDisbursementService::newRequestKey(),
-                            'amount' => (float) $data['amount'],
-                            'payment_date' => $data['payment_date'] ?? null,
-                            'payment_method' => $data['payment_method'] ?? 'cash',
-                            'notes' => $data['notes'] ?? null,
-                            'confirm_reserved_deductions' => true,
-                        ]);
+                        PayrollCollectionNotification::receipt($receipt);
+
+                        return;
                     }
+
+                    PayrollDisbursementService::disburse($record, [
+                        'request_key' => $data['request_key'] ?? PayrollDisbursementService::newRequestKey(),
+                        'amount' => (float) $data['amount'],
+                        'payment_date' => $data['payment_date'] ?? null,
+                        'payment_method' => $data['payment_method'] ?? 'cash',
+                        'notes' => $data['notes'] ?? null,
+                        'confirm_reserved_deductions' => true,
+                    ]);
 
                     Notification::make()
                         ->title(__('finance.payroll_records.notifications.disbursement_success_title'))
@@ -358,6 +359,16 @@ class PayrollRecordsTable
                         ->success()
                         ->send();
                 } catch (\Throwable $e) {
+                    if ($record->isCollection()) {
+                        Notification::make()
+                            ->title(__('finance.payroll_records.notifications.collection_failed'))
+                            ->body(PayrollCollectionResult::failureReason($e))
+                            ->danger()
+                            ->send();
+
+                        return;
+                    }
+
                     Notification::make()
                         ->title(__('finance.payroll_records.notifications.disbursement_failed_title'))
                         ->body($e->getMessage())
@@ -370,74 +381,18 @@ class PayrollRecordsTable
     /**
      * @param  Collection<int, PayrollRecord>  $records
      * @param  array<string, mixed>  $data
-     * @return array{succeeded: int, failed: list<array{record_id: int, reason: string}>, skipped: int}
+     * @return array{succeeded: int, executed: int, pending: int, already_executed: int, failed: list<array{record_id: int, reason: string}>, skipped: int}
      */
     public static function executeBulkCollection(Collection $records, array $data): array
     {
-        $succeeded = 0;
-        $skipped = 0;
-        $failed = [];
-        $attemptKey = trim((string) ($data['request_key'] ?? '')) !== ''
-            ? trim((string) $data['request_key'])
-            : PayrollDisbursementService::newRequestKey();
+        return PayrollSheetSubmissionService::collectRecords($records, $data);
+    }
 
-        foreach ($records as $record) {
-            if (! $record instanceof PayrollRecord
-                || ! $record->isCollection()
-                || $record->payment_status === PaymentStatus::PAID) {
-                $skipped++;
+    protected static function activeOperationFilter(HasTable $livewire): ?string
+    {
+        $value = $livewire->getTableFilterState('operation_type')['value'] ?? null;
 
-                continue;
-            }
-
-            try {
-                $available = static::availableActionAmount($record);
-                if ($available <= 0) {
-                    $skipped++;
-
-                    continue;
-                }
-
-                $rowKey = $attemptKey.':'.$record->operation_type.':'.$record->id;
-                FinancialReceiptService::recordFor(
-                    FinancialReceipt::SOURCE_PAYROLL_COLLECTION,
-                    (int) $record->id,
-                    [
-                        'request_key' => $rowKey,
-                        'amount' => $available,
-                        'payment_method' => $data['payment_method'] ?? 'cash',
-                        'notes' => $data['notes'] ?? null,
-                    ],
-                );
-                $succeeded++;
-            } catch (ValidationException $e) {
-                $failed[] = [
-                    'record_id' => (int) $record->id,
-                    'reason' => $e->validator?->errors()->first() ?: $e->getMessage(),
-                ];
-            } catch (AuthorizationException $e) {
-                $failed[] = [
-                    'record_id' => (int) $record->id,
-                    'reason' => trim($e->getMessage()) !== '' ? $e->getMessage() : __('financial.errors.unauthorized_action'),
-                ];
-            } catch (\Throwable $e) {
-                Log::error('Payroll bulk collection failed unexpectedly', [
-                    'record_id' => (int) $record->id,
-                    'exception' => $e::class,
-                    'message' => $e->getMessage(),
-                ]);
-                $failed[] = [
-                    'record_id' => (int) $record->id,
-                    'reason' => __('finance.payroll_records.actions.bulk_collect_unexpected_error'),
-                ];
-            }
-        }
-
-        return [
-            'succeeded' => $succeeded,
-            'failed' => $failed,
-            'skipped' => $skipped,
-        ];
+        return in_array($value, ['payroll', 'collection'], true) ? $value : null;
     }
 
     protected static function availableActionAmount(PayrollRecord $record): float

@@ -2,16 +2,18 @@
 
 namespace App\Services\Payroll\Sheet;
 
-use App\Enums\FinancialReceiptStatus;
+use App\Enums\PaymentStatus;
 use App\Models\FinancialReceipt;
 use App\Models\Payroll\PayrollRecord;
 use App\Models\User;
 use App\Services\Financial\FinancialReceiptService;
 use App\Services\Payroll\FinancialApprovalService;
 use App\Services\Payroll\PayrollApprovalScopeService;
+use App\Services\Payroll\PayrollCollectionResult;
 use App\Services\Payroll\PayrollDeductionSettlementService;
 use App\Services\Payroll\PayrollRecordFinancialService;
 use Carbon\Carbon;
+use Illuminate\Support\Collection;
 
 class PayrollSheetSubmissionService
 {
@@ -239,52 +241,103 @@ class PayrollSheetSubmissionService
         string $paymentMethod,
         ?int $collectorEmployeeId,
         array &$result,
+        ?array $choice = null,
     ): void {
         try {
-            $fresh = PayrollRecord::findOrFail($record->id);
+            $fresh = $choice === null ? PayrollRecord::findOrFail($record->id) : $record;
 
             if ($fresh->operation_type !== 'collection' || (int) $fresh->employee_id !== $empId) {
                 PayrollSheetScope::invalidContext();
             }
 
-            $remaining = $fresh->isManaged()
-                ? (float) PayrollRecordFinancialService::collectionSummary($fresh)['available_to_settle']
-                : (float) $fresh->remaining_amount;
+            $receipt = $choice === null
+                ? self::recordAvailable($fresh, $rowKey, $paymentMethod, $fresh->notes, $collectorEmployeeId)
+                : PayrollCollectionPreview::record($fresh, $choice);
+            if (! $receipt) {
+                $result['skipped']++;
 
-            if ($remaining <= 0) {
                 return;
             }
 
-            $existing = FinancialReceipt::where('request_key', $rowKey)->first();
-            $payload = [
-                'request_key' => $rowKey,
-                'amount' => $remaining,
-                'payment_method' => $paymentMethod,
-                'notes' => $fresh->notes,
+            $result[PayrollCollectionResult::classify($receipt)][] = [
+                'employee_id' => $empId,
+                'record_id' => $fresh->id,
+                'receipt_id' => $receipt->id,
             ];
-            if ($collectorEmployeeId !== null) {
-                $payload['collector_employee_id'] = $collectorEmployeeId;
-            }
-
-            $receipt = FinancialReceiptService::recordFor(
-                FinancialReceipt::SOURCE_PAYROLL_COLLECTION,
-                (int) $fresh->id,
-                $payload,
-            );
-
-            if ($existing) {
-                $result['already_executed'][] = ['employee_id' => $empId, 'record_id' => $fresh->id, 'receipt_id' => $receipt->id];
-            } elseif ($receipt->status === FinancialReceiptStatus::PENDING_CONFIRMATION) {
-                $result['pending'][] = ['employee_id' => $empId, 'record_id' => $fresh->id, 'receipt_id' => $receipt->id];
-            } else {
-                $result['executed'][] = ['employee_id' => $empId, 'record_id' => $fresh->id, 'receipt_id' => $receipt->id];
-            }
         } catch (\Throwable $e) {
             $result['failed'][] = [
                 'employee_id' => $empId,
                 'record_id' => $record->id,
-                'reason' => $e->getMessage(),
+                'reason' => PayrollCollectionResult::failureReason($e),
             ];
         }
+    }
+
+    public static function collectRecords(Collection $records, array $data): array
+    {
+        $key = trim((string) ($data['request_key'] ?? ''));
+        $key = $key !== '' ? $key : FinancialReceiptService::newRequestKey();
+        $result = ['executed' => 0, 'pending' => 0, 'already_executed' => 0, 'skipped' => 0, 'failed' => []];
+
+        foreach ($records as $record) {
+            if (! $record instanceof PayrollRecord || ! $record->isCollection()) {
+                $result['skipped']++;
+
+                continue;
+            }
+
+            try {
+                $receipt = self::recordAvailable(
+                    $record,
+                    $key.':collection:'.$record->id,
+                    $data['payment_method'] ?? 'cash',
+                    $data['notes'] ?? null,
+                    skipPaid: true,
+                );
+                $result[$receipt ? PayrollCollectionResult::classify($receipt) : 'skipped']++;
+            } catch (\Throwable $e) {
+                $result['failed'][] = [
+                    'record_id' => (int) $record->id,
+                    'reason' => PayrollCollectionResult::failureReason($e),
+                ];
+            }
+        }
+
+        // Preserve the legacy count of accepted requests for existing callers.
+        $result['succeeded'] = $result['executed'] + $result['pending'] + $result['already_executed'];
+
+        return $result;
+    }
+
+    private static function recordAvailable(
+        PayrollRecord $record,
+        string $key,
+        string $method,
+        ?string $notes,
+        ?int $collectorEmployeeId = null,
+        bool $skipPaid = false,
+    ): ?FinancialReceipt {
+        $amount = $record->isManaged()
+            ? (float) PayrollRecordFinancialService::collectionSummary($record)['available_to_settle']
+            : (float) $record->remaining_amount;
+
+        $payload = ['request_key' => $key, 'payment_method' => $method, 'notes' => $notes];
+        if ($collectorEmployeeId !== null) {
+            $payload['collector_employee_id'] = $collectorEmployeeId;
+        }
+
+        if ($amount <= 0 || ($skipPaid && $record->payment_status === PaymentStatus::PAID)) {
+            // A previous attempt may have consumed the entire balance; verify auth and replay fingerprint under lock.
+            return FinancialReceiptService::findVerifiedReplay(
+                FinancialReceipt::SOURCE_PAYROLL_COLLECTION,
+                (int) $record->id,
+                $payload,
+                matchAmount: false,
+            );
+        }
+
+        $payload['amount'] = $amount;
+
+        return FinancialReceiptService::recordFor(FinancialReceipt::SOURCE_PAYROLL_COLLECTION, (int) $record->id, $payload);
     }
 }

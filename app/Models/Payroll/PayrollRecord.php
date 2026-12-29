@@ -160,7 +160,9 @@ class PayrollRecord extends Model
         }
 
         if ($this->isCollection()) {
-            return $this->financialReceipts()->exists()
+            return ($useLoadedRelations && $this->relationLoaded('financialReceipts')
+                ? $this->financialReceipts->isNotEmpty()
+                : $this->financialReceipts()->exists())
                 || ! empty($this->metadata['linked_payroll_deductions']);
         }
 

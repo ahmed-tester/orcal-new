@@ -20,12 +20,62 @@ use App\Services\Operations\OperationsSettlementService;
 use App\Services\Payroll\PayrollCollectionHandoverService;
 use App\Services\ServiceTransactions\ServiceFinancialWorkflowService;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class CashHandoverService
 {
+    /**
+     * Compute available-for-handover balances for already-locked receipts in a single grouped query.
+     *
+     * @param  Collection<int, FinancialReceipt>  $receipts
+     * @return array<int, float>
+     */
+    public static function availableAmountsForLockedReceipts(Collection $receipts): array
+    {
+        $ids = $receipts->pluck('id')->map(fn ($id): int => (int) $id)->all();
+        if ($ids === []) {
+            return [];
+        }
+
+        $rows = CashHandoverItem::query()
+            ->join('cash_handovers', 'cash_handovers.id', '=', 'cash_handover_items.cash_handover_id')
+            ->whereIn('cash_handover_items.financial_receipt_id', $ids)
+            ->whereIn('cash_handovers.status', [
+                FinancialHandoverStatus::SUBMITTED->value,
+                FinancialHandoverStatus::CONFIRMED->value,
+            ])
+            ->groupBy('cash_handover_items.financial_receipt_id')
+            ->selectRaw(
+                'cash_handover_items.financial_receipt_id as receipt_id, '
+                .'SUM(CASE WHEN cash_handovers.status = ? THEN cash_handover_items.requested_amount ELSE 0 END) as reserved_sum, '
+                .'SUM(CASE WHEN cash_handovers.status = ? THEN cash_handover_items.confirmed_amount ELSE 0 END) as confirmed_sum',
+                [FinancialHandoverStatus::SUBMITTED->value, FinancialHandoverStatus::CONFIRMED->value],
+            )
+            ->get()
+            ->keyBy('receipt_id');
+
+        $available = [];
+        foreach ($receipts as $receipt) {
+            if ($receipt->status !== FinancialReceiptStatus::CONFIRMED
+                || ! $receipt->isCash()
+                || $receipt->isAllocatedTreasuryCash()) {
+                $available[(int) $receipt->id] = 0.0;
+
+                continue;
+            }
+
+            $row = $rows->get($receipt->id);
+            $reserved = (float) ($row->reserved_sum ?? 0.0);
+            $delivered = (float) ($row->confirmed_sum ?? 0.0);
+            $available[(int) $receipt->id] = max(0.0, (float) $receipt->amount - $reserved - $delivered);
+        }
+
+        return $available;
+    }
+
     public static function authorizeHandover(CashHandover $handover, string $permission, ?User $user = null): User
     {
         return ServiceFinancialWorkflowService::authorizeRecord($handover, $permission, $user);
@@ -125,6 +175,7 @@ class CashHandoverService
                 }
             }
 
+            $availableByReceipt = static::availableAmountsForLockedReceipts($receipts);
             $totalRequested = 0.0;
 
             foreach ($receipts as $receipt) {
@@ -157,7 +208,7 @@ class CashHandoverService
                     ]);
                 }
 
-                $available = $receipt->availableForHandover();
+                $available = $availableByReceipt[(int) $receipt->id] ?? 0.0;
 
                 if ($amount > $available + 0.009) {
                     throw ValidationException::withMessages([

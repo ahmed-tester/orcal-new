@@ -79,11 +79,6 @@ class PayrollCollectionHandoverService
                 }
 
                 $branchId = (int) $rawBranch;
-                if (! Branch::query()->whereKey($branchId)->where('company_id', $companyId)->exists()) {
-                    throw ValidationException::withMessages([
-                        'items' => __('financial.errors.payroll_handover_invalid_branch'),
-                    ]);
-                }
             } else {
                 $branchId = null;
             }
@@ -96,6 +91,13 @@ class PayrollCollectionHandoverService
                     'items' => __('financial.errors.payroll_handover_mixed_branches'),
                 ]);
             }
+        }
+
+        if ($normalizedBranch !== null
+            && ! Branch::query()->whereKey($normalizedBranch)->where('company_id', $companyId)->exists()) {
+            throw ValidationException::withMessages([
+                'items' => __('financial.errors.payroll_handover_invalid_branch'),
+            ]);
         }
 
         return $normalizedBranch;
@@ -479,14 +481,16 @@ class PayrollCollectionHandoverService
         return static::groupReceipts($receipts);
     }
 
-    private static function groupKey(FinancialReceipt $receipt): string
+    public static function groupKey(FinancialReceipt $receipt, bool $byCompany = false): string
     {
-        return (int) $receipt->collector_employee_id.':'.($receipt->branch_id === null ? 'none' : (string) $receipt->branch_id);
+        $key = (int) $receipt->collector_employee_id.':'.($receipt->branch_id ?? 'none');
+
+        return $byCompany ? $receipt->company_id.':'.$key : $key;
     }
 
-    private static function groupReceipts(Collection $receipts, ?array $requestedAmounts = null): array
+    public static function groupReceipts(Collection $receipts, ?array $requestedAmounts = null, bool $byCompany = false): array
     {
-        $grouped = $receipts->groupBy(fn (FinancialReceipt $r): string => static::groupKey($r));
+        $grouped = $receipts->groupBy(fn (FinancialReceipt $r): string => static::groupKey($r, $byCompany));
         $collectorIds = $receipts->pluck('collector_employee_id')->unique()->filter()->values()->all();
 
         $employees = Employee::withTrashed()

@@ -2,8 +2,11 @@
 
 namespace App\Filament\Resources\PayrollRecords\Pages;
 
+use App\Filament\Components\PayrollCollectionNotification;
 use App\Filament\Components\SectionSubNavigationActions;
+use App\Filament\Resources\PayrollRecords\Pages\Concerns\HasCollectionPreview;
 use App\Filament\Resources\PayrollRecords\Pages\Concerns\HasPayrollSheetDraftState;
+use App\Filament\Resources\PayrollRecords\Pages\Concerns\HasSheetHandover;
 use App\Filament\Resources\PayrollRecords\PayrollRecordResource;
 use App\Models\Company;
 use App\Models\Employee;
@@ -30,7 +33,9 @@ use Livewire\Attributes\Locked;
 
 class ListPayrollRecords extends ListRecords
 {
+    use HasCollectionPreview;
     use HasPayrollSheetDraftState;
+    use HasSheetHandover;
 
     protected static string $resource = PayrollRecordResource::class;
 
@@ -512,6 +517,12 @@ class ListPayrollRecords extends ListRecords
             return;
         }
 
+        if ($this->collectionPreview !== []) {
+            $this->cancelCollectionPreview();
+        }
+        if ($this->sheetHandover !== []) {
+            $this->dismissSheetHandover();
+        }
         $previousChecked = $this->checkedEmployees;
         $result = PayrollSheetService::buildSheetData(
             filters: [
@@ -554,6 +565,7 @@ class ListPayrollRecords extends ListRecords
         $this->notifySkippedEmployees($result['skippedEmployees'] ?? []);
         $this->recalculatePagination();
         $this->loadedSheetView = $this->sheetView();
+        $this->refreshSheetCustodyAvailability();
 
         if ($print) {
             $this->js('window.print()');
@@ -827,6 +839,12 @@ class ListPayrollRecords extends ListRecords
 
     public function savePayrollSheet(): void
     {
+        if ($this->operationType === 'collection') {
+            $this->previewCollection();
+
+            return;
+        }
+
         $this->persistPayrollSheet('submit');
     }
 
@@ -863,9 +881,15 @@ class ListPayrollRecords extends ListRecords
         $this->persistPayrollSheet('preview');
     }
 
-    private function persistPayrollSheet(string $mode, ?string $expectedPreviewFingerprint = null): bool
+    private function persistPayrollSheet(string $mode, ?string $expectedPreviewFingerprint = null, ?array $collectionChoices = null): bool
     {
         $user = auth()->user();
+        if ($mode === 'submit' && $this->operationType === 'collection' && ! $collectionChoices) {
+            $this->invalidateCollectionPreview();
+
+            return false;
+        }
+
         if (! $this->canPersistCurrentSheet($user, $mode)) {
             Notification::make()
                 ->title(__('financial.errors.unauthorized_submit_request'))
@@ -915,7 +939,12 @@ class ListPayrollRecords extends ListRecords
             expectedPreviewFingerprint: $expectedPreviewFingerprint,
             beneficiaryCategory: $this->nationalityScope,
             draftEdits: $this->sheetDraftEdits,
+            collectionChoices: $collectionChoices,
         );
+
+        if ($collectionChoices !== null) {
+            $this->rememberCollectionFailures($collectionChoices, $result);
+        }
 
         $this->forgetSavedSheetEdits($result['saved_edit_ids'], $result['save_failed']);
 
@@ -946,6 +975,16 @@ class ListPayrollRecords extends ListRecords
         }
 
         $hasFailures = $result['failed'] !== [] || $result['save_failed'] !== [];
+        if (! $hasFailures && $mode === 'submit') {
+            $this->sheetAttemptKey = 'sheet:'.Str::uuid()->toString();
+        }
+
+        if ($this->operationType === 'collection' && $mode === 'submit') {
+            PayrollCollectionNotification::summary($result, $this->payrollMonth);
+
+            return ! $hasFailures;
+        }
+
         $opLabel = $this->operationType === 'payroll'
             ? __('finance.payroll_records.sheet.op_payroll')
             : __('finance.payroll_records.sheet.op_collection');
@@ -976,9 +1015,6 @@ class ListPayrollRecords extends ListRecords
             if ($failureReasons !== []) {
                 $summaryParts[] = __('finance.payroll_records.sheet.result_reason', ['reason' => implode(' — ', $failureReasons)]);
             }
-        } elseif ($mode === 'submit') {
-            // Rotate attempt key only after a clean completion so retries reuse the same key.
-            $this->sheetAttemptKey = 'sheet:'.Str::uuid()->toString();
         }
 
         $notification = Notification::make()

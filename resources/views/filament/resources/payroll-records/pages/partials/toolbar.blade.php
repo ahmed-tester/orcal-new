@@ -61,6 +61,31 @@
             </button>
         </div>
 
+        @if($this->canRequestSheetHandover && $hasSheetCustody)
+            <x-filament::button size="sm" class="whitespace-nowrap" color="warning" icon="heroicon-o-inbox-arrow-down"
+                wire:click="openSheetHandover" wire:loading.attr="disabled">
+                {{ __('finance.payroll_records.sheet.custody_title') }}
+            </x-filament::button>
+        @endif
+
+        {{-- @if($this->canSaveSheetDraft)
+        <x-filament::button size="sm" class="whitespace-nowrap" color="gray" icon="heroicon-o-document" wire:click="savePayrollDraft" wire:loading.attr="disabled">
+            {{ __('financial.payroll_treasury.save_draft') }}
+        </x-filament::button>
+        @endif --}}
+
+        @if($operationType === 'payroll')
+            @if(auth()->user()?->isSuperAdmin() || auth()->user()?->can('submit_financial_request'))
+                <x-filament::button size="sm" class="whitespace-nowrap" color="info" icon="heroicon-o-banknotes" wire:click="previewPayrollTreasury" wire:loading.attr="disabled" :disabled="$selectedForActionCount === 0">
+                    {{ __('financial.payroll_treasury.save_and_preview') }}
+                </x-filament::button>
+            @endif
+        @elseif($this->canExecuteCollectionSheet)
+            <x-filament::button size="sm" class="whitespace-nowrap" color="success" icon="heroicon-s-check-badge" wire:click="savePayrollSheet" wire:loading.attr="disabled" :disabled="$selectedForActionCount === 0">
+                {{ __('finance.payroll_records.sheet.collect_selected_btn') }}
+            </x-filament::button>
+        @endif
+
         @if($operationType === 'collection' && ($collectorDisplay = $this->currentCollectorDisplay))
         <div
             style="display: flex; align-items: center; gap: 0.45rem; background: {{ $collectorDisplay['linked'] ? '#f8fafc' : '#fef2f2' }}; border: 1px solid {{ $collectorDisplay['linked'] ? '#cbd5e1' : '#fca5a5' }}; padding: 0.35rem 0.65rem; border-radius: 0.6rem;"
@@ -74,24 +99,6 @@
                 {{ $collectorDisplay['name'] }}
             </span>
         </div>
-        @endif
-
-        @if($this->canSaveSheetDraft)
-        <x-filament::button size="sm" class="whitespace-nowrap" color="gray" icon="heroicon-o-document" wire:click="savePayrollDraft" wire:loading.attr="disabled">
-            {{ __('financial.payroll_treasury.save_draft') }}
-        </x-filament::button>
-        @endif
-
-        @if($operationType === 'payroll')
-            @if(auth()->user()?->isSuperAdmin() || auth()->user()?->can('submit_financial_request'))
-                <x-filament::button size="sm" class="whitespace-nowrap" color="info" icon="heroicon-o-banknotes" wire:click="previewPayrollTreasury" wire:loading.attr="disabled" :disabled="$selectedForActionCount === 0">
-                    {{ __('financial.payroll_treasury.save_and_preview') }}
-                </x-filament::button>
-            @endif
-        @elseif($this->canExecuteCollectionSheet)
-            <x-filament::button size="sm" class="whitespace-nowrap" color="success" icon="heroicon-s-check-badge" wire:click="savePayrollSheet" wire:loading.attr="disabled" :disabled="$selectedForActionCount === 0">
-                {{ __('finance.payroll_records.sheet.collect_selected_btn') }}
-            </x-filament::button>
         @endif
     </div>
 </div>

@@ -41,6 +41,8 @@ class PayrollSheetBuilder
             ? collect()
             : PayrollRecord::query()
                 ->with('payments')
+                ->when($operationType === 'collection', fn ($query) => $query
+                    ->with('financialReceipts:id,source_id,company_id,source_type,payment_method,status,metadata'))
                 ->whereIn('employee_id', $employeeIds)
                 ->where('operation_type', $operationType)
                 ->whereYear('payroll_month', $year)
@@ -272,7 +274,11 @@ class PayrollSheetBuilder
             ? isset($underApprovalByRecordId[$existing->id])
             : $existing->hasActiveApprovalRequest());
         $isProtected = $existing && ($existing->hasFinancialImpact(true) || $hasActiveApproval || $underApproval > 0);
-        $canSelectForAction = ($availableForAction > 0) || ($operationType === 'payroll' && $reservedDeduction > 0 && ! $hasActiveApproval);
+        $canRecollect = $operationType === 'collection' && $isProtected && ! $hasActiveApproval
+            && $availableForAction > 0 && $underApproval <= 0 && PayrollCollectionPreview::onlyRejectedTransfers($existing);
+        $canSelectForAction = $operationType === 'collection'
+            ? $availableForAction > 0 && (! $isProtected || $canRecollect)
+            : $availableForAction > 0 || ($reservedDeduction > 0 && ! $hasActiveApproval);
 
         if (! $canSelectForAction || ! array_key_exists($emp->id, $checkedEmployees)) {
             $checkedEmployees[$emp->id] = false;
@@ -309,6 +315,7 @@ class PayrollSheetBuilder
             'reserved_deduction_amount' => $reservedDeduction,
             'available_for_action' => $availableForAction,
             'can_select_for_action' => $canSelectForAction,
+            'can_recollect' => $canRecollect,
             'is_protected' => $isProtected,
             'payment_status' => $paymentStatus,
             'original_paid_amount' => $paid,
