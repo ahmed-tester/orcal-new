@@ -262,11 +262,14 @@ class RoscaFundService
             }
 
             $turnOrder = max(1, (int) ($data['turn_order'] ?? 1));
-            self::assertUniqueTurnAndPayoutMonth($lockedFund, $turnOrder, $data['payout_month'] ?? null);
+            $payoutMonth = RoscaFund::calculatePayoutMonth($lockedFund->start_date, $turnOrder);
+            self::assertUniqueTurnAndPayoutMonth($lockedFund, $turnOrder, $payoutMonth);
 
             $clean = $data;
             unset($clean['payout_amount'], $clean['total_final_amount'], $clean['remaining_amount']);
             $clean['rosca_fund_id'] = $lockedFund->id;
+            $clean['turn_order'] = $turnOrder;
+            $clean['payout_month'] = $payoutMonth;
             $clean['installments_count'] = $installmentsCount;
             $clean['monthly_installment'] = RoscaFundCalculator::fromCents($monthlyCents);
             $clean['paid_amount'] = 0.00;
@@ -305,8 +308,11 @@ class RoscaFundService
             self::assertObligationCoversActualPaid($lockedMember, $installmentsCount, $monthlyCents, $isFixedFund);
 
             $turnOrder = array_key_exists('turn_order', $data) ? max(1, (int) $data['turn_order']) : (int) $lockedMember->turn_order;
-            $payoutMonth = array_key_exists('payout_month', $data) ? $data['payout_month'] : $lockedMember->payout_month?->toDateString();
             $turnChanged = $turnOrder !== (int) $lockedMember->turn_order;
+            $shouldComputePayoutMonth = $turnChanged || $lockedMember->payout_month === null;
+            $payoutMonth = $shouldComputePayoutMonth
+                ? RoscaFund::calculatePayoutMonth($lockedFund->start_date, $turnOrder)
+                : $lockedMember->payout_month?->toDateString();
             $parsedPayoutMonth = self::parseOptionalPayoutMonth($payoutMonth);
             $monthChanged = $parsedPayoutMonth?->format('Y-m') !== $lockedMember->payout_month?->format('Y-m');
 
@@ -320,7 +326,11 @@ class RoscaFundService
             }
 
             $clean = $data;
-            unset($clean['rosca_fund_id'], $clean['paid_amount'], $clean['total_final_amount'], $clean['remaining_amount'], $clean['has_received_payout'], $clean['payout_date'], $clean['payout_amount']);
+            unset($clean['rosca_fund_id'], $clean['paid_amount'], $clean['total_final_amount'], $clean['remaining_amount'], $clean['has_received_payout'], $clean['payout_date'], $clean['payout_amount'], $clean['payout_month']);
+            $clean['turn_order'] = $turnOrder;
+            if ($shouldComputePayoutMonth) {
+                $clean['payout_month'] = $payoutMonth;
+            }
             $clean['installments_count'] = $installmentsCount;
             $clean['monthly_installment'] = RoscaFundCalculator::fromCents($monthlyCents);
 

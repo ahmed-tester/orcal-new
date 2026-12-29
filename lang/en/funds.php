@@ -319,6 +319,7 @@ return [
             'total_final_amount' => 'Auto-calculated: Installments Count × Monthly Installment (Expected Payout)',
             'fixed_installment_from_fund' => 'Fixed ROSCA fund; monthly installment is inherited from the fund.',
             'paid_amount_readonly' => 'Auto-calculated from actual payment vouchers and cannot be edited manually.',
+            'payout_month_auto' => 'Auto-calculated from the fund start month and turn order and cannot be edited manually.',
         ],
         'actions' => [
             'confirm_payout' => 'Confirm Payout Receipt',

@@ -12,7 +12,6 @@ use App\Services\Financial\Funds\RoscaFundCalculator;
 use App\Services\PhoneService;
 use Carbon\Carbon;
 use Closure;
-use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -42,15 +41,21 @@ class RoscaFundMemberForm
                             ->reactive()
                             ->afterStateUpdated(function ($state, callable $set): void {
                                 if (! $state) {
+                                    $set('payout_month', null);
+
                                     return;
                                 }
                                 $fund = RoscaFund::find($state);
                                 if (! $fund) {
+                                    $set('payout_month', null);
+
                                     return;
                                 }
                                 $set('installments_count', max(1, (int) $fund->members_count));
                                 $nextTurn = ((int) RoscaFundMember::query()->where('rosca_fund_id', $fund->id)->max('turn_order')) + 1;
-                                $set('turn_order', max(1, $nextTurn));
+                                $turnOrder = max(1, $nextTurn);
+                                $set('turn_order', $turnOrder);
+                                $set('payout_month', static::formatPayoutMonthForFund($fund, $turnOrder));
                                 if ($fund->installment_type === RoscaInstallmentType::FIXED) {
                                     $set('monthly_installment', (float) $fund->monthly_installment);
                                     $set('total_final_amount', RoscaFundCalculator::fromCents(
@@ -146,7 +151,9 @@ class RoscaFundMemberForm
                                     }
                                 };
                             })
-                            ->dehydrateStateUsing(fn ($state) => max(1, (int) ($state ?: 1))),
+                            ->dehydrateStateUsing(fn ($state) => max(1, (int) ($state ?: 1)))
+                            ->reactive()
+                            ->afterStateUpdated(fn (callable $set, callable $get, ?RoscaFundMember $record) => static::syncPayoutMonth($set, $get, $record)),
 
                         TextInput::make('installments_count')
                             ->label(__('funds.rosca_fund_members.fields.installments_count'))
@@ -197,58 +204,21 @@ class RoscaFundMemberForm
                             ->disabled()
                             ->dehydrated(false),
 
-                        DatePicker::make('payout_month')
+                        TextInput::make('payout_month')
                             ->label(__('funds.rosca_fund_members.fields.payout_month'))
                             ->columnSpan(2)
-                            ->rule(function (callable $get, ?RoscaFundMember $record): Closure {
-                                return function (string $attribute, $value, Closure $fail) use ($get, $record): void {
-                                    $fundId = $record?->rosca_fund_id ?? $get('rosca_fund_id');
-                                    if (! $fundId || empty($value)) {
-                                        return;
-                                    }
+                            ->disabled()
+                            ->dehydrated(false)
+                            ->placeholder('—')
+                            ->formatStateUsing(function ($state, ?RoscaFundMember $record): ?string {
+                                $value = $state ?: $record?->payout_month;
+                                if (blank($value)) {
+                                    return null;
+                                }
 
-                                    try {
-                                        $parsed = Carbon::parse($value);
-                                    } catch (Throwable) {
-                                        $fail(__('funds.rosca_fund_members.validation.payout_month_invalid'));
-
-                                        return;
-                                    }
-
-                                    $monthKey = $parsed->format('Y-m');
-                                    if ($record && $record->payout_month?->format('Y-m') === $monthKey) {
-                                        return;
-                                    }
-
-                                    $fundStartDate = $record?->roscaFund?->start_date
-                                        ?? RoscaFund::query()->whereKey($fundId)->value('start_date');
-
-                                    if ($fundStartDate) {
-                                        $fundStart = Carbon::parse($fundStartDate)->startOfMonth();
-                                        if ($monthKey < $fundStart->format('Y-m')) {
-                                            $fail(__('funds.rosca_fund_members.validation.payout_month_before_fund_start', [
-                                                'start' => FundFilterOptions::formatMonthYearLabel($fundStart),
-                                            ]));
-
-                                            return;
-                                        }
-                                    }
-
-                                    $monthStart = $parsed->copy()->startOfMonth();
-                                    $existing = RoscaFundMember::query()
-                                        ->where('rosca_fund_id', $fundId)
-                                        ->where('payout_month', '>=', $monthStart->toDateString())
-                                        ->where('payout_month', '<', $monthStart->copy()->addMonth()->toDateString())
-                                        ->when($record, fn ($q) => $q->whereKeyNot($record->id))
-                                        ->first(['id', 'full_name']);
-                                    if ($existing) {
-                                        $fail(__('funds.rosca_fund_members.validation.payout_month_duplicate', [
-                                            'month' => $monthKey,
-                                            'member' => $existing->full_name,
-                                        ]));
-                                    }
-                                };
-                            }),
+                                return static::formatPayoutMonthDisplay($value);
+                            })
+                            ->helperText(__('funds.rosca_fund_members.helpers.payout_month_auto')),
 
                         Select::make('status')
                             ->label(__('funds.rosca_fund_members.fields.status'))
@@ -276,6 +246,52 @@ class RoscaFundMemberForm
                             ])),
                     ]),
             ]);
+    }
+
+    public static function syncPayoutMonth(callable $set, callable $get, ?RoscaFundMember $record = null): void
+    {
+        $fundId = $record?->rosca_fund_id ?? $get('rosca_fund_id');
+        if (! $fundId) {
+            $set('payout_month', null);
+
+            return;
+        }
+
+        $fund = $record?->roscaFund ?? RoscaFund::query()->find($fundId);
+        if (! $fund) {
+            $set('payout_month', null);
+
+            return;
+        }
+
+        $rawTurn = $get('turn_order');
+        if (! is_numeric($rawTurn) || (int) $rawTurn < 1) {
+            $set('payout_month', null);
+
+            return;
+        }
+
+        $set('payout_month', static::formatPayoutMonthForFund($fund, (int) $rawTurn));
+    }
+
+    private static function formatPayoutMonthForFund(RoscaFund $fund, int $turnOrder): ?string
+    {
+        $payoutMonth = RoscaFund::calculatePayoutMonth($fund->start_date, max(1, $turnOrder));
+
+        return $payoutMonth ? static::formatPayoutMonthDisplay($payoutMonth) : null;
+    }
+
+    private static function formatPayoutMonthDisplay(mixed $value): ?string
+    {
+        if (blank($value)) {
+            return null;
+        }
+
+        try {
+            return FundFilterOptions::formatMonthYearLabel(Carbon::parse($value));
+        } catch (Throwable) {
+            return is_string($value) ? $value : null;
+        }
     }
 
     public static function recalculate(callable $set, callable $get): void
