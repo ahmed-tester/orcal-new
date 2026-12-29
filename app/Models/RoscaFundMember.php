@@ -103,6 +103,12 @@ class RoscaFundMember extends Model
                 } elseif (empty($member->monthly_installment)) {
                     $member->monthly_installment = $member->roscaFund->monthly_installment;
                 }
+                if (empty($member->payout_month) && $member->roscaFund->start_date) {
+                    $member->payout_month = RoscaFund::calculatePayoutMonth(
+                        $member->roscaFund->start_date,
+                        max(1, (int) ($member->turn_order ?: 1))
+                    );
+                }
             }
 
             if (! RoscaFundService::isInternalWrite() && RoscaFundCalculator::toCents($member->monthly_installment ?? 0) <= 0) {

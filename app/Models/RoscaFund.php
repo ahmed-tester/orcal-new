@@ -176,6 +176,18 @@ class RoscaFund extends Model
             ->toDateString();
     }
 
+    public static function calculatePayoutMonth(mixed $startDate, int $turnOrder): ?string
+    {
+        if (blank($startDate)) {
+            return null;
+        }
+
+        return Carbon::parse($startDate)
+            ->startOfMonth()
+            ->addMonths(max(0, $turnOrder - 1))
+            ->toDateString();
+    }
+
     private static function hasStartDateChanged(RoscaFund $fund): bool
     {
         $original = $fund->getRawOriginal('start_date');
