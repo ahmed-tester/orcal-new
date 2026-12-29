@@ -21,6 +21,8 @@ class ListRoscaFunds extends ListRecords
 
     public mixed $allocationMethod = null;
 
+    public ?string $periodMonth = null;
+
     protected function getHeaderActions(): array
     {
         return [
@@ -31,14 +33,38 @@ class ListRoscaFunds extends ListRecords
 
     protected function filterBarExtraProperties(): array
     {
-        return ['roscaFundId', 'allocationMethod'];
+        return ['roscaFundId', 'allocationMethod', 'periodMonth'];
+    }
+
+    public function updatedRoscaFundId(): void
+    {
+        $this->periodMonth = FundFilterOptions::resolveSelectedRoscaMonth(
+            $this->periodMonth,
+            $this->roscaFundId,
+            FundFilterOptions::ROSCA_MONTH_CONTEXT_FUNDS,
+        );
+    }
+
+    public function updatedPeriodMonth(): void
+    {
+        $this->periodMonth = FundFilterOptions::resolveSelectedRoscaMonth(
+            $this->periodMonth,
+            $this->roscaFundId,
+            FundFilterOptions::ROSCA_MONTH_CONTEXT_FUNDS,
+        );
     }
 
     public function filterBarSchema(): array
     {
         return [
-            'show_dates' => true,
             'selects' => [
+                [
+                    'model' => 'periodMonth',
+                    'label' => __('funds.filters.start_month'),
+                    'options' => FundFilterOptions::roscaMonths($this->roscaFundId, FundFilterOptions::ROSCA_MONTH_CONTEXT_FUNDS),
+                    'multiple' => false,
+                    'searchable' => true,
+                ],
                 ['model' => 'roscaFundId', 'label' => __('funds.rosca_funds.fields.fund_name'), 'options' => FundFilterOptions::roscaFunds()],
                 ['model' => 'status', 'label' => __('funds.rosca_funds.fields.status'), 'options' => FundFilterOptions::roscaFundStatuses()],
                 ['model' => 'allocationMethod', 'label' => __('funds.rosca_funds.fields.allocation_method'), 'options' => FundFilterOptions::roscaAllocationMethods()],
@@ -50,11 +76,13 @@ class ListRoscaFunds extends ListRecords
     {
         return FilterBarService::applyFilters(parent::getTableQuery(), $this->filterBarState(), [
             'status' => true,
-            'date_column' => 'start_date',
             'search_columns' => ['fund_number', 'fund_name', 'manager_name'],
             'where_in' => [
                 'id' => $this->roscaFundId,
                 'allocation_method' => $this->allocationMethod,
+            ],
+            'extra' => [
+                fn (Builder $query) => FundFilterOptions::applyMonthFilter($query, $this->periodMonth, 'start_date'),
             ],
         ]);
     }

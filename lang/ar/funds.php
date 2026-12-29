@@ -8,6 +8,8 @@ return [
         'not_received' => 'لم يستلم',
         'closure_status' => 'حالة الإغلاق',
         'payout_status' => 'استلام الجمعية',
+        'start_month' => 'شهر البداية',
+        'month' => 'الشهر',
     ],
     'groups' => [
         'funds' => 'صناديق التكافل والادخار',
@@ -223,6 +225,7 @@ return [
             'installment_type' => 'اختر ثابت لتوحيد القسط على جميع الأعضاء، أو متغير لإدخال قسط مستقل لكل عضو.',
             'change_type_via_action' => 'لتغيير نوع القسط أو القسط الموحد مع معاينة الأثر على الأعضاء، استخدم زر «تغيير نوع القسط / القسط الموحد» بالأعلى.',
             'change_installment_via_action' => 'يتم تعديل القسط الموحد عبر زر «تغيير نوع القسط / القسط الموحد» بالأعلى بعد معاينة الأثر.',
+            'start_date_locked_with_members' => 'لا يمكن تعديل تاريخ البداية بعد تسجيل أعضاء في الجمعية.',
         ],
         'actions' => [
             'change_installment_type' => 'تغيير نوع القسط / القسط الموحد',
@@ -272,6 +275,7 @@ return [
             'unauthorized_fund_and_member_update' => 'يلزم امتلاك صلاحية تعديل صناديق الجمعية وتعديل الأعضاء معاً لتنفيذ هذا الإجراء.',
             'legacy_payout_zero_amount' => 'لا يمكن تثبيت مبلغ صرف صفري للعضو (:member). يرجى مراجعة قسطه وعدد أقساطه أولاً.',
             'cannot_delete_with_transactions' => 'لا يمكن حذف الجمعية (:fund) لوجود سندات تحصيل أو حالات استلام مسجلة عليها.',
+            'start_date_locked_with_members' => 'لا يمكن تعديل تاريخ بداية الجمعية لوجود أعضاء مسجلين فيها.',
         ],
     ],
     'rosca_fund_members' => [
@@ -345,6 +349,8 @@ return [
             'cannot_delete_with_payments' => 'لا يمكن حذف العضو (:member) لوجود سندات تحصيل مسجلة له.',
             'turn_order_duplicate' => 'ترتيب دور الاستلام رقم (:turn) محجوز بالفعل للعضو (:member) في هذه الجمعية.',
             'payout_month_duplicate' => 'شهر الاستلام المقرر (:month) محجوز بالفعل للعضو (:member) في هذه الجمعية.',
+            'payout_month_invalid' => 'يرجى إدخال شهر استلام صالح.',
+            'payout_month_before_fund_start' => 'لا يمكن اختيار شهر استلام يسبق شهر بداية الجمعية (:start).',
         ],
     ],
     'rosca_fund_payments' => [
@@ -667,6 +673,7 @@ return [
         'fields' => [
             'fund' => 'صندوق الجمعية',
             'member' => 'العضو',
+            'month' => 'شهر التحصيل',
             'date_from' => 'من تاريخ',
             'date_to' => 'إلى تاريخ',
             'filter_type' => 'نوع العرض',

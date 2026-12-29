@@ -26,6 +26,8 @@ class ListRoscaFundPayments extends ListRecords
 
     public ?string $closureStatus = null;
 
+    public ?string $periodMonth = null;
+
     protected function getHeaderActions(): array
     {
         return [
@@ -40,14 +42,39 @@ class ListRoscaFundPayments extends ListRecords
 
     protected function filterBarExtraProperties(): array
     {
-        return ['roscaFundId', 'memberId', 'paymentStatus', 'closureStatus'];
+        return ['roscaFundId', 'memberId', 'paymentStatus', 'closureStatus', 'periodMonth'];
+    }
+
+    public function updatedRoscaFundId(): void
+    {
+        $this->memberId = is_array($this->memberId) ? [] : null;
+        $this->periodMonth = FundFilterOptions::resolveSelectedRoscaMonth(
+            $this->periodMonth,
+            $this->roscaFundId,
+            FundFilterOptions::ROSCA_MONTH_CONTEXT_PAYMENTS,
+        );
+    }
+
+    public function updatedPeriodMonth(): void
+    {
+        $this->periodMonth = FundFilterOptions::resolveSelectedRoscaMonth(
+            $this->periodMonth,
+            $this->roscaFundId,
+            FundFilterOptions::ROSCA_MONTH_CONTEXT_PAYMENTS,
+        );
     }
 
     public function filterBarSchema(): array
     {
         return [
-            'show_dates' => true,
             'selects' => [
+                [
+                    'model' => 'periodMonth',
+                    'label' => __('funds.rosca_fund_payments.fields.period_month'),
+                    'options' => FundFilterOptions::roscaMonths($this->roscaFundId, FundFilterOptions::ROSCA_MONTH_CONTEXT_PAYMENTS),
+                    'multiple' => false,
+                    'searchable' => true,
+                ],
                 ['model' => 'roscaFundId', 'label' => __('funds.rosca_fund_payments.fields.fund'), 'options' => FundFilterOptions::roscaFunds()],
                 ['model' => 'memberId', 'label' => __('funds.rosca_fund_payments.fields.member'), 'options' => FundFilterOptions::roscaFundMembers($this->roscaFundId)],
                 ['model' => 'paymentStatus', 'label' => __('funds.rosca_fund_payments.fields.payment_status'), 'options' => FundFilterOptions::paymentStatuses()],
@@ -59,7 +86,6 @@ class ListRoscaFundPayments extends ListRecords
     protected function getTableQuery(): Builder
     {
         return FilterBarService::applyFilters(parent::getTableQuery(), $this->filterBarState(), [
-            'date_column' => 'period_month',
             'search_columns' => ['member.full_name', 'roscaFund.fund_name'],
             'where_in' => [
                 'rosca_fund_id' => $this->roscaFundId,
@@ -67,6 +93,7 @@ class ListRoscaFundPayments extends ListRecords
                 'payment_status' => $this->paymentStatus,
             ],
             'extra' => [
+                fn (Builder $query) => FundFilterOptions::applyMonthFilter($query, $this->periodMonth, 'period_month'),
                 fn (Builder $query) => FundFilterOptions::applyClosureFilter($query, $this->closureStatus, 'is_bond_closed'),
             ],
         ]);

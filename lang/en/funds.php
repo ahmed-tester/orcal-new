@@ -8,6 +8,8 @@ return [
         'not_received' => 'Not Received',
         'closure_status' => 'Closure Status',
         'payout_status' => 'Payout Status',
+        'start_month' => 'Start Month',
+        'month' => 'Month',
     ],
 
     'groups' => [
@@ -231,6 +233,7 @@ return [
             'installment_type' => 'Choose Fixed for a uniform installment across all members, or Variable for per-member installments.',
             'change_type_via_action' => 'To change the installment type or uniform amount with an impact preview, use the "Change Installment Type / Amount" action above.',
             'change_installment_via_action' => 'Uniform installment changes are applied via the "Change Installment Type / Amount" action above after preview.',
+            'start_date_locked_with_members' => 'Start date cannot be changed once members are registered in the fund.',
         ],
         'actions' => [
             'change_installment_type' => 'Change Installment Type / Amount',
@@ -280,6 +283,7 @@ return [
             'unauthorized_fund_and_member_update' => 'Both ROSCA fund update and member update permissions are required for this action.',
             'legacy_payout_zero_amount' => 'Cannot lock a zero payout amount for (:member). Please review their installment and count first.',
             'cannot_delete_with_transactions' => 'Cannot delete ROSCA fund (:fund) because it has recorded payment vouchers or payouts.',
+            'start_date_locked_with_members' => 'Cannot change the ROSCA fund start date while members are registered in it.',
         ],
     ],
 
@@ -354,6 +358,8 @@ return [
             'cannot_delete_with_payments' => 'Cannot delete member (:member) because they have recorded payment vouchers.',
             'turn_order_duplicate' => 'Payout turn #:turn is already assigned to (:member) in this ROSCA fund.',
             'payout_month_duplicate' => 'Scheduled payout month (:month) is already assigned to (:member) in this ROSCA fund.',
+            'payout_month_invalid' => 'Please enter a valid scheduled payout month.',
+            'payout_month_before_fund_start' => 'Scheduled payout month cannot be earlier than the ROSCA fund start month (:start).',
         ],
     ],
 
@@ -682,6 +688,7 @@ return [
         'fields' => [
             'fund' => 'ROSCA Fund',
             'member' => 'Member',
+            'month' => 'Collection Month',
             'date_from' => 'From Date',
             'date_to' => 'To Date',
             'filter_type' => 'View Type',

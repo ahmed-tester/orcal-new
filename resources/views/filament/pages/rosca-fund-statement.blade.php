@@ -8,12 +8,9 @@
         .rf-filter-grid { display: grid; grid-template-columns: 1fr; gap: .95rem; }
         @media (min-width: 640px) and (max-width: 1023px) {
             .rf-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-            .rf-filter-grid > :last-child { grid-column: 1 / -1; }
         }
         @media (min-width: 1024px) {
-            .rf-filter-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
-            .rf-filter-grid > :nth-child(-n+4) { grid-column: span 3; }
-            .rf-filter-grid > :nth-child(n+5) { grid-column: span 4; }
+            .rf-filter-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
         }
         .rf-label { font-size: .84rem; font-weight: 700; color: #1e293b; margin-bottom: .38rem; display: block; }
         .dark .rf-label { color: #e2e8f0; }
@@ -150,14 +147,15 @@
                 />
             </div>
 
-            <div>
-                <label class="rf-label">{{ __('funds.rosca_statement.fields.date_from') }}</label>
-                <input type="date" wire:model.live="date_from" class="rf-input" />
-            </div>
-
-            <div>
-                <label class="rf-label">{{ __('funds.rosca_statement.fields.date_to') }}</label>
-                <input type="date" wire:model.live="date_to" class="rf-input" />
+            <div wire:key="rosca-month-filter-{{ $fund_id ?? 'none' }}">
+                <x-filter-select
+                    :label="__('funds.rosca_statement.fields.month')"
+                    :placeholder="__('reports.filters.status_all')"
+                    :options="$this->monthOptions"
+                    :multiple="false"
+                    :searchable="true"
+                    wire:model.live="period_month"
+                />
             </div>
 
             <div>

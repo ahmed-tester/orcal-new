@@ -7,6 +7,7 @@ use App\Models\Employee;
 use App\Models\RoscaFund;
 use App\Models\RoscaFundMember;
 use App\Services\CompanyFormService;
+use App\Services\Financial\Funds\FundFilterOptions;
 use App\Services\Financial\Funds\RoscaFundCalculator;
 use App\Services\PhoneService;
 use Carbon\Carbon;
@@ -17,6 +18,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Throwable;
 
 class RoscaFundMemberForm
 {
@@ -204,21 +206,44 @@ class RoscaFundMemberForm
                                     if (! $fundId || empty($value)) {
                                         return;
                                     }
-                                    $parsed = Carbon::parse($value);
-                                    if ($record && $record->payout_month?->format('Y-m') === $parsed->format('Y-m')) {
+
+                                    try {
+                                        $parsed = Carbon::parse($value);
+                                    } catch (Throwable) {
+                                        $fail(__('funds.rosca_fund_members.validation.payout_month_invalid'));
+
                                         return;
                                     }
+
+                                    $monthKey = $parsed->format('Y-m');
+                                    if ($record && $record->payout_month?->format('Y-m') === $monthKey) {
+                                        return;
+                                    }
+
+                                    $fundStartDate = $record?->roscaFund?->start_date
+                                        ?? RoscaFund::query()->whereKey($fundId)->value('start_date');
+
+                                    if ($fundStartDate) {
+                                        $fundStart = Carbon::parse($fundStartDate)->startOfMonth();
+                                        if ($monthKey < $fundStart->format('Y-m')) {
+                                            $fail(__('funds.rosca_fund_members.validation.payout_month_before_fund_start', [
+                                                'start' => FundFilterOptions::formatMonthYearLabel($fundStart),
+                                            ]));
+
+                                            return;
+                                        }
+                                    }
+
+                                    $monthStart = $parsed->copy()->startOfMonth();
                                     $existing = RoscaFundMember::query()
                                         ->where('rosca_fund_id', $fundId)
-                                        ->whereBetween('payout_month', [
-                                            $parsed->copy()->startOfMonth()->toDateString(),
-                                            $parsed->copy()->endOfMonth()->toDateString(),
-                                        ])
+                                        ->where('payout_month', '>=', $monthStart->toDateString())
+                                        ->where('payout_month', '<', $monthStart->copy()->addMonth()->toDateString())
                                         ->when($record, fn ($q) => $q->whereKeyNot($record->id))
                                         ->first(['id', 'full_name']);
                                     if ($existing) {
                                         $fail(__('funds.rosca_fund_members.validation.payout_month_duplicate', [
-                                            'month' => $parsed->format('Y-m'),
+                                            'month' => $monthKey,
                                             'member' => $existing->full_name,
                                         ]));
                                     }

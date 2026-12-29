@@ -38,6 +38,11 @@ class RoscaFundForm
                             ->label(__('funds.rosca_funds.fields.start_date'))
                             ->default(now())
                             ->required()
+                            ->disabled(fn (?RoscaFund $record): bool => $record !== null && $record->members()->exists())
+                            ->dehydrated(fn (?RoscaFund $record): bool => $record === null || ! $record->members()->exists())
+                            ->helperText(fn (?RoscaFund $record): ?string => ($record !== null && $record->members()->exists())
+                                ? __('funds.rosca_funds.helpers.start_date_locked_with_members')
+                                : null)
                             ->reactive()
                             ->afterStateUpdated(fn (callable $set, callable $get, ?RoscaFund $record) => static::recalculatePool($set, $get, $record)),
 

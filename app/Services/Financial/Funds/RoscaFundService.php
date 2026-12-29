@@ -13,6 +13,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 /**
  * Transactional write coordinator for ROSCA funds, members, payments, payouts,
@@ -261,7 +262,7 @@ class RoscaFundService
             }
 
             $turnOrder = max(1, (int) ($data['turn_order'] ?? 1));
-            self::assertUniqueTurnAndPayoutMonth($lockedFund->id, $turnOrder, $data['payout_month'] ?? null);
+            self::assertUniqueTurnAndPayoutMonth($lockedFund, $turnOrder, $data['payout_month'] ?? null);
 
             $clean = $data;
             unset($clean['payout_amount'], $clean['total_final_amount'], $clean['remaining_amount']);
@@ -306,11 +307,12 @@ class RoscaFundService
             $turnOrder = array_key_exists('turn_order', $data) ? max(1, (int) $data['turn_order']) : (int) $lockedMember->turn_order;
             $payoutMonth = array_key_exists('payout_month', $data) ? $data['payout_month'] : $lockedMember->payout_month?->toDateString();
             $turnChanged = $turnOrder !== (int) $lockedMember->turn_order;
-            $monthChanged = ($payoutMonth ? Carbon::parse($payoutMonth)->format('Y-m') : null) !== $lockedMember->payout_month?->format('Y-m');
+            $parsedPayoutMonth = self::parseOptionalPayoutMonth($payoutMonth);
+            $monthChanged = $parsedPayoutMonth?->format('Y-m') !== $lockedMember->payout_month?->format('Y-m');
 
             if ($turnChanged || $monthChanged) {
                 self::assertUniqueTurnAndPayoutMonth(
-                    $lockedFund->id,
+                    $lockedFund,
                     $turnChanged ? $turnOrder : null,
                     $monthChanged ? $payoutMonth : null,
                     $lockedMember->id,
@@ -686,11 +688,13 @@ class RoscaFundService
     }
 
     public static function assertUniqueTurnAndPayoutMonth(
-        int $fundId,
+        RoscaFund|int $fund,
         ?int $turnOrder,
         mixed $payoutMonth,
         ?int $ignoreMemberId = null,
     ): void {
+        $fundId = $fund instanceof RoscaFund ? (int) $fund->id : $fund;
+
         if ($turnOrder !== null) {
             $duplicateTurn = RoscaFundMember::query()
                 ->where('rosca_fund_id', $fundId)
@@ -709,14 +713,31 @@ class RoscaFundService
             }
         }
 
-        if (! empty($payoutMonth)) {
-            $parsed = Carbon::parse($payoutMonth);
-            $monthStart = $parsed->copy()->startOfMonth()->toDateString();
-            $monthEnd = $parsed->copy()->endOfMonth()->toDateString();
+        if (! blank($payoutMonth)) {
+            $parsed = self::parseOptionalPayoutMonth($payoutMonth);
+            $monthKey = $parsed->format('Y-m');
+
+            $fundStartDate = $fund instanceof RoscaFund
+                ? $fund->start_date
+                : RoscaFund::query()->whereKey($fundId)->value('start_date');
+
+            if ($fundStartDate) {
+                $fundStart = Carbon::parse($fundStartDate)->startOfMonth();
+                if ($monthKey < $fundStart->format('Y-m')) {
+                    throw ValidationException::withMessages([
+                        'payout_month' => __('funds.rosca_fund_members.validation.payout_month_before_fund_start', [
+                            'start' => FundFilterOptions::formatMonthYearLabel($fundStart),
+                        ]),
+                    ]);
+                }
+            }
+
+            $monthStart = $parsed->copy()->startOfMonth();
 
             $duplicateMonth = RoscaFundMember::query()
                 ->where('rosca_fund_id', $fundId)
-                ->whereBetween('payout_month', [$monthStart, $monthEnd])
+                ->where('payout_month', '>=', $monthStart->toDateString())
+                ->where('payout_month', '<', $monthStart->copy()->addMonth()->toDateString())
                 ->when($ignoreMemberId, fn ($q) => $q->whereKeyNot($ignoreMemberId))
                 ->lockForUpdate()
                 ->first(['id', 'full_name']);
@@ -724,11 +745,26 @@ class RoscaFundService
             if ($duplicateMonth) {
                 throw ValidationException::withMessages([
                     'payout_month' => __('funds.rosca_fund_members.validation.payout_month_duplicate', [
-                        'month' => $parsed->format('Y-m'),
+                        'month' => $monthKey,
                         'member' => $duplicateMonth->full_name,
                     ]),
                 ]);
             }
+        }
+    }
+
+    private static function parseOptionalPayoutMonth(mixed $value): ?Carbon
+    {
+        if (blank($value)) {
+            return null;
+        }
+
+        try {
+            return Carbon::parse($value);
+        } catch (Throwable) {
+            throw ValidationException::withMessages([
+                'payout_month' => __('funds.rosca_fund_members.validation.payout_month_invalid'),
+            ]);
         }
     }
 
