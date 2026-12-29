@@ -103,7 +103,7 @@ final class PayrollCollectionDeletionService
                 return false;
             }
 
-            if (! $auth->can($actor, 'delete_payroll_record', $companyId, branchId: $branchId, requireBranch: true)) {
+            if (! $auth->can($actor, 'delete_payroll_record', $companyId, branchId: $branchId, delegatedByPolicy: true, requireBranch: true)) {
                 return false;
             }
         }
@@ -120,7 +120,20 @@ final class PayrollCollectionDeletionService
             return false;
         }
 
-        return self::loadReceiptsForUi($record)->isNotEmpty();
+        $receipts = self::loadReceiptsForUi($record);
+        if ($receipts->isEmpty()) {
+            return false;
+        }
+
+        $companyId = (int) $record->company_id;
+
+        foreach ($receipts as $receipt) {
+            if (! self::isEligibleRejectedReceipt($receipt, $companyId)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -136,6 +149,7 @@ final class PayrollCollectionDeletionService
 
         if (! $record->isCollection()) {
             Gate::forUser($actor)->authorize('delete', $record);
+            app(CompanyAuthorizationService::class)->authorize($actor, 'delete_payroll_record', $record, delegatedByPolicy: true);
 
             return (bool) $record->delete();
         }
@@ -175,6 +189,7 @@ final class PayrollCollectionDeletionService
         }
 
         Gate::forUser($actor)->authorize('delete', $locked);
+        app(CompanyAuthorizationService::class)->authorize($actor, 'delete_payroll_record', $locked, delegatedByPolicy: true);
 
         if (! $locked->isCollection() || ! $locked->isManaged()) {
             return (bool) $locked->delete();
@@ -227,7 +242,7 @@ final class PayrollCollectionDeletionService
             self::runAuthorizedReceiptArchiving((int) $receipt->id, static function () use ($receipt, $meta): void {
                 $receipt->source_id = 0;
                 $receipt->metadata = $meta;
-                $receipt->save();
+                $receipt->saveOrFail();
             });
 
             $archivedReceipts[] = [
@@ -262,8 +277,11 @@ final class PayrollCollectionDeletionService
             companyId: $companyId,
         );
 
-        // Step 4: Update request-scoped reserved-number cache only after commit.
+        // Step 4: Bypass stale static cache during uncommitted/nested transactions,
+        // and promote the retired record number into the static cache only after commit.
         if ($recordNumber !== '') {
+            PayrollRecord::markUncommittedDeletedRecordNumber($companyId);
+
             DB::afterCommit(static function () use ($companyId, $recordNumber): void {
                 PayrollRecord::rememberDeletedRecordNumber($companyId, $recordNumber);
             });
@@ -304,7 +322,7 @@ final class PayrollCollectionDeletionService
                 ]);
             }
 
-            $auth->authorize($actor, 'delete_payroll_record', $companyId, branchId: $branchId, requireBranch: true);
+            $auth->authorize($actor, 'delete_payroll_record', $companyId, branchId: $branchId, delegatedByPolicy: true, requireBranch: true);
         }
     }
 

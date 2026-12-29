@@ -67,6 +67,12 @@ class FinancialReceipt extends Model
     protected static function booted(): void
     {
         static::creating(function (FinancialReceipt $receipt) {
+            if ((string) $receipt->source_type === self::SOURCE_PAYROLL_COLLECTION && (int) $receipt->source_id <= 0) {
+                throw ValidationException::withMessages([
+                    'source_id' => __('financial.errors.source_payroll_record_deleted'),
+                ]);
+            }
+
             if (empty($receipt->receipt_number)) {
                 $receipt->receipt_number = CodeGeneratorService::generate(
                     modelClass: static::class,
@@ -94,6 +100,7 @@ class FinancialReceipt extends Model
         static::updating(function (FinancialReceipt $receipt): void {
             $originalSourceType = (string) $receipt->getOriginal('source_type');
             $originalSourceId = (int) $receipt->getOriginal('source_id');
+            $newSourceType = (string) $receipt->source_type;
             $newSourceId = (int) $receipt->source_id;
 
             if ($originalSourceType === self::SOURCE_PAYROLL_COLLECTION && $originalSourceId === 0) {
@@ -103,10 +110,28 @@ class FinancialReceipt extends Model
             }
 
             if ($originalSourceType === self::SOURCE_PAYROLL_COLLECTION
-                && $newSourceId === 0
-                && ! PayrollCollectionDeletionService::isAuthorizedReceiptArchivingInProgress((int) $receipt->id)) {
+                && ($newSourceType !== $originalSourceType || $newSourceId !== $originalSourceId)) {
+                $isAuthorizedArchiving = $newSourceType === self::SOURCE_PAYROLL_COLLECTION
+                    && $newSourceId === 0
+                    && PayrollCollectionDeletionService::isAuthorizedReceiptArchivingInProgress((int) $receipt->id);
+
+                if (! $isAuthorizedArchiving) {
+                    throw ValidationException::withMessages([
+                        'source_id' => __('financial.errors.cannot_delete_with_financial_records'),
+                    ]);
+                }
+            }
+        });
+
+        static::deleting(function (FinancialReceipt $receipt): void {
+            $originalSourceType = (string) $receipt->getOriginal('source_type');
+            $originalSourceId = (int) $receipt->getOriginal('source_id');
+
+            if ($originalSourceType === self::SOURCE_PAYROLL_COLLECTION) {
                 throw ValidationException::withMessages([
-                    'source_id' => __('financial.errors.cannot_delete_with_financial_records'),
+                    'source_id' => $originalSourceId === 0
+                        ? __('financial.errors.source_payroll_record_deleted')
+                        : __('financial.errors.cannot_delete_with_financial_records'),
                 ]);
             }
         });

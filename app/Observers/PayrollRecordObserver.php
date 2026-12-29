@@ -153,7 +153,9 @@ class PayrollRecordObserver
             ]);
         }
 
-        if ($record->isManaged() && $record->hasFinancialImpact() && ! $authorizedCollectionDeletion) {
+        if ($record->isManaged()
+            && ($record->hasFinancialImpact() || ($record->isCollection() && (float) $record->paid_amount > 0.0))
+            && ! $authorizedCollectionDeletion) {
             throw ValidationException::withMessages([
                 'payroll_record' => __('financial.errors.cannot_delete_with_financial_records'),
             ]);

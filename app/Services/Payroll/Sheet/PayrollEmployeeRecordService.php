@@ -138,16 +138,15 @@ class PayrollEmployeeRecordService
             : (int) ((clone $recordQuery)->value('company_id') ?? 0);
 
         return DB::transaction(function () use ($recordQuery, $actor, $employeeId, $operationType, $c, $row, $beneficiaryCategory, $candidateCompanyId): bool {
-            if ($candidateCompanyId > 0) {
-                DB::table('companies')->where('id', $candidateCompanyId)->lockForUpdate()->first();
-            }
+            $companyLocked = $candidateCompanyId > 0
+                && DB::table('companies')->where('id', $candidateCompanyId)->lockForUpdate()->first() !== null;
 
             if ($row !== null) {
                 $employee = Employee::query()->whereKey($employeeId)->lockForUpdate()->first();
                 if (! $employee) {
                     PayrollSheetScope::invalidContext();
                 }
-                if ($candidateCompanyId > 0 && (int) $employee->company_id !== $candidateCompanyId) {
+                if ((int) $employee->company_id > 0 && (! $companyLocked || (int) $employee->company_id !== $candidateCompanyId)) {
                     PayrollSheetScope::invalidContext();
                 }
                 $recordQuery->where('company_id', $employee->company_id);
@@ -164,11 +163,15 @@ class PayrollEmployeeRecordService
                 return false;
             }
 
-            if ($candidateCompanyId > 0 && (int) $record->company_id !== $candidateCompanyId) {
+            if ((int) $record->company_id > 0 && (! $companyLocked || (int) $record->company_id !== $candidateCompanyId)) {
                 PayrollSheetScope::invalidContext();
             }
 
             if ($record->isCollection() && $record->isManaged()) {
+                if (! $companyLocked || (int) $record->company_id <= 0) {
+                    PayrollSheetScope::invalidContext();
+                }
+
                 return PayrollCollectionDeletionService::deleteLockedCollection($record, $actor);
             }
 

@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 #[ObservedBy([PayrollRecordObserver::class])]
 class PayrollRecord extends Model
@@ -35,20 +36,89 @@ class PayrollRecord extends Model
     /** @var array<int, list<string>> */
     private static array $deletedRecordNumbersCache = [];
 
+    /** @var array<int, true> */
+    private static array $uncommittedDeletedNumbersCompanies = [];
+
     /**
      * Load retired payroll record numbers for a company once per request/process
      * so sequential code generation never reuses a deleted record number.
+     *
+     * When an uncommitted deletion exists in the current transaction (including
+     * nested transactions / RefreshDatabase tests), reads live from unified_audit_logs
+     * without mutating the static cache so a rollback can never pollute cached codes.
      *
      * @return list<string>
      */
     public static function deletedRecordNumbersForCompany(?int $companyId): array
     {
         $cacheKey = ($companyId !== null && $companyId > 0) ? $companyId : 0;
-        if (array_key_exists($cacheKey, self::$deletedRecordNumbersCache)) {
+        $hasUncommitted = isset(self::$uncommittedDeletedNumbersCompanies[$cacheKey]);
+
+        if (! $hasUncommitted && array_key_exists($cacheKey, self::$deletedRecordNumbersCache)) {
             return self::$deletedRecordNumbersCache[$cacheKey];
         }
 
-        $numbers = UnifiedAuditLog::query()
+        $numbers = self::queryDeletedRecordNumbers($cacheKey);
+
+        if ($hasUncommitted) {
+            if (DB::transactionLevel() === 0) {
+                unset(self::$uncommittedDeletedNumbersCompanies[$cacheKey]);
+                self::$deletedRecordNumbersCache[$cacheKey] = $numbers;
+            }
+
+            return $numbers;
+        }
+
+        return self::$deletedRecordNumbersCache[$cacheKey] = $numbers;
+    }
+
+    public static function markUncommittedDeletedRecordNumber(?int $companyId): void
+    {
+        $cacheKey = ($companyId !== null && $companyId > 0) ? $companyId : 0;
+        self::$uncommittedDeletedNumbersCompanies[$cacheKey] = true;
+    }
+
+    public static function rememberDeletedRecordNumber(?int $companyId, string $recordNumber): void
+    {
+        $cacheKey = ($companyId !== null && $companyId > 0) ? $companyId : 0;
+        unset(self::$uncommittedDeletedNumbersCompanies[$cacheKey]);
+
+        $recordNumber = trim($recordNumber);
+        if ($recordNumber === '') {
+            return;
+        }
+
+        if (! array_key_exists($cacheKey, self::$deletedRecordNumbersCache)) {
+            return;
+        }
+
+        if (! in_array($recordNumber, self::$deletedRecordNumbersCache[$cacheKey], true)) {
+            self::$deletedRecordNumbersCache[$cacheKey][] = $recordNumber;
+        }
+    }
+
+    public static function clearDeletedRecordNumbersCache(?int $companyId = null): void
+    {
+        if ($companyId === null) {
+            self::$deletedRecordNumbersCache = [];
+            self::$uncommittedDeletedNumbersCompanies = [];
+
+            return;
+        }
+
+        $cacheKey = $companyId > 0 ? $companyId : 0;
+        unset(
+            self::$deletedRecordNumbersCache[$cacheKey],
+            self::$uncommittedDeletedNumbersCompanies[$cacheKey],
+        );
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function queryDeletedRecordNumbers(int $cacheKey): array
+    {
+        return UnifiedAuditLog::query()
             ->whereIn('action_type', [
                 'payroll_collection_record_deleted',
                 'payroll_record_deleted_permanently',
@@ -79,37 +149,6 @@ class PayrollRecord extends Model
             ->unique()
             ->values()
             ->all();
-
-        return self::$deletedRecordNumbersCache[$cacheKey] = $numbers;
-    }
-
-    public static function rememberDeletedRecordNumber(?int $companyId, string $recordNumber): void
-    {
-        $recordNumber = trim($recordNumber);
-        if ($recordNumber === '') {
-            return;
-        }
-
-        $cacheKey = ($companyId !== null && $companyId > 0) ? $companyId : 0;
-        if (! array_key_exists($cacheKey, self::$deletedRecordNumbersCache)) {
-            return;
-        }
-
-        if (! in_array($recordNumber, self::$deletedRecordNumbersCache[$cacheKey], true)) {
-            self::$deletedRecordNumbersCache[$cacheKey][] = $recordNumber;
-        }
-    }
-
-    public static function clearDeletedRecordNumbersCache(?int $companyId = null): void
-    {
-        if ($companyId === null) {
-            self::$deletedRecordNumbersCache = [];
-
-            return;
-        }
-
-        $cacheKey = $companyId > 0 ? $companyId : 0;
-        unset(self::$deletedRecordNumbersCache[$cacheKey]);
     }
 
     public function getHijriDateFieldNames(): array
@@ -244,7 +283,11 @@ class PayrollRecord extends Model
             return ($useLoadedRelations && $this->relationLoaded('financialReceipts')
                 ? $this->financialReceipts->isNotEmpty()
                 : $this->financialReceipts()->exists())
-                || ! empty($this->metadata['linked_payroll_deductions']);
+                || ($useLoadedRelations && $this->relationLoaded('payments')
+                    ? $this->payments->isNotEmpty()
+                    : $this->payments()->exists())
+                || ! empty($this->metadata['linked_payroll_deductions'])
+                || ! empty($this->metadata['salary_deduction_allocations']);
         }
 
         return ($useLoadedRelations && $this->relationLoaded('payments') ? $this->payments->isNotEmpty() : $this->payments()->exists())
