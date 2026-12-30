@@ -10,6 +10,7 @@ use App\Enums\InstallmentStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\Payroll\FinancialApprovalItemStatus;
 use App\Enums\Payroll\FinancialApprovalStatus;
+use App\Filament\Components\PayrollRecordDeletionActions;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Department;
@@ -564,6 +565,75 @@ class PayrollRecordPermanentDeletionTest extends TestCase
         $this->assertDatabaseMissing('payroll_records', ['id' => $collectionB->id]);
         $this->assertDatabaseMissing('payroll_records', ['id' => $payrollB->id]);
         $this->assertSame(6000.0, FinancialTreasuryService::balance($this->company->id));
+
+        $next = PayrollRecordDeletionService::preview([$payrollA->id], $this->superAdmin);
+        $this->assertTrue($next['can_proceed']);
+        PayrollRecordDeletionService::execute([$payrollA->id], 'Delete surviving payroll', $this->superAdmin, $next['fingerprint']);
+        $this->assertModelMissing($payrollA);
+        $this->assertSame(10000.0, FinancialTreasuryService::balance($this->company->id));
+    }
+
+    public function test_cancelled_reservation_does_not_prevent_later_deletion_of_collection(): void
+    {
+        $payroll = $this->createManagedRecord('payroll', 5000);
+        $collection = $this->createManagedRecord('collection', 1000);
+        PayrollDeductionSettlementService::reserve($collection, $payroll, 500, 'reserve-first', $this->owner);
+
+        foreach ([$payroll, $collection] as $record) {
+            $preview = PayrollRecordDeletionService::preview([$record->id], $this->superAdmin);
+            $this->assertTrue($preview['can_proceed']);
+            PayrollRecordDeletionService::execute([$record->id], 'Remove in sequence', $this->superAdmin, $preview['fingerprint']);
+            $this->assertModelMissing($record);
+        }
+        $this->assertSame(0.0, FinancialTreasuryService::balance($this->company->id));
+    }
+
+    public function test_missing_payment_request_key_blocks_both_request_and_ledger_matching(): void
+    {
+        $this->seedTreasury($this->company->id, 5000);
+        $record = $this->createManagedRecord('payroll', 1000);
+        $request = FinancialApprovalService::submitPayrollBatch([
+            ['payroll_record_id' => $record->id, 'amount' => 1000, 'payment_method' => FinancialPaymentMethod::CASH->value],
+        ], $this->owner, '2026-11', attemptKey: 'missing-payment-key');
+        FinancialApprovalService::approveByManager(FinancialApprovalService::approveByTreasury($request, $this->owner), $this->owner);
+        $payment = $record->payments()->firstOrFail();
+        $meta = $payment->metadata;
+        unset($meta['request_key']);
+        $payment->metadata = $meta;
+        $payment->saveQuietly();
+        $this->assertBlocked($record, 'unresolved_payroll_transfer');
+        $this->assertBlocked($record, 'invalid_treasury_transaction');
+        $this->assertSame(4000.0, FinancialTreasuryService::balance($this->company->id));
+    }
+
+    public function test_employee_force_delete_cannot_cascade_to_archived_direct_payment(): void
+    {
+        $record = $this->createManagedRecord('payroll', 1000);
+        $payment = PayrollPayment::withoutEvents(fn () => PayrollPayment::create([
+            'company_id' => $record->company_id, 'employee_id' => $record->employee_id,
+            'payroll_record_id' => null, 'payment_date' => now(), 'amount' => 1000,
+            'payment_method' => 'cash', 'metadata' => ['deleted_source' => ['record_id' => $record->id]],
+        ]));
+        $this->employee->delete();
+        $this->assertSoftDeleted($this->employee);
+        $this->assertThrows(fn () => $this->employee->forceDelete(), ValidationException::class);
+        $this->assertModelExists($payment);
+        $this->assertSoftDeleted($this->employee);
+    }
+
+    public function test_modal_reuses_preview_but_execution_rechecks_changed_data(): void
+    {
+        $this->actingAs($this->superAdmin);
+        $record = $this->createManagedRecord('payroll', 1000);
+        $action = PayrollRecordDeletionActions::makeSingleAction()->record($record);
+        $first = $action->getModalContent()->getData()['preview'];
+        $record->update(['notes' => 'Changed after opening']);
+        $second = $action->getModalContent()->getData()['preview'];
+        $this->assertSame($first['fingerprint'], $second['fingerprint']);
+        $this->assertThrows(fn () => PayrollRecordDeletionService::execute(
+            [$record->id], 'Stale preview', $this->superAdmin, $first['fingerprint']
+        ), ValidationException::class);
+        $this->assertModelExists($record);
     }
 
     public function test_incoming_payment_reversal_runs_before_outgoing_handover_reversal_on_zero_balance(): void

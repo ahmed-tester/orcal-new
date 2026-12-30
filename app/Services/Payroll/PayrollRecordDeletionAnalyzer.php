@@ -604,24 +604,20 @@ final class PayrollRecordDeletionAnalyzer
         $selectedLookup = array_fill_keys($selectedIds, true);
         $counterpartIds = [];
 
+        $links = ['salary_deduction_allocations' => 'payroll_record_id', 'linked_collection_deductions' => 'collection_record_id'];
         foreach ($selectedRecords as $record) {
-            $meta = is_array($record->metadata) ? $record->metadata : [];
-
-            foreach ((array) ($meta['salary_deduction_allocations'] ?? []) as $entry) {
-                if (is_array($entry) && ! empty($entry['payroll_record_id'])) {
-                    $pid = (int) $entry['payroll_record_id'];
-                    if ($pid > 0 && ! isset($selectedLookup[$pid])) {
-                        $counterpartIds[$pid] = true;
+            foreach ($links as $map => $field) {
+                foreach ((array) ($record->metadata[$map] ?? []) as $entry) {
+                    $id = (int) ($entry[$field] ?? 0);
+                    if ($id <= 0 || isset($selectedLookup[$id])) {
+                        continue;
                     }
-                }
-            }
-
-            foreach ((array) ($meta['linked_collection_deductions'] ?? []) as $entry) {
-                if (is_array($entry) && ! empty($entry['collection_record_id'])) {
-                    $cid = (int) $entry['collection_record_id'];
-                    if ($cid > 0 && ! isset($selectedLookup[$cid])) {
-                        $counterpartIds[$cid] = true;
+                    // A completed deletion retains the historical ID, not a live lock target.
+                    if (in_array($entry['status'] ?? null, ['cancelled', 'reversed'], true)
+                        && (int) ($entry['deleted_counterpart']['record_id'] ?? 0) === $id) {
+                        continue;
                     }
+                    $counterpartIds[$id] = true;
                 }
             }
         }
@@ -641,7 +637,7 @@ final class PayrollRecordDeletionAnalyzer
                 continue;
             }
             $meta = json_decode($candidate->metadata, true, flags: JSON_THROW_ON_ERROR);
-            foreach (['salary_deduction_allocations' => 'payroll_record_id', 'linked_collection_deductions' => 'collection_record_id'] as $map => $field) {
+            foreach ($links as $map => $field) {
                 foreach ((array) ($meta[$map] ?? []) as $entry) {
                     if (isset($selectedLookup[(int) ($entry[$field] ?? 0)])
                         && in_array($entry['status'] ?? null, ['reserved', 'confirmed'], true)) {
@@ -859,7 +855,8 @@ final class PayrollRecordDeletionAnalyzer
                     $entryReqKey = (string) ($entry['request_key'] ?? $key);
                     $paymentReqKey = (string) ($matchedPayment?->metadata['request_key'] ?? '');
 
-                    if (! $matchedPayment || ($paymentReqKey !== '' && $paymentReqKey !== $entryReqKey)) {
+                    if (! $matchedPayment || trim($paymentReqKey) === ''
+                        || $paymentReqKey !== $entryReqKey || $entryReqKey !== (string) $key) {
                         $addBlocker(
                             'unresolved_payroll_transfer',
                             __('finance.payroll_records.permanent_deletion.blockers.unresolved_payroll_transfer', [
@@ -1062,7 +1059,8 @@ final class PayrollRecordDeletionAnalyzer
                 && self::toHalalas($origTx->amount) === $paymentHalalas
                 && (string) ($origTx->metadata['source'] ?? '') === 'payroll_payment'
                 && (int) ($origTx->metadata['payroll_record_id'] ?? 0) === (int) $record->id
-                && ($requestKey === '' || (string) ($origTx->metadata['request_key'] ?? '') === $requestKey);
+                && trim($requestKey) !== ''
+                && (string) ($origTx->metadata['request_key'] ?? '') === $requestKey;
 
             if (! $origValid) {
                 $addBlocker(

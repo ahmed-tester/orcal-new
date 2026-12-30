@@ -600,6 +600,7 @@ return [
                 'delete_failed' => 'Failed to delete the payroll record; the entire transaction was rolled back.',
                 'write_failed' => 'The archive or audit entry could not be saved. The entire deletion was rolled back.',
                 'archived_request' => 'An approval request with archived payroll items cannot be deleted.',
+                'archived_employee_payment' => 'This employee cannot be permanently deleted because they have archived payroll payments.',
             ],
             'blockers' => [
                 'active_approval_request' => 'Record :number is part of an active financial approval request; reject, return, or cancel it first.',

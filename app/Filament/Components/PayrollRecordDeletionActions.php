@@ -211,8 +211,21 @@ class PayrollRecordDeletionActions
      */
     private static function safePreview(array $ids): array
     {
+        // Filament resolves form defaults, content and submit state separately.
+        // Only reuse the displayed preview. Execution always locks and re-analyzes.
+        $ids = array_values(array_unique($ids));
+        sort($ids);
+        $attributes = request()->attributes;
+        $key = self::class.':'.auth()->id().':'.implode(',', $ids);
+        if ($attributes->has($key) && self::canUsePermanentDeletion()) {
+            return $attributes->get($key);
+        }
+
         try {
-            return PayrollRecordDeletionService::preview($ids, auth()->user());
+            $preview = PayrollRecordDeletionService::preview($ids, auth()->user());
+            $attributes->set($key, $preview);
+
+            return $preview;
         } catch (ValidationException $e) {
             return [
                 'fingerprint' => '',
