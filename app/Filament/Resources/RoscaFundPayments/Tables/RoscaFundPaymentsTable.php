@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\RoscaFundPayments\Tables;
 
 use App\Enums\FundPaymentStatus;
+use App\Filament\Components\RoscaBulkPaymentAction;
 use App\Filament\Components\RoscaDeletionActions;
 use App\Filament\Components\RoscaPaymentActions;
 use App\Models\RoscaFundPayment;
@@ -71,6 +72,9 @@ class RoscaFundPaymentsTable
                 IconColumn::make('is_bond_closed')
                     ->label(__('funds.rosca_fund_payments.fields.is_bond_closed'))
                     ->boolean(),
+            ])
+            ->headerActions([
+                RoscaBulkPaymentAction::make(),
             ])
             ->actions([
                 ActionGroup::make([

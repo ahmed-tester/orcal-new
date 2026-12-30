@@ -7,6 +7,7 @@ use App\Models\RoscaFund;
 use App\Models\RoscaFundMember;
 use App\Models\RoscaFundPayment;
 use App\Models\User;
+use App\Services\Financial\Funds\BulkPayment\RoscaBulkPaymentService;
 use Carbon\Carbon;
 use DateTimeInterface;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -523,6 +524,86 @@ class RoscaPaymentBatchService
     }
 
     /**
+     * Narrow internal entry point for confirming an already-locked voucher during bulk settlement.
+     * Restricted strictly to RoscaBulkPaymentService inside an active database transaction.
+     *
+     * @internal
+     */
+    public static function confirmLockedVoucherForBulkPayment(
+        RoscaFund $lockedFund,
+        RoscaFundMember $lockedMember,
+        RoscaFundPayment $lockedPayment,
+        int $addedCents,
+        string $confirmedDate,
+        bool $closeBond,
+        string $batchId,
+        User $actor,
+    ): RoscaFundPayment {
+        $caller = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2)[1]['class'] ?? null;
+        if ($caller !== RoscaBulkPaymentService::class || DB::transactionLevel() === 0) {
+            throw new \LogicException('Locked bulk voucher confirmation requires RoscaBulkPaymentService inside an active transaction.');
+        }
+
+        if (! $actor->exists || ! Gate::forUser($actor)->allows('update', $lockedPayment)) {
+            throw new AuthorizationException(__('funds.rosca_fund_payments.validation.unauthorized_confirm'));
+        }
+
+        if ((int) $lockedMember->rosca_fund_id !== (int) $lockedFund->id
+            || (int) $lockedPayment->rosca_fund_id !== (int) $lockedFund->id
+            || (int) $lockedPayment->rosca_fund_member_id !== (int) $lockedMember->id) {
+            throw ValidationException::withMessages([
+                'rosca_fund_member_id' => __('funds.rosca_fund_payments.validation.member_fund_mismatch'),
+            ]);
+        }
+
+        if ($lockedPayment->is_bond_closed) {
+            throw ValidationException::withMessages([
+                'amount_to_pay' => __('funds.rosca_fund_payments.validation.bond_already_closed'),
+            ]);
+        }
+
+        if ($lockedPayment->payment_status === FundPaymentStatus::PAID) {
+            throw ValidationException::withMessages([
+                'amount_to_pay' => __('funds.rosca_fund_payments.validation.already_paid'),
+            ]);
+        }
+
+        $scheduledCents = RoscaFundCalculator::toCents($lockedPayment->scheduled_amount);
+        $paidCents = RoscaFundCalculator::toCents($lockedPayment->paid_amount);
+        $remainingCents = $scheduledCents - $paidCents;
+
+        if ($scheduledCents <= 0 || $remainingCents <= 0 || $addedCents <= 0 || $addedCents !== $remainingCents) {
+            throw ValidationException::withMessages([
+                'amount_to_pay' => __('funds.rosca_fund_payments.validation.confirm_amount_positive'),
+            ]);
+        }
+
+        if (trim($batchId) === '' || preg_match('/^\d{4}-\d{2}-\d{2}$/', $confirmedDate) !== 1) {
+            throw ValidationException::withMessages([
+                'payment_date' => __('funds.rosca_fund_payments.validation.payment_date_invalid'),
+            ]);
+        }
+
+        if ($closeBond && ! self::canCloseBondForAmount($lockedPayment, RoscaFundCalculator::fromCents($addedCents))) {
+            throw ValidationException::withMessages([
+                'is_bond_closed' => __('funds.rosca_fund_payments.validation.cannot_close_partial_bond'),
+            ]);
+        }
+
+        return self::persistConfirmedPayment(
+            payment: $lockedPayment,
+            member: $lockedMember,
+            addedCents: $addedCents,
+            confirmedDate: $confirmedDate,
+            closeBond: $closeBond,
+            notes: null,
+            updateNotes: false,
+            actor: $actor,
+            batchId: $batchId,
+        );
+    }
+
+    /**
      * @param  Collection<int, RoscaFundMember>  $orderedMembers
      * @return array{
      *     0: array<int, array{month_key: string, target_date: string, day: int, month_start: string, month_end: string}>,
@@ -919,6 +1000,7 @@ class RoscaPaymentBatchService
         ?string $notes,
         bool $updateNotes,
         User $actor,
+        ?string $batchId = null,
     ): RoscaFundPayment {
         $before = [
             'paid_amount' => (float) $payment->paid_amount,
@@ -932,7 +1014,7 @@ class RoscaPaymentBatchService
 
         $newPaidCents = RoscaFundCalculator::toCents($payment->paid_amount) + $addedCents;
 
-        RoscaFundService::runInternalWrite(function () use ($payment, $member, $addedCents, $newPaidCents, $confirmedDate, $closeBond, $notes, $updateNotes, $before, $actor): void {
+        RoscaFundService::runInternalWrite(function () use ($payment, $member, $addedCents, $newPaidCents, $confirmedDate, $closeBond, $notes, $updateNotes, $before, $actor, $batchId): void {
             $payment->setRelation('member', $member);
             $payment->metadata = RoscaPaymentHistory::append($payment, $addedCents, $confirmedDate, (int) $actor->id);
             $payment->paid_amount = RoscaFundCalculator::fromCents($newPaidCents);
@@ -946,7 +1028,7 @@ class RoscaPaymentBatchService
 
             RoscaFundPayment::determineStatus($payment);
 
-            $payment->metadata = RoscaFundService::appendAuditLog($payment->metadata, [
+            $auditEntry = [
                 'action' => 'payment_confirmed',
                 'actor_id' => $actor->id,
                 'at' => now()->toIso8601String(),
@@ -961,7 +1043,13 @@ class RoscaPaymentBatchService
                     'is_bond_closed' => (bool) $payment->is_bond_closed,
                     'received_by' => $actor->id,
                 ],
-            ]);
+            ];
+
+            if ($batchId !== null && trim($batchId) !== '') {
+                $auditEntry['batch_id'] = $batchId;
+            }
+
+            $payment->metadata = RoscaFundService::appendAuditLog($payment->metadata, $auditEntry);
 
             $payment->save();
         });
