@@ -57,13 +57,6 @@ class PayrollSheetBuilder
 
         $allRows = [];
         $skippedEmployees = [];
-        $totalBasic = 0.0;
-        $totalAdditional = 0.0;
-        $totalDeduction = 0.0;
-        $totalNet = 0.0;
-        $totalPaid = 0.0;
-        $totalPending = 0.0;
-        $totalUnderApproval = 0.0;
 
         foreach ($employees as $emp) {
             if (empty($emp->company_id) || empty($emp->company)) {
@@ -114,14 +107,6 @@ class PayrollSheetBuilder
             }
 
             $rows[] = $r;
-
-            $totalBasic += (float) ($r['basic_salary'] ?? 0);
-            $totalAdditional += (float) ($r['additional_amount'] ?? 0);
-            $totalDeduction += (float) ($r['deduction_amount'] ?? 0);
-            $totalNet += (float) ($r['net_amount'] ?? 0);
-            $totalPaid += (float) ($r['paid_amount'] ?? 0);
-            $totalPending += (float) ($r['remaining_amount'] ?? 0);
-            $totalUnderApproval += (float) ($r['under_approval_amount'] ?? 0);
         }
 
         $visibleEmployeeIds = array_flip(array_map(fn (array $r): int => (int) $r['employee_id'], $rows));
@@ -139,13 +124,7 @@ class PayrollSheetBuilder
             ],
             'totals' => [
                 'totalEmployees' => count($rows),
-                'totalBasicAmount' => round($totalBasic, 2),
-                'totalAdditionalAmount' => round($totalAdditional, 2),
-                'totalDeductionAmount' => round($totalDeduction, 2),
-                'totalNetAmount' => round($totalNet, 2),
-                'totalPaidAmount' => round($totalPaid, 2),
-                'totalPendingAmount' => round($totalPending, 2),
-                'totalUnderApprovalAmount' => round($totalUnderApproval, 2),
+                ...PayrollSheetCalculations::calculateTotals($rows),
             ],
         ];
     }
@@ -257,7 +236,7 @@ class PayrollSheetBuilder
             if ($operationType === 'payroll') {
                 $underApproval = (float) ($underApprovalByRecordId[$existing->id] ?? 0.0);
                 $baseAvailable = (float) ($payrollData['available_for_disbursement'] ?? $remaining);
-                $availableForAction = round(max(0.0, $baseAvailable - $underApproval), 2);
+                $availableForAction = PayrollSheetCalculations::availableAfterApproval($baseAvailable, $underApproval);
             } elseif ($existing->isManaged()) {
                 $underApproval = round((float) ($payrollData['pending_receipts'] ?? 0.0), 2);
                 $availableForAction = round((float) ($payrollData['available_to_settle'] ?? $remaining), 2);
@@ -276,9 +255,9 @@ class PayrollSheetBuilder
         $isProtected = $existing && ($existing->hasFinancialImpact(true) || $hasActiveApproval || $underApproval > 0);
         $canRecollect = $operationType === 'collection' && $isProtected && ! $hasActiveApproval
             && $availableForAction > 0 && $underApproval <= 0 && PayrollCollectionPreview::onlyRejectedTransfers($existing);
-        $canSelectForAction = $operationType === 'collection'
-            ? $availableForAction > 0 && (! $isProtected || $canRecollect)
-            : $availableForAction > 0 || ($reservedDeduction > 0 && ! $hasActiveApproval);
+        $canSelectForAction = PayrollSheetCalculations::canSelect(
+            $operationType, $availableForAction, $reservedDeduction, $hasActiveApproval, $isProtected, $canRecollect
+        );
 
         if (! $canSelectForAction || ! array_key_exists($emp->id, $checkedEmployees)) {
             $checkedEmployees[$emp->id] = false;
@@ -316,6 +295,7 @@ class PayrollSheetBuilder
             'available_for_action' => $availableForAction,
             'can_select_for_action' => $canSelectForAction,
             'can_recollect' => $canRecollect,
+            'has_active_approval' => $hasActiveApproval,
             'is_protected' => $isProtected,
             'payment_status' => $paymentStatus,
             'original_paid_amount' => $paid,
