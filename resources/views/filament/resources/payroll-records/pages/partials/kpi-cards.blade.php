@@ -5,7 +5,7 @@
         <div class="stat-info">
             <span class="stat-title">{{ __('finance.payroll_records.sheet.kpi_employees_count') }}</span>
             <div class="stat-num stat-num-blue">
-                {{ $totalEmployees ?? $this->totalEmployees ?? 0 }}
+                {{ $this->totals->employees }}
                 <span class="stat-unit">{{ __('finance.payroll_records.sheet.employees_unit') }}</span>
             </div>
         </div>
@@ -19,7 +19,7 @@
         <div class="stat-info">
             <span class="stat-title">{{ __('finance.payroll_records.sheet.kpi_total_net') }}</span>
             <div class="stat-num stat-num-indigo">
-                {{ number_format($totalNetAmount ?? $this->totalNetAmount ?? 0, 2) }}
+                {{ number_format($this->totals->net, 2) }}
                 <span class="stat-unit">{{ __('finance.payroll_records.sheet.currency') }}</span>
             </div>
         </div>
@@ -33,7 +33,7 @@
         <div class="stat-info">
             <span class="stat-title">{{ $operationType === 'payroll' ? __('finance.payroll_records.sheet.kpi_total_paid') : __('finance.payroll_records.sheet.kpi_total_collected') }}</span>
             <div class="stat-num stat-num-emerald">
-                {{ number_format($totalPaidAmount ?? $this->totalPaidAmount ?? 0, 2) }}
+                {{ number_format($this->totals->paid, 2) }}
                 <span class="stat-unit">{{ __('finance.payroll_records.sheet.currency') }}</span>
             </div>
         </div>
@@ -47,7 +47,7 @@
         <div class="stat-info">
             <span class="stat-title">{{ __('finance.payroll_records.sheet.kpi_total_pending') }}</span>
             <div class="stat-num stat-num-amber">
-                {{ number_format($totalPendingAmount ?? $this->totalPendingAmount ?? 0, 2) }}
+                {{ number_format($this->totals->pending, 2) }}
                 <span class="stat-unit">{{ __('finance.payroll_records.sheet.currency') }}</span>
             </div>
         </div>
@@ -61,7 +61,7 @@
         <div class="stat-info">
             <span class="stat-title">{{ __('finance.payroll_records.sheet.kpi_under_approval') }}</span>
             <div class="stat-num stat-num-purple">
-                {{ number_format($totalUnderApprovalAmount ?? $this->totalUnderApprovalAmount ?? 0, 2) }}
+                {{ number_format($this->totals->underApproval, 2) }}
                 <span class="stat-unit">{{ __('finance.payroll_records.sheet.currency') }}</span>
             </div>
         </div>

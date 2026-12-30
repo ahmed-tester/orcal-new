@@ -371,20 +371,11 @@
         @endif
     </div>
 
-    {{-- Month, Date Range & Instant Search --}}
+    {{-- Month & Instant Search --}}
     <div class="form-row" style="padding-top: 0.75rem; border-top: 1px solid #f1f5f9;">
         <div>
             <label class="form-control-label">{{ __('finance.payroll_records.sheet.lbl_payroll_month') }}</label>
             <input type="month" wire:model.live="payrollMonth" class="form-input" />
-        </div>
-
-        <div>
-            <label class="form-control-label">{{ __('finance.payroll_records.sheet.lbl_date_range') }}</label>
-            <div style="display: flex; gap: 0.4rem; align-items: center;">
-                <input type="date" wire:model.live="dateFrom" class="form-input" style="flex: 1;" />
-                <span style="font-size: 0.75rem; color: #94a3b8;">{{ __('finance.payroll_records.sheet.date_to') }}</span>
-                <input type="date" wire:model.live="dateTo" class="form-input" style="flex: 1;" />
-            </div>
         </div>
 
         <div>

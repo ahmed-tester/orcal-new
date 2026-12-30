@@ -17,7 +17,7 @@
         </div>
 
         {{-- Pagination Controls --}}
-        @if($totalSheetPages > 1)
+        @if($this->totalSheetPages > 1)
             <div style="display: flex; align-items: center; gap: 0.35rem;">
                 <button
                     type="button"
@@ -30,7 +30,7 @@
                 </button>
 
                 <div style="display: flex; gap: 0.25rem; align-items: center;">
-                    @for($p = max(1, $sheetPage - 2); $p <= min($totalSheetPages, $sheetPage + 2); $p++)
+                    @for($p = max(1, $sheetPage - 2); $p <= min($this->totalSheetPages, $sheetPage + 2); $p++)
                         <button
                             type="button"
                             wire:click="setSheetPage({{ $p }})"
@@ -44,15 +44,15 @@
                 <button
                     type="button"
                     wire:click="nextSheetPage"
-                    @disabled($sheetPage >= $totalSheetPages)
+                    @disabled($sheetPage >= $this->totalSheetPages)
                     class="page-btn page-btn-inactive"
-                    style="{{ $sheetPage >= $totalSheetPages ? 'opacity: 0.5; cursor: not-allowed;' : '' }}"
+                    style="{{ $sheetPage >= $this->totalSheetPages ? 'opacity: 0.5; cursor: not-allowed;' : '' }}"
                 >
                     {{ __('finance.payroll_records.sheet.pagination_next') }}
                 </button>
 
                 <span style="font-size: 0.75rem; color: #64748b; margin-right: 0.5rem; font-weight: 600;">
-                    {{ __('finance.payroll_records.sheet.pagination_page_info', ['page' => $sheetPage, 'total' => $totalSheetPages]) }}
+                    {{ __('finance.payroll_records.sheet.pagination_page_info', ['page' => $sheetPage, 'total' => $this->totalSheetPages]) }}
                 </span>
             </div>
         @endif

@@ -23,8 +23,8 @@ trait HasPayrollSheetDraftState
     private function sheetView(): array
     {
         $keys = ['filterMode', 'selectedCompanyId', 'selectedCompanyIds', 'selectedGuarantorId',
-            'selectedGuarantor', 'operationType', 'nationalityScope', 'payrollMonth', 'dateFrom',
-            'dateTo', 'employeeScope', 'selectedEmployeeId', 'paymentScope', 'searchQuery',
+            'selectedGuarantor', 'operationType', 'nationalityScope', 'payrollMonth',
+            'employeeScope', 'selectedEmployeeId', 'paymentScope', 'searchQuery',
             'pageViewTab', 'printReportType', 'sheetPerPage', 'sheetPage'];
 
         return array_combine($keys, array_map(fn (string $key) => $this->{$key}, $keys));
