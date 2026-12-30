@@ -2,8 +2,6 @@
 
 namespace App\Services\Payroll\Sheet;
 
-use App\Models\Employee;
-
 class PayrollSheetRowStateService
 {
     public static function normalizeNote(mixed $note): string
@@ -18,18 +16,7 @@ class PayrollSheetRowStateService
      */
     public static function applyEmployeeCheck(array &$rows, array $checkedEmployees, int $employeeId): array
     {
-        $totalPaid = 0.0;
-        $totalPending = 0.0;
-
-        foreach ($rows as $row) {
-            $totalPaid += (float) ($row['paid_amount'] ?? 0.0);
-            $totalPending += (float) ($row['remaining_amount'] ?? 0.0);
-        }
-
-        return [
-            'totalPaidAmount' => round($totalPaid, 2),
-            'totalPendingAmount' => round($totalPending, 2),
-        ];
+        return self::paymentTotals($rows);
     }
 
     /**
@@ -37,17 +24,16 @@ class PayrollSheetRowStateService
      */
     public static function applyCheckAll(array &$rows, bool $checkState): array
     {
-        $totalPaid = 0.0;
-        $totalPending = 0.0;
+        return self::paymentTotals($rows);
+    }
 
-        foreach ($rows as $row) {
-            $totalPaid += (float) ($row['paid_amount'] ?? 0.0);
-            $totalPending += (float) ($row['remaining_amount'] ?? 0.0);
-        }
+    private static function paymentTotals(array $rows): array
+    {
+        $totals = PayrollSheetCalculations::calculateTotals($rows);
 
         return [
-            'totalPaidAmount' => round($totalPaid, 2),
-            'totalPendingAmount' => round($totalPending, 2),
+            'totalPaidAmount' => $totals['totalPaidAmount'],
+            'totalPendingAmount' => $totals['totalPendingAmount'],
         ];
     }
 }
