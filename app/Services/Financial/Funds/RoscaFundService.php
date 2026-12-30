@@ -7,6 +7,7 @@ use App\Models\RoscaFund;
 use App\Models\RoscaFundMember;
 use App\Models\RoscaFundPayment;
 use App\Models\User;
+use App\Services\Financial\Funds\Deletion\RoscaDeletionService;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
@@ -930,8 +931,9 @@ class RoscaFundService
     public static function runInternalWrite(callable $callback): mixed
     {
         $caller = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 2)[1]['class'] ?? null;
-        if ($caller !== RoscaPaymentBatchService::class || DB::transactionLevel() === 0) {
-            throw new \LogicException('ROSCA internal writes require the authorized batch service and an active transaction.');
+        if (! in_array($caller, [RoscaPaymentBatchService::class, RoscaDeletionService::class], true)
+            || DB::transactionLevel() === 0) {
+            throw new \LogicException('ROSCA internal writes require an authorized ROSCA service and an active transaction.');
         }
 
         return self::withInternalWrite($callback);

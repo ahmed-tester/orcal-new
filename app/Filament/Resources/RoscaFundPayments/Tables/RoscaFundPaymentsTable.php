@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\RoscaFundPayments\Tables;
 
 use App\Enums\FundPaymentStatus;
+use App\Filament\Components\RoscaDeletionActions;
 use App\Filament\Components\RoscaPaymentActions;
 use App\Models\RoscaFundPayment;
 use App\Services\Financial\Funds\RoscaFundService;
@@ -97,6 +98,7 @@ class RoscaFundPaymentsTable
                                 $action->cancel();
                             }
                         }),
+                    RoscaDeletionActions::deletePaymentForceAction(),
                 ]),
             ])
             ->bulkActions([
@@ -114,6 +116,7 @@ class RoscaFundPaymentsTable
                                 $action->cancel();
                             }
                         }),
+                    RoscaDeletionActions::deletePaymentsForceBulkAction(),
                 ]),
             ]);
     }

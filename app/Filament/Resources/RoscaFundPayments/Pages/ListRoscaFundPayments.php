@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\RoscaFundPayments\Pages;
 
+use App\Filament\Components\RoscaDeletionActions;
 use App\Filament\Components\RoscaPaymentActions;
 use App\Filament\Components\SectionSubNavigationActions;
 use App\Filament\Resources\RoscaFundPayments\RoscaFundPaymentResource;
@@ -35,6 +36,10 @@ class ListRoscaFundPayments extends ListRecords
             RoscaPaymentActions::generateForFundAction(
                 resolveSelectedFundIds: fn (): array => FilterBarService::values($this->roscaFundId),
                 afterGenerated: fn () => $this->resetTable(),
+            ),
+            RoscaDeletionActions::clearFundPaymentsFromListAction(
+                resolveSelectedFundIds: fn (): array => FilterBarService::values($this->roscaFundId),
+                afterDeleted: fn () => $this->resetTable(),
             ),
             CreateAction::make(),
         ];

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\RoscaFunds\Pages;
 
 use App\Enums\RoscaInstallmentType;
+use App\Filament\Components\RoscaDeletionActions;
 use App\Filament\Resources\RoscaFunds\RoscaFundResource;
 use App\Services\Financial\Funds\RoscaFundCalculator;
 use App\Services\Financial\Funds\RoscaFundService;
@@ -185,6 +186,8 @@ class EditRoscaFund extends EditRecord
                         $action->cancel();
                     }
                 }),
+            RoscaDeletionActions::clearFundPaymentsAction(fn () => $this->record->refresh()),
+            RoscaDeletionActions::deleteFundForceAction(redirectToIndex: true),
         ];
     }
 }
