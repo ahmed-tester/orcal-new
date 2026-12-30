@@ -194,9 +194,9 @@ class PayrollSheetCollectionAndCategoriesBatchCTest extends TestCase
         $component
             ->call('updateRowBasicSalary', $this->saudiEmployee->id, 750)
             ->set("notes.{$this->saudiEmployee->id}", 'تحصيل رسوم شهر ديسمبر')
-            ->assertSet('totalNetAmount', 750.0)
-            ->assertSet('totalPaidAmount', 0.0)
-            ->assertSet('totalPendingAmount', 750.0)
+            ->assertSet('totals.net', 750.0)
+            ->assertSet('totals.paid', 0.0)
+            ->assertSet('totals.pending', 750.0)
             ->call('savePayrollDraft');
 
         // Only 1 record created; untouched 0-amount employee has no dummy record.
@@ -241,8 +241,8 @@ class PayrollSheetCollectionAndCategoriesBatchCTest extends TestCase
             ->call('setNationalityScope', PayrollBeneficiaryCategoryService::CATEGORY_FOREIGN)
             ->set('bulkBasicSalary', 500)
             ->call('applyBulkBasicSalary')
-            ->assertSet('totalNetAmount', 1000.0)
-            ->assertSet('totalPaidAmount', 0.0)
+            ->assertSet('totals.net', 1000.0)
+            ->assertSet('totals.paid', 0.0)
             ->call('savePayrollDraft')
             ->call('toggleEmployeeCheck', $this->foreignEmployee->id)
             ->assertSet('selectedForActionCount', 1)

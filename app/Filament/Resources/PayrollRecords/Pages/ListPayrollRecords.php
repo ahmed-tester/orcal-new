@@ -78,18 +78,17 @@ class ListPayrollRecords extends ListRecords
     // Payment Scope: 'all' | 'paid' | 'unpaid'
     public string $paymentScope = 'all';
 
+    #[Locked]
     public int $countAll = 0;
 
+    #[Locked]
     public int $countPaid = 0;
 
+    #[Locked]
     public int $countUnpaid = 0;
 
     // Date & Search Filters
     public string $payrollMonth;
-
-    public ?string $dateFrom = null;
-
-    public ?string $dateTo = null;
 
     public string $searchQuery = '';
 
@@ -100,12 +99,15 @@ class ListPayrollRecords extends ListRecords
     #[Locked]
     public ?string $skippedEmployeesWarningFingerprint = null;
 
+    #[Locked]
     public array $checkedEmployees = []; // [emp_id => bool] - Checkbox (collected / paid)
 
     public array $notes = [];            // [emp_id => string]
 
+    #[Locked]
     public array $deletedEmployeeIds = []; // [emp_id] - Employees deleted from this sheet
 
+    #[Locked]
     public string $sheetAttemptKey = '';
 
     #[Locked]
@@ -117,25 +119,11 @@ class ListPayrollRecords extends ListRecords
     #[Locked]
     public ?string $treasuryPreviewFingerprint = null;
 
-    // Summary Statistics
-    public int $totalEmployees = 0;
-
-    public float $totalBasicAmount = 0.0;
-
-    public float $totalAdditionalAmount = 0.0;
-
-    public float $totalDeductionAmount = 0.0;
-
-    public float $totalNetAmount = 0.0;
-
-    public float $totalPaidAmount = 0.0;
-
-    public float $totalPendingAmount = 0.0;
-
-    public float $totalUnderApprovalAmount = 0.0;
-
+    // Selection Summary
+    #[Locked]
     public int $selectedForActionCount = 0;
 
+    #[Locked]
     public float $selectedForActionAmount = 0.0;
 
     // Pagination for Custom Sheet
@@ -143,12 +131,8 @@ class ListPayrollRecords extends ListRecords
 
     public int|string $sheetPerPage = 25;
 
-    public int $totalSheetPages = 1;
-
-    public array $paginatedRows = [];
-
     // Historical Archive Properties
-    public int $archiveYear = 2026;
+    public int $archiveYear = 0;
 
     public string $archiveViewMode = 'folders'; // 'folders' | 'table'
 
@@ -162,8 +146,6 @@ class ListPayrollRecords extends ListRecords
 
         $this->payrollMonth = now()->format('Y-m');
         $this->archiveYear = (int) now()->format('Y');
-        $this->dateFrom = now()->startOfMonth()->toDateString();
-        $this->dateTo = now()->endOfMonth()->toDateString();
 
         $requestedOp = request()->query('op');
         if (in_array($requestedOp, ['payroll', 'collection'])) {
@@ -245,7 +227,6 @@ class ListPayrollRecords extends ListRecords
         $this->countAll = $result['counts']['all'] ?? count($result['rows']);
         $this->countPaid = $result['counts']['paid'] ?? 0;
         $this->countUnpaid = $result['counts']['unpaid'] ?? 0;
-        $this->totalEmployees = $result['totals']['totalEmployees'];
         $this->restoreSheetDraftEdits($previousChecked);
         $this->recalculateTotalsFromRows();
 

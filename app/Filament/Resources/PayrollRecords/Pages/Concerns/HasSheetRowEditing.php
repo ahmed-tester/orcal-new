@@ -6,7 +6,9 @@ use App\Enums\Payroll\PayrollRowUpdateStatus;
 use App\Filament\Components\PayrollSheetNotification;
 use App\Services\Payroll\Sheet\PayrollSheetAmount;
 use App\Services\Payroll\Sheet\PayrollSheetCalculations;
+use App\Services\Payroll\Sheet\PayrollSheetTotals;
 use Filament\Notifications\Notification;
+use Livewire\Attributes\Computed;
 
 trait HasSheetRowEditing
 {
@@ -120,17 +122,21 @@ trait HasSheetRowEditing
         $row = PayrollSheetCalculations::applyRowAmount($row, $amount, $this->operationType);
     }
 
+    #[Computed]
+    public function totals(): PayrollSheetTotals
+    {
+        return PayrollSheetCalculations::totals($this->employeeRows);
+    }
+
+    #[Computed]
+    public function totalEmployees(): int
+    {
+        return $this->totals->employees;
+    }
+
     public function recalculateTotalsFromRows(): void
     {
-        $totals = PayrollSheetCalculations::calculateTotals($this->employeeRows);
-
-        $this->totalBasicAmount = $totals['totalBasicAmount'];
-        $this->totalAdditionalAmount = $totals['totalAdditionalAmount'];
-        $this->totalDeductionAmount = $totals['totalDeductionAmount'];
-        $this->totalNetAmount = $totals['totalNetAmount'];
-        $this->totalPaidAmount = $totals['totalPaidAmount'];
-        $this->totalPendingAmount = $totals['totalPendingAmount'];
-        $this->totalUnderApprovalAmount = $totals['totalUnderApprovalAmount'];
+        unset($this->totals, $this->totalEmployees);
         $this->recalculateSelectionTotals();
     }
 }

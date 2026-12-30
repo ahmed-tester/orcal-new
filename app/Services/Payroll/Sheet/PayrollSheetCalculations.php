@@ -191,20 +191,11 @@ final class PayrollSheetCalculations
     }
 
     /**
-     * Aggregate summary KPI totals from the current interactive sheet rows.
+     * Aggregate summary KPI totals from the current interactive sheet rows as a typed DTO.
      *
      * @param  array<int, array<string, mixed>>  $rows
-     * @return array{
-     *     totalBasicAmount: float,
-     *     totalAdditionalAmount: float,
-     *     totalDeductionAmount: float,
-     *     totalNetAmount: float,
-     *     totalPaidAmount: float,
-     *     totalPendingAmount: float,
-     *     totalUnderApprovalAmount: float,
-     * }
      */
-    public static function calculateTotals(array $rows): array
+    public static function totals(array $rows): PayrollSheetTotals
     {
         $totalBasic = 0.0;
         $totalAdditional = 0.0;
@@ -224,14 +215,44 @@ final class PayrollSheetCalculations
             $totalUnderApproval += (float) ($row['under_approval_amount'] ?? 0);
         }
 
+        return new PayrollSheetTotals(
+            employees: count($rows),
+            basic: round($totalBasic, 2),
+            additional: round($totalAdditional, 2),
+            deduction: round($totalDeduction, 2),
+            net: round($totalNet, 2),
+            paid: round($totalPaid, 2),
+            pending: round($totalPending, 2),
+            underApproval: round($totalUnderApproval, 2),
+        );
+    }
+
+    /**
+     * Aggregate summary KPI totals from the current interactive sheet rows.
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     * @return array{
+     *     totalBasicAmount: float,
+     *     totalAdditionalAmount: float,
+     *     totalDeductionAmount: float,
+     *     totalNetAmount: float,
+     *     totalPaidAmount: float,
+     *     totalPendingAmount: float,
+     *     totalUnderApprovalAmount: float,
+     * }
+     */
+    public static function calculateTotals(array $rows): array
+    {
+        $totals = self::totals($rows);
+
         return [
-            'totalBasicAmount' => round($totalBasic, 2),
-            'totalAdditionalAmount' => round($totalAdditional, 2),
-            'totalDeductionAmount' => round($totalDeduction, 2),
-            'totalNetAmount' => round($totalNet, 2),
-            'totalPaidAmount' => round($totalPaid, 2),
-            'totalPendingAmount' => round($totalPending, 2),
-            'totalUnderApprovalAmount' => round($totalUnderApproval, 2),
+            'totalBasicAmount' => $totals->basic,
+            'totalAdditionalAmount' => $totals->additional,
+            'totalDeductionAmount' => $totals->deduction,
+            'totalNetAmount' => $totals->net,
+            'totalPaidAmount' => $totals->paid,
+            'totalPendingAmount' => $totals->pending,
+            'totalUnderApprovalAmount' => $totals->underApproval,
         ];
     }
 

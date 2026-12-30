@@ -98,7 +98,7 @@
                 </tr>
             </thead>
             <tbody>
-                @forelse($paginatedRows as $index => $row)
+                @forelse($this->paginatedRows as $index => $row)
                     @php
                         $empId = $row['employee_id'];
                         $serialNumber = ($sheetPerPage === 'all' ? 0 : ($sheetPage - 1) * (int)$sheetPerPage) + $index + 1;
@@ -275,24 +275,24 @@
                             </span>
                         </td>
                         <td style="text-align: center; font-family: monospace; font-size: 0.85rem; color: #334155; font-weight: 800;" class="dark:text-slate-200">
-                            {{ number_format($operationType === 'collection' ? ($totalNetAmount ?? $this->totalNetAmount ?? 0) : ($totalBasicAmount ?? $this->totalBasicAmount ?? 0), 2) }}
+                            {{ number_format($operationType === 'collection' ? $this->totals->net : $this->totals->basic, 2) }}
                         </td>
                         @if($operationType === 'payroll')
                             <td style="text-align: center; font-family: monospace; font-size: 0.85rem; color: #15803d; font-weight: 800;">
-                                {{ number_format($totalAdditionalAmount ?? $this->totalAdditionalAmount ?? 0, 2) }}
+                                {{ number_format($this->totals->additional, 2) }}
                             </td>
                             <td style="text-align: center; font-family: monospace; font-size: 0.85rem; color: #b91c1c; font-weight: 800;">
-                                {{ number_format($totalDeductionAmount ?? $this->totalDeductionAmount ?? 0, 2) }}
+                                {{ number_format($this->totals->deduction, 2) }}
                             </td>
                         @endif
                         <td style="text-align: center; font-family: monospace; font-size: 0.9rem; color: #0f172a; font-weight: 900; background: #e2e8f0;" class="dark:bg-slate-700 dark:text-white">
-                            {{ number_format($totalNetAmount ?? $this->totalNetAmount ?? 0, 2) }}
+                            {{ number_format($this->totals->net, 2) }}
                         </td>
                         <td style="text-align: center; font-family: monospace; font-size: 0.9rem; color: #15803d; font-weight: 900; background: #dcfce7;" class="dark:bg-emerald-950 dark:text-emerald-300">
-                            {{ number_format($totalPaidAmount ?? $this->totalPaidAmount ?? 0, 2) }}
+                            {{ number_format($this->totals->paid, 2) }}
                         </td>
                         <td style="text-align: center; font-family: monospace; font-size: 0.9rem; color: #b45309; font-weight: 900; background: #fef3c7;" class="dark:bg-amber-950 dark:text-amber-300">
-                            {{ number_format($totalPendingAmount ?? $this->totalPendingAmount ?? 0, 2) }}
+                            {{ number_format($this->totals->pending, 2) }}
                         </td>
                         <td></td>
                     </tr>

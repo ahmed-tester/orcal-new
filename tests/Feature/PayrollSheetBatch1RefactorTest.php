@@ -14,6 +14,7 @@ use App\Services\Payroll\Sheet\PayrollSheetCalculations;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
@@ -296,19 +297,19 @@ class PayrollSheetBatch1RefactorTest extends TestCase
 
         $this->actingAs($this->superAdmin);
 
-        Livewire::test(ListPayrollRecords::class)
+        $component = Livewire::test(ListPayrollRecords::class)
             ->set('selectedCompanyId', $this->company->id)
             ->set('payrollMonth', '2026-12')
             ->call('loadSheet')
             ->call('toggleEmployeeCheck', $this->employee->id)
             ->call('updateRowBasicSalary', $this->employee->id, 3600)
-            ->assertSet('totalNetAmount', 6100.0)
-            ->assertSet('totalPaidAmount', 0.0)
+            ->assertSet('totals.net', 6100.0)
+            ->assertSet('totals.paid', 0.0)
             ->assertSet('selectedForActionCount', 1)
             ->assertSet('selectedForActionAmount', 3600.0)
             ->set('bulkBasicSalary', 4200)
             ->call('applyBulkBasicSalary')
-            ->assertSet('totalNetAmount', 8400.0)
+            ->assertSet('totals.net', 8400.0)
             ->assertSet('selectedForActionAmount', 4200.0)
             ->assertDontSeeHtml('wire:model.live="dateFrom"')
             ->assertDontSeeHtml('wire:model.live="dateTo"')
@@ -320,6 +321,30 @@ class PayrollSheetBatch1RefactorTest extends TestCase
             ->call('previewPayrollTreasury')
             ->assertNotDispatched('open-modal', id: 'payroll-treasury-preview')
             ->call('updateRowBasicSalary', $this->employee->id, 'invalid')
-            ->assertSet('totalNetAmount', 4700.0);
+            ->assertSet('totals.net', 4700.0);
+
+        $this->assertFalse(property_exists(ListPayrollRecords::class, 'dateFrom'));
+        $this->assertFalse(property_exists(ListPayrollRecords::class, 'dateTo'));
+        $this->assertFalse(property_exists(ListPayrollRecords::class, 'paginatedRows'));
+        $this->assertFalse(property_exists(ListPayrollRecords::class, 'totalSheetPages'));
+        $this->assertSame(2, $component->get('totals')->employees);
+        $this->assertCount(2, $component->get('paginatedRows'));
+        $this->assertSame(1, $component->get('totalSheetPages'));
+
+        $component->set('sheetPerPage', 1);
+        $this->assertSame(2, $component->get('totalSheetPages'));
+        $this->assertCount(1, $component->get('paginatedRows'));
+        $component->call('nextSheetPage');
+        $this->assertSame(2, $component->get('sheetPage'));
+        $this->assertCount(1, $component->get('paginatedRows'));
+
+        foreach (['checkedEmployees', 'deletedEmployeeIds', 'sheetAttemptKey'] as $lockedProp) {
+            try {
+                $component->set($lockedProp, $lockedProp === 'sheetAttemptKey' ? 'tampered' : []);
+                $this->fail("Expected locked property [{$lockedProp}] to reject client updates.");
+            } catch (CannotUpdateLockedPropertyException) {
+                $this->addToAssertionCount(1);
+            }
+        }
     }
 }

@@ -142,9 +142,9 @@ class PayrollSheetStatisticsBatchATest extends TestCase
         $component
             ->call('toggleEmployeeCheck', $this->employee->id)
             ->call('updateRowBasicSalary', $this->employee->id, 3600)
-            ->assertSet('totalNetAmount', 3600.0)
-            ->assertSet('totalPaidAmount', 0.0)
-            ->assertSet('totalPendingAmount', 3600.0)
+            ->assertSet('totals.net', 3600.0)
+            ->assertSet('totals.paid', 0.0)
+            ->assertSet('totals.pending', 3600.0)
             ->assertSet('selectedForActionCount', 1)
             ->assertSet('selectedForActionAmount', 3600.0);
 
@@ -152,15 +152,15 @@ class PayrollSheetStatisticsBatchATest extends TestCase
         $component
             ->set('bulkBasicSalary', 4200)
             ->call('applyBulkBasicSalary')
-            ->assertSet('totalNetAmount', 4200.0)
-            ->assertSet('totalPaidAmount', 0.0)
-            ->assertSet('totalPendingAmount', 4200.0)
+            ->assertSet('totals.net', 4200.0)
+            ->assertSet('totals.paid', 0.0)
+            ->assertSet('totals.pending', 4200.0)
             ->assertSet('selectedForActionAmount', 4200.0);
 
         // Unchecking must preserve the unsaved basic salary edit (4200) and reset selection totals.
         $component
             ->call('toggleEmployeeCheck', $this->employee->id)
-            ->assertSet('totalNetAmount', 4200.0)
+            ->assertSet('totals.net', 4200.0)
             ->assertSet('selectedForActionCount', 0)
             ->assertSet('selectedForActionAmount', 0.0);
     }
@@ -201,15 +201,15 @@ class PayrollSheetStatisticsBatchATest extends TestCase
             ->call('savePayrollDraft')
             ->assertNotified(__('finance.payroll_records.sheet.hidden_draft_edits'))
             ->set('searchQuery', '')
-            ->assertSet('totalBasicAmount', 3600.0)
+            ->assertSet('totals.basic', 3600.0)
             ->assertSet('notes.'.$id, 'Unsaved note')
-            ->assertSet('totalPaidAmount', 0.0);
+            ->assertSet('totals.paid', 0.0);
 
         $this->assertFalse(DB::table('payroll_records')
             ->whereDate('payroll_month', '2026-12-01')
             ->where('employee_id', $id)
             ->exists());
-        $component->call('loadSheet')->assertSet('totalBasicAmount', 3600.0);
+        $component->call('loadSheet')->assertSet('totals.basic', 3600.0);
     }
 
     public function test_sheet_context_change_cancels_or_discards_unsaved_changes_and_resets_selection(): void
@@ -221,11 +221,10 @@ class PayrollSheetStatisticsBatchATest extends TestCase
             ->call('updateRowBasicSalary', $id, 3600)
             ->set('notes.'.$id, 'December draft')
             ->call('toggleEmployeeCheck', $id)
-            ->set('sheetAttemptKey', 'sheet:december')
             ->set('bulkBasicSalary', 3600)
             ->set('payrollMonth', '2027-01')
             ->assertSet('payrollMonth', '2026-12')
-            ->assertSet('totalBasicAmount', 3600.0)
+            ->assertSet('totals.basic', 3600.0)
             ->assertDispatched('open-modal', id: 'payroll-sheet-unsaved')
             ->call('cancelSheetContextChange')
             ->assertSet('pendingSheetView', null)
@@ -236,7 +235,7 @@ class PayrollSheetStatisticsBatchATest extends TestCase
             ->assertSet('checkedEmployees.'.$id, false)
             ->assertSet('sheetAttemptKey', '')
             ->assertSet('bulkBasicSalary', null)
-            ->assertSet('totalBasicAmount', 3000.0);
+            ->assertSet('totals.basic', 3000.0);
 
         $this->assertNotSame('December draft', $component->get('notes.'.$id));
     }
@@ -256,7 +255,7 @@ class PayrollSheetStatisticsBatchATest extends TestCase
             ->assertSet('payrollMonth', '2027-01')
             ->assertSet('selectedForActionCount', 0)
             ->assertSet('sheetAttemptKey', '')
-            ->assertSet('totalNetAmount', 0.0);
+            ->assertSet('totals.net', 0.0);
 
         $record = PayrollRecord::where('employee_id', $id)->where('operation_type', 'collection')->sole();
         $this->assertEquals(350, $record->net_amount);
@@ -271,7 +270,6 @@ class PayrollSheetStatisticsBatchATest extends TestCase
         Livewire::test(ListPayrollRecords::class)
             ->set('payrollMonth', '2026-12')
             ->call('toggleEmployeeCheck', $id)
-            ->set('sheetAttemptKey', 'sheet:old-month')
             ->set('bulkBasicSalary', 3600)
             ->set('payrollMonth', '2027-01')
             ->assertSet('payrollMonth', '2027-01')
@@ -348,7 +346,7 @@ class PayrollSheetStatisticsBatchATest extends TestCase
             ->assertSet('payrollMonth', '2026-12')
             ->assertNotified(__('finance.payroll_records.sheet.hidden_draft_edits'))
             ->set('searchQuery', '')
-            ->assertSet('totalBasicAmount', 3600.0);
+            ->assertSet('totals.basic', 3600.0);
     }
 
     public function test_opening_employee_record_waits_for_save_or_discard(): void
@@ -363,7 +361,7 @@ class PayrollSheetStatisticsBatchATest extends TestCase
             ->assertSet('pendingSheetView.employee_id', $id)
             ->assertNoRedirect()
             ->call('cancelSheetContextChange')
-            ->assertSet('totalBasicAmount', 3600.0)
+            ->assertSet('totals.basic', 3600.0)
             ->assertNoRedirect();
         $this->assertFalse(DB::table('payroll_records')
             ->whereDate('payroll_month', '2026-12-01')
@@ -464,7 +462,7 @@ class PayrollSheetStatisticsBatchATest extends TestCase
             ->call('saveAndChangeSheetContext')
             ->assertSet('payrollMonth', '2026-12')
             ->assertSet('pendingSheetView', null)
-            ->assertSet('totalBasicAmount', 3000.0)
+            ->assertSet('totals.basic', 3000.0)
             ->assertDispatched('close-modal', id: 'payroll-sheet-unsaved')
             ->assertNotified(__('finance.payroll_records.sheet.draft_conflict'))
             ->assertNotNotified($successTitle)
@@ -476,7 +474,7 @@ class PayrollSheetStatisticsBatchATest extends TestCase
         // 2. Direct draft save must also warn instead of falsely succeeding.
         $directDraft
             ->call('savePayrollDraft')
-            ->assertSet('totalBasicAmount', 3000.0)
+            ->assertSet('totals.basic', 3000.0)
             ->assertNotified(__('finance.payroll_records.sheet.draft_conflict'))
             ->assertNotNotified($successTitle)
             ->assertSet("sheetDraftEdits.{$id}.current.amount", '3700.00')
@@ -528,7 +526,7 @@ class PayrollSheetStatisticsBatchATest extends TestCase
         $component
             ->set('searchQuery', '')
             ->assertNotified(__('finance.payroll_records.sheet.draft_conflict'))
-            ->assertSet('totalBasicAmount', 4100.0)
+            ->assertSet('totals.basic', 4100.0)
             ->assertSet("sheetDraftEdits.{$firstId}.conflicted", true)
             ->assertSet("sheetDraftEdits.{$firstId}.current.amount", '3600.00')
             ->call('discardConflictedSheetEdit', $firstId)
@@ -655,7 +653,7 @@ class PayrollSheetStatisticsBatchATest extends TestCase
             ->set('payrollMonth', '2026-12')
             ->call('loadSheet')
             ->call('updateRowBasicSalary', $this->employee->id, 5000)
-            ->assertSet('totalNetAmount', 3600.0);
+            ->assertSet('totals.net', 3600.0);
 
         // Direct model update on protected financial columns must throw ValidationException via Observer.
         try {

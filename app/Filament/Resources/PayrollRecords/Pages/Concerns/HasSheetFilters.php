@@ -5,7 +5,6 @@ namespace App\Filament\Resources\PayrollRecords\Pages\Concerns;
 use App\Models\Guarantor;
 use App\Services\Payroll\PayrollBeneficiaryCategoryService;
 use App\Services\Payroll\Sheet\PayrollSheetAccessService;
-use Carbon\Carbon;
 use Filament\Forms\Components\Select;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
@@ -172,14 +171,6 @@ trait HasSheetFilters
     public function updatedPayrollMonth(): void
     {
         $this->sheetPage = 1;
-        if ($this->payrollMonth) {
-            try {
-                $c = Carbon::parse($this->payrollMonth);
-                $this->dateFrom = $c->copy()->startOfMonth()->toDateString();
-                $this->dateTo = $c->copy()->endOfMonth()->toDateString();
-            } catch (\Exception) {
-            }
-        }
         $this->loadSheet();
     }
 
