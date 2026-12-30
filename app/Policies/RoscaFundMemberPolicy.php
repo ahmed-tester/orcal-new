@@ -8,7 +8,18 @@ use App\Services\CompanyAuthorizationService;
 
 class RoscaFundMemberPolicy
 {
-    use HasSuperAdminBypass;
+    use HasSuperAdminBypass {
+        HasSuperAdminBypass::before as private superAdminBefore;
+    }
+
+    public function before(User $user, string $ability): ?bool
+    {
+        if ($ability === 'deletePermanently') {
+            return null;
+        }
+
+        return $this->superAdminBefore($user, $ability);
+    }
 
     public function viewAny(User $user): bool
     {
@@ -33,5 +44,14 @@ class RoscaFundMemberPolicy
     public function delete(User $user, RoscaFundMember $model): bool
     {
         return app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'delete_rosca_fund_member');
+    }
+
+    public function deletePermanently(User $user, ?RoscaFundMember $model = null): bool
+    {
+        $freshUser = User::query()->find($user->getKey());
+
+        return $freshUser !== null
+            && $freshUser->status === 'active'
+            && $freshUser->isSuperAdmin();
     }
 }
