@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\RoscaFundPayments\Pages;
 
 use App\Enums\FundPaymentStatus;
+use App\Filament\Components\RoscaDeletionActions;
 use App\Filament\Components\RoscaPaymentActions;
 use App\Filament\Resources\RoscaFundPayments\RoscaFundPaymentResource;
 use App\Services\Financial\Funds\RoscaFundService;
@@ -65,6 +66,7 @@ class EditRoscaFundPayment extends EditRecord
                         $action->cancel();
                     }
                 }),
+            RoscaDeletionActions::deletePaymentForceAction(redirectToIndex: true),
         ];
     }
 }

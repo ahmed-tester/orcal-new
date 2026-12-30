@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\RoscaFundMembers\Tables;
 
+use App\Filament\Components\RoscaDeletionActions;
 use App\Services\Financial\Funds\RoscaFundService;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -117,6 +118,7 @@ class RoscaFundMembersTable
                                 $action->cancel();
                             }
                         }),
+                    RoscaDeletionActions::deleteMemberForceAction(),
                 ]),
             ])
             ->bulkActions([
@@ -134,6 +136,7 @@ class RoscaFundMembersTable
                                 $action->cancel();
                             }
                         }),
+                    RoscaDeletionActions::deleteMembersForceBulkAction(),
                 ]),
             ]);
     }

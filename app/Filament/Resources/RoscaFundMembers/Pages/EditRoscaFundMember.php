@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\RoscaFundMembers\Pages;
 
+use App\Filament\Components\RoscaDeletionActions;
 use App\Filament\Components\RoscaPaymentActions;
 use App\Filament\Resources\RoscaFundMembers\RoscaFundMemberResource;
 use App\Services\Financial\Funds\RoscaFundCalculator;
@@ -117,6 +118,7 @@ class EditRoscaFundMember extends EditRecord
                         $action->cancel();
                     }
                 }),
+            RoscaDeletionActions::deleteMemberForceAction(redirectToIndex: true),
         ];
     }
 }
