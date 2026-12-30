@@ -28,7 +28,7 @@ class RoscaDeletionPreviewBuilder
      * @param  array<int|string>  $fundIds
      * @return array<string, mixed>
      */
-    public static function forFunds(array $fundIds, bool $forUpdate = false): array
+    public static function forFunds(array $fundIds, bool $forUpdate = false, ?int $actorId = null): array
     {
         $requestedIds = self::normalizeIds($fundIds);
         $funds = self::loadFunds($requestedIds, $forUpdate);
@@ -50,13 +50,14 @@ class RoscaDeletionPreviewBuilder
             deleteMemberIds: $members->keys()->all(),
             deletePaymentIds: $payments->keys()->all(),
             forUpdate: $forUpdate,
+            actorId: $actorId,
         );
     }
 
     /**
      * @return array<string, mixed>
      */
-    public static function forFundPayments(int $fundId, bool $resetPayouts = false, bool $forUpdate = false): array
+    public static function forFundPayments(int $fundId, bool $resetPayouts = false, bool $forUpdate = false, ?int $actorId = null): array
     {
         $requestedIds = self::normalizeIds([$fundId]);
         $funds = self::loadFunds($requestedIds, $forUpdate);
@@ -78,6 +79,7 @@ class RoscaDeletionPreviewBuilder
             deleteMemberIds: [],
             deletePaymentIds: $payments->keys()->all(),
             forUpdate: $forUpdate,
+            actorId: $actorId,
         );
     }
 
@@ -85,7 +87,7 @@ class RoscaDeletionPreviewBuilder
      * @param  array<int|string>  $memberIds
      * @return array<string, mixed>
      */
-    public static function forMembers(array $memberIds, bool $forUpdate = false): array
+    public static function forMembers(array $memberIds, bool $forUpdate = false, ?int $actorId = null): array
     {
         $requestedIds = self::normalizeIds($memberIds);
         $targetMembersQuery = RoscaFundMember::query()->whereIn('id', $requestedIds)->orderBy('id');
@@ -119,6 +121,7 @@ class RoscaDeletionPreviewBuilder
             deleteMemberIds: $deleteMemberIds,
             deletePaymentIds: $deletePaymentIds,
             forUpdate: $forUpdate,
+            actorId: $actorId,
         );
     }
 
@@ -126,7 +129,7 @@ class RoscaDeletionPreviewBuilder
      * @param  array<int|string>  $paymentIds
      * @return array<string, mixed>
      */
-    public static function forPayments(array $paymentIds, bool $forUpdate = false): array
+    public static function forPayments(array $paymentIds, bool $forUpdate = false, ?int $actorId = null): array
     {
         $requestedIds = self::normalizeIds($paymentIds);
         $targetPaymentsQuery = RoscaFundPayment::query()->whereIn('id', $requestedIds)->orderBy('id');
@@ -137,9 +140,14 @@ class RoscaDeletionPreviewBuilder
         $missingIds = array_values(array_diff($requestedIds, $targetPayments->keys()->all()));
 
         $memberIds = $targetPayments->pluck('rosca_fund_member_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
-        $memberFundIds = $memberIds === []
-            ? []
-            : RoscaFundMember::query()->whereIn('id', $memberIds)->pluck('rosca_fund_id')->map(fn ($id) => (int) $id)->all();
+        $memberFundIds = [];
+        if ($memberIds !== []) {
+            $memberFundQuery = RoscaFundMember::query()->whereIn('id', $memberIds)->orderBy('id');
+            if ($forUpdate) {
+                $memberFundQuery->lockForUpdate();
+            }
+            $memberFundIds = $memberFundQuery->pluck('rosca_fund_id')->map(fn ($id) => (int) $id)->all();
+        }
 
         $affectedFundIds = collect($targetPayments->pluck('rosca_fund_id')->map(fn ($id) => (int) $id)->all())
             ->merge($memberFundIds)
@@ -165,6 +173,7 @@ class RoscaDeletionPreviewBuilder
             deleteMemberIds: [],
             deletePaymentIds: $targetPayments->keys()->all(),
             forUpdate: $forUpdate,
+            actorId: $actorId,
         );
     }
 
@@ -207,6 +216,7 @@ class RoscaDeletionPreviewBuilder
         array $deleteMemberIds,
         array $deletePaymentIds,
         bool $forUpdate,
+        ?int $actorId = null,
     ): array {
         $affectedFundIds = $funds->keys()->all();
         $mismatches = self::detectCrossFundMismatches($affectedFundIds, $forUpdate);
@@ -258,6 +268,7 @@ class RoscaDeletionPreviewBuilder
         $fingerprint = self::computeFingerprint(
             $scope,
             $resetPayouts,
+            $actorId,
             $requestedIds,
             $funds,
             $allMembers,
@@ -267,6 +278,9 @@ class RoscaDeletionPreviewBuilder
         );
 
         $items = self::buildPreviewItems($scope, $funds, $deletedMembers, $deletedPayments, $allMembers);
+        $affectedMemberIds = $scope === self::SCOPE_FUND_PAYMENTS
+            ? $allMembers->keys()->map(fn ($id) => (int) $id)->sort()->values()->all()
+            : $deletedPayments->pluck('rosca_fund_member_id')->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
 
         return [
             'scope' => $scope,
@@ -304,7 +318,7 @@ class RoscaDeletionPreviewBuilder
                 'delete_member_ids' => $deleteMemberIds,
                 'delete_payment_ids' => $deletePaymentIds,
                 'reset_payout_member_ids' => $resetPayoutMemberIds,
-                'affected_member_ids' => $deletedPayments->pluck('rosca_fund_member_id')->map(fn ($id) => (int) $id)->unique()->sort()->values()->all(),
+                'affected_member_ids' => $affectedMemberIds,
             ],
         ];
     }
@@ -671,6 +685,7 @@ class RoscaDeletionPreviewBuilder
     private static function computeFingerprint(
         string $scope,
         bool $resetPayouts,
+        ?int $actorId,
         array $requestedIds,
         Collection $funds,
         Collection $allMembers,
@@ -681,6 +696,7 @@ class RoscaDeletionPreviewBuilder
         $payload = [
             'scope' => $scope,
             'reset_payouts' => $resetPayouts,
+            'actor_id' => $actorId,
             'requested_ids' => $requestedIds,
             'funds' => $funds->sortKeys()->map(fn (RoscaFund $f) => [
                 'id' => (int) $f->id,

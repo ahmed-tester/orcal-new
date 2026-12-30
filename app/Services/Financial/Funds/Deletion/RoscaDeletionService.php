@@ -48,9 +48,9 @@ class RoscaDeletionService
      */
     public static function previewFunds(array $fundIds, ?User $actor = null): array
     {
-        self::assertActiveSuperAdmin($actor, RoscaFund::class);
+        $resolvedActor = self::assertActiveSuperAdmin($actor, RoscaFund::class);
 
-        return RoscaDeletionPreviewBuilder::forFunds($fundIds);
+        return RoscaDeletionPreviewBuilder::forFunds($fundIds, actorId: (int) $resolvedActor->getKey());
     }
 
     /**
@@ -58,9 +58,9 @@ class RoscaDeletionService
      */
     public static function previewFundPayments(int $fundId, bool $resetPayouts = false, ?User $actor = null): array
     {
-        self::assertActiveSuperAdmin($actor, RoscaFundPayment::class);
+        $resolvedActor = self::assertActiveSuperAdmin($actor, RoscaFundPayment::class);
 
-        return RoscaDeletionPreviewBuilder::forFundPayments($fundId, $resetPayouts);
+        return RoscaDeletionPreviewBuilder::forFundPayments($fundId, $resetPayouts, actorId: (int) $resolvedActor->getKey());
     }
 
     /**
@@ -69,9 +69,9 @@ class RoscaDeletionService
      */
     public static function previewMembers(array $memberIds, ?User $actor = null): array
     {
-        self::assertActiveSuperAdmin($actor, RoscaFundMember::class);
+        $resolvedActor = self::assertActiveSuperAdmin($actor, RoscaFundMember::class);
 
-        return RoscaDeletionPreviewBuilder::forMembers($memberIds);
+        return RoscaDeletionPreviewBuilder::forMembers($memberIds, actorId: (int) $resolvedActor->getKey());
     }
 
     /**
@@ -80,9 +80,9 @@ class RoscaDeletionService
      */
     public static function previewPayments(array $paymentIds, ?User $actor = null): array
     {
-        self::assertActiveSuperAdmin($actor, RoscaFundPayment::class);
+        $resolvedActor = self::assertActiveSuperAdmin($actor, RoscaFundPayment::class);
 
-        return RoscaDeletionPreviewBuilder::forPayments($paymentIds);
+        return RoscaDeletionPreviewBuilder::forPayments($paymentIds, actorId: (int) $resolvedActor->getKey());
     }
 
     /**
@@ -93,7 +93,7 @@ class RoscaDeletionService
         array $fundIds,
         string $reason,
         string $expectedFingerprint,
-        bool $confirmed = true,
+        bool $confirmed = false,
         ?User $actor = null,
     ): array {
         return self::executeScope(
@@ -116,7 +116,7 @@ class RoscaDeletionService
         bool $resetPayouts,
         string $reason,
         string $expectedFingerprint,
-        bool $confirmed = true,
+        bool $confirmed = false,
         ?User $actor = null,
     ): array {
         return self::executeScope(
@@ -139,7 +139,7 @@ class RoscaDeletionService
         array $memberIds,
         string $reason,
         string $expectedFingerprint,
-        bool $confirmed = true,
+        bool $confirmed = false,
         ?User $actor = null,
     ): array {
         return self::executeScope(
@@ -162,7 +162,7 @@ class RoscaDeletionService
         array $paymentIds,
         string $reason,
         string $expectedFingerprint,
-        bool $confirmed = true,
+        bool $confirmed = false,
         ?User $actor = null,
     ): array {
         return self::executeScope(
@@ -219,10 +219,11 @@ class RoscaDeletionService
             $resolvedActor,
             $operationId,
         ): array {
-            $freshActor = self::assertActiveSuperAdmin($resolvedActor, $modelClass);
             [$lockedFunds, $lockedMembers, $lockedPayments] = self::acquireOrderedLocks($candidateFundIds);
+            self::assertTargetsWithinLockedFunds($scope, $normalizedIds, $lockedFunds, $lockedMembers, $lockedPayments);
+            $freshActor = self::assertActiveSuperAdmin($resolvedActor, $modelClass, forUpdate: true);
 
-            $preview = self::rebuildLockedPreview($scope, $normalizedIds, $resetPayouts);
+            $preview = self::rebuildLockedPreview($scope, $normalizedIds, $resetPayouts, (int) $freshActor->getKey());
             self::assertLockedPreviewValid($preview, $candidateFundIds, $resetPayouts, $expectedFingerprint);
 
             $resolved = $preview['resolved_ids'];
@@ -260,7 +261,7 @@ class RoscaDeletionService
         });
     }
 
-    private static function assertActiveSuperAdmin(?User $actor, string $modelClass): User
+    private static function assertActiveSuperAdmin(?User $actor, string $modelClass, bool $forUpdate = false): User
     {
         $sessionUser = auth()->user();
         if (! $sessionUser) {
@@ -271,7 +272,11 @@ class RoscaDeletionService
             throw new AuthorizationException(__('funds.force_deletion.validation.super_admin_only'));
         }
 
-        $freshUser = User::query()->find($sessionUser->getKey());
+        $userQuery = User::query()->whereKey($sessionUser->getKey());
+        if ($forUpdate) {
+            $userQuery->lockForUpdate();
+        }
+        $freshUser = $userQuery->first();
 
         if ($freshUser === null
             || $freshUser->status !== 'active'
@@ -373,16 +378,47 @@ class RoscaDeletionService
     }
 
     /**
+     * Reject immediately without expanding locks if any requested target disappeared
+     * or moved to a fund outside the locked candidate fund set.
+     *
+     * @param  array<int, int>  $normalizedIds
+     * @param  Collection<int, RoscaFund>  $lockedFunds
+     * @param  Collection<int, RoscaFundMember>  $lockedMembers
+     * @param  Collection<int, RoscaFundPayment>  $lockedPayments
+     */
+    private static function assertTargetsWithinLockedFunds(
+        string $scope,
+        array $normalizedIds,
+        Collection $lockedFunds,
+        Collection $lockedMembers,
+        Collection $lockedPayments,
+    ): void {
+        $lockedKeys = match ($scope) {
+            RoscaDeletionPreviewBuilder::SCOPE_FUNDS,
+            RoscaDeletionPreviewBuilder::SCOPE_FUND_PAYMENTS => $lockedFunds->keys()->all(),
+            RoscaDeletionPreviewBuilder::SCOPE_MEMBERS => $lockedMembers->keys()->all(),
+            RoscaDeletionPreviewBuilder::SCOPE_PAYMENTS => $lockedPayments->keys()->all(),
+            default => [],
+        };
+
+        if (array_diff($normalizedIds, $lockedKeys) !== []) {
+            throw ValidationException::withMessages([
+                'fingerprint' => __('funds.rosca_funds.validation.preview_stale'),
+            ]);
+        }
+    }
+
+    /**
      * @param  array<int, int>  $normalizedIds
      * @return array<string, mixed>
      */
-    private static function rebuildLockedPreview(string $scope, array $normalizedIds, bool $resetPayouts): array
+    private static function rebuildLockedPreview(string $scope, array $normalizedIds, bool $resetPayouts, int $actorId): array
     {
         return match ($scope) {
-            RoscaDeletionPreviewBuilder::SCOPE_FUNDS => RoscaDeletionPreviewBuilder::forFunds($normalizedIds, forUpdate: true),
-            RoscaDeletionPreviewBuilder::SCOPE_FUND_PAYMENTS => RoscaDeletionPreviewBuilder::forFundPayments($normalizedIds[0], $resetPayouts, forUpdate: true),
-            RoscaDeletionPreviewBuilder::SCOPE_MEMBERS => RoscaDeletionPreviewBuilder::forMembers($normalizedIds, forUpdate: true),
-            RoscaDeletionPreviewBuilder::SCOPE_PAYMENTS => RoscaDeletionPreviewBuilder::forPayments($normalizedIds, forUpdate: true),
+            RoscaDeletionPreviewBuilder::SCOPE_FUNDS => RoscaDeletionPreviewBuilder::forFunds($normalizedIds, forUpdate: true, actorId: $actorId),
+            RoscaDeletionPreviewBuilder::SCOPE_FUND_PAYMENTS => RoscaDeletionPreviewBuilder::forFundPayments($normalizedIds[0], $resetPayouts, forUpdate: true, actorId: $actorId),
+            RoscaDeletionPreviewBuilder::SCOPE_MEMBERS => RoscaDeletionPreviewBuilder::forMembers($normalizedIds, forUpdate: true, actorId: $actorId),
+            RoscaDeletionPreviewBuilder::SCOPE_PAYMENTS => RoscaDeletionPreviewBuilder::forPayments($normalizedIds, forUpdate: true, actorId: $actorId),
             default => throw new RuntimeException('Unsupported ROSCA deletion scope.'),
         };
     }
@@ -487,7 +523,7 @@ class RoscaDeletionService
                 ->values()
                 ->all();
 
-            UnifiedAuditLog::create([
+            $auditLog = UnifiedAuditLog::create([
                 'company_id' => (int) ($fund->company_id ?? 0),
                 'auditable_type' => RoscaFund::class,
                 'auditable_id' => $fundId,
@@ -532,6 +568,10 @@ class RoscaDeletionService
                 'ip_address' => request()?->ip(),
                 'user_agent' => request()?->userAgent(),
             ]);
+
+            if (! $auditLog->exists || ! $auditLog->getKey()) {
+                throw new RuntimeException('Failed to persist ROSCA deletion audit log.');
+            }
         }
     }
 
@@ -580,6 +620,11 @@ class RoscaDeletionService
                     $member->has_received_payout = false;
                     $member->payout_date = null;
                     $member->payout_amount = null;
+                    $meta = is_array($member->metadata) ? $member->metadata : [];
+                    if (is_array($meta['hijri_dates'] ?? null)) {
+                        unset($meta['hijri_dates']['payout_date']);
+                        $member->metadata = $meta;
+                    }
                     $member->saveQuietly();
                 }
             }

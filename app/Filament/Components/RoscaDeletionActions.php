@@ -124,6 +124,16 @@ class RoscaDeletionActions
 
     public static function clearFundPaymentsAction(?callable $afterDeleted = null): Action
     {
+        $previewCache = [];
+        $resolvePreview = static function (int $fundId, bool $resetPayouts) use (&$previewCache): ?array {
+            $key = $fundId.':'.($resetPayouts ? '1' : '0');
+            if (! array_key_exists($key, $previewCache)) {
+                $previewCache[$key] = self::safePreview(fn () => RoscaDeletionService::previewFundPayments($fundId, $resetPayouts));
+            }
+
+            return $previewCache[$key];
+        };
+
         return Action::make('forceClearFundPayments')
             ->label(__('funds.force_deletion.actions.clear_fund_payments'))
             ->icon('heroicon-o-trash')
@@ -133,22 +143,23 @@ class RoscaDeletionActions
             ->modalWidth(Width::FourExtraLarge)
             ->modalSubmitActionLabel(__('funds.force_deletion.actions.confirm_submit'))
             ->modalCancelActionLabel(__('funds.force_deletion.actions.cancel'))
-            ->modalSubmitAction(function (Action $action, RoscaFund $record, mixed $livewire): Action {
+            ->modalSubmitAction(function (Action $action, RoscaFund $record, mixed $livewire) use ($resolvePreview): Action {
                 $formData = self::currentMountedActionData($livewire);
                 $resetPayouts = (bool) ($formData['reset_payouts'] ?? false);
-                $preview = self::safePreview(fn () => RoscaDeletionService::previewFundPayments((int) $record->id, $resetPayouts));
 
-                return self::toggleSubmitByPreview($action, $preview);
+                return self::toggleSubmitByPreview($action, $resolvePreview((int) $record->id, $resetPayouts));
             })
             ->fillForm(fn (RoscaFund $record): array => array_merge(
                 ['reset_payouts' => false],
-                self::defaultConfirmationFill(self::safePreview(fn () => RoscaDeletionService::previewFundPayments((int) $record->id, false))),
+                self::defaultConfirmationFill($resolvePreview((int) $record->id, false)),
             ))
             ->form(fn (RoscaFund $record): array => self::clearFundPaymentsSchema(
                 resolveFundId: static fn (): int => (int) $record->id,
+                resolvePreview: $resolvePreview,
                 includeFundSelector: false,
             ))
-            ->action(function (RoscaFund $record, array $data, Action $action) use ($afterDeleted): void {
+            ->action(function (RoscaFund $record, array $data, Action $action) use ($afterDeleted, &$previewCache): void {
+                $previewCache = [];
                 $result = self::runOrHalt(
                     fn () => RoscaDeletionService::deleteFundPayments(
                         fundId: (int) $record->id,
@@ -178,6 +189,16 @@ class RoscaDeletionActions
         callable $resolveSelectedFundIds,
         callable $afterDeleted,
     ): Action {
+        $previewCache = [];
+        $resolvePreview = static function (int $fundId, bool $resetPayouts) use (&$previewCache): ?array {
+            $key = $fundId.':'.($resetPayouts ? '1' : '0');
+            if (! array_key_exists($key, $previewCache)) {
+                $previewCache[$key] = self::safePreview(fn () => RoscaDeletionService::previewFundPayments($fundId, $resetPayouts));
+            }
+
+            return $previewCache[$key];
+        };
+
         return Action::make('forceClearFundPaymentsFromList')
             ->label(__('funds.force_deletion.actions.clear_fund_payments'))
             ->icon('heroicon-o-trash')
@@ -187,22 +208,18 @@ class RoscaDeletionActions
             ->modalWidth(Width::FourExtraLarge)
             ->modalSubmitActionLabel(__('funds.force_deletion.actions.confirm_submit'))
             ->modalCancelActionLabel(__('funds.force_deletion.actions.cancel'))
-            ->modalSubmitAction(function (Action $action, mixed $livewire): Action {
+            ->modalSubmitAction(function (Action $action, mixed $livewire) use ($resolvePreview): Action {
                 $formData = self::currentMountedActionData($livewire);
                 $fundId = $formData['rosca_fund_id'] ?? null;
                 $resetPayouts = (bool) ($formData['reset_payouts'] ?? false);
-                $preview = is_numeric($fundId)
-                    ? self::safePreview(fn () => RoscaDeletionService::previewFundPayments((int) $fundId, $resetPayouts))
-                    : null;
+                $preview = is_numeric($fundId) ? $resolvePreview((int) $fundId, $resetPayouts) : null;
 
                 return self::toggleSubmitByPreview($action, $preview);
             })
-            ->fillForm(function () use ($resolveSelectedFundIds): array {
+            ->fillForm(function () use ($resolveSelectedFundIds, $resolvePreview): array {
                 $selected = array_values(array_filter($resolveSelectedFundIds(), 'is_numeric'));
                 $defaultFundId = count($selected) === 1 ? (int) $selected[0] : null;
-                $preview = $defaultFundId !== null
-                    ? self::safePreview(fn () => RoscaDeletionService::previewFundPayments($defaultFundId, false))
-                    : null;
+                $preview = $defaultFundId !== null ? $resolvePreview($defaultFundId, false) : null;
 
                 return array_merge(
                     [
@@ -214,9 +231,11 @@ class RoscaDeletionActions
             })
             ->form(self::clearFundPaymentsSchema(
                 resolveFundId: static fn (callable $get): ?int => is_numeric($get('rosca_fund_id')) ? (int) $get('rosca_fund_id') : null,
+                resolvePreview: $resolvePreview,
                 includeFundSelector: true,
             ))
-            ->action(function (array $data, Action $action) use ($afterDeleted): void {
+            ->action(function (array $data, Action $action) use ($afterDeleted, &$previewCache): void {
+                $previewCache = [];
                 $fundId = $data['rosca_fund_id'] ?? null;
                 if (! is_numeric($fundId)) {
                     self::notifyDanger(__('funds.rosca_fund_members.validation.fund_required'));
@@ -415,10 +434,14 @@ class RoscaDeletionActions
     }
 
     /**
+     * @param  callable(int, bool): ?array<string, mixed>  $resolvePreview
      * @return array<int, mixed>
      */
-    private static function clearFundPaymentsSchema(callable $resolveFundId, bool $includeFundSelector): array
-    {
+    private static function clearFundPaymentsSchema(
+        callable $resolveFundId,
+        callable $resolvePreview,
+        bool $includeFundSelector,
+    ): array {
         $schema = [];
 
         if ($includeFundSelector) {
@@ -428,12 +451,10 @@ class RoscaDeletionActions
                 ->searchable()
                 ->required()
                 ->live()
-                ->afterStateUpdated(function ($state, callable $set): void {
+                ->afterStateUpdated(function ($state, callable $set) use ($resolvePreview): void {
                     $set('reset_payouts', false);
                     $set('confirm_permanent_deletion', false);
-                    $preview = is_numeric($state)
-                        ? self::safePreview(fn () => RoscaDeletionService::previewFundPayments((int) $state, false))
-                        : null;
+                    $preview = is_numeric($state) ? $resolvePreview((int) $state, false) : null;
                     $set('fingerprint', (string) ($preview['fingerprint'] ?? ''));
                 });
         }
@@ -443,34 +464,32 @@ class RoscaDeletionActions
             ->helperText(__('funds.force_deletion.fields.reset_payouts_helper'))
             ->default(false)
             ->live()
-            ->visible(function (callable $get) use ($resolveFundId): bool {
+            ->visible(function (callable $get) use ($resolveFundId, $resolvePreview): bool {
                 $fundId = $resolveFundId($get);
                 if ($fundId === null) {
                     return false;
                 }
 
-                $preview = self::safePreview(fn () => RoscaDeletionService::previewFundPayments($fundId, false));
+                $preview = $resolvePreview($fundId, false);
 
                 return (int) ($preview['counts']['payments_count'] ?? 0) > 0
                     && (int) ($preview['counts']['fund_payout_members_count'] ?? 0) > 0;
             })
-            ->afterStateUpdated(function ($state, callable $get, callable $set) use ($resolveFundId): void {
+            ->afterStateUpdated(function ($state, callable $get, callable $set) use ($resolveFundId, $resolvePreview): void {
                 $set('confirm_permanent_deletion', false);
                 $fundId = $resolveFundId($get);
-                $preview = $fundId !== null
-                    ? self::safePreview(fn () => RoscaDeletionService::previewFundPayments($fundId, (bool) $state))
-                    : null;
+                $preview = $fundId !== null ? $resolvePreview($fundId, (bool) $state) : null;
                 $set('fingerprint', (string) ($preview['fingerprint'] ?? ''));
             });
 
         return array_merge($schema, self::confirmationSchema(
-            function (callable $get) use ($resolveFundId): ?array {
+            function (callable $get) use ($resolveFundId, $resolvePreview): ?array {
                 $fundId = $resolveFundId($get);
                 if ($fundId === null) {
                     return null;
                 }
 
-                return self::safePreview(fn () => RoscaDeletionService::previewFundPayments($fundId, (bool) ($get('reset_payouts') ?? false)));
+                return $resolvePreview($fundId, (bool) ($get('reset_payouts') ?? false));
             },
         ));
     }
