@@ -2,9 +2,9 @@
 
 namespace App\Services\AI\Tools;
 
-use App\Models\Company;
 use App\Models\DailyJournal;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SmartImportFailure;
 
 class CreateDailyJournalTool implements GeminiToolInterface
 {
@@ -23,35 +23,35 @@ class CreateDailyJournalTool implements GeminiToolInterface
                 'properties' => [
                     'entry_date' => [
                         'type' => 'STRING',
-                        'description' => 'تاريخ اليومية بصيغة YYYY-MM-DD'
+                        'description' => 'تاريخ اليومية بصيغة YYYY-MM-DD',
                     ],
                     'sales' => [
                         'type' => 'NUMBER',
-                        'description' => 'إجمالي المبيعات اليومية بالريال السعودي'
+                        'description' => 'إجمالي المبيعات اليومية بالريال السعودي',
                     ],
                     'purchases' => [
                         'type' => 'NUMBER',
-                        'description' => 'إجمالي المشتريات والمصروفات اليومية بالريال السعودي'
+                        'description' => 'إجمالي المشتريات والمصروفات اليومية بالريال السعودي',
                     ],
                     'sales_cash' => [
                         'type' => 'NUMBER',
-                        'description' => 'مبيعات الكاش / النقدي إن وجدت'
+                        'description' => 'مبيعات الكاش / النقدي إن وجدت',
                     ],
                     'sales_network' => [
                         'type' => 'NUMBER',
-                        'description' => 'مبيعات مدى / الشبكة إن وجدت'
+                        'description' => 'مبيعات مدى / الشبكة إن وجدت',
                     ],
                     'purchases_cash' => [
                         'type' => 'NUMBER',
-                        'description' => 'مشتريات الكاش / النقدي إن وجدت'
+                        'description' => 'مشتريات الكاش / النقدي إن وجدت',
                     ],
                     'notes' => [
                         'type' => 'STRING',
-                        'description' => 'ملاحظات اليومية'
-                    ]
+                        'description' => 'ملاحظات اليومية',
+                    ],
                 ],
-                'required' => ['entry_date', 'sales']
-            ]
+                'required' => ['entry_date', 'sales'],
+            ],
         ];
     }
 
@@ -59,14 +59,17 @@ class CreateDailyJournalTool implements GeminiToolInterface
     {
         try {
             $date = trim($arguments['entry_date'] ?? date('Y-m-d'));
-            $sales = (float)($arguments['sales'] ?? 0);
-            $purchases = (float)($arguments['purchases'] ?? 0);
-            $salesCash = (float)($arguments['sales_cash'] ?? 0);
-            $salesNetwork = (float)($arguments['sales_network'] ?? 0);
-            $purchasesCash = (float)($arguments['purchases_cash'] ?? 0);
+            $sales = (float) ($arguments['sales'] ?? 0);
+            $purchases = (float) ($arguments['purchases'] ?? 0);
+            $salesCash = (float) ($arguments['sales_cash'] ?? 0);
+            $salesNetwork = (float) ($arguments['sales_network'] ?? 0);
+            $purchasesCash = (float) ($arguments['purchases_cash'] ?? 0);
             $notes = trim($arguments['notes'] ?? '');
 
-            $companyId = auth()->user()?->company_id ?? Company::first()?->id ?? 1;
+            $companyId = ! empty($arguments['company_id']) ? (int) $arguments['company_id'] : null;
+            if ($companyId === null) {
+                return ['success' => false, 'message' => __('smart_import.security.company_out_of_scope')];
+            }
 
             // فحص منع التكرار لنفس اليوم والشركة
             $existing = DailyJournal::where('company_id', $companyId)
@@ -97,19 +100,16 @@ class CreateDailyJournalTool implements GeminiToolInterface
 
             return [
                 'success' => true,
-                'message' => "تم تسجيل يومية بتاريخ ({$date}) بنجاح: مبيعات " . number_format($sales, 2) . " ر.س | مشتريات " . number_format($purchases, 2) . " ر.س | الصافي: " . number_format($netAmount, 2) . " ر.س",
+                'message' => "تم تسجيل يومية بتاريخ ({$date}) بنجاح: مبيعات ".number_format($sales, 2).' ر.س | مشتريات '.number_format($purchases, 2).' ر.س | الصافي: '.number_format($netAmount, 2).' ر.س',
                 'record_name' => "يومية {$date}",
                 'details' => [
                     'date' => $date,
-                    'sales' => number_format($sales, 2) . ' ر.س',
-                    'net' => number_format($netAmount, 2) . ' ر.س',
-                ]
+                    'sales' => number_format($sales, 2).' ر.س',
+                    'net' => number_format($netAmount, 2).' ر.س',
+                ],
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'حدث خطأ أثناء حفظ قيد اليومية: ' . $e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }

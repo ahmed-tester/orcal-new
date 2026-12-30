@@ -67,6 +67,7 @@ class MailCategoryAndMoveTest extends TestCase
 
         Schema::create('departments', function (Blueprint $table) {
             $table->id();
+            $table->softDeletes();
             $table->foreignId('company_id')->nullable();
             $table->string('name');
             $table->timestamps();
@@ -92,6 +93,7 @@ class MailCategoryAndMoveTest extends TestCase
 
         Schema::create('employees', function (Blueprint $table) {
             $table->id();
+            $table->softDeletes();
             $table->foreignId('company_id')->constrained('companies')->cascadeOnDelete();
             $table->foreignId('user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->string('status')->default('active');

@@ -362,8 +362,10 @@ class CompanyAuthorizationCleanupRegressionTest extends TestCase
         // 2. InstallmentPayment
         $instB = Installment::create(['company_id' => $org['companyB']->id, 'employee_id' => $empB->id, 'installment_date' => now()->toDateString(), 'total_amount' => 1000, 'paid_amount' => 0, 'remaining_amount' => 1000]);
         $instD = Installment::create(['company_id' => $org['companyD']->id, 'employee_id' => $empD->id, 'installment_date' => now()->toDateString(), 'total_amount' => 1000, 'paid_amount' => 0, 'remaining_amount' => 1000]);
-        InstallmentPayment::create(['installment_id' => $instB->id, 'company_id' => $org['companyB']->id, 'employee_id' => $empB->id, 'payment_date' => now()->toDateString(), 'amount' => 10]);
-        $ipConflict = InstallmentPayment::create(['installment_id' => $instD->id, 'company_id' => $org['companyB']->id, 'employee_id' => $empB->id, 'payment_date' => now()->toDateString(), 'amount' => 10]);
+        // Seed historical rows, including an inconsistent parent that the approval workflow cannot create.
+        DB::table('installment_payments')->insert(['installment_id' => $instB->id, 'company_id' => $org['companyB']->id, 'employee_id' => $empB->id, 'payment_date' => now()->toDateString(), 'amount' => 10]);
+        $conflictId = DB::table('installment_payments')->insertGetId(['installment_id' => $instD->id, 'company_id' => $org['companyB']->id, 'employee_id' => $empB->id, 'payment_date' => now()->toDateString(), 'amount' => 10]);
+        $ipConflict = InstallmentPayment::findOrFail($conflictId);
         $this->assertSqlMatchesCan(InstallmentPayment::class, $supervisor, 'view_any_installment_payment');
         $this->assertFalse($auth->can($supervisor, 'view_any_installment_payment', $ipConflict));
 

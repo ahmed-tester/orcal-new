@@ -26,6 +26,7 @@ use App\Models\User;
 use App\Services\Financial\Funds\FundFilterOptions;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class FundsFilterBarTest extends TestCase
@@ -219,9 +220,11 @@ class FundsFilterBarTest extends TestCase
             'payout_month' => '2026-02-01',
             'monthly_installment' => 1000,
             'installments_count' => 6,
-            'has_received_payout' => true,
             'status' => 'active',
         ]);
+
+        DB::table('rosca_fund_members')->where('id', $rmA->id)->update(['has_received_payout' => true]);
+        $rmA->refresh();
 
         $rmB = RoscaFundMember::create([
             'rosca_fund_id' => $roscaB->id,

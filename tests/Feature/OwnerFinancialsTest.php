@@ -34,6 +34,7 @@ class OwnerFinancialsTest extends TestCase
             '2026_09_17_132000_create_companies_and_organization_tables.php',
             '2026_09_21_150000_create_settings_table.php',
             '2026_10_13_103000_add_metadata_column_for_hijri_dates.php',
+            '2026_11_26_120000_add_soft_deletes_and_department_archive_tables.php',
         ] as $migration) {
             (require database_path('migrations/'.$migration))->up();
         }
@@ -154,7 +155,7 @@ class OwnerFinancialsTest extends TestCase
 
     private function editor(): User
     {
-        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE, 'status' => 'active']);
         Employee::withoutEvents(fn () => Employee::create(['user_id' => $user->id, 'company_id' => 1]));
         $user->givePermissionTo(Permission::findOrCreate('view_any_owner'), Permission::findOrCreate('update_owner'));
 

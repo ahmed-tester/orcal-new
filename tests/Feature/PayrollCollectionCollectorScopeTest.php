@@ -602,12 +602,16 @@ class PayrollCollectionCollectorScopeTest extends TestCase
 
         $this->actingAs($collectorOnly);
 
-        Livewire::test(ListPayrollRecords::class)
+        $sheet = Livewire::test(ListPayrollRecords::class)
             ->set('selectedCompanyId', $this->companyA->id)
             ->set('payrollMonth', '2026-12')
             ->call('setOperationType', 'collection')
             ->call('toggleEmployeeCheck', $debtorA->id)
             ->call('savePayrollSheet');
+
+        $this->assertNotEmpty($sheet->get('collectionPreview.id'));
+        $sheet->call('confirmCollectionMethods', $sheet->get('collectionPreview.id'), [$debtorA->id => 'cash'])
+            ->assertHasNoErrors();
 
         $receipt = FinancialReceipt::forSource(FinancialReceipt::SOURCE_PAYROLL_COLLECTION, $savedRec->id)->first();
         $this->assertNotNull($receipt);
@@ -639,12 +643,16 @@ class PayrollCollectionCollectorScopeTest extends TestCase
 
         $this->actingAs($supervisorAB);
 
-        Livewire::test(ListPayrollRecords::class)
+        $sheet = Livewire::test(ListPayrollRecords::class)
             ->set('selectedCompanyId', $this->companyA->id)
             ->set('payrollMonth', '2026-12')
             ->call('setOperationType', 'collection')
             ->call('toggleEmployeeCheck', $supEmp->id)
             ->call('savePayrollSheet');
+
+        $this->assertNotEmpty($sheet->get('collectionPreview.id'));
+        $sheet->call('confirmCollectionMethods', $sheet->get('collectionPreview.id'), [$supEmp->id => 'cash'])
+            ->assertHasNoErrors();
 
         $receipt = FinancialReceipt::forSource(FinancialReceipt::SOURCE_PAYROLL_COLLECTION, $selfRecord->id)->first();
         $this->assertNotNull($receipt);

@@ -2,13 +2,15 @@
 
 namespace App\Services\AI\Tools;
 
-use App\Models\Company;
 use App\Models\Employee;
 use App\Models\Payroll\PayrollRecord;
 use App\Services\AI\Contracts\GeminiToolInterface;
 use App\Services\AI\EmployeeNameMatcher;
+use App\Services\AI\SmartImportFailure;
+use App\Services\CompanyAuthorizationService;
 use App\Services\Payroll\PayrollEntitlementService;
 use Carbon\Carbon;
+use Illuminate\Auth\Access\AuthorizationException;
 
 class CreatePayrollRecordTool implements GeminiToolInterface
 {
@@ -89,7 +91,10 @@ class CreatePayrollRecordTool implements GeminiToolInterface
             }
 
             $monthDate = Carbon::parse($monthStr)->startOfMonth()->toDateString();
-            $companyId = auth()->user()?->company_id ?? Company::first()?->id ?? 1;
+            $companyId = ! empty($arguments['company_id']) ? (int) $arguments['company_id'] : null;
+            if ($companyId === null) {
+                return ['success' => false, 'message' => __('smart_import.security.company_out_of_scope')];
+            }
 
             $employee = $this->resolveEmployee($identifier, $companyId);
             if (! $employee) {
@@ -124,7 +129,27 @@ class CreatePayrollRecordTool implements GeminiToolInterface
                 $options['notes'] = 'استيراد ذكي — مسير رواتب';
             }
 
-            $record = PayrollEntitlementService::upsertMonthlyPayroll($employee->id, $monthDate, $options);
+            $actor = auth()->user();
+            if (! $actor) {
+                return ['success' => false, 'message' => __('smart_import.security.unauthenticated')];
+            }
+
+            $record = PayrollEntitlementService::upsertMonthlyPayroll(
+                $employee->id, $monthDate, $options,
+                static function (Employee $locked, ?PayrollRecord $current) use ($actor, $companyId): void {
+                    if ((int) $locked->company_id !== $companyId) {
+                        throw new AuthorizationException;
+                    }
+                    app(CompanyAuthorizationService::class)->authorize(
+                        $actor,
+                        $current ? 'update_payroll_record' : 'create_payroll_record',
+                        $current ?? $companyId,
+                        branchId: $locked->branch_id,
+                        delegatedByPolicy: true,
+                        requireBranch: true,
+                    );
+                },
+            );
             if (! $record) {
                 return ['success' => false, 'message' => 'تعذر حفظ مسير الراتب للموظف المحدد.'];
             }
@@ -154,11 +179,10 @@ class CreatePayrollRecordTool implements GeminiToolInterface
                     'payroll_month' => $monthStr,
                 ],
             ];
+        } catch (AuthorizationException) {
+            return ['success' => false, 'message' => __('smart_import.security.target_not_allowed'), 'error_code' => 'forbidden_payroll_write'];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'حدث خطأ أثناء حفظ مسير الراتب: '.$e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 

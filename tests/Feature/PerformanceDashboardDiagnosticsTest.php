@@ -19,6 +19,7 @@ class PerformanceDashboardDiagnosticsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['performance.cache_enabled' => true]);
         config([
             'database.default' => 'sqlite',
             'database.connections.sqlite.database' => ':memory:',

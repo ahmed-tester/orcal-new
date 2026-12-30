@@ -2,11 +2,11 @@
 
 namespace App\Services\AI\Tools;
 
-use App\Models\Company;
-use App\Models\LoanFund;
 use App\Models\LoanFundLoan;
 use App\Models\LoanFundMember;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SharedFundImport;
+use App\Services\AI\SmartImportFailure;
 
 class CreateLoanFundLoanTool implements GeminiToolInterface
 {
@@ -25,31 +25,31 @@ class CreateLoanFundLoanTool implements GeminiToolInterface
                 'properties' => [
                     'member_identifier' => [
                         'type' => 'STRING',
-                        'description' => 'اسم المشترك أو رقم عضويته أو هويته في صندوق القروض'
+                        'description' => 'اسم المشترك أو رقم عضويته أو هويته في صندوق القروض',
                     ],
                     'loan_amount' => [
                         'type' => 'NUMBER',
-                        'description' => 'مبلغ القرض بالريال السعودي'
+                        'description' => 'مبلغ القرض بالريال السعودي',
                     ],
                     'installments_count' => [
                         'type' => 'INTEGER',
-                        'description' => 'عدد الأقساط الشهرية (مثال: 10، 12)'
+                        'description' => 'عدد الأقساط الشهرية (مثال: 10، 12)',
                     ],
                     'monthly_installment' => [
                         'type' => 'NUMBER',
-                        'description' => 'قيمة القسط الشهري (إذا لم يحدد يتم حسابه تلقائياً من إجمالي المبلغ / عدد الأقساط)'
+                        'description' => 'قيمة القسط الشهري (إذا لم يحدد يتم حسابه تلقائياً من إجمالي المبلغ / عدد الأقساط)',
                     ],
                     'loan_date' => [
                         'type' => 'STRING',
-                        'description' => 'تاريخ القرض بصيغة YYYY-MM-DD (الافتراضي اليوم)'
+                        'description' => 'تاريخ القرض بصيغة YYYY-MM-DD (الافتراضي اليوم)',
                     ],
                     'notes' => [
                         'type' => 'STRING',
-                        'description' => 'ملاحظات القرض'
-                    ]
+                        'description' => 'ملاحظات القرض',
+                    ],
                 ],
-                'required' => ['member_identifier', 'loan_amount']
-            ]
+                'required' => ['member_identifier', 'loan_amount'],
+            ],
         ];
     }
 
@@ -57,64 +57,52 @@ class CreateLoanFundLoanTool implements GeminiToolInterface
     {
         try {
             $ident = trim($arguments['member_identifier'] ?? '');
-            $amount = (float)($arguments['loan_amount'] ?? 0);
+            $amount = (float) ($arguments['loan_amount'] ?? 0);
 
             if (empty($ident) || $amount <= 0) {
                 return ['success' => false, 'message' => 'بيانات المشترك ومبلغ القرض مطلوبان.'];
             }
 
-            $companyId = auth()->user()?->company_id ?? Company::first()?->id ?? 1;
-
-            $member = LoanFundMember::where(function ($q) use ($ident) {
-                $q->where('id', $ident)
-                  ->orWhere('member_number', $ident)
-                  ->orWhere('member_name', 'like', "%{$ident}%")
-                  ->orWhere('national_id', $ident);
-            })->first();
-
-            if (!$member) {
-                return [
-                    'success' => false,
-                    'message' => "تعذر العثور على المشترك ({$ident}) في صناديق القروض.",
-                ];
+            $member = SharedFundImport::member(LoanFundMember::class, $ident);
+            if (! $member) {
+                return ['success' => false, 'message' => __('smart_import.security.ambiguous_member')];
             }
 
-            $fundId = $member->loan_fund_id ?? LoanFund::where('company_id', $companyId)->first()?->id ?? 1;
-            $count = (int)($arguments['installments_count'] ?? 12);
-            if ($count <= 0) $count = 12;
+            $fundId = $member->loan_fund_id;
+            $count = (int) ($arguments['installments_count'] ?? 12);
+            if ($count <= 0) {
+                $count = 12;
+            }
 
-            $monthly = (float)($arguments['monthly_installment'] ?? 0);
+            $monthly = (float) ($arguments['monthly_installment'] ?? 0);
             if ($monthly <= 0) {
                 $monthly = round($amount / $count, 2);
             }
 
-            $loanDate = !empty($arguments['loan_date']) ? $arguments['loan_date'] : date('Y-m-d');
+            $loanDate = ! empty($arguments['loan_date']) ? $arguments['loan_date'] : date('Y-m-d');
 
             $loan = LoanFundLoan::create([
-                'loan_fund_id'        => $fundId,
+                'loan_fund_id' => $fundId,
                 'loan_fund_member_id' => $member->id,
-                'loan_amount'         => $amount,
-                'installments_count'  => $count,
+                'loan_amount' => $amount,
+                'installments_count' => $count,
                 'monthly_installment' => $monthly,
-                'paid_amount'         => 0,
-                'remaining_amount'    => $amount,
-                'loan_date'           => $loanDate,
-                'start_due_date'      => date('Y-m-d', strtotime('+1 month', strtotime($loanDate))),
-                'status'              => 'active',
-                'notes'               => $arguments['notes'] ?? 'استيراد ذكي — قرض صندوق',
+                'paid_amount' => 0,
+                'remaining_amount' => $amount,
+                'loan_date' => $loanDate,
+                'start_due_date' => date('Y-m-d', strtotime('+1 month', strtotime($loanDate))),
+                'status' => 'active',
+                'notes' => $arguments['notes'] ?? 'استيراد ذكي — قرض صندوق',
             ]);
 
             return [
                 'success' => true,
-                'message' => "تم تسجيل قرض بمبلغ (" . number_format($amount, 2) . " ر.س) للمشترك ({$member->member_name}) بنجاح برقم #{$loan->loan_number}.",
+                'message' => 'تم تسجيل قرض بمبلغ ('.number_format($amount, 2)." ر.س) للمشترك ({$member->full_name}) بنجاح برقم #{$loan->loan_number}.",
                 'loan_id' => $loan->id,
-                'name'    => "قرض #{$loan->loan_number} ({$member->member_name})",
+                'name' => "قرض #{$loan->loan_number} ({$member->full_name})",
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'تعذر حفظ قرض الصندوق: ' . $e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }

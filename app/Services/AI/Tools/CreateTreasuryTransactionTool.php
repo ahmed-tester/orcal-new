@@ -4,10 +4,10 @@ namespace App\Services\AI\Tools;
 
 use App\Enums\PaymentItemCategory;
 use App\Enums\TreasuryTransactionType;
-use App\Models\Company;
 use App\Models\PaymentCollectionItem;
 use App\Models\TreasuryTransaction;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SmartImportFailure;
 
 class CreateTreasuryTransactionTool implements GeminiToolInterface
 {
@@ -26,34 +26,34 @@ class CreateTreasuryTransactionTool implements GeminiToolInterface
                 'properties' => [
                     'transaction_type' => [
                         'type' => 'STRING',
-                        'description' => 'نوع الحركة: incoming (سند قبض / إيداع) أو outgoing (سند صرف / مدفوعات)'
+                        'description' => 'نوع الحركة: incoming (سند قبض / إيداع) أو outgoing (سند صرف / مدفوعات)',
                     ],
                     'amount' => [
                         'type' => 'NUMBER',
-                        'description' => 'المبلغ المالي بالريال السعودي (يجب أن يكون أكبر من الصفر)'
+                        'description' => 'المبلغ المالي بالريال السعودي (يجب أن يكون أكبر من الصفر)',
                     ],
                     'recipient_or_payer' => [
                         'type' => 'STRING',
-                        'description' => 'اسم المستلم أو المدفوع له أو المودع'
+                        'description' => 'اسم المستلم أو المدفوع له أو المودع',
                     ],
                     'description' => [
                         'type' => 'STRING',
-                        'description' => 'البيان أو تفاصيل سبب الصرف/القبض'
+                        'description' => 'البيان أو تفاصيل سبب الصرف/القبض',
                     ],
                     'transaction_date' => [
                         'type' => 'STRING',
-                        'description' => 'تاريخ الحركة بصيغة YYYY-MM-DD (اختياري، الافتراضي تاريخ اليوم)'
-                    ]
+                        'description' => 'تاريخ الحركة بصيغة YYYY-MM-DD (اختياري، الافتراضي تاريخ اليوم)',
+                    ],
                 ],
-                'required' => ['amount', 'transaction_type', 'recipient_or_payer']
-            ]
+                'required' => ['amount', 'transaction_type', 'recipient_or_payer'],
+            ],
         ];
     }
 
     public function execute(array $arguments): array
     {
         try {
-            $amount = (float)($arguments['amount'] ?? 0);
+            $amount = (float) ($arguments['amount'] ?? 0);
             $type = strtolower(trim($arguments['transaction_type'] ?? 'incoming'));
             $recipientOrPayer = trim($arguments['recipient_or_payer'] ?? '');
             $description = trim($arguments['description'] ?? '');
@@ -71,7 +71,10 @@ class CreateTreasuryTransactionTool implements GeminiToolInterface
                 ? TreasuryTransactionType::OUTGOING
                 : TreasuryTransactionType::INCOMING;
 
-            $companyId = auth()->user()?->company_id ?? Company::first()?->id ?? 1;
+            $companyId = ! empty($arguments['company_id']) ? (int) $arguments['company_id'] : null;
+            if ($companyId === null) {
+                return ['success' => false, 'message' => __('smart_import.security.company_out_of_scope')];
+            }
 
             $typeName = $transactionType === TreasuryTransactionType::INCOMING ? 'سند قبض' : 'سند صرف';
 
@@ -86,17 +89,17 @@ class CreateTreasuryTransactionTool implements GeminiToolInterface
             if ($duplicate) {
                 return [
                     'success' => false,
-                    'message' => "تنبيه (مكرر): {$typeName} بمبلغ " . number_format($amount, 2) . " ر.س لصالح ({$recipientOrPayer}) مسجل مسبقاً برقم #{$duplicate->transaction_number}، تم تجاهله لمنع التكرار.",
+                    'message' => "تنبيه (مكرر): {$typeName} بمبلغ ".number_format($amount, 2)." ر.س لصالح ({$recipientOrPayer}) مسجل مسبقاً برقم #{$duplicate->transaction_number}، تم تجاهله لمنع التكرار.",
                 ];
             }
 
             // العثور على بند دفع/تحصيل أو إنشاؤه افتراضياً
             $paymentItem = PaymentCollectionItem::where('company_id', $companyId)->first();
-            if (!$paymentItem) {
+            if (! $paymentItem) {
                 $paymentItem = PaymentCollectionItem::create([
                     'company_id' => $companyId,
-                    'main_item' => $transactionType === TreasuryTransactionType::INCOMING 
-                        ? PaymentItemCategory::SERVICES 
+                    'main_item' => $transactionType === TreasuryTransactionType::INCOMING
+                        ? PaymentItemCategory::SERVICES
                         : PaymentItemCategory::GENERAL_EXPENSES,
                     'sub_item' => $description ?: 'بند عام للعمليات',
                     'service_price' => 0,
@@ -116,15 +119,12 @@ class CreateTreasuryTransactionTool implements GeminiToolInterface
 
             return [
                 'success' => true,
-                'message' => "تم إضافة {$typeName} بمبلغ " . number_format($amount, 2) . " ر.س لصالح ({$recipientOrPayer}) برقم #{$transaction->transaction_number}",
+                'message' => "تم إضافة {$typeName} بمبلغ ".number_format($amount, 2)." ر.س لصالح ({$recipientOrPayer}) برقم #{$transaction->transaction_number}",
                 'transaction_id' => $transaction->id,
                 'amount' => $amount,
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'تعذر حفظ حركة الخزينة: ' . $e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }

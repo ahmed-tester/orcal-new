@@ -4,11 +4,11 @@ namespace App\Services\AI\Tools;
 
 use App\Enums\ViolationPaymentStatus;
 use App\Enums\ViolationStage;
-use App\Models\Company;
 use App\Models\Violation;
 use App\Models\ViolationCategory;
 use App\Models\ViolationType;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SmartImportFailure;
 use App\Services\CompanyFormService;
 
 class CreateViolationTool implements GeminiToolInterface
@@ -80,21 +80,16 @@ class CreateViolationTool implements GeminiToolInterface
                 return ['success' => false, 'message' => __('smart_import.tools.create_violation_record.amount_must_be_positive')];
             }
 
-            $explicitCompanyId = ! empty($arguments['company_id']) ? (int) $arguments['company_id'] : null;
+            $companyId = ! empty($arguments['company_id']) ? (int) $arguments['company_id'] : null;
 
-            if ($explicitCompanyId !== null && auth()->check()
-                && ! in_array($explicitCompanyId, array_map('intval', CompanyFormService::getAuthorizedCompanyIds()), true)) {
+            if ($companyId === null) {
                 return ['success' => false, 'message' => __('violations.import.unauthorized_company')];
             }
 
-            $companyId = $explicitCompanyId ?? auth()->user()?->company_id ?? Company::first()?->id ?? 1;
-
-            if ($explicitCompanyId !== null && auth()->check()
-                && ! in_array($explicitCompanyId, CompanyFormService::getAuthorizedCompanyIds(), true)) {
+            if (auth()->check()
+                && ! in_array($companyId, array_map('intval', CompanyFormService::getAuthorizedCompanyIds()), true)) {
                 return ['success' => false, 'message' => __('violations.import.unauthorized_company')];
             }
-
-            $companyId = $explicitCompanyId ?? auth()->user()?->company_id ?? Company::first()?->id ?? 1;
 
             if (! empty($externalNumber)) {
                 $duplicate = Violation::where('company_id', $companyId)
@@ -157,12 +152,7 @@ class CreateViolationTool implements GeminiToolInterface
                 ],
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => __('smart_import.tools.create_violation_record.failed_message', [
-                    'error' => $e->getMessage(),
-                ]),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }

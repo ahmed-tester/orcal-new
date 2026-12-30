@@ -3,9 +3,9 @@
 namespace App\Services\AI\Tools;
 
 use App\Enums\GeneralStatus;
-use App\Models\Company;
 use App\Models\LeaveType;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SmartImportFailure;
 
 class CreateLeaveTypeTool implements GeminiToolInterface
 {
@@ -24,19 +24,19 @@ class CreateLeaveTypeTool implements GeminiToolInterface
                 'properties' => [
                     'name' => [
                         'type' => 'STRING',
-                        'description' => 'اسم أو مسمى نوع الإجازة'
+                        'description' => 'اسم أو مسمى نوع الإجازة',
                     ],
                     'annual_balance' => [
                         'type' => 'INTEGER',
-                        'description' => 'الرصيد السنوي المسموح بالأيام (مثال: 30، 21، 5)'
+                        'description' => 'الرصيد السنوي المسموح بالأيام (مثال: 30، 21، 5)',
                     ],
                     'is_paid' => [
                         'type' => 'BOOLEAN',
-                        'description' => 'هل الإجازة مدفوعة الأجر (true/false - الافتراضي true)'
-                    ]
+                        'description' => 'هل الإجازة مدفوعة الأجر (true/false - الافتراضي true)',
+                    ],
                 ],
-                'required' => ['name']
-            ]
+                'required' => ['name'],
+            ],
         ];
     }
 
@@ -48,7 +48,7 @@ class CreateLeaveTypeTool implements GeminiToolInterface
                 return ['success' => false, 'message' => 'اسم نوع الإجازة مطلوب.'];
             }
 
-            $companyId = auth()->user()?->company_id ?? Company::first()?->id ?? 1;
+            $companyId = ! empty($arguments['company_id']) ? (int) $arguments['company_id'] : null;
 
             $duplicate = LeaveType::where('company_id', $companyId)
                 ->where('name', $name)
@@ -62,25 +62,22 @@ class CreateLeaveTypeTool implements GeminiToolInterface
             }
 
             $type = LeaveType::create([
-                'company_id'        => $companyId,
-                'name'              => $name,
-                'annual_balance'    => (int)($arguments['annual_balance'] ?? 0),
-                'is_paid'           => (bool)($arguments['is_paid'] ?? true),
+                'company_id' => $companyId,
+                'name' => $name,
+                'annual_balance' => (int) ($arguments['annual_balance'] ?? 0),
+                'is_paid' => (bool) ($arguments['is_paid'] ?? true),
                 'requires_approval' => true,
-                'status'            => GeneralStatus::ACTIVE,
+                'status' => GeneralStatus::ACTIVE,
             ]);
 
             return [
                 'success' => true,
                 'message' => "تم إضافة نوع الإجازة ({$name}) برصيد ({$type->annual_balance}) يوم بنجاح.",
                 'type_id' => $type->id,
-                'name'    => $name,
+                'name' => $name,
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'تعذر حفظ نوع الإجازة: ' . $e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }

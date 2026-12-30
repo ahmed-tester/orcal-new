@@ -4,8 +4,8 @@ namespace App\Services\AI\Tools;
 
 use App\Enums\GeneralStatus;
 use App\Models\Branch;
-use App\Models\Company;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SmartImportFailure;
 
 class CreateBranchTool implements GeminiToolInterface
 {
@@ -24,23 +24,23 @@ class CreateBranchTool implements GeminiToolInterface
                 'properties' => [
                     'name' => [
                         'type' => 'STRING',
-                        'description' => 'اسم الفرع (مثال: فرع الرياض، فرع جدة الرئيسي)'
+                        'description' => 'اسم الفرع (مثال: فرع الرياض، فرع جدة الرئيسي)',
                     ],
                     'phone' => [
                         'type' => 'STRING',
-                        'description' => 'هاتف الفرع'
+                        'description' => 'هاتف الفرع',
                     ],
                     'address' => [
                         'type' => 'STRING',
-                        'description' => 'عنوان الفرع أو المدينة'
+                        'description' => 'عنوان الفرع أو المدينة',
                     ],
                     'email' => [
                         'type' => 'STRING',
-                        'description' => 'البريد الإلكتروني للفرع'
-                    ]
+                        'description' => 'البريد الإلكتروني للفرع',
+                    ],
                 ],
-                'required' => ['name']
-            ]
+                'required' => ['name'],
+            ],
         ];
     }
 
@@ -56,7 +56,10 @@ class CreateBranchTool implements GeminiToolInterface
                 return ['success' => false, 'message' => 'اسم الفرع مطلوب.'];
             }
 
-            $companyId = auth()->user()?->company_id ?? Company::first()?->id ?? 1;
+            $companyId = ! empty($arguments['company_id']) ? (int) $arguments['company_id'] : null;
+            if ($companyId === null) {
+                return ['success' => false, 'message' => __('smart_import.security.company_out_of_scope')];
+            }
 
             $existing = Branch::where('company_id', $companyId)
                 ->where('name', $name)
@@ -85,13 +88,10 @@ class CreateBranchTool implements GeminiToolInterface
                 'details' => [
                     'branch_code' => $branch->branch_code,
                     'phone' => $phone ?: '--',
-                ]
+                ],
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'حدث خطأ أثناء حفظ الفرع: ' . $e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }

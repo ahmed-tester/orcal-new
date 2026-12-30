@@ -416,6 +416,7 @@ class MicrosoftMailOAuthTest extends TestCase
 
         Schema::create('employees', function (Blueprint $table) {
             $table->id();
+            $table->softDeletes();
             $table->foreignId('company_id')->constrained('companies')->cascadeOnDelete();
             $table->foreignId('branch_id')->nullable();
             $table->foreignId('user_id')->nullable();

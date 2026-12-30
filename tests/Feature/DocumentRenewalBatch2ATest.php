@@ -137,11 +137,11 @@ class DocumentRenewalBatch2ATest extends TestCase
         return $layer3;
     }
 
-    public function test_default_config_keeps_v2_inactive_and_v2_requests_cannot_close_directly_in_treasury(): void
+    public function test_switching_from_v1_to_v2_prevents_direct_treasury_closure(): void
     {
         Notification::fake();
 
-        // Batch 2A must NOT activate v2 by default before Batch 2B is completed.
+        config(['document_renewals.workflow_version' => 1]);
         $this->assertSame(1, RenewalDocumentRegistry::configuredWorkflowVersion());
         $this->assertFalse(RenewalDocumentRegistry::isV2WorkflowEnabled());
 

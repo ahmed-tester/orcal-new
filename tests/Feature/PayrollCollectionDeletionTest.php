@@ -214,21 +214,29 @@ class PayrollCollectionDeletionTest extends TestCase
         $this->assertSame($originalRecordNumber, $audit->payload['record_number'] ?? null);
         $this->assertCount(2, $audit->payload['archived_rejected_receipts'] ?? []);
 
-        // New records never reuse the deleted record_number, and reserved-number cache avoids repeated audit scans.
+        // New records never reuse the deleted record_number:
+        // - deletedRecordNumbersForCompany() runs 1 bulk audit scan (cached statically for subsequent creates).
+        // - isDeletedRecordNumberLive() runs 1 targeted payload->record_number check per candidate (3 total).
         PayrollRecord::clearDeletedRecordNumbersCache();
         DB::enableQueryLog();
         $new1 = $this->makeCollectionRecord($emp, '2027-01-01', 600.0);
         $new2 = $this->makeCollectionRecord($this->makeEmployee($this->branchA), '2027-01-01', 400.0);
         $new3 = $this->makeCollectionRecord($this->makeEmployee($this->branchA), '2027-01-01', 300.0);
-        $auditQueries = collect(DB::getQueryLog())
-            ->filter(fn (array $q): bool => str_contains((string) $q['query'], 'unified_audit_logs'))
+        $auditLogQueries = collect(DB::getQueryLog())
+            ->filter(fn (array $q): bool => str_contains((string) $q['query'], 'unified_audit_logs'));
+        $bulkAuditScans = $auditLogQueries
+            ->reject(fn (array $q): bool => str_contains((string) $q['query'], 'record_number'))
+            ->count();
+        $liveCandidateChecks = $auditLogQueries
+            ->filter(fn (array $q): bool => str_contains((string) $q['query'], 'record_number'))
             ->count();
         DB::disableQueryLog();
 
         $this->assertNotSame($originalRecordNumber, $new1->record_number);
         $this->assertNotSame($originalRecordNumber, $new2->record_number);
         $this->assertNotSame($originalRecordNumber, $new3->record_number);
-        $this->assertSame(1, $auditQueries);
+        $this->assertSame(1, $bulkAuditScans);
+        $this->assertSame(3, $liveCandidateChecks);
 
         // New receipt does not reuse archived receipt numbers.
         $freshReceipt = FinancialReceiptService::recordFor(

@@ -12,6 +12,7 @@ use Filament\Actions\Action;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
@@ -35,9 +36,21 @@ class CustomerQuickAddTest extends TestCase
         Filament::setCurrentPanel(Filament::getPanel('admin'));
     }
 
+    private function staffMember(): User
+    {
+        $companyId = DB::table('companies')->insertGetId(['trade_name' => 'Test Company']);
+        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE, 'status' => 'active']);
+        DB::table('employees')->insert([
+            'user_id' => $user->id,
+            'company_id' => $companyId,
+        ]);
+
+        return $user;
+    }
+
     public function test_offer_customer_add_requires_customer_permission_and_preserves_company_default(): void
     {
-        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+        $user = $this->staffMember();
         $user->givePermissionTo([
             Permission::findOrCreate('view_any_offer', 'web'),
             Permission::findOrCreate('create_offer', 'web'),
@@ -85,7 +98,7 @@ class CustomerQuickAddTest extends TestCase
 
     public function test_voucher_customer_add_fills_the_second_party_name(): void
     {
-        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+        $user = $this->staffMember();
         $user->givePermissionTo([
             Permission::findOrCreate('view_any_contract_voucher', 'web'),
             Permission::findOrCreate('create_contract_voucher', 'web'),

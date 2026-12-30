@@ -5,6 +5,7 @@ namespace App\Services\AI\Tools;
 use App\Enums\UserType;
 use App\Models\User;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SmartImportFailure;
 use Illuminate\Support\Facades\Hash;
 
 class CreateUserTool implements GeminiToolInterface
@@ -110,10 +111,7 @@ class CreateUserTool implements GeminiToolInterface
                 'name' => $name,
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'تعذر حفظ المستخدم: '.$e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }

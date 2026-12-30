@@ -5,6 +5,7 @@ namespace App\Services\AI\Tools;
 use App\Models\ViolationCategory;
 use App\Models\ViolationType;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SmartImportFailure;
 
 class CreateViolationTypeTool implements GeminiToolInterface
 {
@@ -23,19 +24,19 @@ class CreateViolationTypeTool implements GeminiToolInterface
                 'properties' => [
                     'name' => [
                         'type' => 'STRING',
-                        'description' => 'اسم أو مسمى نوع المخالفة (مثال: استخدام الهاتف أثناء القيادة، التأخر عن الوردية)'
+                        'description' => 'اسم أو مسمى نوع المخالفة (مثال: استخدام الهاتف أثناء القيادة، التأخر عن الوردية)',
                     ],
                     'category_name' => [
                         'type' => 'STRING',
-                        'description' => 'اسم قسم المخالفات التابع له'
+                        'description' => 'اسم قسم المخالفات التابع له',
                     ],
                     'description' => [
                         'type' => 'STRING',
-                        'description' => 'وصف تفصيلي للمخالفة'
-                    ]
+                        'description' => 'وصف تفصيلي للمخالفة',
+                    ],
                 ],
-                'required' => ['name']
-            ]
+                'required' => ['name'],
+            ],
         ];
     }
 
@@ -48,10 +49,10 @@ class CreateViolationTypeTool implements GeminiToolInterface
             }
 
             $categoryId = null;
-            if (!empty($arguments['category_name'])) {
+            if (! empty($arguments['category_name'])) {
                 $catName = trim($arguments['category_name']);
                 $cat = ViolationCategory::where('name', 'like', "%{$catName}%")->first();
-                if (!$cat) {
+                if (! $cat) {
                     $cat = ViolationCategory::create(['name' => $catName, 'is_active' => true]);
                 }
                 $categoryId = $cat->id;
@@ -69,22 +70,19 @@ class CreateViolationTypeTool implements GeminiToolInterface
 
             $type = ViolationType::create([
                 'violation_category_id' => $categoryId,
-                'name'                  => $name,
-                'description'           => $arguments['description'] ?? null,
-                'is_active'             => true,
+                'name' => $name,
+                'description' => $arguments['description'] ?? null,
+                'is_active' => true,
             ]);
 
             return [
                 'success' => true,
                 'message' => "تم إضافة نوع المخالفة ({$name}) بنجاح.",
                 'type_id' => $type->id,
-                'name'    => $name,
+                'name' => $name,
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'تعذر حفظ نوع المخالفة: ' . $e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }

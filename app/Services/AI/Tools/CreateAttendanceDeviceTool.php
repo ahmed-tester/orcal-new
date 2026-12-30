@@ -2,10 +2,10 @@
 
 namespace App\Services\AI\Tools;
 
-use App\Models\Branch;
-use App\Models\Company;
 use App\Models\AttendanceDevice;
+use App\Models\Branch;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SmartImportFailure;
 
 class CreateAttendanceDeviceTool implements GeminiToolInterface
 {
@@ -24,31 +24,31 @@ class CreateAttendanceDeviceTool implements GeminiToolInterface
                 'properties' => [
                     'name' => [
                         'type' => 'STRING',
-                        'description' => 'اسم الجهاز (مثال: بصمة البوابة الرئيسية، بصمة الفرع الأول)'
+                        'description' => 'اسم الجهاز (مثال: بصمة البوابة الرئيسية، بصمة الفرع الأول)',
                     ],
                     'ip_address' => [
                         'type' => 'STRING',
-                        'description' => 'عنوان IP للجهاز (مثال: 192.168.1.201)'
+                        'description' => 'عنوان IP للجهاز (مثال: 192.168.1.201)',
                     ],
                     'serial_number' => [
                         'type' => 'STRING',
-                        'description' => 'الرقم التسلسلي للجهاز (Serial Number)'
+                        'description' => 'الرقم التسلسلي للجهاز (Serial Number)',
                     ],
                     'model' => [
                         'type' => 'STRING',
-                        'description' => 'موديل الجهاز (مثال: ZKTeco uFace 800، ZKTeco K40)'
+                        'description' => 'موديل الجهاز (مثال: ZKTeco uFace 800، ZKTeco K40)',
                     ],
                     'branch_name' => [
                         'type' => 'STRING',
-                        'description' => 'اسم الفرع التابع له الجهاز'
+                        'description' => 'اسم الفرع التابع له الجهاز',
                     ],
                     'location' => [
                         'type' => 'STRING',
-                        'description' => 'موقع الجهاز داخل المنشأة'
-                    ]
+                        'description' => 'موقع الجهاز داخل المنشأة',
+                    ],
                 ],
-                'required' => ['name']
-            ]
+                'required' => ['name'],
+            ],
         ];
     }
 
@@ -60,13 +60,19 @@ class CreateAttendanceDeviceTool implements GeminiToolInterface
                 return ['success' => false, 'message' => 'اسم جهاز البصمة مطلوب.'];
             }
 
-            $companyId = auth()->user()?->company_id ?? Company::first()?->id ?? 1;
+            $companyId = ! empty($arguments['company_id']) ? (int) $arguments['company_id'] : null;
+            if ($companyId === null) {
+                return ['success' => false, 'message' => __('smart_import.security.company_out_of_scope')];
+            }
 
             $branchId = null;
-            if (!empty($arguments['branch_name'])) {
+            if (! empty($arguments['branch_name'])) {
                 $bName = trim($arguments['branch_name']);
-                $branch = Branch::where('company_id', $companyId)->where('name', 'like', "%{$bName}%")->first();
-                $branchId = $branch?->id;
+                $branches = Branch::where('company_id', $companyId)->where('name', $bName)->limit(2)->pluck('id');
+                if ($branches->count() !== 1) {
+                    return ['success' => false, 'message' => __('smart_import.security.invalid_branch')];
+                }
+                $branchId = $branches->first();
             }
 
             $duplicate = AttendanceDevice::where('company_id', $companyId)
@@ -81,27 +87,24 @@ class CreateAttendanceDeviceTool implements GeminiToolInterface
             }
 
             $device = AttendanceDevice::create([
-                'company_id'    => $companyId,
-                'branch_id'     => $branchId,
-                'name'          => $name,
-                'ip_address'    => $arguments['ip_address'] ?? null,
+                'company_id' => $companyId,
+                'branch_id' => $branchId,
+                'name' => $name,
+                'ip_address' => $arguments['ip_address'] ?? null,
                 'serial_number' => $arguments['serial_number'] ?? null,
-                'model'         => $arguments['model'] ?? null,
-                'location'      => $arguments['location'] ?? null,
-                'status'        => 'active',
+                'model' => $arguments['model'] ?? null,
+                'location' => $arguments['location'] ?? null,
+                'status' => 'active',
             ]);
 
             return [
-                'success'   => true,
-                'message'   => "تم تسجيل جهاز البصمة ({$name}) بنجاح.",
+                'success' => true,
+                'message' => "تم تسجيل جهاز البصمة ({$name}) بنجاح.",
                 'device_id' => $device->id,
-                'name'      => $name,
+                'name' => $name,
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'تعذر حفظ جهاز البصمة: ' . $e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }

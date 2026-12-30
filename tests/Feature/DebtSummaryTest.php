@@ -26,11 +26,21 @@ class DebtSummaryTest extends TestCase
         foreach (['0001_01_01_000000_create_users_table.php', '2026_09_17_123833_create_permission_tables.php'] as $file) {
             (require database_path('migrations/'.$file))->up();
         }
+        Schema::table('employees', function (Blueprint $table) {
+            $table->softDeletes();
+        });
 
         Schema::create('companies', function (Blueprint $table) {
             $table->id();
             $table->string('trade_name');
         });
+
+        Schema::create('branches', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('company_id');
+            $table->string('name');
+        });
+        DB::table('branches')->insert(['id' => 1, 'company_id' => 1, 'name' => 'Main']);
 
         foreach (['guarantors', 'treasury_transactions'] as $name) {
             Schema::create($name, fn (Blueprint $table) => $table->id());

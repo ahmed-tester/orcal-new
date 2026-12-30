@@ -5,6 +5,7 @@ namespace App\Services\AI\Tools;
 use App\Enums\GeneralStatus;
 use App\Models\Customer;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SmartImportFailure;
 
 class CreateCustomerTool implements GeminiToolInterface
 {
@@ -23,35 +24,35 @@ class CreateCustomerTool implements GeminiToolInterface
                 'properties' => [
                     'name' => [
                         'type' => 'STRING',
-                        'description' => 'اسم العميل أو اسم المؤسسة'
+                        'description' => 'اسم العميل أو اسم المؤسسة',
                     ],
                     'phone' => [
                         'type' => 'STRING',
-                        'description' => 'رقم الهاتف أو الجوال'
+                        'description' => 'رقم الهاتف أو الجوال',
                     ],
                     'national_id' => [
                         'type' => 'STRING',
-                        'description' => 'رقم الهوية الوطنية أو الإقامة'
+                        'description' => 'رقم الهوية الوطنية أو الإقامة',
                     ],
                     'tax_number' => [
                         'type' => 'STRING',
-                        'description' => 'الرقم الضريبي (اختياري)'
+                        'description' => 'الرقم الضريبي (اختياري)',
                     ],
                     'commercial_registration_number' => [
                         'type' => 'STRING',
-                        'description' => 'رقم السجل التجاري (اختياري)'
+                        'description' => 'رقم السجل التجاري (اختياري)',
                     ],
                     'email' => [
                         'type' => 'STRING',
-                        'description' => 'البريد الإلكتروني (اختياري)'
+                        'description' => 'البريد الإلكتروني (اختياري)',
                     ],
                     'city' => [
                         'type' => 'STRING',
-                        'description' => 'المدينة (اختياري)'
-                    ]
+                        'description' => 'المدينة (اختياري)',
+                    ],
                 ],
-                'required' => ['name']
-            ]
+                'required' => ['name'],
+            ],
         ];
     }
 
@@ -69,7 +70,7 @@ class CreateCustomerTool implements GeminiToolInterface
             }
 
             // 1. فحص منع التكرار بالرقم الضريبي
-            if (!empty($taxNumber) && Customer::where('tax_number', $taxNumber)->exists()) {
+            if (! empty($taxNumber) && Customer::where('tax_number', $taxNumber)->exists()) {
                 return [
                     'success' => false,
                     'message' => "تنبيه (مكرر): العميل بالرقم الضريبي ({$taxNumber}) مسجل مسبقاً في النظام.",
@@ -77,7 +78,7 @@ class CreateCustomerTool implements GeminiToolInterface
             }
 
             // 2. فحص منع التكرار برقم السجل التجاري
-            if (!empty($crNumber) && Customer::where('commercial_registration_number', $crNumber)->exists()) {
+            if (! empty($crNumber) && Customer::where('commercial_registration_number', $crNumber)->exists()) {
                 return [
                     'success' => false,
                     'message' => "تنبيه (مكرر): العميل برقم السجل ({$crNumber}) مسجل مسبقاً في النظام.",
@@ -85,7 +86,7 @@ class CreateCustomerTool implements GeminiToolInterface
             }
 
             // 3. فحص منع التكرار برقم الهوية
-            if (!empty($nationalId) && Customer::where('national_id', $nationalId)->exists()) {
+            if (! empty($nationalId) && Customer::where('national_id', $nationalId)->exists()) {
                 return [
                     'success' => false,
                     'message' => "تنبيه (مكرر): العميل برقم الهوية ({$nationalId}) مسجل مسبقاً في النظام.",
@@ -94,7 +95,7 @@ class CreateCustomerTool implements GeminiToolInterface
 
             // 4. فحص منع التكرار بالاسم ورقم الهاتف
             $duplicateQuery = Customer::where('name', $name);
-            if (!empty($phone)) {
+            if (! empty($phone)) {
                 $duplicateQuery->where('phone', $phone);
             }
             if ($duplicateQuery->exists()) {
@@ -122,10 +123,7 @@ class CreateCustomerTool implements GeminiToolInterface
                 'name' => $name,
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'تعذر حفظ العميل: ' . $e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }

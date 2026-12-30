@@ -600,10 +600,10 @@ class DocumentRenewalBatch2BTest extends TestCase
         $this->assertTrue(FinancialTreasuryService::isAlreadyLinked($existingOutgoing->fresh()));
     }
 
-    public function test_v1_and_v2_coexist_for_same_company_and_default_config_is_v1(): void
+    public function test_v1_and_v2_coexist_for_same_company_and_default_config_is_v2(): void
     {
-        // Default config must remain 1 until explicit activation
-        $this->assertSame(1, (int) config('document_renewals.workflow_version'));
+        $this->assertSame(2, (int) config('document_renewals.workflow_version'));
+        config(['document_renewals.workflow_version' => 1]);
 
         $company = $this->createCompany('شركة التعايش V1 و V2', [
             'commercial_registration_expiry' => now()->subDays(5)->toDateString(),

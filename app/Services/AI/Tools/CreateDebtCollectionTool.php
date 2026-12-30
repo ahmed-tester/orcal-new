@@ -2,10 +2,10 @@
 
 namespace App\Services\AI\Tools;
 
-use App\Models\Company;
 use App\Models\Debt;
 use App\Models\DebtCollection;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SmartImportFailure;
 
 class CreateDebtCollectionTool implements GeminiToolInterface
 {
@@ -24,27 +24,27 @@ class CreateDebtCollectionTool implements GeminiToolInterface
                 'properties' => [
                     'debt_identifier' => [
                         'type' => 'STRING',
-                        'description' => 'رقم الدين (DBT-...) أو اسم المدين / المستفيد'
+                        'description' => 'رقم الدين (DBT-...) أو اسم المدين / المستفيد',
                     ],
                     'amount' => [
                         'type' => 'NUMBER',
-                        'description' => 'المبلغ المحصل / المسدد بالريال السعودي'
+                        'description' => 'المبلغ المحصل / المسدد بالريال السعودي',
                     ],
                     'collection_date' => [
                         'type' => 'STRING',
-                        'description' => 'تاريخ التحصيل بصيغة YYYY-MM-DD (الافتراضي اليوم)'
+                        'description' => 'تاريخ التحصيل بصيغة YYYY-MM-DD (الافتراضي اليوم)',
                     ],
                     'payment_method' => [
                         'type' => 'STRING',
-                        'description' => 'طريقة السداد: cash (نقداً)، bank_transfer (تحويل بنكي)، cheque (شيك)'
+                        'description' => 'طريقة السداد: cash (نقداً)، bank_transfer (تحويل بنكي)، cheque (شيك)',
                     ],
                     'description' => [
                         'type' => 'STRING',
-                        'description' => 'بيان أو تفاصيل سند التحصيل'
-                    ]
+                        'description' => 'بيان أو تفاصيل سند التحصيل',
+                    ],
                 ],
-                'required' => ['debt_identifier', 'amount']
-            ]
+                'required' => ['debt_identifier', 'amount'],
+            ],
         ];
     }
 
@@ -52,43 +52,46 @@ class CreateDebtCollectionTool implements GeminiToolInterface
     {
         try {
             $ident = trim($arguments['debt_identifier'] ?? '');
-            $amount = (float)($arguments['amount'] ?? 0);
+            $amount = (float) ($arguments['amount'] ?? 0);
 
             if (empty($ident) || $amount <= 0) {
                 return ['success' => false, 'message' => 'بيانات الدين ومبلغ التحصيل مطلوبان.'];
             }
 
-            $companyId = auth()->user()?->company_id ?? Company::first()?->id ?? 1;
+            $companyId = ! empty($arguments['company_id']) ? (int) $arguments['company_id'] : null;
+            if ($companyId === null) {
+                return ['success' => false, 'message' => __('smart_import.security.company_out_of_scope')];
+            }
 
             // البحث عن الدين المستحق
             $debt = Debt::where('company_id', $companyId)
                 ->where('remaining_amount', '>', 0)
                 ->where(function ($q) use ($ident) {
                     $q->where('id', $ident)
-                      ->orWhere('debt_number', $ident)
-                      ->orWhere('external_name', 'like', "%{$ident}%")
-                      ->orWhereHas('employee.user', fn($u) => $u->where('name', 'like', "%{$ident}%"));
+                        ->orWhere('debt_number', $ident)
+                        ->orWhere('external_name', 'like', "%{$ident}%")
+                        ->orWhereHas('employee.user', fn ($u) => $u->where('name', 'like', "%{$ident}%"));
                 })->first();
 
-            if (!$debt) {
+            if (! $debt) {
                 return [
                     'success' => false,
                     'message' => "تعذر العثور على مديونية مفتوحة بها رصيد مستحق لـ ({$ident}).",
                 ];
             }
 
-            $colDate = !empty($arguments['collection_date']) ? $arguments['collection_date'] : date('Y-m-d');
-            $method = !empty($arguments['payment_method']) ? $arguments['payment_method'] : 'cash';
+            $colDate = ! empty($arguments['collection_date']) ? $arguments['collection_date'] : date('Y-m-d');
+            $method = ! empty($arguments['payment_method']) ? $arguments['payment_method'] : 'cash';
 
             $collection = DebtCollection::create([
-                'debt_id'         => $debt->id,
-                'company_id'      => $debt->company_id,
-                'employee_id'     => $debt->employee_id,
+                'debt_id' => $debt->id,
+                'company_id' => $debt->company_id,
+                'employee_id' => $debt->employee_id,
                 'collection_date' => $colDate,
-                'amount'          => $amount,
-                'payment_method'  => $method,
-                'description'     => $arguments['description'] ?? "تحصيل دفعة دين [{$debt->debt_number}]",
-                'executed_by'     => auth()->id(),
+                'amount' => $amount,
+                'payment_method' => $method,
+                'description' => $arguments['description'] ?? "تحصيل دفعة دين [{$debt->debt_number}]",
+                'executed_by' => auth()->id(),
             ]);
 
             $freshDebt = $debt->fresh();
@@ -96,15 +99,12 @@ class CreateDebtCollectionTool implements GeminiToolInterface
 
             return [
                 'success' => true,
-                'message' => "تم تسجيل سند تحصيل دين بمبلغ (" . number_format($amount, 2) . " ر.س) من ({$beneficiary}) بنجاح بسند #{$collection->voucher_number}. المتبقي: " . number_format($freshDebt->remaining_amount, 2) . " ر.س",
+                'message' => 'تم تسجيل سند تحصيل دين بمبلغ ('.number_format($amount, 2)." ر.س) من ({$beneficiary}) بنجاح بسند #{$collection->voucher_number}. المتبقي: ".number_format($freshDebt->remaining_amount, 2).' ر.س',
                 'collection_id' => $collection->id,
                 'name' => "تحصيل #{$collection->voucher_number} ({$beneficiary})",
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'تعذر حفظ سند تحصيل الدين: ' . $e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }

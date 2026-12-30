@@ -3,10 +3,10 @@
 namespace App\Services\AI\Tools;
 
 use App\Enums\GeneralStatus;
-use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SmartImportFailure;
 use App\Services\Financial\InvoiceFinancialService;
 
 class CreateInvoiceTool implements GeminiToolInterface
@@ -26,31 +26,31 @@ class CreateInvoiceTool implements GeminiToolInterface
                 'properties' => [
                     'invoice_number' => [
                         'type' => 'STRING',
-                        'description' => 'رقم الفاتورة الأصلي المسجل في المستند (اختياري)'
+                        'description' => 'رقم الفاتورة الأصلي المسجل في المستند (اختياري)',
                     ],
                     'customer_name' => [
                         'type' => 'STRING',
-                        'description' => 'اسم العميل أو الجهة المستفيدة'
+                        'description' => 'اسم العميل أو الجهة المستفيدة',
                     ],
                     'total_amount' => [
                         'type' => 'NUMBER',
-                        'description' => 'إجمالي مبلغ الفاتورة بالريال السعودي'
+                        'description' => 'إجمالي مبلغ الفاتورة بالريال السعودي',
                     ],
                     'paid_amount' => [
                         'type' => 'NUMBER',
-                        'description' => 'المبلغ المدفوع (اختياري، الافتراضي 0)'
+                        'description' => 'المبلغ المدفوع (اختياري، الافتراضي 0)',
                     ],
                     'issue_date' => [
                         'type' => 'STRING',
-                        'description' => 'تاريخ إصدار الفاتورة بصيغة YYYY-MM-DD (اختياري)'
+                        'description' => 'تاريخ إصدار الفاتورة بصيغة YYYY-MM-DD (اختياري)',
                     ],
                     'notes' => [
                         'type' => 'STRING',
-                        'description' => 'ملاحظات أو بيان الخدمات المقدمة بالفاتورة'
-                    ]
+                        'description' => 'ملاحظات أو بيان الخدمات المقدمة بالفاتورة',
+                    ],
                 ],
-                'required' => ['customer_name', 'total_amount']
-            ]
+                'required' => ['customer_name', 'total_amount'],
+            ],
         ];
     }
 
@@ -59,8 +59,8 @@ class CreateInvoiceTool implements GeminiToolInterface
         try {
             $invoiceNumber = trim($arguments['invoice_number'] ?? '');
             $customerName = trim($arguments['customer_name'] ?? '');
-            $totalAmount = (float)($arguments['total_amount'] ?? 0);
-            $paidAmount = (float)($arguments['paid_amount'] ?? 0);
+            $totalAmount = (float) ($arguments['total_amount'] ?? 0);
+            $paidAmount = (float) ($arguments['paid_amount'] ?? 0);
             $issueDate = trim($arguments['issue_date'] ?? date('Y-m-d'));
             $notes = trim($arguments['notes'] ?? '');
 
@@ -72,10 +72,13 @@ class CreateInvoiceTool implements GeminiToolInterface
                 return ['success' => false, 'message' => 'مبلغ الفاتورة يجب أن يكون أكبر من الصفر.'];
             }
 
-            $companyId = auth()->user()?->company_id ?? Company::first()?->id ?? 1;
+            $companyId = ! empty($arguments['company_id']) ? (int) $arguments['company_id'] : null;
+            if ($companyId === null) {
+                return ['success' => false, 'message' => __('smart_import.security.company_out_of_scope')];
+            }
 
             // 1. فحص عدم تكرار رقم الفاتورة إذا كان معلوماً
-            if (!empty($invoiceNumber) && Invoice::where('invoice_number', $invoiceNumber)->exists()) {
+            if (! empty($invoiceNumber) && Invoice::where('invoice_number', $invoiceNumber)->exists()) {
                 return [
                     'success' => false,
                     'message' => "تنبيه (مكرر): الفاتورة برقم ({$invoiceNumber}) مسجلة مسبقاً في النظام ولم تتم إضافتها ثانية.",
@@ -98,7 +101,7 @@ class CreateInvoiceTool implements GeminiToolInterface
             if ($duplicateInvoice) {
                 return [
                     'success' => false,
-                    'message' => "تنبيه (مكرر): فاتورة العميل ({$customerName}) بمبلغ " . number_format($totalAmount, 2) . " ر.س مسجلة مسبقاً برقم #{$duplicateInvoice->invoice_number} بتاريخ ({$issueDate})، تم تجاهلها لمنع التكرار.",
+                    'message' => "تنبيه (مكرر): فاتورة العميل ({$customerName}) بمبلغ ".number_format($totalAmount, 2)." ر.س مسجلة مسبقاً برقم #{$duplicateInvoice->invoice_number} بتاريخ ({$issueDate})، تم تجاهلها لمنع التكرار.",
                 ];
             }
 
@@ -119,15 +122,12 @@ class CreateInvoiceTool implements GeminiToolInterface
 
             return [
                 'success' => true,
-                'message' => "تم إنشاء الفاتورة ({$invoice->invoice_number}) للعميل ({$customerName}) بإجمالي " . number_format($totalAmount, 2) . " ر.س",
+                'message' => "تم إنشاء الفاتورة ({$invoice->invoice_number}) للعميل ({$customerName}) بإجمالي ".number_format($totalAmount, 2).' ر.س',
                 'invoice_id' => $invoice->id,
                 'invoice_number' => $invoice->invoice_number,
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'تعذر حفظ الفاتورة: ' . $e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }

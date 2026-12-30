@@ -456,16 +456,18 @@ class CompanyAuthorizationCoreTest extends TestCase
             'employee_id' => $empB->id,
             'installment_date' => now()->toDateString(),
             'total_amount' => 1000,
-            'paid_amount' => 100,
-            'remaining_amount' => 900,
+            'paid_amount' => 0,
+            'remaining_amount' => 1000,
         ]);
-        $payment = InstallmentPayment::create([
+        // This test reads an existing payment, then simulates a conflicting legacy parent.
+        $paymentId = DB::table('installment_payments')->insertGetId([
             'company_id' => $org['companyB']->id,
             'installment_id' => $installment->id,
             'employee_id' => $empB->id,
             'payment_date' => now()->toDateString(),
             'amount' => 100,
         ]);
+        $payment = InstallmentPayment::findOrFail($paymentId);
         $this->assertSame($org['companyB']->id, $auth->resolveCompanyId($payment, fresh: true));
         // Conflicting parent company_id fails closed
         DB::table('installments')->where('id', $installment->id)->update(['company_id' => $org['companyD']->id]);

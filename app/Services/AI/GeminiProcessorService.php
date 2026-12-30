@@ -4,6 +4,8 @@ namespace App\Services\AI;
 
 use App\Models\Company;
 use App\Models\Setting;
+use App\Models\User;
+use App\Services\CompanyAuthorizationService;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -43,22 +45,31 @@ class GeminiProcessorService
      * @param  string  $disk  Disk name ('public' or 'local')
      * @param  array|null  $allowedTools  Specific tools allowed for Gemini
      */
-    public function processFile(string $filePath, string $disk = 'public', ?array $allowedTools = null, array $extraContext = []): array
-    {
-        $analysis = $this->analyzeFile($filePath, $disk, $allowedTools);
+    public function processFile(
+        string $filePath,
+        string $disk = 'public',
+        ?array $allowedTools = null,
+        array $extraContext = [],
+        ?User $actor = null,
+    ): array {
+        $analysis = $this->analyzeFile($filePath, $disk, $allowedTools, $actor);
 
         if (empty($analysis['success'])) {
             return $analysis;
         }
 
-        return $this->executeExtractedRecords($analysis['records'], $extraContext);
+        return $this->executeExtractedRecords($analysis['records'], $extraContext, $actor);
     }
 
     /**
      * Analyze file using Gemini AI to detect matching tables and extract records without saving to database.
      */
-    public function analyzeFile(string $filePath, string $disk = 'public', ?array $allowedTools = null): array
-    {
+    public function analyzeFile(
+        string $filePath,
+        string $disk = 'public',
+        ?array $allowedTools = null,
+        ?User $actor = null,
+    ): array {
         // Batches may require multiple sequential Gemini calls for large files.
         set_time_limit(1800);
         $apiKey = Setting::getGeminiApiKey();
@@ -80,8 +91,15 @@ class GeminiProcessorService
 
         $mimeType = mime_content_type($fullPath) ?: 'text/plain';
 
-        $instructionPrompt = $this->buildInstructionPrompt();
-        $toolsPayload = $this->registry->getDeclarationsForGemini($allowedTools);
+        $effectiveActor = ($actor ?? auth()->user())?->fresh();
+        if (! $effectiveActor || $effectiveActor->status !== 'active') {
+            return ['success' => false, 'message' => __('smart_import.security.unauthenticated')];
+        }
+        $toolsPayload = $this->registry->getDeclarationsForGemini($allowedTools, $effectiveActor);
+        if (empty($toolsPayload[0]['function_declarations'])) {
+            return ['success' => false, 'message' => __('smart_import.security.target_not_allowed')];
+        }
+        $instructionPrompt = $this->buildInstructionPrompt($effectiveActor);
 
         $extension = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION));
 
@@ -138,7 +156,7 @@ class GeminiProcessorService
 
         foreach ($chunks as $chunk) {
             if ($chunk['type'] === 'pdf_pages') {
-                $batch = $this->analyzePdfPages($filePath, $disk, $allowedTools, $chunk['from'], $chunk['to']);
+                $batch = $this->analyzePdfPages($filePath, $disk, $allowedTools, $chunk['from'], $chunk['to'], [], $effectiveActor);
 
                 if (empty($batch['success'])) {
                     // Keep whatever was extracted from the previous batches instead
@@ -313,7 +331,7 @@ class GeminiProcessorService
      * Send one Gemini request carrying tool declarations, with model fallbacks and retry logic.
      *
      * @param  array<string, mixed>  $logContext  Extra data (run id, page range...) written to the test channel
-     * @return array{success: bool, message?: string, finish_reason: string, candidates: array}
+     * @return array{success: bool, message?: string, quota_exceeded?: bool, finish_reason: string, candidates: array}
      */
     protected function callGemini(string $apiKey, array $parts, array $toolsPayload, array $logContext = []): array
     {
@@ -431,7 +449,7 @@ class GeminiProcessorService
                     SmartImportLogger::warning('gemini.model_failed', $logContext + ['model' => $currentModel, 'error' => $lastError]);
                     break;
                 } catch (\Exception $e) {
-                    $lastError = $e->getMessage();
+                    $lastError = $e::class;
 
                     SmartImportLogger::error('gemini.exception', $logContext + [
                         'model' => $currentModel,
@@ -450,18 +468,31 @@ class GeminiProcessorService
 
             return [
                 'success' => false,
-                'message' => __('smart_import.service.connection_failed', ['error' => $lastError]),
+                'message' => __('smart_import.service.connection_failed'),
+                'quota_exceeded' => str_contains(strtolower($lastError), 'quota'),
                 'finish_reason' => 'ERROR',
                 'candidates' => [],
             ];
         }
 
         $responseData = $response->json();
+        $candidates = $responseData['candidates'][0]['content']['parts'] ?? [];
+        $declaredNames = array_column($toolsPayload[0]['function_declarations'] ?? [], 'name');
+        foreach ($candidates as $part) {
+            if (isset($part['functionCall']) && ! in_array($part['functionCall']['name'] ?? null, $declaredNames, true)) {
+                return [
+                    'success' => false,
+                    'message' => __('smart_import.security.target_not_allowed'),
+                    'finish_reason' => 'ERROR',
+                    'candidates' => [],
+                ];
+            }
+        }
 
         return [
             'success' => true,
             'finish_reason' => $responseData['candidates'][0]['finishReason'] ?? 'UNKNOWN',
-            'candidates' => $responseData['candidates'][0]['content']['parts'] ?? [],
+            'candidates' => $candidates,
         ];
     }
 
@@ -531,7 +562,7 @@ class GeminiProcessorService
     /**
      * Execute extracted records locally and save into database.
      */
-    public function executeExtractedRecords(array $records, array $extraContext = []): array
+    public function executeExtractedRecords(array $records, array $extraContext = [], ?User $actor = null): array
     {
         @set_time_limit(600);
         $executedResults = [];
@@ -566,8 +597,8 @@ class GeminiProcessorService
                 }
             }
 
-            // Execute local tool method
-            $executionResult = $this->registry->executeTool($funcName, $arguments);
+            // Execute local tool method through unified authorization gate
+            $executionResult = $this->registry->executeTool($funcName, $arguments, $actor);
             $resultMsg = $executionResult['message'] ?? '';
             $isSuccess = ! empty($executionResult['success']);
 
@@ -880,11 +911,15 @@ class GeminiProcessorService
     /**
      * Build the base instruction prompt sent with every Gemini request.
      */
-    protected function buildInstructionPrompt(): string
+    protected function buildInstructionPrompt(User $actor): string
     {
         $prompt = __('smart_import.service.instruction_prompt');
 
-        $companyNames = Company::pluck('trade_name')->filter()->values()->toArray();
+        $companies = Company::query();
+        if (! $actor->isSuperAdmin()) {
+            $companies->whereIn('id', app(CompanyAuthorizationService::class)->accessibleCompanyIds($actor, fresh: true));
+        }
+        $companyNames = $companies->pluck('trade_name')->filter()->values()->all();
         if (! empty($companyNames)) {
             $prompt .= "\n\n".__('smart_import.service.company_context_instruction', [
                 'companies' => implode(' | ', $companyNames),
@@ -901,8 +936,15 @@ class GeminiProcessorService
      * @param  array<string, mixed>  $logContext  Extra data (run id, batch number...) written to the test channel
      * @return array{success: bool, message?: string, records?: array<int, array<string, mixed>>, truncated?: bool}
      */
-    public function analyzePdfPages(string $filePath, string $disk, ?array $allowedTools, int $from, int $to, array $logContext = []): array
-    {
+    public function analyzePdfPages(
+        string $filePath,
+        string $disk,
+        ?array $allowedTools,
+        int $from,
+        int $to,
+        array $logContext = [],
+        ?User $actor = null,
+    ): array {
         $apiKey = Setting::getGeminiApiKey();
 
         if (empty($apiKey)) {
@@ -914,10 +956,18 @@ class GeminiProcessorService
             return ['success' => false, 'message' => __('smart_import.service.file_not_found')];
         }
 
+        $actor = ($actor ?? auth()->user())?->fresh();
+        if (! $actor || $actor->status !== 'active') {
+            return ['success' => false, 'message' => __('smart_import.security.unauthenticated')];
+        }
+        $toolsPayload = $this->registry->getDeclarationsForGemini($allowedTools, $actor);
+        if (empty($toolsPayload[0]['function_declarations'])) {
+            return ['success' => false, 'message' => __('smart_import.security.target_not_allowed')];
+        }
         $totalPages = $this->getPdfPageCount($fullPath) ?? $to;
 
         $parts = [[
-            'text' => $this->buildInstructionPrompt()."\n\n".__('smart_import.service.pdf_page_notice', [
+            'text' => $this->buildInstructionPrompt($actor)."\n\n".__('smart_import.service.pdf_page_notice', [
                 'from' => $from,
                 'to' => $to,
                 'total' => $totalPages,
@@ -954,7 +1004,7 @@ class GeminiProcessorService
         $call = $this->callGemini(
             $apiKey,
             $parts,
-            $this->registry->getDeclarationsForGemini($allowedTools),
+            $toolsPayload,
             $logContext + ['pages' => $from === $to ? (string) $from : "{$from}-{$to}", 'total_pages' => $totalPages],
         );
 
@@ -964,12 +1014,10 @@ class GeminiProcessorService
                 'message' => $call['message'] ?? null,
             ]);
 
-            $isQuota = str_contains(strtolower($call['message'] ?? ''), 'quota');
-
             return [
                 'success' => false,
                 'message' => $call['message'],
-                'quota_exceeded' => $isQuota,
+                'quota_exceeded' => $call['quota_exceeded'] ?? false,
             ];
         }
 
@@ -991,7 +1039,7 @@ class GeminiProcessorService
             $retryCall = $this->callGemini(
                 $apiKey,
                 $parts,
-                $this->registry->getDeclarationsForGemini($allowedTools),
+                $toolsPayload,
                 $logContext + ['pages' => $from === $to ? (string) $from : "{$from}-{$to}", 'total_pages' => $totalPages, 'retry' => true],
             );
 
@@ -1096,7 +1144,7 @@ class GeminiProcessorService
             $toolsSummary[$funcName] = [
                 'tool' => $funcName,
                 'name' => $record['category'],
-                'target_label' => __('smart_import.targets.'.$funcName, [], null) ?: $record['category'],
+                'target_label' => data_get(__('smart_import.targets'), $funcName, $record['category']),
                 'icon' => $record['icon'],
                 'count' => 0,
             ];

@@ -5,6 +5,7 @@ namespace App\Services\AI\Tools;
 use App\Enums\GeneralStatus;
 use App\Models\Company;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SmartImportFailure;
 
 class CreateCompanyTool implements GeminiToolInterface
 {
@@ -23,35 +24,35 @@ class CreateCompanyTool implements GeminiToolInterface
                 'properties' => [
                     'trade_name' => [
                         'type' => 'STRING',
-                        'description' => 'الاسم التجاري للمؤسسة أو الشركة (بالعربية)'
+                        'description' => 'الاسم التجاري للمؤسسة أو الشركة (بالعربية)',
                     ],
                     'commercial_registration_number' => [
                         'type' => 'STRING',
-                        'description' => 'رقم السجل التجاري (10 أرقام)'
+                        'description' => 'رقم السجل التجاري (10 أرقام)',
                     ],
                     'phone' => [
                         'type' => 'STRING',
-                        'description' => 'رقم هاتف أو جوال المؤسسة'
+                        'description' => 'رقم هاتف أو جوال المؤسسة',
                     ],
                     'email' => [
                         'type' => 'STRING',
-                        'description' => 'البريد الإلكتروني الرسمي للمؤسسة'
+                        'description' => 'البريد الإلكتروني الرسمي للمؤسسة',
                     ],
                     'address' => [
                         'type' => 'STRING',
-                        'description' => 'العنوان الوطني أو موقع المؤسسة'
+                        'description' => 'العنوان الوطني أو موقع المؤسسة',
                     ],
                     'municipality_license_number' => [
                         'type' => 'STRING',
-                        'description' => 'رقم رخصة البلدية (اختياري)'
+                        'description' => 'رقم رخصة البلدية (اختياري)',
                     ],
                     'civil_defense_license_number' => [
                         'type' => 'STRING',
-                        'description' => 'رقم تصريح الدفاع المدني (اختياري)'
-                    ]
+                        'description' => 'رقم تصريح الدفاع المدني (اختياري)',
+                    ],
                 ],
-                'required' => ['trade_name']
-            ]
+                'required' => ['trade_name'],
+            ],
         ];
     }
 
@@ -68,7 +69,7 @@ class CreateCompanyTool implements GeminiToolInterface
             }
 
             // 1. فحص منع التكرار برقم السجل التجاري
-            if (!empty($cr) && Company::where('commercial_registration_number', $cr)->exists()) {
+            if (! empty($cr) && Company::where('commercial_registration_number', $cr)->exists()) {
                 return [
                     'success' => false,
                     'message' => "تنبيه (مكرر): المؤسسة برقم السجل التجاري ({$cr}) مسجلة مسبقاً في النظام.",
@@ -84,7 +85,7 @@ class CreateCompanyTool implements GeminiToolInterface
             }
 
             // 3. فحص منع التكرار برقم الهاتف إذا كان مسجلاً
-            if (!empty($phone) && Company::where('phone', $phone)->exists()) {
+            if (! empty($phone) && Company::where('phone', $phone)->exists()) {
                 return [
                     'success' => false,
                     'message' => "تنبيه (مكرر): المؤسسة برقم الهاتف ({$phone}) مسجلة مسبقاً في النظام.",
@@ -125,10 +126,7 @@ class CreateCompanyTool implements GeminiToolInterface
                 'trade_name' => $name,
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'تعذر حفظ المنشأة: ' . $e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }
