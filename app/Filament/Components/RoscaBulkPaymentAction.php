@@ -7,7 +7,6 @@ use App\Services\Financial\Funds\BulkPayment\RoscaBulkPaymentInput;
 use App\Services\Financial\Funds\BulkPayment\RoscaBulkPaymentService;
 use App\Services\Panel\FilterBarService;
 use Filament\Actions\Action;
-use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
@@ -79,7 +78,6 @@ class RoscaBulkPaymentAction
                     'member_id' => null,
                     'month_keys' => [],
                     'payment_date' => now()->toDateString(),
-                    'close_bond' => false,
                     'excluded_member_ids' => [],
                     'preview_search' => '',
                     'preview_page' => 1,
@@ -97,7 +95,7 @@ class RoscaBulkPaymentAction
                         memberId: $data['member_id'] ?? null,
                         monthKeys: $data['month_keys'] ?? [],
                         paymentDate: $data['payment_date'] ?? null,
-                        closeBond: $data['close_bond'] ?? false,
+                        closeBond: false,
                         excludedMemberIds: $data['excluded_member_ids'] ?? [],
                     );
 
@@ -148,7 +146,7 @@ class RoscaBulkPaymentAction
                 memberId: $state['member_id'] ?? null,
                 monthKeys: $state['month_keys'] ?? [],
                 paymentDate: $state['payment_date'] ?? null,
-                closeBond: $state['close_bond'] ?? false,
+                closeBond: false,
                 excludedMemberIds: $state['excluded_member_ids'] ?? [],
             );
 
@@ -186,7 +184,6 @@ class RoscaBulkPaymentAction
                 'member_id' => $get('member_id'),
                 'month_keys' => $get('month_keys'),
                 'payment_date' => $get('payment_date'),
-                'close_bond' => $get('close_bond'),
                 'excluded_member_ids' => $get('excluded_member_ids'),
             ]);
 
@@ -304,7 +301,7 @@ class RoscaBulkPaymentAction
                         ->visible(fn (callable $get): bool => $get('member_scope') === RoscaBulkPaymentInput::SCOPE_SINGLE_MEMBER)
                         ->required(fn (callable $get): bool => $get('member_scope') === RoscaBulkPaymentInput::SCOPE_SINGLE_MEMBER)
                         ->live()
-                        ->columnSpan(['default' => 12, 'md' => 6])
+                        ->columnSpanFull()
                         ->afterStateUpdated(function (callable $get, callable $set) use ($syncServerFingerprint): void {
                             $set('excluded_member_ids', []);
                             $set('preview_page', 1);
@@ -319,9 +316,7 @@ class RoscaBulkPaymentAction
                         ->options(fn (callable $get): array => $service->monthOptionsForFund($get('rosca_fund_id')))
                         ->required()
                         ->live()
-                        ->columnSpan(fn (callable $get): array => $get('member_scope') === RoscaBulkPaymentInput::SCOPE_SINGLE_MEMBER
-                            ? ['default' => 12, 'md' => 6]
-                            : ['default' => 12])
+                        ->columnSpan(['default' => 12, 'md' => 7])
                         ->afterStateUpdated(function (callable $get, callable $set) use ($syncServerFingerprint): void {
                             $set('preview_page', 1);
                             $syncServerFingerprint($get);
@@ -337,14 +332,6 @@ class RoscaBulkPaymentAction
                         ->required()
                         ->live()
                         ->columnSpan(['default' => 12, 'md' => 5])
-                        ->afterStateUpdated(fn (callable $get) => $syncServerFingerprint($get)),
-
-                    Checkbox::make('close_bond')
-                        ->label(__('funds.rosca_fund_payments.bulk_payment.fields.close_bond'))
-                        ->default(false)
-                        ->live()
-                        ->columnSpan(['default' => 12, 'md' => 7])
-                        ->extraAttributes(['class' => 'mt-2'])
                         ->afterStateUpdated(fn (callable $get) => $syncServerFingerprint($get)),
                 ]),
 
@@ -376,7 +363,6 @@ class RoscaBulkPaymentAction
                         'member_id' => $get('member_id'),
                         'month_keys' => $get('month_keys'),
                         'payment_date' => $get('payment_date'),
-                        'close_bond' => $get('close_bond'),
                         'excluded_member_ids' => $get('excluded_member_ids'),
                     ]);
 
