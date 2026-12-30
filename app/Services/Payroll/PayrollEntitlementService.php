@@ -38,6 +38,7 @@ class PayrollEntitlementService
 
         $monthDateString = Carbon::parse($monthStr ?: now())->startOfMonth()->toDateString();
         $monthYm = Carbon::parse($monthDateString)->format('Y-m');
+        $candidateCompanyId = (int) (Employee::query()->whereKey($employeeId)->value('company_id') ?? 0);
 
         return DB::transaction(function () use (
             $employeeId,
@@ -53,10 +54,20 @@ class PayrollEntitlementService
             $overrides,
             $onlyIfMissing,
             $recordDate,
+            $candidateCompanyId,
         ): ?PayrollRecord {
+            $companyLocked = $candidateCompanyId > 0
+                && DB::table('companies')->where('id', $candidateCompanyId)->lockForUpdate()->first() !== null;
+
             $lockedEmployee = Employee::query()->whereKey($employeeId)->lockForUpdate()->first();
             if (! $lockedEmployee || empty($lockedEmployee->company_id) || ! Company::whereKey($lockedEmployee->company_id)->exists()) {
                 return null;
+            }
+
+            if (! $companyLocked || (int) $lockedEmployee->company_id !== $candidateCompanyId) {
+                throw ValidationException::withMessages([
+                    'company_id' => __('financial.errors.out_of_company_scope'),
+                ]);
             }
 
             $lockedRecord = PayrollRecord::query()

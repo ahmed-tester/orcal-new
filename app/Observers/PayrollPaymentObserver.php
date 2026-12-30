@@ -3,8 +3,10 @@
 namespace App\Observers;
 
 use App\Models\Payroll\PayrollPayment;
+use App\Models\Payroll\PayrollRecord;
 use App\Services\CodeGeneratorService;
 use App\Services\Payroll\PayrollCalculationService;
+use App\Services\Payroll\PayrollRecordDeletionService;
 use App\Services\Payroll\PayrollRecordFinancialService;
 use Illuminate\Validation\ValidationException;
 
@@ -15,6 +17,12 @@ class PayrollPaymentObserver
      */
     public function creating(PayrollPayment $payment): void
     {
+        if ($payment->payroll_record_id === null || (int) $payment->payroll_record_id <= 0) {
+            throw ValidationException::withMessages([
+                'payroll_record_id' => __('financial.errors.source_payroll_record_deleted'),
+            ]);
+        }
+
         if (empty($payment->payment_number)) {
             $payment->payment_number = CodeGeneratorService::generate(
                 modelClass: PayrollPayment::class,
@@ -36,6 +44,31 @@ class PayrollPaymentObserver
     }
 
     /**
+     * Handle the PayrollPayment "updating" event.
+     */
+    public function updating(PayrollPayment $payment): void
+    {
+        $originalRecordId = $payment->getOriginal('payroll_record_id');
+
+        if ($originalRecordId === null) {
+            throw ValidationException::withMessages([
+                'payroll_record_id' => __('financial.errors.source_payroll_record_deleted'),
+            ]);
+        }
+
+        if ($payment->isDirty('payroll_record_id')) {
+            $isAuthorizedArchiving = $payment->payroll_record_id === null
+                && PayrollRecordDeletionService::isAuthorizedPaymentArchivingInProgress((int) $payment->id);
+
+            if (! $isAuthorizedArchiving) {
+                throw ValidationException::withMessages([
+                    'payroll_record_id' => __('financial.errors.cannot_delete_with_financial_records'),
+                ]);
+            }
+        }
+    }
+
+    /**
      * Handle the PayrollPayment "saved" event.
      */
     public function saved(PayrollPayment $payment): void
@@ -48,7 +81,14 @@ class PayrollPaymentObserver
      */
     public function deleting(PayrollPayment $payment): void
     {
-        if ($payment->payrollRecord?->isManaged()) {
+        if ($payment->getOriginal('payroll_record_id') === null) {
+            throw ValidationException::withMessages([
+                'payment' => __('financial.errors.source_payroll_record_deleted'),
+            ]);
+        }
+
+        if ($payment->payrollRecord?->isManaged()
+            || ($payment->metadata['financial_flow'] ?? null) === PayrollRecord::FLOW_MANAGED) {
             throw ValidationException::withMessages([
                 'payment' => __('financial.errors.cannot_delete_with_financial_records'),
             ]);

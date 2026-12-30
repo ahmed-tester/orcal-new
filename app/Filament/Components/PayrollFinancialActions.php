@@ -15,6 +15,7 @@ use App\Services\Financial\CashHandoverService;
 use App\Services\Financial\FinancialReceiptService;
 use App\Services\Payroll\EmployeeSalaryProfileService;
 use App\Services\Payroll\PayrollCalculationService;
+use App\Services\Payroll\PayrollCollectionDeletionService;
 use App\Services\Payroll\PayrollCollectionHandoverService;
 use App\Services\Payroll\PayrollDeductionSettlementService;
 use App\Services\Payroll\PayrollDisbursementService;
@@ -647,9 +648,14 @@ class PayrollFinancialActions
     {
         return DeleteAction::make()
             ->visible(fn (?PayrollRecord $record): bool => $record !== null && ! static::isDeletionBlocked($record))
+            ->modalDescription(fn (?PayrollRecord $record): ?string => $record && PayrollCollectionDeletionService::hasRejectedTransfersToArchive($record)
+                ? __('financial.actions.delete_rejected_collection_confirm_desc')
+                : null)
             ->using(function (PayrollRecord $record, DeleteAction $action): bool {
                 try {
-                    return (bool) $record->delete();
+                    return $record->isCollection()
+                        ? PayrollCollectionDeletionService::delete($record, auth()->user())
+                        : (bool) $record->delete();
                 } catch (ValidationException $exception) {
                     Notification::make()
                         ->title($exception->validator->errors()->first() ?: __('financial.errors.cannot_delete_with_financial_records'))
@@ -682,7 +688,11 @@ class PayrollFinancialActions
                     }
 
                     try {
-                        $record->delete() || $action->reportBulkProcessingFailure();
+                        $deleted = $record->isCollection()
+                            ? PayrollCollectionDeletionService::delete($record, auth()->user())
+                            : (bool) $record->delete();
+
+                        $deleted || $action->reportBulkProcessingFailure();
                     } catch (ValidationException $exception) {
                         $message = $exception->validator->errors()->first()
                             ?: __('financial.errors.cannot_delete_with_financial_records');
@@ -699,34 +709,7 @@ class PayrollFinancialActions
 
     public static function isDeletionBlocked(PayrollRecord $record): bool
     {
-        $hasActiveApproval = array_key_exists('has_active_approval_request', $record->getAttributes())
-            ? (bool) $record->getAttribute('has_active_approval_request')
-            : $record->hasActiveApprovalRequest();
-
-        if ($hasActiveApproval) {
-            return true;
-        }
-
-        if (! $record->isManaged()) {
-            return false;
-        }
-
-        if ($record->isCollection()) {
-            $hasReceipts = array_key_exists('has_financial_receipts', $record->getAttributes())
-                ? (bool) $record->getAttribute('has_financial_receipts')
-                : $record->financialReceipts()->exists();
-
-            return $hasReceipts || ! empty($record->metadata['linked_payroll_deductions']);
-        }
-
-        $hasPayments = array_key_exists('has_payroll_payments', $record->getAttributes())
-            ? (bool) $record->getAttribute('has_payroll_payments')
-            : $record->payments()->exists();
-
-        return $hasPayments
-            || ! empty($record->metadata['linked_collection_deductions'])
-            || ! empty($record->metadata['disbursement_requests'])
-            || ! empty($record->metadata['pending_bank_transfers']);
+        return ! PayrollCollectionDeletionService::canDeleteFromUi($record, auth()->user());
     }
 
     private static function runWithValidationNotification(Action $action, callable $callback): void

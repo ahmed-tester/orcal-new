@@ -468,8 +468,12 @@ class PayrollDisbursementService
     /**
      * Reverse a managed PayrollPayment once, preserving the original row for audit.
      */
-    public static function reverse(PayrollPayment $payment, string $reason, ?User $actor = null): PayrollPayment
-    {
+    public static function reverse(
+        PayrollPayment $payment,
+        string $reason,
+        ?User $actor = null,
+        bool $suppressSideEffects = false,
+    ): PayrollPayment {
         if (trim($reason) === '') {
             throw ValidationException::withMessages([
                 'reason' => __('financial.errors.reversal_reason_required'),
@@ -489,8 +493,15 @@ class PayrollDisbursementService
 
         $reversed = DB::transaction(function () use ($payment, $record, $reason, $actor, &$wasReversed): PayrollPayment {
             DB::table('companies')->where('id', $record->company_id)->lockForUpdate()->first();
-            $lockedPayment = PayrollPayment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
             $lockedRecord = PayrollRecord::whereKey($record->id)->lockForUpdate()->firstOrFail();
+            $lockedPayment = PayrollPayment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
+
+            if ((int) $lockedPayment->payroll_record_id !== (int) $lockedRecord->id
+                || (int) $lockedPayment->company_id !== (int) $lockedRecord->company_id) {
+                throw ValidationException::withMessages([
+                    'payroll_record' => __('financial.errors.unsupported_source'),
+                ]);
+            }
 
             $meta = $lockedPayment->metadata ?? [];
             if (! empty($meta['reversed_at'])) {
@@ -549,7 +560,7 @@ class PayrollDisbursementService
             $record->created_by,
         ])));
 
-        if ($wasReversed && $targets !== []) {
+        if ($wasReversed && ! $suppressSideEffects && $targets !== []) {
             DB::afterCommit(function () use ($record, $reversed, $reason, $targets, $actor): void {
                 NotificationDispatcher::translated(
                     record: $record,
