@@ -180,11 +180,14 @@ class PayrollSheetSaver
         ?array $edit,
         ?array $collectionChoice = null,
     ): ?PayrollRecord {
-        return DB::transaction(function () use ($row, $empId, $notes, $operationType, $monthDate, $beneficiaryCategory, $edit, $collectionChoice): ?PayrollRecord {
-            // Preserve canonical lock order (companies -> payroll_records -> financial_receipts) before replay checks.
-            if ($operationType === 'collection' && $collectionChoice !== null) {
-                DB::table('companies')->where('id', (int) $collectionChoice['context']['company'])->lockForUpdate()->first();
-            }
+        $candidateCompanyId = ($operationType === 'collection' && $collectionChoice !== null)
+            ? (int) ($collectionChoice['context']['company'] ?? 0)
+            : (int) (Employee::query()->whereKey($empId)->value('company_id') ?? ($row['company_id'] ?? 0));
+
+        return DB::transaction(function () use ($row, $empId, $notes, $operationType, $monthDate, $beneficiaryCategory, $edit, $collectionChoice, $candidateCompanyId): ?PayrollRecord {
+            // Preserve canonical lock order (companies -> employees -> payroll_records -> financial_receipts).
+            $companyLocked = $candidateCompanyId > 0
+                && DB::table('companies')->where('id', $candidateCompanyId)->lockForUpdate()->first() !== null;
 
             $employee = Employee::query()->whereKey($empId)->lockForUpdate()->first();
             if (! $employee || empty($employee->company_id)) {
@@ -193,6 +196,10 @@ class PayrollSheetSaver
                 }
 
                 return null;
+            }
+
+            if (! $companyLocked || (int) $employee->company_id !== $candidateCompanyId) {
+                PayrollSheetScope::invalidContext();
             }
 
             $record = PayrollRecord::query()

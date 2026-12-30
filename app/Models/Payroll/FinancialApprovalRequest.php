@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Validation\ValidationException;
 
 class FinancialApprovalRequest extends Model
 {
@@ -55,6 +56,18 @@ class FinancialApprovalRequest extends Model
         'last_error',
         'metadata',
     ];
+
+    protected static function booted(): void
+    {
+        static::deleting(function (self $request): void {
+            // Cascading deletes bypass the individual item observers.
+            if ($request->items()->whereNull('payroll_record_id')->lockForUpdate()->first(['id'])) {
+                throw ValidationException::withMessages([
+                    'request_id' => __('finance.payroll_records.permanent_deletion.errors.archived_request'),
+                ]);
+            }
+        });
+    }
 
     protected function casts(): array
     {

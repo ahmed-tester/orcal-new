@@ -71,4 +71,20 @@ class PayrollPayment extends Model
     {
         return $this->belongsTo(TreasuryTransaction::class);
     }
+
+    public function isArchivedDeletedPayrollSource(): bool
+    {
+        return $this->payroll_record_id === null
+            && is_array($this->metadata['deleted_source'] ?? null);
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function archivedPayrollSource(): ?array
+    {
+        return $this->isArchivedDeletedPayrollSource()
+            ? $this->metadata['deleted_source']
+            : null;
+    }
 }

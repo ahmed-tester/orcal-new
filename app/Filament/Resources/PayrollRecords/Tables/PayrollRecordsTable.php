@@ -9,6 +9,7 @@ use App\Enums\Payroll\FinancialApprovalStatus;
 use App\Filament\Components\OrgSelect;
 use App\Filament\Components\PayrollCollectionNotification;
 use App\Filament\Components\PayrollFinancialActions;
+use App\Filament\Components\PayrollRecordDeletionActions;
 use App\Filament\Resources\PayrollRecords\PayrollRecordResource;
 use App\Models\FinancialReceipt;
 use App\Models\Guarantor;
@@ -48,6 +49,10 @@ class PayrollRecordsTable
                 'employee.user',
                 'employee.details.guarantor',
                 'company',
+                'financialReceipts' => fn ($receiptQuery) => $receiptQuery
+                    ->select(['id', 'company_id', 'branch_id', 'source_type', 'source_id', 'payment_method', 'status', 'metadata'])
+                    ->with('branch:id,company_id')
+                    ->withExists('handoverItems as has_handover_items'),
             ])->withExists([
                 'financialReceipts as has_pending_bank_collection' => function ($query): void {
                     $query->pending()
@@ -57,7 +62,6 @@ class PayrollRecordsTable
                         app(CompanyAuthorizationService::class)->scopeForAbility($query, $user, 'confirm_service_receipt');
                     }
                 },
-                'financialReceipts as has_financial_receipts',
                 'payments as has_payroll_payments',
                 'approvalRequestItems as has_active_approval_request' => function ($query): void {
                     $query->where('status', FinancialApprovalItemStatus::PENDING->value)
@@ -240,6 +244,7 @@ class PayrollRecordsTable
                         ->openUrlInNewTab(),
                     EditAction::make(),
                     PayrollFinancialActions::deleteRecord(),
+                    PayrollRecordDeletionActions::makeSingleAction(),
                 ])
                     ->icon('heroicon-m-ellipsis-vertical'),
             ])
@@ -275,6 +280,7 @@ class PayrollRecordsTable
                         })
                         ->deselectRecordsAfterCompletion(),
                     PayrollFinancialActions::deleteBulkRecords(),
+                    PayrollRecordDeletionActions::makeBulkAction(),
                 ]),
             ])
             ->defaultSort('id', 'desc');

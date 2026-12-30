@@ -5,6 +5,7 @@ namespace App\Observers;
 use App\Enums\UserType;
 use App\Models\Department;
 use App\Models\Employee;
+use App\Models\Payroll\PayrollPayment;
 use App\Models\User;
 use App\Services\CompanyAuthorizationService;
 use App\Services\Employees\EmployeeServiceDurationService;
@@ -14,6 +15,7 @@ use App\Services\PersonCapacityService;
 use App\Services\Tasks\Renewals\DocumentRenewalRequestService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 
 class EmployeeObserver
 {
@@ -88,6 +90,17 @@ class EmployeeObserver
                     userId: auth()->id(),
                 );
             }
+        }
+    }
+
+    public function forceDeleting(Employee $employee): void
+    {
+        // A database cascade would bypass PayrollPaymentObserver.
+        if (PayrollPayment::query()->where('employee_id', $employee->getKey())
+            ->whereNull('payroll_record_id')->lockForUpdate()->first(['id'])) {
+            throw ValidationException::withMessages([
+                'employee_id' => __('finance.payroll_records.permanent_deletion.errors.archived_employee_payment'),
+            ]);
         }
     }
 

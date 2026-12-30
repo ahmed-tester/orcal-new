@@ -7,11 +7,14 @@ use App\Enums\FinancialPaymentMethod;
 use App\Enums\FinancialReceiptStatus;
 use App\Services\CodeGeneratorService;
 use App\Services\Installments\InstallmentApprovalData;
+use App\Services\Payroll\PayrollCollectionDeletionService;
+use App\Services\Payroll\PayrollRecordDeletionService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Validation\ValidationException;
 
 class FinancialReceipt extends Model
 {
@@ -65,6 +68,12 @@ class FinancialReceipt extends Model
     protected static function booted(): void
     {
         static::creating(function (FinancialReceipt $receipt) {
+            if ((string) $receipt->source_type === self::SOURCE_PAYROLL_COLLECTION && (int) $receipt->source_id <= 0) {
+                throw ValidationException::withMessages([
+                    'source_id' => __('financial.errors.source_payroll_record_deleted'),
+                ]);
+            }
+
             if (empty($receipt->receipt_number)) {
                 $receipt->receipt_number = CodeGeneratorService::generate(
                     modelClass: static::class,
@@ -87,6 +96,48 @@ class FinancialReceipt extends Model
             $receipt->normalized_reference_number = InstallmentApprovalData::normalizeBankReference(
                 $receipt->reference_number
             );
+        });
+
+        static::updating(function (FinancialReceipt $receipt): void {
+            $originalSourceType = (string) $receipt->getOriginal('source_type');
+            $originalSourceId = (int) $receipt->getOriginal('source_id');
+            $newSourceType = (string) $receipt->source_type;
+            $newSourceId = (int) $receipt->source_id;
+
+            if ($originalSourceType === self::SOURCE_PAYROLL_COLLECTION && $originalSourceId === 0) {
+                throw ValidationException::withMessages([
+                    'source_id' => __('financial.errors.source_payroll_record_deleted'),
+                ]);
+            }
+
+            if ($originalSourceType === self::SOURCE_PAYROLL_COLLECTION
+                && ($newSourceType !== $originalSourceType || $newSourceId !== $originalSourceId)) {
+                $isAuthorizedArchiving = $newSourceType === self::SOURCE_PAYROLL_COLLECTION
+                    && $newSourceId === 0
+                    && (
+                        PayrollCollectionDeletionService::isAuthorizedReceiptArchivingInProgress((int) $receipt->id)
+                        || PayrollRecordDeletionService::isAuthorizedReceiptArchivingInProgress((int) $receipt->id)
+                    );
+
+                if (! $isAuthorizedArchiving) {
+                    throw ValidationException::withMessages([
+                        'source_id' => __('financial.errors.cannot_delete_with_financial_records'),
+                    ]);
+                }
+            }
+        });
+
+        static::deleting(function (FinancialReceipt $receipt): void {
+            $originalSourceType = (string) $receipt->getOriginal('source_type');
+            $originalSourceId = (int) $receipt->getOriginal('source_id');
+
+            if ($originalSourceType === self::SOURCE_PAYROLL_COLLECTION) {
+                throw ValidationException::withMessages([
+                    'source_id' => $originalSourceId === 0
+                        ? __('financial.errors.source_payroll_record_deleted')
+                        : __('financial.errors.cannot_delete_with_financial_records'),
+                ]);
+            }
         });
     }
 
@@ -197,6 +248,25 @@ class FinancialReceipt extends Model
             && $this->payment_method === FinancialPaymentMethod::BANK_TRANSFER
             && $this->status === FinancialReceiptStatus::CANCELLED
             && ($this->metadata['payroll_bank_rejected'] ?? false) === true;
+    }
+
+    public function isArchivedDeletedPayrollSource(): bool
+    {
+        return $this->source_type === self::SOURCE_PAYROLL_COLLECTION
+            && (int) $this->source_id === 0
+            && is_array($this->metadata['deleted_source'] ?? null);
+    }
+
+    /**
+     * Retrieve the original PayrollRecord snapshot stored when an archived receipt's source was deleted.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function archivedPayrollSource(): ?array
+    {
+        return $this->isArchivedDeletedPayrollSource()
+            ? $this->metadata['deleted_source']
+            : null;
     }
 
     public function isCash(): bool

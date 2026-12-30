@@ -29,12 +29,28 @@ class PayrollCollectionReceiptConnector implements FinancialReceiptSourceConnect
 
     public function find(int $sourceId): Model
     {
-        return PayrollRecord::findOrFail($sourceId);
+        $source = $sourceId > 0 ? PayrollRecord::find($sourceId) : null;
+
+        if (! $source) {
+            throw ValidationException::withMessages([
+                'source_id' => __('financial.errors.source_payroll_record_deleted'),
+            ]);
+        }
+
+        return $source;
     }
 
     public function findLocked(int $sourceId): Model
     {
-        return PayrollRecord::whereKey($sourceId)->lockForUpdate()->firstOrFail();
+        $source = $sourceId > 0 ? PayrollRecord::whereKey($sourceId)->lockForUpdate()->first() : null;
+
+        if (! $source) {
+            throw ValidationException::withMessages([
+                'source_id' => __('financial.errors.source_payroll_record_deleted'),
+            ]);
+        }
+
+        return $source;
     }
 
     public function assertManaged(Model $source): void
