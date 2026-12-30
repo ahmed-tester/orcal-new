@@ -28,7 +28,6 @@ return [
         'create_installment_payment' => '💵 سندات ودفعات سداد الأقساط',
         'create_installment_type' => '💳 أنواع الأقساط',
         'create_payroll_record' => '📑 إعداد وتعديل مسيرات الرواتب (بدلات وخصومات)',
-        'disburse_payroll_salary' => '💵 صرف رواتب الموظفين (سندات صرف وخزينة)',
         'create_attendance_record' => '⏱️ سجلات الحضور والانصراف والبصمة',
         'create_attendance_device' => '📟 أجهزة البصمة والدوام',
         'create_leave_record' => '🏖️ الإجازات والطلبات',

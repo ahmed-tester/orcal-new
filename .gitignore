@@ -37,3 +37,4 @@ vendor.zip
 !/tests/Feature/PayrollSheetStatisticsBatchATest.php
 !/tests/Feature/PayrollSheetCollectionAndCategoriesBatchCTest.php
 !/tests/Feature/PayrollCollectionFlowCompletionTest.php
+!/tests/Feature/DisburseSalaryToolRejectionTest.php

@@ -52,6 +52,16 @@ use App\Services\AI\Tools\DisburseSalaryTool;
 class GeminiToolRegistry
 {
     /**
+     * Tools that stay registered for explicit rejection of legacy calls
+     * but must never be exposed in Gemini model function declarations.
+     *
+     * @var array<int, string>
+     */
+    private const HIDDEN_FROM_GEMINI_DECLARATIONS = [
+        'disburse_payroll_salary',
+    ];
+
+    /**
      * @var array<string, GeminiToolInterface>
      */
     protected array $tools = [];
@@ -219,6 +229,9 @@ class GeminiToolRegistry
         $declarations = [];
 
         foreach ($this->tools as $name => $tool) {
+            if (in_array($name, self::HIDDEN_FROM_GEMINI_DECLARATIONS, true)) {
+                continue;
+            }
             if ($allowedToolNames !== null && ! in_array($name, $allowedToolNames, true)) {
                 continue;
             }

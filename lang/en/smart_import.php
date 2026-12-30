@@ -20,7 +20,6 @@ return [
         'create_installment_record' => '💳 Installments & Loans',
         'create_installment_payment' => '💵 Installment Payments & Receipts',
         'create_payroll_record' => '📑 Prepare & Adjust Payroll Records',
-        'disburse_payroll_salary' => '💵 Disburse Salaries (Treasury Payments)',
         'create_attendance_record' => '⏱️ Attendance & Biometrics',
         'create_leave_record' => '🏖️ Leaves & Vacations',
         'create_violation_record' => '⚠️ Violations & Penalties',
