@@ -309,6 +309,10 @@ class RoscaPaymentActions
                         ->numeric()
                         ->prefix('SAR')
                         ->minValue(0.01)
+                        ->maxValue(fn (RoscaFundPayment $record): float => RoscaFundCalculator::fromCents(max(
+                            0,
+                            RoscaFundCalculator::toCents($record->scheduled_amount) - RoscaFundCalculator::toCents($record->paid_amount),
+                        )))
                         ->required()
                         ->live(onBlur: true)
                         ->columnSpan(['default' => 12, 'sm' => 5]),

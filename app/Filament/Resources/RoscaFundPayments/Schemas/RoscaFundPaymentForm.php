@@ -138,6 +138,15 @@ class RoscaFundPaymentForm
                             ->numeric()
                             ->prefix('SAR')
                             ->default(0)
+                            ->minValue(0)
+                            ->maxValue(function (callable $get, ?RoscaFundPayment $record): ?float {
+                                $scheduled = (float) ($record?->scheduled_amount ?? $get('scheduled_amount') ?? 0);
+                                if ($record !== null) {
+                                    return max($scheduled, (float) $record->paid_amount);
+                                }
+
+                                return $scheduled > 0 ? $scheduled : null;
+                            })
                             ->required()
                             ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0))
                             ->reactive()

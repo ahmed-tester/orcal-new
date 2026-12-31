@@ -167,10 +167,19 @@ class RoscaBulkPaymentsAndConfirmTest extends TestCase
         RoscaFundService::savePayment([
             'rosca_fund_id' => $fund->id,
             'rosca_fund_member_id' => $fullyPaid->id,
-            'period_month' => '2026-11-01',
+            'period_month' => '2026-10-01',
             'installment_order' => 1,
             'scheduled_amount' => 1000,
-            'paid_amount' => 2000,
+            'paid_amount' => 1000,
+            'payment_date' => '2026-10-05',
+        ]);
+        RoscaFundService::savePayment([
+            'rosca_fund_id' => $fund->id,
+            'rosca_fund_member_id' => $fullyPaid->id,
+            'period_month' => '2026-11-01',
+            'installment_order' => 2,
+            'scheduled_amount' => 1000,
+            'paid_amount' => 1000,
             'payment_date' => '2026-11-05',
         ]);
 
@@ -778,28 +787,33 @@ class RoscaBulkPaymentsAndConfirmTest extends TestCase
             $earlyPreview['conflicts'],
         );
 
-        // Generate valid March record, then confirm overpayment (2,500 > 2,000 obligation):
-        // preview flags exact 500.00 excess AND confirmation remains allowed
+        // Generate valid March record, then verify overpayment above voucher scheduled amount is rejected
         $marchPreview = RoscaPaymentBatchService::previewGeneration($futureFund, '2027-03-01');
         $this->assertTrue($marchPreview['can_generate']);
         $gen = RoscaPaymentBatchService::generateForFund($futureFund, '2027-03-01', null, $marchPreview['fingerprint'], $admin);
         $payment = RoscaFundPayment::findOrFail($gen['created_ids'][0]);
 
         $overPreview = RoscaPaymentBatchService::previewConfirmation($payment, 2500.0);
+        $this->assertTrue($overPreview['exceeds_voucher_scheduled']);
         $this->assertTrue($overPreview['exceeds_member_obligation']);
         $this->assertEquals(500.00, $overPreview['member_projected_excess']);
 
-        $confirmed = RoscaPaymentBatchService::confirmPayment(
-            $payment,
-            2500.0,
-            '2027-03-05',
-            false,
-            null,
-            $overPreview['fingerprint'],
-            $admin,
-        )['payment'];
-        $this->assertEquals(2500.00, (float) $confirmed->paid_amount);
-        $this->assertEquals(2500.00, (float) $member->fresh()->paid_amount);
+        try {
+            RoscaPaymentBatchService::confirmPayment(
+                $payment,
+                2500.0,
+                '2027-03-05',
+                false,
+                null,
+                $overPreview['fingerprint'],
+                $admin,
+            );
+            $this->fail('Expected overpayment above voucher scheduled amount to be rejected.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('amount_to_pay', $e->errors());
+        }
+        $this->assertEquals(0.00, (float) $payment->fresh()->paid_amount);
+        $this->assertEquals(0.00, (float) $member->fresh()->paid_amount);
 
         // Modal submit action is disabled when fund has 0 eligible members (e.g. already generated for 2027-03)
         $emptyFund = RoscaFund::create([
@@ -1470,6 +1484,142 @@ class RoscaBulkPaymentsAndConfirmTest extends TestCase
             $this->fail('Expected editing voucher with historical duplicate month to be blocked.');
         } catch (ValidationException $e) {
             $this->assertArrayHasKey('period_month', $e->errors());
+        }
+    }
+
+    public function test_payment_amount_cannot_exceed_voucher_scheduled_while_historical_overpayments_remain_editable(): void
+    {
+        $admin = $this->createSuperAdmin();
+        $this->actingAs($admin);
+
+        $fund = RoscaFund::create([
+            'fund_name' => 'جمعية سقف القسط',
+            'start_date' => '2026-01-01',
+            'members_count' => 3,
+            'installment_type' => RoscaInstallmentType::FIXED,
+            'monthly_installment' => 2000,
+            'status' => 'active',
+        ]);
+        $member = RoscaFundService::createMember([
+            'rosca_fund_id' => $fund->id,
+            'member_type' => 'external',
+            'full_name' => 'عضو سقف القسط',
+            'turn_order' => 1,
+            'installments_count' => 3,
+        ]);
+
+        // 1. Manual creation above scheduled_amount is rejected at service boundary
+        try {
+            RoscaFundService::savePayment([
+                'rosca_fund_id' => $fund->id,
+                'rosca_fund_member_id' => $member->id,
+                'period_month' => '2026-01-01',
+                'installment_order' => 1,
+                'scheduled_amount' => 2000,
+                'paid_amount' => 2500,
+                'payment_date' => '2026-01-05',
+            ]);
+            $this->fail('Expected paid_amount > scheduled_amount on create to fail.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('paid_amount', $e->errors());
+        }
+
+        // 2. Livewire CreateRoscaFundPayment also blocks paid_amount > scheduled_amount
+        Livewire::test(CreateRoscaFundPayment::class)
+            ->fillForm([
+                'rosca_fund_id' => $fund->id,
+                'rosca_fund_member_id' => $member->id,
+                'period_month' => '2026-01-01',
+                'installment_order' => 1,
+                'scheduled_amount' => 2000,
+                'paid_amount' => 3000,
+                'payment_date' => '2026-01-05',
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['paid_amount']);
+
+        // 3. Partial voucher cannot be confirmed or edited above remaining / scheduled amount
+        $partial = RoscaFundService::savePayment([
+            'rosca_fund_id' => $fund->id,
+            'rosca_fund_member_id' => $member->id,
+            'period_month' => '2026-01-01',
+            'installment_order' => 1,
+            'scheduled_amount' => 2000,
+            'paid_amount' => 1200,
+            'payment_date' => '2026-01-05',
+        ]);
+
+        try {
+            RoscaPaymentBatchService::confirmPayment(
+                $partial,
+                900.0,
+                '2026-01-10',
+                false,
+                null,
+                RoscaPaymentBatchService::confirmationFingerprint($partial),
+                $admin,
+            );
+            $this->fail('Expected confirmPayment exceeding remaining balance (800) to fail.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('amount_to_pay', $e->errors());
+        }
+
+        try {
+            RoscaFundService::savePayment([
+                'paid_amount' => 2100,
+                'payment_date' => '2026-01-10',
+                'payment_fingerprint' => RoscaPaymentBatchService::confirmationFingerprint($partial->fresh()),
+            ], $partial->fresh());
+            $this->fail('Expected manual edit increasing paid_amount above scheduled_amount to fail.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('paid_amount', $e->errors());
+        }
+
+        // Confirming exact remaining 800 succeeds
+        $completed = RoscaPaymentBatchService::confirmPayment(
+            $partial->fresh(),
+            800.0,
+            '2026-01-10',
+            false,
+            null,
+            RoscaPaymentBatchService::confirmationFingerprint($partial->fresh()),
+            $admin,
+        )['payment'];
+        $this->assertEquals(2000.00, (float) $completed->paid_amount);
+        $this->assertSame(FundPaymentStatus::PAID, $completed->payment_status);
+
+        // 4. Historical overpaid voucher in DB can still have its notes edited, but cannot be increased further
+        $historicalId = DB::table('rosca_fund_payments')->insertGetId([
+            'rosca_fund_id' => $fund->id,
+            'rosca_fund_member_id' => $member->id,
+            'period_month' => '2026-02-01',
+            'installment_order' => 2,
+            'scheduled_amount' => 2000,
+            'paid_amount' => 3000,
+            'payment_status' => FundPaymentStatus::PAID->value,
+            'is_bond_closed' => false,
+            'payment_date' => '2026-02-05',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $historical = RoscaFundPayment::findOrFail($historicalId);
+
+        $editedHistorical = RoscaFundService::savePayment([
+            'notes' => 'ملاحظة على سند تاريخي زائد',
+            'payment_fingerprint' => RoscaPaymentBatchService::confirmationFingerprint($historical),
+        ], $historical);
+        $this->assertSame('ملاحظة على سند تاريخي زائد', $editedHistorical->notes);
+        $this->assertEquals(3000.00, (float) $editedHistorical->paid_amount);
+
+        try {
+            RoscaFundService::savePayment([
+                'paid_amount' => 3500,
+                'payment_date' => '2026-02-06',
+                'payment_fingerprint' => RoscaPaymentBatchService::confirmationFingerprint($editedHistorical),
+            ], $editedHistorical);
+            $this->fail('Expected increasing historical overpaid voucher further to fail.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('paid_amount', $e->errors());
         }
     }
 }
