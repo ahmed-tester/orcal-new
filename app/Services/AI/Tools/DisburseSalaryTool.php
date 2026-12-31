@@ -2,14 +2,7 @@
 
 namespace App\Services\AI\Tools;
 
-use App\Enums\PaymentStatus;
-use App\Models\Company;
-use App\Models\Employee;
-use App\Models\Payroll\PayrollPayment;
-use App\Models\Payroll\PayrollRecord;
 use App\Services\AI\Contracts\GeminiToolInterface;
-use App\Services\AI\EmployeeNameMatcher;
-use Carbon\Carbon;
 
 class DisburseSalaryTool implements GeminiToolInterface
 {
@@ -58,94 +51,9 @@ class DisburseSalaryTool implements GeminiToolInterface
 
     public function execute(array $arguments): array
     {
-        try {
-            $identifier = trim($arguments['employee_identifier'] ?? '');
-            $amount = (float) ($arguments['amount'] ?? 0);
-            $monthStr = ! empty($arguments['payroll_month']) ? trim($arguments['payroll_month']) : null;
-            $paymentDate = ! empty($arguments['payment_date']) ? Carbon::parse($arguments['payment_date'])->toDateString() : date('Y-m-d');
-            $paymentMethod = ! empty($arguments['payment_method']) ? trim($arguments['payment_method']) : 'bank_transfer';
-            $notes = trim($arguments['notes'] ?? '');
-
-            if (empty($identifier)) {
-                return ['success' => false, 'message' => 'اسم أو معرف الموظف مطلوب لصرف الراتب.'];
-            }
-
-            if ($amount <= 0) {
-                return ['success' => false, 'message' => 'مبلغ الصرف يجب أن يكون أكبر من الصفر.'];
-            }
-
-            $companyId = auth()->user()?->company_id ?? Company::first()?->id ?? 1;
-
-            $employee = $this->resolveEmployee($identifier, $companyId);
-            if (! $employee) {
-                return [
-                    'success' => false,
-                    'message' => "تعذر العثور على الموظف ({$identifier}) في النظام لإتمام عملية الصرف.",
-                ];
-            }
-
-            // تحديد مسير الراتب المستهدف (payroll فقط وليس collection)
-            $record = null;
-            if ($monthStr) {
-                $monthDate = Carbon::parse($monthStr)->startOfMonth()->toDateString();
-                $record = PayrollRecord::where('company_id', $companyId)
-                    ->where('employee_id', $employee->id)
-                    ->where('operation_type', 'payroll')
-                    ->whereDate('payroll_month', $monthDate)
-                    ->first();
-            } else {
-                // البحث عن أحدث مسير راتب به رصيد متبقي لم يُصرف بالكامل
-                $record = PayrollRecord::where('company_id', $companyId)
-                    ->where('employee_id', $employee->id)
-                    ->where('operation_type', 'payroll')
-                    ->where('payment_status', '!=', PaymentStatus::PAID)
-                    ->orderByDesc('payroll_month')
-                    ->first();
-            }
-
-            // إذا لم يتم العثور على مسير، يتم إنشاء مسير للشهر تلقائياً لحفظ الصرف داخله
-            if (! $record) {
-                $targetMonth = $monthStr ? Carbon::parse($monthStr)->startOfMonth()->toDateString() : Carbon::parse($paymentDate)->startOfMonth()->toDateString();
-                $basicSalary = (float) $employee->basic_salary > 0 ? (float) $employee->basic_salary : $amount;
-
-                $record = PayrollRecord::create([
-                    'company_id' => $companyId,
-                    'employee_id' => $employee->id,
-                    'payroll_month' => $targetMonth,
-                    'record_date' => $paymentDate,
-                    'basic_salary' => $basicSalary,
-                    'operation_type' => 'payroll',
-                    'notes' => 'تم إنشاؤه تلقائياً أثناء استيراد صرف الراتب',
-                ]);
-            }
-
-            // حماية من التكرار المزدوج: فحص هل تم تسجيل نفس عملية الصرف بنفس المبلغ والتاريخ لنفس المسير
-            $duplicatePayment = PayrollPayment::where('payroll_record_id', $record->id)
-                ->where('amount', $amount)
-                ->whereDate('payment_date', $paymentDate)
-                ->first();
-
-            if ($duplicatePayment) {
-                return [
-                    'success' => false,
-                    'message' => 'تنبيه (مكرر): تم صرف مبلغ ('.number_format($amount, 2)." ر.س) للموظف ({$employee->user?->name}) بتاريخ ({$paymentDate}) مسبقاً بسند رقم #{$duplicatePayment->payment_number}، تم تخطيه لمنع ازدواجية الصرف.",
-                ];
-            }
-
-            return [
-                'success' => false,
-                'message' => __('financial.errors.payroll_requires_approval_workflow'),
-            ];
-        } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'حدث خطأ أثناء صرف الراتب: '.$e->getMessage(),
-            ];
-        }
-    }
-
-    protected function resolveEmployee(string $identifier, ?int $companyId = null): ?Employee
-    {
-        return EmployeeNameMatcher::resolveEmployee($identifier, $companyId);
+        return [
+            'success' => false,
+            'message' => __('financial.errors.payroll_requires_approval_workflow'),
+        ];
     }
 }

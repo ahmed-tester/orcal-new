@@ -20,14 +20,14 @@ class CompanyPrintTest extends TestCase
             'status' => 'active',
         ]);
 
-        $this->get(route('companies.print', $company))->assertRedirect(route('filament.admin.auth.login'));
-        $this->get(route('companies.pdf', $company))->assertRedirect(route('filament.admin.auth.login'));
-        $this->get(route('exports.companies-statement'))->assertRedirect(route('filament.admin.auth.login'));
+        $this->get(route('companies.print', $company))->assertRedirect(route('login'));
+        $this->get(route('companies.pdf', $company))->assertRedirect(route('login'));
+        $this->get(route('exports.companies-statement'))->assertRedirect(route('login'));
     }
 
     public function test_super_admin_can_preview_company_print_sheet(): void
     {
-        $admin = User::factory()->create(['user_type' => 'super_admin']);
+        $admin = User::factory()->create(['status' => 'active', 'user_type' => 'super_admin']);
         $company = Company::create([
             'trade_name' => 'شركة أوركال القابضة',
             'trade_name_en' => 'Orcal Holding Co',
@@ -57,7 +57,7 @@ class CompanyPrintTest extends TestCase
 
     public function test_super_admin_accessing_pdf_route_is_safely_redirected_to_print_preview(): void
     {
-        $admin = User::factory()->create(['user_type' => 'super_admin']);
+        $admin = User::factory()->create(['status' => 'active', 'user_type' => 'super_admin']);
         $company = Company::create([
             'trade_name' => 'شركة أوركال للتقنية',
             'company_number' => 'COM-100',
@@ -72,7 +72,7 @@ class CompanyPrintTest extends TestCase
 
     public function test_super_admin_can_view_companies_statement_and_filter_by_status(): void
     {
-        $admin = User::factory()->create(['user_type' => 'super_admin']);
+        $admin = User::factory()->create(['status' => 'active', 'user_type' => 'super_admin']);
 
         $activeCompany = Company::create([
             'trade_name' => 'الشركة الأولى النشطة',
@@ -107,7 +107,7 @@ class CompanyPrintTest extends TestCase
 
     public function test_super_admin_can_export_companies_statement_pdf(): void
     {
-        $admin = User::factory()->create(['user_type' => 'super_admin']);
+        $admin = User::factory()->create(['status' => 'active', 'user_type' => 'super_admin']);
         Company::create([
             'trade_name' => 'شركة التصدير بي دي إف',
             'company_number' => 'COM-PDF',

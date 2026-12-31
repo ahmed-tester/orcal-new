@@ -3,11 +3,11 @@
 namespace App\Services\AI\Tools;
 
 use App\Enums\RewardStatus;
-use App\Models\Company;
 use App\Models\Employee;
 use App\Models\EmployeeReward;
 use App\Services\AI\Contracts\GeminiToolInterface;
 use App\Services\AI\EmployeeNameMatcher;
+use App\Services\AI\SmartImportFailure;
 
 class CreateEmployeeRewardTool implements GeminiToolInterface
 {
@@ -67,7 +67,10 @@ class CreateEmployeeRewardTool implements GeminiToolInterface
                 return ['success' => false, 'message' => 'مبلغ المكافأة يجب أن يكون أكبر من الصفر.'];
             }
 
-            $companyId = auth()->user()?->company_id ?? Company::first()?->id ?? 1;
+            $companyId = ! empty($arguments['company_id']) ? (int) $arguments['company_id'] : null;
+            if ($companyId === null) {
+                return ['success' => false, 'message' => __('smart_import.security.company_out_of_scope')];
+            }
 
             $employee = $this->resolveEmployee($identifier, $companyId);
             if (! $employee) {
@@ -113,10 +116,7 @@ class CreateEmployeeRewardTool implements GeminiToolInterface
                 ],
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'حدث خطأ أثناء حفظ المكافأة: '.$e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 

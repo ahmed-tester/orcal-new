@@ -64,7 +64,6 @@ class PayrollFinancialWorkflowTest extends TestCase
         $_SERVER['DB_CONNECTION'] = 'sqlite';
         $_SERVER['DB_DATABASE'] = $database;
         RefreshDatabaseState::$migrated = false;
-        RefreshDatabaseState::$migrated = false;
 
         return parent::createApplication();
     }
@@ -153,61 +152,67 @@ class PayrollFinancialWorkflowTest extends TestCase
         $this->actingAs($this->admin);
     }
 
-    public function test_empty_payroll_sheet_logs_the_filter_that_removed_the_employee(): void
+    public function test_empty_payroll_search_clears_selection_without_writing_or_logging_private_input(): void
     {
         $handler = new TestHandler;
-        Log::channel('payroll')->getLogger()->pushHandler($handler);
-
-        $result = PayrollSheetService::buildSheetData([
+        $logger = Log::channel('payroll')->getLogger();
+        $logger->pushHandler($handler);
+        $filters = [
             'filterMode' => 'multiple_companies',
             'selectedCompanyIds' => [$this->company->id],
-            'searchQuery' => 'private-search-no-match',
-        ]);
+            'nationalityScope' => 'owner',
+        ];
 
-        $this->assertSame([], $result['rows']);
-        $records = $handler->getRecords();
-        $this->assertCount(1, $records);
-        $this->assertSame('payroll_sheet_empty', $records[0]->message);
-        $context = $records[0]->context;
-        $this->assertSame([$this->company->id], $context['authorized_selected_company_ids']);
-        $this->assertSame(1, $context['registered']);
-        $this->assertSame(1, $context['active']);
-        $this->assertSame(1, $context['after_company_relation']);
-        $this->assertSame(1, $context['after_nationality']);
-        $this->assertSame(0, $context['after_employee_and_search']);
-        $this->assertSame(0, $context['after_sheet_exclusions']);
-        $this->assertSame(0, $context['after_payment_filter']);
-        $this->assertTrue($context['search_applied']);
-        $this->assertStringNotContainsString('private-search-no-match', json_encode($context));
+        try {
+            $visible = PayrollSheetService::buildSheetData($filters);
+            $this->assertSame([$this->employee->id], array_column($visible['rows'], 'employee_id'));
+            $result = PayrollSheetService::buildSheetData(
+                $filters + ['searchQuery' => 'private-search-no-match'],
+                checkedEmployees: [$this->employee->id => true],
+            );
+
+            $this->assertSame([], $result['rows']);
+            $this->assertSame([], $result['checkedEmployees']);
+            $this->assertSame(0, $result['totals']['totalEmployees']);
+            $this->assertSame(0, $result['counts']['all']);
+            $this->assertDatabaseCount('payroll_records', 0);
+            $this->assertStringNotContainsString('private-search-no-match', json_encode($handler->getRecords(), JSON_THROW_ON_ERROR));
+        } finally {
+            $logger->popHandler();
+        }
     }
 
-    public function test_nationality_click_returns_the_trace_logged_for_the_query_and_result(): void
+    public function test_nationality_click_separates_owners_and_employees_and_returns_a_new_trace(): void
     {
-        Filament::setCurrentPanel(Filament::getPanel('admin'));
-        $page = Livewire::test(ListPayrollRecords::class)->set('filterMode', 'multiple_companies');
-        $handler = new TestHandler;
-        Log::channel('payroll')->getLogger()->pushHandler($handler);
-        $previousTrace = null;
+        $this->actingAs(User::factory()->create(['user_type' => 'super_admin', 'status' => 'active']));
+        $otherCompany = Company::create(['trade_name' => 'Out of scope', 'status' => 'active']);
+        $makeEmployee = function (Company $company, string $type): Employee {
+            $user = User::factory()->create(['user_type' => $type, 'status' => 'active']);
 
-        foreach (['saudi' => 1, 'foreign' => 0] as $scope => $expected) {
-            $page->call('setNationalityScope', $scope)->assertSet('totalEmployees', $expected);
-            $records = $handler->getRecords();
-            $this->assertCount(3, $records);
-            $trace = $records[0]->context['trace_id'];
+            return Employee::create([
+                'user_id' => $user->id, 'company_id' => $company->id, 'basic_salary' => 4000,
+                'daily_work_hours' => 8, 'status' => 'active',
+            ]);
+        };
+        $saudi = $makeEmployee($this->company, 'saudi_employee');
+        $foreign = $makeEmployee($this->company, 'foreign_employee');
+        $makeEmployee($otherCompany, 'saudi_employee');
+        $this->actingAs($this->admin);
+
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $page = Livewire::test(ListPayrollRecords::class)
+            ->set('filterMode', 'multiple_companies')
+            ->set('selectedCompanyIds', [$this->company->id, $otherCompany->id]);
+        $previousTrace = null;
+        foreach (['saudi' => $saudi, 'foreign' => $foreign, 'owner' => $this->employee] as $scope => $expected) {
+            $page->call('setNationalityScope', $scope)
+                ->assertSet('nationalityScope', $scope)
+                ->assertSet('totalEmployees', 1);
+            $this->assertSame([$expected->id], array_column($page->get('employeeRows'), 'employee_id'));
+            $trace = $page->effects['returns'][0];
             $this->assertTrue(Str::isUuid($trace));
             $this->assertNotSame($previousTrace, $trace);
-            $page->assertReturned($trace);
-            $this->assertSame('payroll_sheet_scope_click', $records[0]->message);
-            $this->assertSame($scope, $records[0]->context['requested_scope']);
-            $this->assertSame('payroll_sheet_scope_query', $records[1]->message);
-            $this->assertSame($scope, $records[1]->context['nationality_scope']);
-            $this->assertSame($trace, $records[1]->context['trace_id']);
-            $this->assertSame($expected ? 'payroll_sheet_scope_result' : 'payroll_sheet_empty', $records[2]->message);
-            $this->assertSame($trace, $records[2]->context['trace_id']);
-            $this->assertSame(1, $records[2]->context['after_company_relation']);
-            $this->assertSame($expected, $records[2]->context['after_nationality']);
             $previousTrace = $trace;
-            $handler->clear();
         }
     }
 

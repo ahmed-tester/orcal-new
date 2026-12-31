@@ -2,10 +2,10 @@
 
 namespace App\Services\AI\Tools;
 
-use App\Models\Company;
 use App\Models\Debt;
 use App\Models\Employee;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SmartImportFailure;
 
 class CreateDebtTool implements GeminiToolInterface
 {
@@ -24,39 +24,39 @@ class CreateDebtTool implements GeminiToolInterface
                 'properties' => [
                     'beneficiary_name' => [
                         'type' => 'STRING',
-                        'description' => 'اسم المدين / المستفيد (اسم الموظف أو العميل أو الجهة الخارجية)'
+                        'description' => 'اسم المدين / المستفيد (اسم الموظف أو العميل أو الجهة الخارجية)',
                     ],
                     'total_amount' => [
                         'type' => 'NUMBER',
-                        'description' => 'إجمالي مبلغ الدين بالريال السعودي'
+                        'description' => 'إجمالي مبلغ الدين بالريال السعودي',
                     ],
                     'debt_date' => [
                         'type' => 'STRING',
-                        'description' => 'تاريخ نشوء الدين بصيغة YYYY-MM-DD (الافتراضي اليوم)'
+                        'description' => 'تاريخ نشوء الدين بصيغة YYYY-MM-DD (الافتراضي اليوم)',
                     ],
                     'due_date' => [
                         'type' => 'STRING',
-                        'description' => 'تاريخ استحقاق سداد الدين بصيغة YYYY-MM-DD'
+                        'description' => 'تاريخ استحقاق سداد الدين بصيغة YYYY-MM-DD',
                     ],
                     'phone' => [
                         'type' => 'STRING',
-                        'description' => 'رقم جوال المدين'
+                        'description' => 'رقم جوال المدين',
                     ],
                     'national_id' => [
                         'type' => 'STRING',
-                        'description' => 'رقم الهوية الوطنية أو الإقامة أو السجل'
+                        'description' => 'رقم الهوية الوطنية أو الإقامة أو السجل',
                     ],
                     'debt_reason' => [
                         'type' => 'STRING',
-                        'description' => 'سبب أو نوع المديونية'
+                        'description' => 'سبب أو نوع المديونية',
                     ],
                     'notes' => [
                         'type' => 'STRING',
-                        'description' => 'ملاحظات إضافية'
-                    ]
+                        'description' => 'ملاحظات إضافية',
+                    ],
                 ],
-                'required' => ['beneficiary_name', 'total_amount']
-            ]
+                'required' => ['beneficiary_name', 'total_amount'],
+            ],
         ];
     }
 
@@ -64,27 +64,30 @@ class CreateDebtTool implements GeminiToolInterface
     {
         try {
             $name = trim($arguments['beneficiary_name'] ?? '');
-            $amount = (float)($arguments['total_amount'] ?? 0);
+            $amount = (float) ($arguments['total_amount'] ?? 0);
 
             if (empty($name) || $amount <= 0) {
                 return ['success' => false, 'message' => 'اسم المدين ومبلغ الدين مطلوبان.'];
             }
 
-            $companyId = auth()->user()?->company_id ?? Company::first()?->id ?? 1;
+            $companyId = ! empty($arguments['company_id']) ? (int) $arguments['company_id'] : null;
+            if ($companyId === null) {
+                return ['success' => false, 'message' => __('smart_import.security.company_out_of_scope')];
+            }
 
             // فحص هل المدين موظف داخلي بالمنشأة
             $employee = Employee::where('company_id', $companyId)
                 ->where(function ($q) use ($name, $arguments) {
-                    $q->whereHas('user', fn($u) => $u->where('name', 'like', "%{$name}%"))
-                      ->orWhere('employee_number', $name);
-                    if (!empty($arguments['national_id'])) {
-                        $q->orWhereHas('saudiDetail', fn($s) => $s->where('national_id', $arguments['national_id']))
-                          ->orWhereHas('foreignDetail', fn($f) => $f->where('iqama_number', $arguments['national_id']));
+                    $q->whereHas('user', fn ($u) => $u->where('name', 'like', "%{$name}%"))
+                        ->orWhere('employee_number', $name);
+                    if (! empty($arguments['national_id'])) {
+                        $q->orWhereHas('saudiDetail', fn ($s) => $s->where('national_id', $arguments['national_id']))
+                            ->orWhereHas('foreignDetail', fn ($f) => $f->where('iqama_number', $arguments['national_id']));
                     }
                 })->first();
 
-            $debtDate = !empty($arguments['debt_date']) ? $arguments['debt_date'] : date('Y-m-d');
-            $dueDate = !empty($arguments['due_date']) ? $arguments['due_date'] : null;
+            $debtDate = ! empty($arguments['debt_date']) ? $arguments['debt_date'] : date('Y-m-d');
+            $dueDate = ! empty($arguments['due_date']) ? $arguments['due_date'] : null;
 
             if ($employee) {
                 $debtorType = 'internal';
@@ -120,33 +123,30 @@ class CreateDebtTool implements GeminiToolInterface
             }
 
             $debt = Debt::create([
-                'company_id'           => $companyId,
-                'debtor_type'          => $debtorType,
-                'employee_id'          => $employeeId,
-                'external_name'        => $extName,
-                'external_phone'       => $extPhone,
+                'company_id' => $companyId,
+                'debtor_type' => $debtorType,
+                'employee_id' => $employeeId,
+                'external_name' => $extName,
+                'external_phone' => $extPhone,
                 'external_national_id' => $extId,
-                'total_amount'         => $amount,
-                'paid_amount'          => 0,
-                'remaining_amount'     => $amount,
-                'debt_date'            => $debtDate,
-                'due_date'             => $dueDate,
-                'debt_reason'          => $arguments['debt_reason'] ?? 'استيراد ذكي — قيد دين',
-                'description'          => $arguments['notes'] ?? null,
-                'status'               => 'unpaid',
+                'total_amount' => $amount,
+                'paid_amount' => 0,
+                'remaining_amount' => $amount,
+                'debt_date' => $debtDate,
+                'due_date' => $dueDate,
+                'debt_reason' => $arguments['debt_reason'] ?? 'استيراد ذكي — قيد دين',
+                'description' => $arguments['notes'] ?? null,
+                'status' => 'unpaid',
             ]);
 
             return [
                 'success' => true,
-                'message' => "تم تسجيل دين جديد على ({$name}) بمبلغ (" . number_format($amount, 2) . " ر.س) بنجاح برقم #{$debt->debt_number}.",
+                'message' => "تم تسجيل دين جديد على ({$name}) بمبلغ (".number_format($amount, 2)." ر.س) بنجاح برقم #{$debt->debt_number}.",
                 'debt_id' => $debt->id,
-                'name'    => "دين #{$debt->debt_number} ({$name})",
+                'name' => "دين #{$debt->debt_number} ({$name})",
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'تعذر حفظ سجل الدين: ' . $e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }

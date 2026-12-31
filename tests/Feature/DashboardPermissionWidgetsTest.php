@@ -25,7 +25,6 @@ use App\Models\DailyJournal;
 use App\Models\Department;
 use App\Models\Employee;
 use App\Models\Installment;
-use App\Models\InstallmentPayment;
 use App\Models\Invoice;
 use App\Models\Owner;
 use App\Models\PaymentCollectionItem;
@@ -329,11 +328,13 @@ class DashboardPermissionWidgetsTest extends TestCase
             'employee_id' => $emp->id,
             'installment_date' => now()->toDateString(),
             'total_amount' => 1000,
-            'paid_amount' => 250,
-            'remaining_amount' => 750,
+            'paid_amount' => 0,
+            'remaining_amount' => 1000,
         ]);
 
-        InstallmentPayment::create([
+        // Seed a historical payment for the read-only dashboard totals.
+        DB::table('installments')->where('id', $inst->id)->update(['paid_amount' => 250, 'remaining_amount' => 750]);
+        DB::table('installment_payments')->insert([
             'company_id' => $company->id,
             'installment_id' => $inst->id,
             'employee_id' => $emp->id,

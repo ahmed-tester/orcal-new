@@ -111,6 +111,8 @@ class DepartmentHierarchyTest extends TestCase
             $table->softDeletes();
         });
         (require database_path('migrations/2026_09_17_123833_create_permission_tables.php'))->up();
+        Schema::create('service_transactions', fn (Blueprint $table) => $table->id());
+        (require database_path('migrations/2026_11_08_130000_create_unified_audit_logs_table.php'))->up();
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         $user = new User(['user_type' => UserType::SUPER_ADMIN]);
@@ -1363,11 +1365,8 @@ class DepartmentHierarchyTest extends TestCase
 
     private function actAsStaff(int $companyId): void
     {
-        $user = new User(['user_type' => UserType::SAUDI_EMPLOYEE]);
-        $user->forceFill(['id' => 100, 'status' => 'active']);
-        $user->exists = true;
-        $user->setRelation('roles', collect());
-        $user->setRelation('employee', new Employee(['company_id' => $companyId]));
+        $user = User::create(['name' => 'Staff', 'user_type' => UserType::SAUDI_EMPLOYEE, 'status' => 'active']);
+        DB::table('employees')->insert(['user_id' => $user->id, 'company_id' => $companyId]);
         foreach (['view_any_department', 'create_department', 'update_department'] as $permission) {
             $user->givePermissionTo(Permission::findOrCreate($permission, 'web'));
         }

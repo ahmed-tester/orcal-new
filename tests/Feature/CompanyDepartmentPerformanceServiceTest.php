@@ -59,6 +59,9 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
             $table->string('trade_name')->nullable();
             $table->string('trade_name_en')->nullable();
             $table->string('company_number')->nullable();
+            $table->date('municipality_license_expiry')->nullable();
+            $table->date('civil_defense_license_expiry')->nullable();
+            $table->date('commercial_registration_expiry')->nullable();
             $table->json('metadata')->nullable();
             $table->timestamps();
         });
@@ -106,6 +109,8 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
         });
 
         Schema::table('task_assignment_items', function (Blueprint $table) {
+            $table->foreignId('company_id')->nullable();
+            $table->foreignId('renewal_request_id')->nullable();
             $table->json('metadata')->nullable();
         });
 
@@ -179,6 +184,7 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
 
         Schema::create('supervision_shifts', function (Blueprint $table) {
             $table->id();
+            $table->string('schedule_type')->nullable();
             $table->string('type')->nullable()->default('supervision');
             $table->foreignId('company_id')->nullable();
             $table->foreignId('supervisor_id')->nullable();
@@ -190,18 +196,14 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
             $table->timestamps();
         });
 
-        Schema::create('payroll_records', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('company_id');
-            $table->foreignId('employee_id');
-            $table->string('operation_type')->default('payroll');
-            $table->date('payroll_month');
-            $table->decimal('net_amount', 12, 2)->default(0);
-            $table->decimal('paid_amount', 12, 2)->default(0);
-            $table->decimal('remaining_amount', 12, 2)->default(0);
-            $table->string('payment_status')->default('unpaid');
-            $table->timestamps();
-        });
+        foreach ([
+            '2026_09_24_150000_create_finance_stage_three_tables.php',
+            '2026_10_01_100000_create_violations_tables.php',
+            '2026_10_13_170000_create_debts_and_debt_collections_tables.php',
+        ] as $migration) {
+            (require database_path('migrations/'.$migration))->up();
+        }
+
         if (Schema::hasTable('departments') && ! Schema::hasColumn('departments', 'manager_id')) {
             Schema::table('departments', function (Blueprint $table) {
                 $table->unsignedBigInteger('manager_id')->nullable();
@@ -249,6 +251,7 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
             'email' => "user{$this->seq}@test.local",
             'password' => bcrypt('password'),
             'user_type' => $userType,
+            'status' => 'active',
         ]);
 
         return Employee::create([
@@ -278,6 +281,7 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
             'task_id' => $task->id,
             'due_date' => $dueDate,
             'status' => $status->value,
+            'requires_review' => false,
         ]);
     }
 
@@ -312,6 +316,7 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
             'email' => 'admin@test.local',
             'password' => bcrypt('password'),
             'user_type' => UserType::SUPER_ADMIN->value,
+            'status' => 'active',
         ]);
         $this->actingAs($admin);
 
@@ -380,6 +385,7 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
             'email' => 'admin@test.local',
             'password' => bcrypt('password'),
             'user_type' => UserType::SUPER_ADMIN->value,
+            'status' => 'active',
         ]);
         $this->actingAs($admin);
 
@@ -437,10 +443,12 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
             'email' => 'admin@test.local',
             'password' => bcrypt('password'),
             'user_type' => UserType::SUPER_ADMIN->value,
+            'status' => 'active',
         ]);
         $this->actingAs($admin);
 
-        $parent = $this->createDepartment('Administrative Affairs', $company->id);
+        $root = Department::create(['name' => 'Operations', 'is_global' => true]);
+        $parent = Department::create(['name' => 'Administrative Affairs', 'parent_id' => $root->id, 'is_global' => true]);
         $child = $this->createDepartment('Archive', $company->id, $parent->id);
 
         $summary = CompanyDepartmentPerformanceService::getDepartmentsSummary($company->id);
@@ -459,6 +467,7 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
             'email' => 'admin@test.local',
             'password' => bcrypt('password'),
             'user_type' => UserType::SUPER_ADMIN->value,
+            'status' => 'active',
         ]);
         $this->actingAs($admin);
 
@@ -497,6 +506,7 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
             'email' => 'admin@test.local',
             'password' => bcrypt('password'),
             'user_type' => UserType::SUPER_ADMIN->value,
+            'status' => 'active',
         ]);
         $this->actingAs($admin);
 
@@ -520,6 +530,7 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
 
     public function test_on_time_completion_rate_math_avoids_percentage_averaging(): void
     {
+        $this->travelTo(now()->day(15));
         $company = $this->createCompany('Math Company');
 
         $admin = User::create([
@@ -527,6 +538,7 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
             'email' => 'admin@test.local',
             'password' => bcrypt('password'),
             'user_type' => UserType::SUPER_ADMIN->value,
+            'status' => 'active',
         ]);
         $this->actingAs($admin);
 
@@ -545,7 +557,7 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
                 'transaction_number' => "SRV-D1-{$i}",
                 'transaction_date' => $date,
                 'due_date' => $date,
-                'completion_date' => $i <= 9 ? $date : $now->copy()->addDay()->format('Y-m-d'),
+                'completion_date' => $i <= 9 ? $date : $now->format('Y-m-11'),
                 'company_id' => $company->id,
                 'executed_by' => $emp1->id,
                 'service_status' => 'completed',
@@ -558,7 +570,7 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
                 'transaction_number' => "SRV-D2-{$i}",
                 'transaction_date' => $date,
                 'due_date' => $date,
-                'completion_date' => $i <= 1 ? $date : $now->copy()->addDay()->format('Y-m-d'),
+                'completion_date' => $i <= 1 ? $date : $now->format('Y-m-11'),
                 'company_id' => $company->id,
                 'executed_by' => $emp2->id,
                 'service_status' => 'completed',
@@ -583,6 +595,7 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
             'email' => 'admin@test.local',
             'password' => bcrypt('password'),
             'user_type' => UserType::SUPER_ADMIN->value,
+            'status' => 'active',
         ]);
         $this->actingAs($admin);
 
@@ -634,7 +647,8 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
         $this->actingAs($admin->user);
         Filament::setCurrentPanel(Filament::getPanel('admin'));
 
-        $page = Livewire::test(CompanyDepartmentPerformance::class);
+        $page = Livewire::test(CompanyDepartmentPerformance::class)
+            ->call('showOperationsOverview');
 
         $this->assertContains(['id' => $companyA->id, 'label' => $companyA->trade_name], $page->instance()->companyFilterOptions());
         $this->assertContains(['id' => $branchA, 'label' => 'Filter Branch Alpha'], $page->instance()->branchFilterOptions());
@@ -691,6 +705,7 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
 
         $page = Livewire::test(CompanyDepartmentPerformance::class)
             ->assertOk()
+            ->call('showOperationsOverview')
             ->call('selectOperationsViewMode', 'department')
             ->set('companyId', [(string) $linked->id])
             ->assertSeeHtml('wire:key="department-overview-card-'.$department->id.'"')
@@ -738,7 +753,7 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
         }
         $this->createOverdueDeficiency($companyA->id, $singleEmployee, $due);
         $completed = $this->createOverdueTask($employeeA, $companyA->id, $due, TaskStatus::COMPLETED);
-        $completed->update(['completed_at' => $completion]);
+        DB::table('task_assignment_items')->where('id', $completed->id)->update(['completed_at' => $completion]);
 
         foreach ([$employeeA, $employeeA, $employeeB] as $index => $employee) {
             ServiceTransaction::create([
@@ -762,8 +777,6 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
 
     public function test_violations_tab_renders_and_opens_the_payments_statement(): void
     {
-        (require database_path('migrations/2026_10_01_100000_create_violations_tables.php'))->up();
-
         $company = $this->createCompany('Violations Company');
         $viewer = $this->createEmployee($company->id, null, null, UserType::SUPER_ADMIN->value);
         $this->actingAs($viewer->user);
@@ -784,12 +797,6 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
 
     public function test_compliance_tab_opens_employee_and_company_statements(): void
     {
-        Schema::table('companies', function (Blueprint $table) {
-            $table->date('municipality_license_expiry')->nullable();
-            $table->date('civil_defense_license_expiry')->nullable();
-            $table->date('commercial_registration_expiry')->nullable();
-        });
-
         $company = $this->createCompany('Licensed Company');
         DB::table('companies')->where('id', $company->id)->update([
             'municipality_license_expiry' => today()->addDays(60)->toDateString(),
@@ -843,6 +850,7 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
             'email' => 'admin@test.local',
             'password' => bcrypt('password'),
             'user_type' => UserType::SUPER_ADMIN->value,
+            'status' => 'active',
         ]);
         $this->actingAs($admin);
 
@@ -865,14 +873,13 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
 
         // Task assigned to foreign employee (e.g. legacy/direct record)
         $task = Task::create(['name' => 'Test Task']);
-        $assignForeign = TaskAssignment::create([
-            'company_id' => $company->id,
+        $foreignId = DB::table('task_assignments')->insertGetId([
             'employee_id' => $foreignEmp->id,
             'assignment_date' => $date,
             'transaction_number' => 'TSK-FOR-1',
         ]);
         TaskAssignmentItem::create([
-            'task_assignment_id' => $assignForeign->id,
+            'task_assignment_id' => $foreignId,
             'task_id' => $task->id,
             'due_date' => $date,
             'status' => TaskStatus::PENDING->value,
@@ -995,6 +1002,7 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
             'email' => 'admin@test.local',
             'password' => bcrypt('password'),
             'user_type' => UserType::SUPER_ADMIN->value,
+            'status' => 'active',
         ]);
         $this->actingAs($admin);
 
@@ -1305,6 +1313,7 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
         $this->createOverdueDeficiency($company->id, $worstEmployee, $overdue);
 
         $page = Livewire::test(CompanyDepartmentPerformance::class)
+            ->call('showOperationsOverview')
             ->call('selectCompany', $company->id)
             ->assertSet('departmentRankMode', 'all')
             ->assertSeeHtml('wire:click="selectDepartmentRankMode(&#039;best_first&#039;)"');
@@ -1342,7 +1351,7 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
 
         $page->call('selectDepartmentRankMode', 'worst')
             ->assertSet('departmentRankMode', 'worst')
-            ->assertSeeHtml('dept-score-pill');
+            ->assertSeeHtml('dept-card-score-badge');
 
         $this->assertSame(
             [$mid->id, $worst->id],
@@ -1364,8 +1373,8 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
 
         $department = $this->createDepartment('Temporary Department', $company->id);
         $temporary = $this->createEmployee($company->id, $department->id);
-        $temporary->update(['employment_type' => 'temporary']);
         $this->createOverdueTask($temporary, $company->id, now()->copy()->subDay()->toDateString());
+        $temporary->update(['employment_type' => 'temporary']);
 
         $row = CompanyDepartmentPerformanceService::getDepartmentsSummary($company->id)
             ->first(fn (object $item) => $item->department_id === $department->id);
@@ -1385,6 +1394,7 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
         $this->createDepartment('Idle Department', $company->id);
 
         $page = Livewire::test(CompanyDepartmentPerformance::class)
+            ->call('showOperationsOverview')
             ->call('selectCompany', $company->id)
             ->call('selectDepartmentRankMode', 'worst')
             ->assertSet('departmentRankMode', 'worst')
@@ -1546,6 +1556,7 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
         Filament::setCurrentPanel(Filament::getPanel('admin'));
 
         Livewire::test(CompanyDepartmentPerformance::class)
+            ->call('showOperationsOverview')
             ->assertSeeHtml('<div class="perf-operational-rates perf-card perf-operations-rate-card">')
             ->assertSeeHtml('wire:click="'.e("openStatement('services', 'on_time', null, null)").'"')
             ->assertSeeHtml('<span>0%</span>')
@@ -1568,6 +1579,7 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
         Filament::setCurrentPanel(Filament::getPanel('admin'));
 
         Livewire::test(CompanyDepartmentPerformance::class)
+            ->call('showOperationsOverview')
             ->call('selectCompany', $company->id)
             ->assertSeeHtml('<details class="perf-hero-score-rules">')
             ->assertSeeHtml('<summary>'.e(__('performance.hero.score_rules_toggle')).'</summary>')
@@ -1616,6 +1628,7 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
         }
 
         $page = Livewire::test(CompanyDepartmentPerformance::class)
+            ->call('showOperationsOverview')
             ->call('selectCompany', $company->id);
 
         DB::flushQueryLog();
@@ -1672,6 +1685,7 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
         $this->createEmployee($company->id, $deptB->id);
 
         $page = Livewire::test(CompanyDepartmentPerformance::class)
+            ->call('showOperationsOverview')
             ->call('selectCompany', $company->id);
 
         $top = $page->instance()->topRankedDepartments();

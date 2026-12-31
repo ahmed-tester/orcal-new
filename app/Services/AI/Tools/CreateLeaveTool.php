@@ -3,12 +3,12 @@
 namespace App\Services\AI\Tools;
 
 use App\Enums\LeaveStatus;
-use App\Models\Company;
 use App\Models\Employee;
 use App\Models\Leave;
 use App\Models\LeaveType;
 use App\Services\AI\Contracts\GeminiToolInterface;
 use App\Services\AI\EmployeeNameMatcher;
+use App\Services\AI\SmartImportFailure;
 use Carbon\Carbon;
 
 class CreateLeaveTool implements GeminiToolInterface
@@ -78,9 +78,18 @@ class CreateLeaveTool implements GeminiToolInterface
                 return ['success' => false, 'message' => 'تاريخ بداية ونهاية الإجازة مطلوبان.'];
             }
 
-            $companyId = auth()->user()?->company_id ?? Company::first()?->id ?? 1;
+            $companyId = ! empty($arguments['company_id']) ? (int) $arguments['company_id'] : null;
+            if ($companyId === null) {
+                return ['success' => false, 'message' => __('smart_import.security.company_out_of_scope')];
+            }
 
-            $employee = EmployeeNameMatcher::findOrCreate($identifier, $companyId);
+            $employee = $this->resolveEmployee($identifier, $companyId);
+            if (! $employee) {
+                return [
+                    'success' => false,
+                    'message' => "تعذر العثور على الموظف ({$identifier}) ضمن نطاق المنشأة المحددة.",
+                ];
+            }
 
             // حساب عدد الأيام
             $start = Carbon::parse($startDate);
@@ -134,10 +143,7 @@ class CreateLeaveTool implements GeminiToolInterface
                 ],
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'حدث خطأ أثناء حفظ الإجازة: '.$e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 

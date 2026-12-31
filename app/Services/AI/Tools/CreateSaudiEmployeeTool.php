@@ -4,12 +4,13 @@ namespace App\Services\AI\Tools;
 
 use App\Enums\GeneralStatus;
 use App\Enums\UserType;
+use App\Models\Company;
 use App\Models\Employee;
 use App\Models\EmployeeDetail;
 use App\Models\User;
 use App\Services\AI\Contracts\GeminiToolInterface;
 use App\Services\AI\EmployeeNameMatcher;
-use App\Services\CompanyFormService;
+use App\Services\AI\SmartImportFailure;
 use App\Services\Payroll\EmployeeSalaryProfileService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -192,19 +193,17 @@ class CreateSaudiEmployeeTool implements GeminiToolInterface
 
         try {
             return DB::transaction(function () use ($name, $nameEn, $nationalId, $phone, $email, $salary, $city, $birthDate, $arguments) {
-                $companyName = trim($arguments['company_name'] ?? '');
-                $fallbackCompanyId = ! empty($arguments['company_id']) ? (int) $arguments['company_id'] : null;
-                $companyRes = CompanyFormService::resolveOrCreateCompanyByName($companyName, $fallbackCompanyId);
-                $companyId = $companyRes['company_id'];
-                $companyTradeName = $companyRes['company_name'];
-                $companyStatus = $companyRes['status'];
-
-                $companySuffix = match ($companyStatus) {
-                    'created' => __('smart_import.company_match.created_suffix', ['company' => $companyTradeName]),
-                    'ambiguous' => __('smart_import.company_match.ambiguous_suffix', ['company' => $companyTradeName]),
-                    'none' => __('smart_import.company_match.no_company_suffix'),
-                    default => ($companyTradeName ? " ({$companyTradeName})" : ''),
-                };
+                $companyId = ! empty($arguments['company_id']) ? (int) $arguments['company_id'] : null;
+                $company = $companyId ? Company::find($companyId) : null;
+                if (! $company) {
+                    return [
+                        'success' => false,
+                        'message' => __('smart_import.security.company_out_of_scope'),
+                    ];
+                }
+                $companyTradeName = $company->trade_name;
+                $companyStatus = 'matched';
+                $companySuffix = $companyTradeName ? " ({$companyTradeName})" : '';
 
                 $userEmail = ! empty($email) ? $email : ('sa_emp_'.Str::random(8).'@company.local');
                 $user = User::create([
@@ -250,10 +249,7 @@ class CreateSaudiEmployeeTool implements GeminiToolInterface
                 ];
             });
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => __('smart_import.tools.create_saudi_employee.failed_message', ['name' => $name, 'error' => $e->getMessage()]),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }

@@ -4,6 +4,7 @@ namespace App\Services\AI\Tools;
 
 use App\Models\ViolationRegulation;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SmartImportFailure;
 
 class CreateViolationRegulationTool implements GeminiToolInterface
 {
@@ -22,15 +23,15 @@ class CreateViolationRegulationTool implements GeminiToolInterface
                 'properties' => [
                     'title' => [
                         'type' => 'STRING',
-                        'description' => 'عنوان أو رقم المادة في اللائحة (مثال: المادة الرابعة: مخالفات السلامة)'
+                        'description' => 'عنوان أو رقم المادة في اللائحة (مثال: المادة الرابعة: مخالفات السلامة)',
                     ],
                     'content' => [
                         'type' => 'STRING',
-                        'description' => 'نص المادة أو البند النظامي'
-                    ]
+                        'description' => 'نص المادة أو البند النظامي',
+                    ],
                 ],
-                'required' => ['title', 'content']
-            ]
+                'required' => ['title', 'content'],
+            ],
         ];
     }
 
@@ -53,22 +54,19 @@ class CreateViolationRegulationTool implements GeminiToolInterface
             }
 
             $reg = ViolationRegulation::create([
-                'title'     => $title,
-                'content'   => $content,
+                'title' => $title,
+                'content' => $content,
                 'is_active' => true,
             ]);
 
             return [
-                'success'       => true,
-                'message'       => "تم تسجيل بند اللائحة ({$title}) بنجاح.",
+                'success' => true,
+                'message' => "تم تسجيل بند اللائحة ({$title}) بنجاح.",
                 'regulation_id' => $reg->id,
-                'name'          => $title,
+                'name' => $title,
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'تعذر حفظ مادة اللائحة: ' . $e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }

@@ -495,6 +495,7 @@ class CompanyComplianceAndViolationsPerformanceTest extends TestCase
             'email' => "user{$this->seq}@test.local",
             'password' => bcrypt('password'),
             'user_type' => $type,
+            'status' => 'active',
         ]);
     }
 

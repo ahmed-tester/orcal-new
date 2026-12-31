@@ -2,7 +2,9 @@
 
 namespace App\Services\AI;
 
+use App\Models\User;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\Security\SmartImportAuthorizationService;
 use App\Services\AI\Tools\CreateAttendanceDeviceTool;
 use App\Services\AI\Tools\CreateAttendanceTool;
 use App\Services\AI\Tools\CreateBranchTool;
@@ -52,12 +54,25 @@ use App\Services\AI\Tools\DisburseSalaryTool;
 class GeminiToolRegistry
 {
     /**
+     * Tools that stay registered for explicit rejection of legacy calls
+     * but must never be exposed in Gemini model function declarations.
+     *
+     * @var array<int, string>
+     */
+    private const HIDDEN_FROM_GEMINI_DECLARATIONS = [
+        'disburse_payroll_salary',
+    ];
+
+    /**
      * @var array<string, GeminiToolInterface>
      */
     protected array $tools = [];
 
-    public function __construct()
+    protected SmartImportAuthorizationService $authorizer;
+
+    public function __construct(?SmartImportAuthorizationService $authorizer = null)
     {
+        $this->authorizer = $authorizer ?? new SmartImportAuthorizationService;
         // 1. Saudi Employees
         $this->register(new CreateSaudiEmployeeTool);
 
@@ -196,7 +211,13 @@ class GeminiToolRegistry
 
     public function register(GeminiToolInterface $tool): self
     {
-        $this->tools[$tool->getName()] = $tool;
+        $name = $tool->getName();
+
+        if (isset($this->tools[$name])) {
+            throw new \LogicException("Duplicate Gemini tool name registered: {$name}");
+        }
+
+        $this->tools[$name] = $tool;
 
         return $this;
     }
@@ -214,12 +235,19 @@ class GeminiToolRegistry
     /**
      * Get function declarations payload for Gemini API.
      */
-    public function getDeclarationsForGemini(?array $allowedToolNames = null): array
+    public function getDeclarationsForGemini(?array $allowedToolNames = null, ?User $actor = null): array
     {
+        $effectiveAllowed = $actor !== null
+            ? $this->authorizer->filterAllowedToolNames($actor, $allowedToolNames)
+            : $allowedToolNames;
+
         $declarations = [];
 
         foreach ($this->tools as $name => $tool) {
-            if ($allowedToolNames !== null && ! in_array($name, $allowedToolNames, true)) {
+            if (in_array($name, self::HIDDEN_FROM_GEMINI_DECLARATIONS, true)) {
+                continue;
+            }
+            if ($effectiveAllowed !== null && ! in_array($name, $effectiveAllowed, true)) {
                 continue;
             }
             $declarations[] = $tool->getDeclaration();
@@ -233,17 +261,55 @@ class GeminiToolRegistry
     }
 
     /**
-     * Execute a specific tool by name.
+     * Execute a specific tool by name through the unified Smart Import authorization gate.
      */
-    public function executeTool(string $toolName, array $arguments): array
+    public function executeTool(string $toolName, array $arguments, ?User $actor = null): array
     {
         if (! isset($this->tools[$toolName])) {
             return [
                 'success' => false,
                 'message' => __('smart_import.service.tool_not_registered', ['tool' => $toolName]),
+                'error_code' => 'tool_not_registered',
             ];
         }
 
-        return $this->tools[$toolName]->execute($arguments);
+        $guard = auth()->guard();
+        $previous = $guard->user();
+        $effectiveActor = ($actor ?? ($previous instanceof User ? $previous : null))?->fresh();
+        $decision = $this->authorizer->authorizeToolExecution($toolName, $arguments, $effectiveActor);
+
+        if (! $decision->allowed) {
+            SmartImportLogger::warning('import.authorization_denied', [
+                'tool' => $toolName,
+                'error_code' => $decision->errorCode,
+                'user_id' => $effectiveActor?->id,
+            ]);
+
+            return [
+                'success' => false,
+                'message' => $decision->message ?? __('smart_import.service.tool_not_registered', ['tool' => $toolName]),
+                'error_code' => $decision->errorCode,
+            ];
+        }
+
+        if ($decision->resolvedCompanyId !== null) {
+            $arguments['company_id'] = $decision->resolvedCompanyId;
+            // A name inferred from a file must not override the authorized company.
+            unset($arguments['company_name']);
+        }
+
+        // Legacy tools, observers and audit listeners use the current guard.
+        // Bind the verified user only for this call, without logging in or changing the session.
+        try {
+            $guard->setUser($effectiveActor);
+
+            return $this->tools[$toolName]->execute($arguments);
+        } finally {
+            if ($previous === null) {
+                $guard->forgetUser();
+            } else {
+                $guard->setUser($previous);
+            }
+        }
     }
 }

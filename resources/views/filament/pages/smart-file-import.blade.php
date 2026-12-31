@@ -2013,7 +2013,7 @@
                             </div>
                             <div>
                                 <select wire:model="alternativeTool" class="ai-select-input">
-                                    @foreach(__('smart_import.targets') as $targetKey => $targetLabel)
+                                    @foreach($this->allowedTargetOptions as $targetKey => $targetLabel)
                                         @if($targetKey !== 'all')
                                             <option value="{{ $targetKey }}">{{ $targetLabel }}</option>
                                         @endif

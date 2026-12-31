@@ -3,10 +3,10 @@
 namespace App\Services\AI\Tools;
 
 use App\Enums\WeeklyNoteStatus;
-use App\Models\Company;
 use App\Models\Employee;
 use App\Models\WeeklyNote;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SmartImportFailure;
 
 class CreateWeeklyNoteTool implements GeminiToolInterface
 {
@@ -25,23 +25,23 @@ class CreateWeeklyNoteTool implements GeminiToolInterface
                 'properties' => [
                     'title' => [
                         'type' => 'STRING',
-                        'description' => 'عنوان المذكرة أو التقرير الأسبوعي'
+                        'description' => 'عنوان المذكرة أو التقرير الأسبوعي',
                     ],
                     'content' => [
                         'type' => 'STRING',
-                        'description' => 'نص وتفاصيل المذكرة'
+                        'description' => 'نص وتفاصيل المذكرة',
                     ],
                     'note_date' => [
                         'type' => 'STRING',
-                        'description' => 'تاريخ المذكرة بصيغة YYYY-MM-DD'
+                        'description' => 'تاريخ المذكرة بصيغة YYYY-MM-DD',
                     ],
                     'assigned_employee' => [
                         'type' => 'STRING',
-                        'description' => 'اسم الموظف المسند إليه المذكرة (اختياري)'
-                    ]
+                        'description' => 'اسم الموظف المسند إليه المذكرة (اختياري)',
+                    ],
                 ],
-                'required' => ['title', 'content']
-            ]
+                'required' => ['title', 'content'],
+            ],
         ];
     }
 
@@ -57,12 +57,15 @@ class CreateWeeklyNoteTool implements GeminiToolInterface
                 return ['success' => false, 'message' => 'عنوان ومحتوى المذكرة مطلوبان.'];
             }
 
-            $companyId = auth()->user()?->company_id ?? Company::first()?->id ?? 1;
+            $companyId = ! empty($arguments['company_id']) ? (int) $arguments['company_id'] : null;
+            if ($companyId === null) {
+                return ['success' => false, 'message' => __('smart_import.security.company_out_of_scope')];
+            }
 
             $assignedId = null;
-            if (!empty($empName)) {
+            if (! empty($empName)) {
                 $employee = Employee::where('company_id', $companyId)
-                    ->whereHas('user', fn($q) => $q->where('name', 'like', "%{$empName}%"))
+                    ->whereHas('user', fn ($q) => $q->where('name', 'like', "%{$empName}%"))
                     ->first();
                 $assignedId = $employee?->id;
             }
@@ -97,13 +100,10 @@ class CreateWeeklyNoteTool implements GeminiToolInterface
                     'title' => $title,
                     'voucher' => $note->voucher_number,
                     'date' => $date,
-                ]
+                ],
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'حدث خطأ أثناء حفظ المذكرة: ' . $e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }

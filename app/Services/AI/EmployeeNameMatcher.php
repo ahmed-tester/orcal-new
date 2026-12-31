@@ -65,17 +65,34 @@ class EmployeeNameMatcher
     /**
      * Smartly resolve an employee by any identifier (ID, employee number, national ID,
      * iqama number, Arabic name, English name, or concatenated bilingual name e.g. "MOHAMMED SAHIDمحمد شاهد").
+     *
+     * @param  list<int>|null  $allowedCompanyIds  Optional strict company allow-list (fail-closed when empty).
      */
-    public static function resolveEmployee(string $identifier, ?int $companyId = null): ?Employee
-    {
+    public static function resolveEmployee(
+        string $identifier,
+        ?int $companyId = null,
+        ?array $allowedCompanyIds = null,
+    ): ?Employee {
         $identifier = trim($identifier);
         if ($identifier === '') {
             return null;
         }
 
+        if ($allowedCompanyIds !== null) {
+            $allowedCompanyIds = array_values(array_unique(array_map('intval', $allowedCompanyIds)));
+            if ($allowedCompanyIds === []) {
+                return null;
+            }
+            if ($companyId !== null && ! in_array($companyId, $allowedCompanyIds, true)) {
+                return null;
+            }
+        }
+
         $query = Employee::query();
-        if ($companyId) {
+        if ($companyId !== null) {
             $query->where('company_id', $companyId);
+        } elseif ($allowedCompanyIds !== null) {
+            $query->whereIn('company_id', $allowedCompanyIds);
         }
 
         // 1. Numeric matches (id, employee_number, national_id, iqama_number)
@@ -170,7 +187,11 @@ class EmployeeNameMatcher
             $candidateIds = [];
 
             foreach (self::employees() as $cached) {
-                if ($companyId !== null && ($cached['company_id'] ?? null) !== $companyId) {
+                $cachedCompanyId = $cached['company_id'] ?? null;
+                if ($companyId !== null && $cachedCompanyId !== $companyId) {
+                    continue;
+                }
+                if ($allowedCompanyIds !== null && ($cachedCompanyId === null || ! in_array((int) $cachedCompanyId, $allowedCompanyIds, true))) {
                     continue;
                 }
 
@@ -186,25 +207,43 @@ class EmployeeNameMatcher
             $candidateIds = array_values(array_unique($candidateIds));
 
             if (count($candidateIds) === 1) {
-                return Employee::find($candidateIds[0]);
+                return (clone $query)->find($candidateIds[0]);
             }
         }
 
         // 6. Fallback to fuzzy matcher
-        return self::find($identifier, $companyId);
+        return self::find($identifier, $companyId, $allowedCompanyIds);
     }
 
-    public static function find(string $identifier, ?int $companyId = null): ?Employee
-    {
+    /**
+     * @param  list<int>|null  $allowedCompanyIds  Optional strict company allow-list (fail-closed when empty).
+     */
+    public static function find(
+        string $identifier,
+        ?int $companyId = null,
+        ?array $allowedCompanyIds = null,
+    ): ?Employee {
         $identifier = trim($identifier);
 
         if ($identifier === '') {
             return null;
         }
 
+        if ($allowedCompanyIds !== null) {
+            $allowedCompanyIds = array_values(array_unique(array_map('intval', $allowedCompanyIds)));
+            if ($allowedCompanyIds === []) {
+                return null;
+            }
+            if ($companyId !== null && ! in_array($companyId, $allowedCompanyIds, true)) {
+                return null;
+            }
+        }
+
         $query = Employee::query();
-        if ($companyId) {
+        if ($companyId !== null) {
             $query->where('company_id', $companyId);
+        } elseif ($allowedCompanyIds !== null) {
+            $query->whereIn('company_id', $allowedCompanyIds);
         }
 
         // 1. Numeric match (id, employee number, national id, iqama number)
@@ -244,7 +283,11 @@ class EmployeeNameMatcher
         $isTie = false;
 
         foreach (self::employees() as $employee) {
-            if ($companyId !== null && isset($employee['company_id']) && $employee['company_id'] !== $companyId) {
+            $empCompanyId = $employee['company_id'] ?? null;
+            if ($companyId !== null && $empCompanyId !== $companyId) {
+                continue;
+            }
+            if ($allowedCompanyIds !== null && ($empCompanyId === null || ! in_array((int) $empCompanyId, $allowedCompanyIds, true))) {
                 continue;
             }
 
@@ -266,7 +309,7 @@ class EmployeeNameMatcher
             return null;
         }
 
-        return Employee::find($bestId);
+        return (clone $query)->find($bestId);
     }
 
     /**

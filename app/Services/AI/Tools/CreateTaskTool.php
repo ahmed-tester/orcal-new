@@ -5,6 +5,7 @@ namespace App\Services\AI\Tools;
 use App\Enums\GeneralStatus;
 use App\Models\Task;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SmartImportFailure;
 
 class CreateTaskTool implements GeminiToolInterface
 {
@@ -23,19 +24,19 @@ class CreateTaskTool implements GeminiToolInterface
                 'properties' => [
                     'name' => [
                         'type' => 'STRING',
-                        'description' => 'اسم المهمة أو النشاط'
+                        'description' => 'اسم المهمة أو النشاط',
                     ],
                     'default_weight' => [
                         'type' => 'NUMBER',
-                        'description' => 'الوزن أو التقييم النسبي للمهمة (الافتراضي 1)'
+                        'description' => 'الوزن أو التقييم النسبي للمهمة (الافتراضي 1)',
                     ],
                     'description' => [
                         'type' => 'STRING',
-                        'description' => 'شرح أو تفاصيل تنفيذ المهمة'
-                    ]
+                        'description' => 'شرح أو تفاصيل تنفيذ المهمة',
+                    ],
                 ],
-                'required' => ['name']
-            ]
+                'required' => ['name'],
+            ],
         ];
     }
 
@@ -43,7 +44,7 @@ class CreateTaskTool implements GeminiToolInterface
     {
         try {
             $name = trim($arguments['name'] ?? '');
-            $weight = (float)($arguments['default_weight'] ?? 1);
+            $weight = (float) ($arguments['default_weight'] ?? 1);
             $description = trim($arguments['description'] ?? '');
 
             if (empty($name)) {
@@ -73,13 +74,10 @@ class CreateTaskTool implements GeminiToolInterface
                 'details' => [
                     'task_code' => $task->task_code,
                     'weight' => $task->default_weight,
-                ]
+                ],
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'حدث خطأ أثناء حفظ المهمة: ' . $e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }

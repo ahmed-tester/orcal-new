@@ -47,6 +47,8 @@ class DocumentRenewalWorkflowTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // This suite exercises the original manager-claim workflow.
+        config(['document_renewals.workflow_version' => 1]);
         Notification::fake();
         RenewalDocumentRegistry::syncPermissionDefinitions();
         Permission::firstOrCreate(['name' => 'update_treasury_transaction', 'guard_name' => 'web']);

@@ -3,9 +3,9 @@
 namespace App\Services\AI\Tools;
 
 use App\Enums\PaymentItemCategory;
-use App\Models\Company;
 use App\Models\PaymentCollectionItem;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SmartImportFailure;
 
 class CreatePaymentCollectionItemTool implements GeminiToolInterface
 {
@@ -24,19 +24,19 @@ class CreatePaymentCollectionItemTool implements GeminiToolInterface
                 'properties' => [
                     'sub_item' => [
                         'type' => 'STRING',
-                        'description' => 'اسم البند الفرعي (مثال: إيجار فرع، صيانة أجهزة، سداد فواتير)'
+                        'description' => 'اسم البند الفرعي (مثال: إيجار فرع، صيانة أجهزة، سداد فواتير)',
                     ],
                     'main_item' => [
                         'type' => 'STRING',
-                        'description' => 'التصنيف الرئيسي للبند (مثال: general_expenses, services, rent, maintenance, other)'
+                        'description' => 'التصنيف الرئيسي للبند (مثال: general_expenses, services, rent, maintenance, other)',
                     ],
                     'service_price' => [
                         'type' => 'NUMBER',
-                        'description' => 'السعر أو القيمة المقدرة للبند بالريال السعودي (اختياري)'
-                    ]
+                        'description' => 'السعر أو القيمة المقدرة للبند بالريال السعودي (اختياري)',
+                    ],
                 ],
-                'required' => ['sub_item']
-            ]
+                'required' => ['sub_item'],
+            ],
         ];
     }
 
@@ -48,7 +48,10 @@ class CreatePaymentCollectionItemTool implements GeminiToolInterface
                 return ['success' => false, 'message' => 'اسم بند الدفع/التحصيل مطلوب.'];
             }
 
-            $companyId = auth()->user()?->company_id ?? Company::first()?->id ?? 1;
+            $companyId = ! empty($arguments['company_id']) ? (int) $arguments['company_id'] : null;
+            if ($companyId === null) {
+                return ['success' => false, 'message' => __('smart_import.security.company_out_of_scope')];
+            }
 
             $mainItemInput = strtolower(trim($arguments['main_item'] ?? 'general_expenses'));
             $mainItem = PaymentItemCategory::tryFrom($mainItemInput) ?? PaymentItemCategory::GENERAL_EXPENSES;
@@ -66,23 +69,20 @@ class CreatePaymentCollectionItemTool implements GeminiToolInterface
             }
 
             $item = PaymentCollectionItem::create([
-                'company_id'    => $companyId,
-                'main_item'     => $mainItem,
-                'sub_item'      => $subItem,
-                'service_price' => (float)($arguments['service_price'] ?? 0),
+                'company_id' => $companyId,
+                'main_item' => $mainItem,
+                'sub_item' => $subItem,
+                'service_price' => (float) ($arguments['service_price'] ?? 0),
             ]);
 
             return [
                 'success' => true,
                 'message' => "تم إضافة بند الدفع والتحصيل ({$subItem}) بنجاح برقم #{$item->transaction_number}",
                 'item_id' => $item->id,
-                'name'    => $subItem,
+                'name' => $subItem,
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'تعذر حفظ بند الدفع والتحصيل: ' . $e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }

@@ -560,7 +560,11 @@ class FinancialWorkflowTest extends TestCase
         $this->assertSame(FinancialReceiptStatus::CONFIRMED, $confirmed->status);
         $this->assertSame(400.0, FinancialSummaryService::for($transaction->fresh())['received']);
         $this->assertSame(0.0, FinancialSummaryService::for($transaction->fresh())['custody']);
-        $this->assertSame(0.0, FinancialSummaryService::for($transaction->fresh())['treasury_received']);
+        $this->assertSame(400.0, FinancialSummaryService::for($transaction->fresh())['treasury_received']);
+        $this->assertDatabaseHas('treasury_transactions', [
+            'id' => $confirmed->metadata['treasury_transaction_id'],
+            'amount' => 400,
+        ]);
     }
 
     public function test_transaction_form_uses_catalog_price_on_creation_and_keeps_saved_totals(): void
@@ -759,17 +763,14 @@ class FinancialWorkflowTest extends TestCase
 
         $this->get(route('filament.admin.resources.service-transactions.financial-indicators'))
             ->assertOk()
-            ->assertSee('wire:init="applyFilters"', false)
-            ->assertDontSee('123.45');
+            ->assertSee('123.45');
 
         Livewire::test(FinancialIndicators::class)
-            ->assertDontSee('123.45')
-            ->call('applyFilters')
             ->assertSee('123.45')
             ->set('dateFrom', now()->addDay()->toDateString())
-            ->assertSee('123.45')
-            ->call('applyFilters')
-            ->assertDontSee('123.45');
+            ->assertDontSee('123.45')
+            ->call('resetFilterBar')
+            ->assertSee('123.45');
 
         $this->flushSession();
 

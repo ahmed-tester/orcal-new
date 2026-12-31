@@ -180,6 +180,18 @@ class DirectiveCategoryQuickManageTest extends TestCase
         $user->givePermissionTo($permissions);
     }
 
+    private function staffMember(): User
+    {
+        $companyId = DB::table('companies')->insertGetId(['trade_name' => 'Test Company']);
+        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE, 'status' => 'active']);
+        DB::table('employees')->insert([
+            'user_id' => $user->id,
+            'company_id' => $companyId,
+        ]);
+
+        return $user;
+    }
+
     public function test_directive_category_resource_is_hidden_from_sidebar_navigation(): void
     {
         $this->assertFalse(DirectiveCategoryResource::shouldRegisterNavigation());
@@ -187,7 +199,7 @@ class DirectiveCategoryQuickManageTest extends TestCase
 
     public function test_category_create_and_edit_are_only_exposed_in_the_directive_form(): void
     {
-        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+        $user = $this->staffMember();
         $this->grantPermissions($user, ['view_any_directive', 'view_any_directive_category']);
         $this->actingAs($user);
 
@@ -210,7 +222,7 @@ class DirectiveCategoryQuickManageTest extends TestCase
 
     public function test_authorized_user_can_quick_create_edit_and_save_directive_preserving_form_data(): void
     {
-        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+        $user = $this->staffMember();
         $this->grantPermissions($user, [
             'view_any_directive',
             'create_directive',
@@ -278,7 +290,7 @@ class DirectiveCategoryQuickManageTest extends TestCase
 
     public function test_disabling_selected_category_in_create_form_clears_selection_and_inactive_create_does_not_select(): void
     {
-        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+        $user = $this->staffMember();
         $this->grantPermissions($user, [
             'view_any_directive',
             'create_directive',
@@ -330,7 +342,7 @@ class DirectiveCategoryQuickManageTest extends TestCase
 
     public function test_existing_directive_retains_saved_inactive_category_on_edit(): void
     {
-        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+        $user = $this->staffMember();
         $this->grantPermissions($user, [
             'view_any_directive',
             'update_directive',
@@ -371,7 +383,7 @@ class DirectiveCategoryQuickManageTest extends TestCase
 
     public function test_unauthorized_user_cannot_see_or_execute_category_quick_writes(): void
     {
-        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+        $user = $this->staffMember();
         $this->grantPermissions($user, [
             'view_any_directive',
             'create_directive',
@@ -404,7 +416,8 @@ class DirectiveCategoryQuickManageTest extends TestCase
 
     public function test_category_permissions_alone_cannot_write_and_editing_a_directive_requires_its_own_permission(): void
     {
-        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+        $user = $this->staffMember();
+        $creator = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE, 'status' => 'active']);
         $this->grantPermissions($user, ['view_any_directive', 'create_directive_category', 'update_directive_category']);
         $this->actingAs($user);
 
@@ -414,7 +427,13 @@ class DirectiveCategoryQuickManageTest extends TestCase
             'category_id' => $category->id,
             'description' => 'وصف التوجيه',
             'target_type' => Directive::TARGET_ALL,
-            'created_by' => $user->id,
+            'created_by' => $creator->id,
+        ]);
+        $employeeId = DB::table('employees')->where('user_id', $user->id)->value('id');
+        DB::table('directive_recipients')->insert([
+            'directive_id' => $directive->id,
+            'user_id' => $user->id,
+            'employee_id' => $employeeId,
         ]);
 
         $this->assertThrows(fn () => DirectiveCategoryService::create(['name_ar' => 'تصنيف غير مصرح']), AuthorizationException::class);

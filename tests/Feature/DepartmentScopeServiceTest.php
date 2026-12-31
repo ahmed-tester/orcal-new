@@ -313,12 +313,12 @@ class DepartmentScopeServiceTest extends TestCase
         ]);
 
         $this->assertNotEmpty($dept->department_code);
-        $this->assertStringStartsWith('ADM-', $dept->department_code);
+        $this->assertStringStartsWith('DEP1-', $dept->department_code);
     }
 
     private function employeeUser(Department $department, ?int $companyId = null): User
     {
-        $user = new User(['user_type' => UserType::SAUDI_EMPLOYEE]);
+        $user = new User(['user_type' => UserType::SAUDI_EMPLOYEE, 'status' => 'active']);
         $user->setRelation('roles', collect());
         $user->setRelation('employee', (new Employee(['company_id' => $companyId]))->setRelation('department', $department));
 

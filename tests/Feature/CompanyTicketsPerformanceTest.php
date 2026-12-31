@@ -193,6 +193,7 @@ class CompanyTicketsPerformanceTest extends TestCase
             'email' => "user{$seq}@example.test",
             'password' => bcrypt('password'),
             'user_type' => $type,
+            'status' => 'active',
             'company_id' => $companyId,
         ]);
     }
