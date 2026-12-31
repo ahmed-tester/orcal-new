@@ -21,7 +21,7 @@ class PayrollEntitlementService
      *
      * @param  array<string, mixed>  $options
      */
-    public static function upsertMonthlyPayroll(int $employeeId, string $monthStr, array $options = []): ?PayrollRecord
+    public static function upsertMonthlyPayroll(int $employeeId, string $monthStr, array $options = [], ?callable $authorizeWrite = null): ?PayrollRecord
     {
         $explicitRecalculate = (bool) ($options['explicit_recalculate'] ?? false);
         $skipIfFinanciallyImpacted = (bool) ($options['skip_if_financially_impacted'] ?? true);
@@ -55,6 +55,7 @@ class PayrollEntitlementService
             $onlyIfMissing,
             $recordDate,
             $candidateCompanyId,
+            $authorizeWrite,
         ): ?PayrollRecord {
             $companyLocked = $candidateCompanyId > 0
                 && DB::table('companies')->where('id', $candidateCompanyId)->lockForUpdate()->first() !== null;
@@ -77,6 +78,11 @@ class PayrollEntitlementService
                 ->where('operation_type', 'payroll')
                 ->lockForUpdate()
                 ->first();
+
+            // Authorize the actual operation after the employee and existing row are locked.
+            if ($authorizeWrite !== null) {
+                $authorizeWrite($lockedEmployee, $lockedRecord);
+            }
 
             if ($lockedRecord && $onlyIfMissing) {
                 return $lockedRecord;

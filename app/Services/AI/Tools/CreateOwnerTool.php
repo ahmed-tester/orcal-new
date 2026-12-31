@@ -8,6 +8,7 @@ use App\Models\Company;
 use App\Models\Owner;
 use App\Models\User;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SmartImportFailure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -66,7 +67,10 @@ class CreateOwnerTool implements GeminiToolInterface
                 return ['success' => false, 'message' => 'اسم المالك ورقم الهوية مطلوبان.'];
             }
 
-            $companyId = auth()->user()?->company_id ?? Company::first()?->id ?? 1;
+            $companyId = ! empty($arguments['company_id']) ? (int) $arguments['company_id'] : null;
+            if ($companyId === null) {
+                return ['success' => false, 'message' => __('smart_import.security.company_out_of_scope')];
+            }
 
             // فحص منع التكرار
             $existing = Owner::where('company_id', $companyId)
@@ -117,10 +121,7 @@ class CreateOwnerTool implements GeminiToolInterface
                 ],
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'حدث خطأ أثناء حفظ المالك: '.$e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }

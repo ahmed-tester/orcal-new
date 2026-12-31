@@ -268,6 +268,7 @@ class PerformanceDashboardDemoSeeder extends Seeder
             TaskAssignmentItem::query()->firstOrCreate(['task_assignment_id' => $assignment->id, 'task_id' => $task->id], [
                 'status' => $status,
                 'due_date' => $status === 'in_progress' ? $date->subDay() : $day,
+                'requires_review' => false,
                 'completed_at' => $status === 'completed' ? $day : null,
                 'weight' => 10,
                 'score' => $status === 'completed' ? 10 : 0,

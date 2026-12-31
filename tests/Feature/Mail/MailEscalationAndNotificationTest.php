@@ -51,6 +51,7 @@ class MailEscalationAndNotificationTest extends TestCase
 
         Schema::create('departments', function (Blueprint $table) {
             $table->id();
+            $table->softDeletes();
             $table->foreignId('company_id')->nullable();
             $table->string('name');
             $table->timestamps();
@@ -77,6 +78,7 @@ class MailEscalationAndNotificationTest extends TestCase
 
         Schema::create('employees', function (Blueprint $table) {
             $table->id();
+            $table->softDeletes();
             $table->foreignId('company_id')->constrained('companies')->cascadeOnDelete();
             $table->foreignId('branch_id')->nullable();
             $table->foreignId('department_id')->nullable();

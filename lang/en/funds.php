@@ -536,6 +536,8 @@ return [
             'installment_order_duplicate' => 'Installment #:order is already recorded for this member in month (:month).',
             'multiple_receipts_immutable' => 'Cannot directly modify the amount or date of a voucher with multiple recorded collection receipts. Add an additional collection or delete and recreate the voucher instead.',
             'period_before_fund_start' => 'Cannot generate payment records for a date earlier than the ROSCA fund start date (:start).',
+            'member_not_active' => 'Cannot create a payment record because the member is not active.',
+            'historical_duplicate_months' => ':count historical duplicate member-month payment conflict(s) exist in this fund; please resolve duplicates manually before generating new records.',
         ],
     ],
 

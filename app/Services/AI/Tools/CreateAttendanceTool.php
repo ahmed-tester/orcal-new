@@ -5,10 +5,10 @@ namespace App\Services\AI\Tools;
 use App\Enums\AttendanceSource;
 use App\Enums\AttendanceStatus;
 use App\Models\Attendance;
-use App\Models\Company;
 use App\Models\Employee;
 use App\Services\AI\Contracts\GeminiToolInterface;
 use App\Services\AI\EmployeeNameMatcher;
+use App\Services\AI\SmartImportFailure;
 
 class CreateAttendanceTool implements GeminiToolInterface
 {
@@ -79,9 +79,18 @@ class CreateAttendanceTool implements GeminiToolInterface
                 return ['success' => false, 'message' => 'اسم أو معرف الموظف مطلوب لسجل الحضور.'];
             }
 
-            $companyId = auth()->user()?->company_id ?? Company::first()?->id ?? 1;
+            $companyId = ! empty($arguments['company_id']) ? (int) $arguments['company_id'] : null;
+            if ($companyId === null) {
+                return ['success' => false, 'message' => __('smart_import.security.company_out_of_scope')];
+            }
 
-            $employee = EmployeeNameMatcher::findOrCreate($identifier, $companyId);
+            $employee = $this->resolveEmployee($identifier, $companyId);
+            if (! $employee) {
+                return [
+                    'success' => false,
+                    'message' => "تعذر العثور على الموظف ({$identifier}) ضمن نطاق المنشأة المحددة.",
+                ];
+            }
 
             $status = match ($statusStr) {
                 'absent', 'غائب', 'غياب' => AttendanceStatus::ABSENT,
@@ -138,10 +147,7 @@ class CreateAttendanceTool implements GeminiToolInterface
                 ],
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'حدث خطأ أثناء حفظ سجل الحضور: '.$e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 

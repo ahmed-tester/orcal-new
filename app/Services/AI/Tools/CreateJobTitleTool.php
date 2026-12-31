@@ -6,8 +6,8 @@ use App\Enums\GeneralStatus;
 use App\Models\Department;
 use App\Models\JobTitle;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SmartImportFailure;
 use App\Services\CompanyAccessScopeService;
-use App\Services\CompanyFormService;
 
 class CreateJobTitleTool implements GeminiToolInterface
 {
@@ -55,7 +55,7 @@ class CreateJobTitleTool implements GeminiToolInterface
                 return ['success' => false, 'message' => __('organization.job_titles.ai.name_required')];
             }
 
-            $companyId = auth()->user()?->company_id ?? CompanyFormService::getDefaultCompanyId();
+            $companyId = ! empty($arguments['company_id']) ? (int) $arguments['company_id'] : null;
             if (! $companyId) {
                 return ['success' => false, 'message' => __('organization.departments.ai.company_required')];
             }
@@ -105,10 +105,7 @@ class CreateJobTitleTool implements GeminiToolInterface
                 ],
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => __('organization.job_titles.ai.failed', ['error' => $e->getMessage()]),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }

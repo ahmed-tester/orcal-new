@@ -19,7 +19,7 @@ class DepartmentPerformanceDemoSeederTest extends TestCase
     public function test_department_demo_completes_the_dashboard_data_and_can_be_repeated(): void
     {
         $this->travelTo(now()->setDate(2026, 11, 18)->setTime(12, 0));
-        $this->actingAs(User::factory()->create(['user_type' => 'super_admin']));
+        $this->actingAs(User::factory()->create(['status' => 'active', 'user_type' => 'super_admin']));
         $url = route('system.seed-department-performance-demo');
 
         $this->get($url)->assertOk()->assertSee(__('performance.department_demo.run'));
@@ -71,12 +71,13 @@ class DepartmentPerformanceDemoSeederTest extends TestCase
         $url = route('system.seed-department-performance-demo');
         $this->get($url)->assertRedirect(Filament::getPanel('admin')->getLoginUrl());
 
-        $this->actingAs(User::factory()->create(['user_type' => 'saudi_employee']));
+        $this->actingAs(User::factory()->create(['status' => 'active', 'user_type' => 'saudi_employee']));
         $this->get($url)->assertForbidden();
         $this->post($url)->assertForbidden();
 
-        $this->actingAs(User::factory()->create(['user_type' => 'super_admin']));
+        $this->actingAs(User::factory()->create(['status' => 'active', 'user_type' => 'super_admin']));
         $this->withoutMiddleware(ValidateCsrfToken::class);
+        config(['app.enable_test_routes' => false]);
         $this->app->instance('env', 'production');
         $this->get($url)->assertNotFound();
         $this->post($url)->assertNotFound();

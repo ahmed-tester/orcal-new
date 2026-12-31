@@ -3,9 +3,10 @@
 namespace App\Services\AI\Tools;
 
 use App\Enums\FundGeneralStatus;
-use App\Models\Company;
 use App\Models\LoanFund;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SharedFundImport;
+use App\Services\AI\SmartImportFailure;
 
 class CreateLoanFundTool implements GeminiToolInterface
 {
@@ -24,31 +25,31 @@ class CreateLoanFundTool implements GeminiToolInterface
                 'properties' => [
                     'fund_name' => [
                         'type' => 'STRING',
-                        'description' => 'اسم صندوق القروض والسلف (مثال: صندوق التكافل الداخلي، صندوق سلف الموظفين)'
+                        'description' => 'اسم صندوق القروض والسلف (مثال: صندوق التكافل الداخلي، صندوق سلف الموظفين)',
                     ],
                     'target_amount' => [
                         'type' => 'NUMBER',
-                        'description' => 'المبلغ المستهدف للصندوق بالريال السعودي'
+                        'description' => 'المبلغ المستهدف للصندوق بالريال السعودي',
                     ],
                     'max_loan_limit' => [
                         'type' => 'NUMBER',
-                        'description' => 'الحد الأقصى لمبلغ القرض الواحد بالريال السعودي'
+                        'description' => 'الحد الأقصى لمبلغ القرض الواحد بالريال السعودي',
                     ],
                     'max_repayment_months' => [
                         'type' => 'INTEGER',
-                        'description' => 'الحد الأقصى لأشهر السداد (الافتراضي 12)'
+                        'description' => 'الحد الأقصى لأشهر السداد (الافتراضي 12)',
                     ],
                     'trustee_name' => [
                         'type' => 'STRING',
-                        'description' => 'اسم أمين أو مسؤول الصندوق'
+                        'description' => 'اسم أمين أو مسؤول الصندوق',
                     ],
                     'rules_and_conditions' => [
                         'type' => 'STRING',
-                        'description' => 'شروط ولوائح الصندوق'
-                    ]
+                        'description' => 'شروط ولوائح الصندوق',
+                    ],
                 ],
-                'required' => ['fund_name']
-            ]
+                'required' => ['fund_name'],
+            ],
         ];
     }
 
@@ -60,42 +61,34 @@ class CreateLoanFundTool implements GeminiToolInterface
                 return ['success' => false, 'message' => 'اسم صندوق القروض مطلوب.'];
             }
 
-            $companyId = auth()->user()?->company_id ?? Company::first()?->id ?? 1;
+            return SharedFundImport::withFund(LoanFund::class, $name, function (?LoanFund $duplicate) use ($name, $arguments): array {
+                if ($duplicate) {
+                    return [
+                        'success' => false,
+                        'message' => "تنبيه (مكرر): صندوق القروض ({$name}) مسجل مسبقاً برقم #{$duplicate->fund_number}، تم تخطيه لمنع التكرار.",
+                    ];
+                }
 
-            $duplicate = LoanFund::where('company_id', $companyId)
-                ->where('fund_name', $name)
-                ->first();
+                $fund = LoanFund::create([
+                    'fund_name' => $name,
+                    'target_amount' => (float) ($arguments['target_amount'] ?? 0),
+                    'max_loan_limit' => (float) ($arguments['max_loan_limit'] ?? 0),
+                    'max_repayment_months' => (int) ($arguments['max_repayment_months'] ?? 12),
+                    'trustee_name' => $arguments['trustee_name'] ?? null,
+                    'rules_and_conditions' => $arguments['rules_and_conditions'] ?? null,
+                    'status' => FundGeneralStatus::ACTIVE,
+                    'created_by' => auth()->id(),
+                ]);
 
-            if ($duplicate) {
                 return [
-                    'success' => false,
-                    'message' => "تنبيه (مكرر): صندوق القروض ({$name}) مسجل مسبقاً برقم #{$duplicate->fund_number}، تم تخطيه لمنع التكرار.",
+                    'success' => true,
+                    'message' => "تم إنشاء صندوق القروض ({$name}) بنجاح برقم #{$fund->fund_number}.",
+                    'fund_id' => $fund->id,
+                    'name' => $name,
                 ];
-            }
-
-            $fund = LoanFund::create([
-                'company_id'           => $companyId,
-                'fund_name'            => $name,
-                'target_amount'        => (float)($arguments['target_amount'] ?? 0),
-                'max_loan_limit'       => (float)($arguments['max_loan_limit'] ?? 0),
-                'max_repayment_months' => (int)($arguments['max_repayment_months'] ?? 12),
-                'trustee_name'         => $arguments['trustee_name'] ?? null,
-                'rules_and_conditions' => $arguments['rules_and_conditions'] ?? null,
-                'status'               => FundGeneralStatus::ACTIVE,
-                'created_by'           => auth()->id(),
-            ]);
-
-            return [
-                'success' => true,
-                'message' => "تم إنشاء صندوق القروض ({$name}) بنجاح برقم #{$fund->fund_number}.",
-                'fund_id' => $fund->id,
-                'name'    => $name,
-            ];
+            });
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'تعذر حفظ صندوق القروض: ' . $e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }

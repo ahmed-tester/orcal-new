@@ -150,6 +150,7 @@ class DepartmentDeleteTransferRestoreTest extends TestCase
         });
 
         (require database_path('migrations/2026_09_17_123833_create_permission_tables.php'))->up();
+        (require database_path('migrations/2026_11_08_130000_create_unified_audit_logs_table.php'))->up();
         (require database_path('migrations/2026_11_26_120000_add_soft_deletes_and_department_archive_tables.php'))->up();
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
@@ -179,7 +180,7 @@ class DepartmentDeleteTransferRestoreTest extends TestCase
         $empUser2 = User::create(['name' => 'Emp 2', 'user_type' => UserType::SAUDI_EMPLOYEE, 'status' => 'active']);
         $emp2 = Employee::create(['user_id' => $empUser2->id, 'company_id' => $company->id, 'department_id' => $sub->id, 'basic_salary' => 6000]);
 
-        JobTitle::create(['name' => 'Manager JT', 'department_id' => $main->id, 'is_global' => true]);
+        JobTitle::create(['name' => 'Manager JT', 'department_id' => $main->id, 'company_id' => $company->id]);
         JobTitle::create(['name' => 'Specialist JT', 'department_id' => $sub->id, 'company_id' => $company->id]);
 
         PayrollRecord::create(['company_id' => $company->id, 'employee_id' => $emp2->id, 'basic_salary' => 6000, 'net_amount' => 6000]);
@@ -404,8 +405,7 @@ class DepartmentDeleteTransferRestoreTest extends TestCase
         $shared = DepartmentHierarchyService::save([
             'name' => 'Shared Sub',
             'parent_id' => $main->id,
-            'company_ids' => [$companyA->id, $companyB->id],
-        ], null, DepartmentScope::SHARED);
+        ], null, DepartmentScope::SHARED, [$companyA->id, $companyB->id]);
         $sourceA = DepartmentHierarchyService::save([
             'name' => 'Source A',
             'parent_id' => $main->id,

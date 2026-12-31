@@ -45,7 +45,7 @@ class CompanySummaryOverviewTest extends TestCase
 
         config(['database.default' => 'sqlite']);
         config(['database.connections.sqlite.database' => ':memory:']);
-        config(['cache.default' => 'array']);
+        config(['cache.default' => 'array', 'performance.cache_enabled' => true]);
         Notification::fake();
         DB::purge();
         DB::reconnect('sqlite');
@@ -138,6 +138,7 @@ class CompanySummaryOverviewTest extends TestCase
 
         Schema::create('supervision_shifts', function (Blueprint $table) {
             $table->id();
+            $table->string('schedule_type')->nullable();
             $table->foreignId('company_id')->nullable();
             $table->foreignId('supervisor_id');
             $table->string('type')->default('supervision');
@@ -299,7 +300,7 @@ class CompanySummaryOverviewTest extends TestCase
     public function test_dashboard_read_profile(): void
     {
         $company = Company::create(['trade_name' => 'Performance fixture']);
-        $admin = User::factory()->create(['user_type' => UserType::SUPER_ADMIN->value]);
+        $admin = User::factory()->create(['status' => 'active', 'user_type' => UserType::SUPER_ADMIN->value]);
         $admin->assignRole(UserType::SUPER_ADMIN->value);
         $this->actingAs($admin);
         $filters = ['company_id' => [$company->id]];
@@ -385,7 +386,7 @@ class CompanySummaryOverviewTest extends TestCase
     public function test_dashboard_cache_rechecks_owner_coverage_before_a_hit(): void
     {
         $company = Company::create(['trade_name' => 'Cache owner scope']);
-        $owner = User::factory()->create(['user_type' => UserType::OWNER->value]);
+        $owner = User::factory()->create(['status' => 'active', 'user_type' => UserType::OWNER->value]);
         $owner->assignRole(UserType::OWNER->value);
         DB::table('owners')->insert(['company_id' => $company->id, 'user_id' => $owner->id]);
         $this->actingAs($owner);
@@ -513,7 +514,7 @@ class CompanySummaryOverviewTest extends TestCase
         $this->assertTrue($adminContext['super_admin']);
         $this->assertFalse($adminContext['owner']);
 
-        $owner = User::factory()->create(['user_type' => UserType::OWNER->value]);
+        $owner = User::factory()->create(['status' => 'active', 'user_type' => UserType::OWNER->value]);
         $owner->assignRole(UserType::OWNER->value);
         DB::table('owners')->insert(['company_id' => $company->id, 'user_id' => $owner->id]);
         $this->actingAs($owner);
@@ -555,7 +556,7 @@ class CompanySummaryOverviewTest extends TestCase
         $this->dashboardAdmin();
         $company = Company::create(['trade_name' => 'Refresh Derived Co']);
         $department = Department::create(['company_id' => $company->id, 'name' => 'Refresh Derived Dept']);
-        $employeeUser = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE->value, 'name' => 'Refresh Employee']);
+        $employeeUser = User::factory()->create(['status' => 'active', 'user_type' => UserType::SAUDI_EMPLOYEE->value, 'name' => 'Refresh Employee']);
         Employee::create(['user_id' => $employeeUser->id, 'company_id' => $company->id, 'department_id' => $department->id]);
         Filament::setCurrentPanel(Filament::getDefaultPanel());
 
@@ -569,7 +570,7 @@ class CompanySummaryOverviewTest extends TestCase
         $this->assertSame('Refresh Derived Dept', $beforeDisplayed->first()->department_name);
 
         Department::create(['company_id' => $company->id, 'name' => 'Added After Cache Dept']);
-        $secondUser = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE->value, 'name' => 'Second Employee']);
+        $secondUser = User::factory()->create(['status' => 'active', 'user_type' => UserType::SAUDI_EMPLOYEE->value, 'name' => 'Second Employee']);
         $secondDept = Department::where('name', 'Added After Cache Dept')->firstOrFail();
         Employee::create(['user_id' => $secondUser->id, 'company_id' => $company->id, 'department_id' => $secondDept->id]);
 
@@ -584,7 +585,7 @@ class CompanySummaryOverviewTest extends TestCase
     {
         $company = Company::create(['trade_name' => 'Supervisor cache scope']);
         Permission::findOrCreate(EmployeePerformanceAccessService::SUPERVISE_PERMISSION, 'web');
-        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE->value]);
+        $user = User::factory()->create(['status' => 'active', 'user_type' => UserType::SAUDI_EMPLOYEE->value]);
         $user->givePermissionTo(EmployeePerformanceAccessService::SUPERVISE_PERMISSION);
         $employee = Employee::create(['user_id' => $user->id, 'company_id' => $company->id]);
         $shift = SupervisionShift::create([
@@ -645,7 +646,7 @@ class CompanySummaryOverviewTest extends TestCase
         $company = Company::create(['trade_name' => 'Dashboard profile fixture']);
         $department = Department::create(['company_id' => $company->id, 'name' => 'Profile department']);
         for ($i = 0; $i < 10; $i++) {
-            $employeeUser = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE->value]);
+            $employeeUser = User::factory()->create(['status' => 'active', 'user_type' => UserType::SAUDI_EMPLOYEE->value]);
             Employee::create(['user_id' => $employeeUser->id, 'company_id' => $company->id, 'department_id' => $department->id]);
         }
         Filament::setCurrentPanel(Filament::getDefaultPanel());
@@ -689,7 +690,7 @@ class CompanySummaryOverviewTest extends TestCase
         $this->dashboardAdmin();
         $company = Company::create(['trade_name' => 'Operations cache company']);
         $department = Department::create(['company_id' => $company->id, 'name' => 'Operations cache department']);
-        $employeeUser = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE->value, 'name' => 'Cached operations employee']);
+        $employeeUser = User::factory()->create(['status' => 'active', 'user_type' => UserType::SAUDI_EMPLOYEE->value, 'name' => 'Cached operations employee']);
         Employee::create(['user_id' => $employeeUser->id, 'company_id' => $company->id, 'department_id' => $department->id]);
         Filament::setCurrentPanel(Filament::getDefaultPanel());
 
@@ -730,7 +731,7 @@ class CompanySummaryOverviewTest extends TestCase
 
     private function dashboardAdmin(): User
     {
-        $user = User::factory()->create(['user_type' => UserType::SUPER_ADMIN->value]);
+        $user = User::factory()->create(['status' => 'active', 'user_type' => UserType::SUPER_ADMIN->value]);
         $user->assignRole(UserType::SUPER_ADMIN->value);
         $this->actingAs($user);
 
@@ -741,23 +742,23 @@ class CompanySummaryOverviewTest extends TestCase
     {
         $company = Company::create(['trade_name' => 'Alpha Co']);
 
-        $superAdmin = User::factory()->create(['user_type' => UserType::SUPER_ADMIN->value]);
+        $superAdmin = User::factory()->create(['status' => 'active', 'user_type' => UserType::SUPER_ADMIN->value]);
         $superAdmin->assignRole(UserType::SUPER_ADMIN->value);
         $this->actingAs($superAdmin);
         $this->assertTrue(CompanyDepartmentPerformance::canAccess());
 
-        $ownerWithCompany = User::factory()->create(['user_type' => UserType::OWNER->value]);
+        $ownerWithCompany = User::factory()->create(['status' => 'active', 'user_type' => UserType::OWNER->value]);
         $ownerWithCompany->assignRole(UserType::OWNER->value);
         DB::table('owners')->insert(['company_id' => $company->id, 'user_id' => $ownerWithCompany->id]);
         $this->actingAs($ownerWithCompany);
         $this->assertTrue(CompanyDepartmentPerformance::canAccess());
 
-        $ownerWithoutCompany = User::factory()->create(['user_type' => UserType::OWNER->value]);
+        $ownerWithoutCompany = User::factory()->create(['status' => 'active', 'user_type' => UserType::OWNER->value]);
         $ownerWithoutCompany->assignRole(UserType::OWNER->value);
         $this->actingAs($ownerWithoutCompany);
         $this->assertFalse(CompanyDepartmentPerformance::canAccess());
 
-        $regularUser = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE->value]);
+        $regularUser = User::factory()->create(['status' => 'active', 'user_type' => UserType::SAUDI_EMPLOYEE->value]);
         Employee::create(['user_id' => $regularUser->id, 'company_id' => $company->id]);
         $this->actingAs($regularUser);
         $this->assertFalse(CompanyDepartmentPerformance::canAccess());
@@ -765,7 +766,7 @@ class CompanySummaryOverviewTest extends TestCase
         Permission::findOrCreate(EmployeePerformanceAccessService::SUPERVISE_PERMISSION, 'web');
 
         // Saudi employee without supervise_task_team permission is NOT a supervisor.
-        $saudiSupervisorUser = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE->value]);
+        $saudiSupervisorUser = User::factory()->create(['status' => 'active', 'user_type' => UserType::SAUDI_EMPLOYEE->value]);
         $saudiSupervisorEmp = Employee::create(['user_id' => $saudiSupervisorUser->id, 'company_id' => $company->id]);
         $this->actingAs($saudiSupervisorUser);
         $this->assertFalse(CompanyDepartmentPerformance::canAccess());
@@ -791,11 +792,11 @@ class CompanySummaryOverviewTest extends TestCase
         $deptA = Department::create(['company_id' => $company->id, 'name' => 'Dept A']);
         $deptB = Department::create(['company_id' => $company->id, 'name' => 'Dept B']);
 
-        $userA = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE->value]);
+        $userA = User::factory()->create(['status' => 'active', 'user_type' => UserType::SAUDI_EMPLOYEE->value]);
         $empA = Employee::create(['user_id' => $userA->id, 'company_id' => $company->id, 'department_id' => $deptA->id]);
         EmployeeDetail::create(['employee_id' => $empA->id, 'nationality' => 'Saudi', 'iqama_expiry' => now()->addMonths(12)->format('Y-m-d')]);
 
-        $userB = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE->value]);
+        $userB = User::factory()->create(['status' => 'active', 'user_type' => UserType::SAUDI_EMPLOYEE->value]);
         $empB = Employee::create(['user_id' => $userB->id, 'company_id' => $company->id, 'department_id' => $deptB->id]);
 
         $task = Task::create(['name' => 'Follow up']);
@@ -866,7 +867,7 @@ class CompanySummaryOverviewTest extends TestCase
             'remaining_amount' => 8000,
         ]);
 
-        $superAdmin = User::factory()->create(['user_type' => UserType::SUPER_ADMIN->value]);
+        $superAdmin = User::factory()->create(['status' => 'active', 'user_type' => UserType::SUPER_ADMIN->value]);
         $superAdmin->assignRole(UserType::SUPER_ADMIN->value);
         $this->actingAs($superAdmin);
 
@@ -891,7 +892,7 @@ class CompanySummaryOverviewTest extends TestCase
 
         // Department with an employee but zero tasks/services/deficiencies must not claim operational activity (100).
         $deptEmpty = Department::create(['company_id' => $company->id, 'name' => 'Dept Empty']);
-        $userEmpty = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE->value]);
+        $userEmpty = User::factory()->create(['status' => 'active', 'user_type' => UserType::SAUDI_EMPLOYEE->value]);
         Employee::create(['user_id' => $userEmpty->id, 'company_id' => $company->id, 'department_id' => $deptEmpty->id]);
 
         $emptySummary = CompanySummaryOverviewService::build($filters, [$company->id], $deptEmpty->id);
@@ -903,11 +904,11 @@ class CompanySummaryOverviewTest extends TestCase
         $companyA = Company::create(['trade_name' => 'Alpha']);
         $companyB = Company::create(['trade_name' => 'Beta']);
         $deptB = Department::create(['company_id' => $companyB->id, 'name' => 'Beta Dept']);
-        $userB = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE->value]);
+        $userB = User::factory()->create(['status' => 'active', 'user_type' => UserType::SAUDI_EMPLOYEE->value]);
         $empB = Employee::create(['user_id' => $userB->id, 'company_id' => $companyB->id, 'department_id' => $deptB->id]);
 
         Permission::findOrCreate(EmployeePerformanceAccessService::SUPERVISE_PERMISSION, 'web');
-        $supervisorUser = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE->value]);
+        $supervisorUser = User::factory()->create(['status' => 'active', 'user_type' => UserType::SAUDI_EMPLOYEE->value]);
         $supervisorUser->givePermissionTo(EmployeePerformanceAccessService::SUPERVISE_PERMISSION);
         $supervisorEmp = Employee::create(['user_id' => $supervisorUser->id, 'company_id' => $companyA->id]);
         SupervisionShift::create([
@@ -953,7 +954,7 @@ class CompanySummaryOverviewTest extends TestCase
 
         // Grant only service_transaction permission (without task_assignment): overdue deficiencies count must still be computed, while combined score stays unavailable.
         $empInA = Employee::create([
-            'user_id' => User::factory()->create(['user_type' => UserType::FOREIGN_EMPLOYEE->value])->id,
+            'user_id' => User::factory()->create(['status' => 'active', 'user_type' => UserType::FOREIGN_EMPLOYEE->value])->id,
             'company_id' => $companyA->id,
         ]);
         SupervisionShift::query()->where('supervisor_id', $supervisorEmp->id)->update([
@@ -987,7 +988,7 @@ class CompanySummaryOverviewTest extends TestCase
     {
         $url = route('system.diagnose-installment-collections');
         $this->getJson($url)->assertUnauthorized();
-        $this->actingAs(User::factory()->create(['user_type' => UserType::OWNER->value, 'status' => 'active']))
+        $this->actingAs(User::factory()->create(['status' => 'active', 'user_type' => UserType::OWNER->value, 'status' => 'active']))
             ->getJson($url)->assertForbidden();
         $admin = $this->dashboardAdmin();
         $admin->status = 'inactive';
@@ -1031,7 +1032,7 @@ class CompanySummaryOverviewTest extends TestCase
         $this->dashboardAdmin();
         $company = Company::create(['trade_name' => 'Branch portfolio']);
         $branch = DB::table('branches')->insertGetId(['company_id' => $company->id, 'name' => 'Selected']);
-        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE->value]);
+        $user = User::factory()->create(['status' => 'active', 'user_type' => UserType::SAUDI_EMPLOYEE->value]);
         $employee = Employee::create(['user_id' => $user->id, 'company_id' => $company->id, 'branch_id' => $branch]);
         $filters = ['company_id' => [$company->id], 'branch_id' => $branch];
         foreach ([$employee->id, null] as $employeeId) {

@@ -12,6 +12,10 @@
         $filtered = $this->filteredTotals;
         $items = $isPayroll ? $this->paginatedItems : null;
         $summaries = $this->companySummaries;
+        $deductionSummaries = $isPayroll ? $this->payrollDeductionSummaries : [];
+        $payrollBreakdown = $isPayroll ? $this->payrollOverallBreakdown : null;
+        $selectedDeduction = $isPayroll ? $this->selectedDeductionItemDetails : null;
+        $currency = __('services_tracking.currency_sar');
 
         $methodLabels = [
             'cash' => __('financial.payment_methods.cash'),
@@ -92,6 +96,38 @@
         @if($request->last_error)
             <div style="padding: 0.85rem 1.1rem; border-radius: 0.75rem; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 0.82rem;">
                 <strong>{{ __('financial.approval.fields.last_error') }}:</strong> {{ $request->last_error }}
+            </div>
+        @endif
+
+        @if($isPayroll && $payrollBreakdown)
+            {{-- 1.b Payroll Financial Breakdown Cards --}}
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.85rem;">
+                <div style="padding: 0.95rem 1.15rem; border-radius: 0.85rem; background: #eff6ff; border: 1px solid #bfdbfe;" class="dark:bg-blue-950/30 dark:border-blue-800/50">
+                    <div style="font-size: 0.75rem; font-weight: 600; color: #1e40af; margin-bottom: 0.25rem;" class="dark:text-blue-300">
+                        {{ __('financial.approval.deductions.card_entitlements') }}
+                    </div>
+                    <div style="font-size: 1.2rem; font-weight: 800; color: #1e3a8a; font-variant-numeric: tabular-nums;" class="dark:text-blue-100">
+                        {{ number_format($payrollBreakdown['entitlements'], 2) }} <span style="font-size: 0.78rem; font-weight: 600;">{{ $currency }}</span>
+                    </div>
+                </div>
+
+                <div style="padding: 0.95rem 1.15rem; border-radius: 0.85rem; background: #fffbeb; border: 1px solid #fde68a;" class="dark:bg-amber-950/30 dark:border-amber-800/50">
+                    <div style="font-size: 0.75rem; font-weight: 600; color: #b45309; margin-bottom: 0.25rem;" class="dark:text-amber-300">
+                        {{ __('financial.approval.deductions.card_deductions') }}
+                    </div>
+                    <div style="font-size: 1.2rem; font-weight: 800; color: #92400e; font-variant-numeric: tabular-nums;" class="dark:text-amber-100">
+                        {{ number_format($payrollBreakdown['deductions'], 2) }} <span style="font-size: 0.78rem; font-weight: 600;">{{ $currency }}</span>
+                    </div>
+                </div>
+
+                <div style="padding: 0.95rem 1.15rem; border-radius: 0.85rem; background: #f0fdf4; border: 1px solid #bbf7d0;" class="dark:bg-emerald-950/30 dark:border-emerald-800/50">
+                    <div style="font-size: 0.75rem; font-weight: 600; color: #15803d; margin-bottom: 0.25rem;" class="dark:text-emerald-300">
+                        {{ __('financial.approval.deductions.card_treasury_requested') }}
+                    </div>
+                    <div style="font-size: 1.2rem; font-weight: 800; color: #166534; font-variant-numeric: tabular-nums;" class="dark:text-emerald-100">
+                        {{ number_format($payrollBreakdown['requested'], 2) }} <span style="font-size: 0.78rem; font-weight: 600;">{{ $currency }}</span>
+                    </div>
+                </div>
             </div>
         @endif
 
@@ -370,6 +406,7 @@
                             <th style="padding: 0.7rem 0.85rem; text-align: center; white-space: nowrap; border-bottom: 1px solid #334155;">{{ __('financial.approval.item_columns.method') }}</th>
                             <th style="padding: 0.7rem 0.85rem; text-align: center; white-space: nowrap; border-bottom: 1px solid #334155;">{{ __('financial.approval.item_columns.net_amount') }}</th>
                             <th style="padding: 0.7rem 0.85rem; text-align: center; white-space: nowrap; border-bottom: 1px solid #334155;">{{ __('financial.approval.item_columns.previously_paid') }}</th>
+                            <th style="padding: 0.7rem 0.85rem; text-align: center; white-space: nowrap; border-bottom: 1px solid #334155; color: #fde68a;">{{ __('financial.approval.item_columns.collection_deduction') }}</th>
                             <th style="padding: 0.7rem 0.85rem; text-align: center; white-space: nowrap; border-bottom: 1px solid #334155; color: #86efac;">{{ __('financial.approval.item_columns.requested_amount') }}</th>
                             <th style="padding: 0.7rem 0.85rem; white-space: nowrap; border-bottom: 1px solid #334155;">{{ __('financial.approval.item_columns.reason') }}</th>
                         </tr>
@@ -378,6 +415,7 @@
                         @forelse($items as $idx => $item)
                             @php
                                 $rowNumber = (($items->currentPage() - 1) * $items->perPage()) + $idx + 1;
+                                $itemDeduction = $deductionSummaries[(int) $item->id] ?? ['total_deduction' => 0.0, 'count' => 0, 'entries' => []];
                             @endphp
                             <tr style="background: {{ $idx % 2 === 0 ? '#ffffff' : '#f8fafc' }}; border-bottom: 1px solid #e2e8f0;">
                                 <td style="padding: 0.6rem 0.85rem; text-align: center; color: #64748b; font-family: monospace;">{{ $rowNumber }}</td>
@@ -390,12 +428,32 @@
                                 </td>
                                 <td style="padding: 0.6rem 0.85rem; text-align: center; font-variant-numeric: tabular-nums;">{{ number_format((float) $item->net_amount, 2) }}</td>
                                 <td style="padding: 0.6rem 0.85rem; text-align: center; font-variant-numeric: tabular-nums; color: #64748b;">{{ number_format((float) $item->previously_paid_amount, 2) }}</td>
+                                <td style="padding: 0.6rem 0.85rem; text-align: center; font-variant-numeric: tabular-nums; {{ $itemDeduction['count'] > 0 ? 'background: #fffbeb;' : '' }}">
+                                    @if($itemDeduction['count'] > 0)
+                                        <div style="display: inline-flex; flex-direction: column; align-items: center; gap: 0.25rem;">
+                                            @if(! empty($itemDeduction['has_unavailable']) && (float) $itemDeduction['total_deduction'] <= 0)
+                                                <span style="font-size: 0.72rem; font-weight: 700; color: #92400e;">{{ __('financial.approval.deductions.unavailable_details') }}</span>
+                                            @else
+                                                <span style="font-weight: 800; color: #b45309;">{{ number_format((float) $itemDeduction['total_deduction'], 2) }}</span>
+                                            @endif
+                                            <button
+                                                type="button"
+                                                wire:click="openDeductionDetails({{ (int) $item->id }})"
+                                                style="padding: 0.15rem 0.55rem; border-radius: 9999px; font-size: 0.7rem; font-weight: 700; background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; cursor: pointer; white-space: nowrap;"
+                                            >
+                                                {{ __('financial.approval.deductions.view_details_btn') }} ({{ $itemDeduction['count'] }})
+                                            </button>
+                                        </div>
+                                    @else
+                                        <span style="color: #94a3b8;">0.00</span>
+                                    @endif
+                                </td>
                                 <td style="padding: 0.6rem 0.85rem; text-align: center; font-variant-numeric: tabular-nums; font-weight: 800; color: #15803d; background: #f0fdf4;">{{ number_format((float) $item->requested_amount, 2) }}</td>
                                 <td style="padding: 0.6rem 0.85rem; color: #475569;">{{ $item->reason_description ?? '-' }}</td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8" style="padding: 2rem; text-align: center; color: #64748b;">{{ __('financial.approval.view_page.no_items') }}</td>
+                                <td colspan="9" style="padding: 2rem; text-align: center; color: #64748b;">{{ __('financial.approval.view_page.no_items') }}</td>
                             </tr>
                         @endforelse
                     </tbody>
@@ -405,6 +463,7 @@
                                 <td colspan="4" style="padding: 0.7rem 0.85rem;">{{ __('financial.approval.view_page.filtered_total', ['count' => $filtered['count']]) }}</td>
                                 <td style="padding: 0.7rem 0.85rem; text-align: center; font-variant-numeric: tabular-nums;">{{ number_format($filtered['net'], 2) }}</td>
                                 <td style="padding: 0.7rem 0.85rem; text-align: center; font-variant-numeric: tabular-nums;">{{ number_format($filtered['prev_paid'], 2) }}</td>
+                                <td style="padding: 0.7rem 0.85rem; text-align: center; font-variant-numeric: tabular-nums; color: #b45309;">{{ number_format($filtered['deductions'], 2) }}</td>
                                 <td style="padding: 0.7rem 0.85rem; text-align: center; font-variant-numeric: tabular-nums; color: #15803d;">{{ number_format($filtered['requested'], 2) }}</td>
                                 <td style="padding: 0.7rem 0.85rem;"></td>
                             </tr>
@@ -447,4 +506,109 @@
             </div>
         </div>
     </div>
+
+    @if($isPayroll)
+        {{-- Centered Modal for Salary Deduction Details (AGENTS.md 3.7: No slide-over) --}}
+        <x-filament::modal
+            id="approval-deduction-details"
+            width="2xl"
+            icon="heroicon-o-arrows-right-left"
+            icon-color="warning"
+        >
+            <x-slot name="heading">{{ __('financial.approval.deductions.modal_heading') }}</x-slot>
+
+            @if($selectedDeduction)
+                <div style="display: flex; flex-direction: column; gap: 1rem;">
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.65rem; padding: 0.85rem 1rem; border-radius: 0.75rem; background: #f8fafc; border: 1px solid #e2e8f0;" class="dark:bg-gray-800/70 dark:border-gray-700">
+                        <div>
+                            <div style="font-size: 0.72rem; color: #64748b;">{{ __('financial.approval.item_columns.employee') }}</div>
+                            <div style="font-weight: 800; color: #0f172a;" class="dark:text-white">{{ $selectedDeduction['employee_name'] }}</div>
+                        </div>
+                        <div>
+                            <div style="font-size: 0.72rem; color: #64748b;">{{ __('financial.approval.item_columns.net_amount') }}</div>
+                            <div style="font-weight: 700; font-variant-numeric: tabular-nums;">{{ number_format($selectedDeduction['net_amount'], 2) }} {{ $currency }}</div>
+                        </div>
+                        <div>
+                            <div style="font-size: 0.72rem; color: #b45309;">{{ __('financial.approval.item_columns.collection_deduction') }}</div>
+                            <div style="font-weight: 800; color: #b45309; font-variant-numeric: tabular-nums;">{{ number_format($selectedDeduction['total_deduction'], 2) }} {{ $currency }}</div>
+                        </div>
+                        <div>
+                            <div style="font-size: 0.72rem; color: #15803d;">{{ __('financial.approval.item_columns.requested_amount') }}</div>
+                            <div style="font-weight: 800; color: #15803d; font-variant-numeric: tabular-nums;">{{ number_format($selectedDeduction['requested_amount'], 2) }} {{ $currency }}</div>
+                        </div>
+                    </div>
+
+                    @if($selectedDeduction['entries'] === [])
+                        <div style="padding: 1.25rem; text-align: center; color: #64748b; font-size: 0.85rem;">
+                            {{ __('financial.approval.deductions.empty') }}
+                        </div>
+                    @else
+                        <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+                            @foreach($selectedDeduction['entries'] as $entry)
+                                @php
+                                    $statusKey = 'financial.approval.deductions.statuses.'.$entry['status'];
+                                    $statusLabel = __($statusKey) !== $statusKey ? __($statusKey) : $entry['status'];
+                                    $statusStyle = match ($entry['status']) {
+                                        'confirmed' => 'background: #dcfce7; color: #166534; border: 1px solid #86efac;',
+                                        'reserved' => 'background: #fef3c7; color: #92400e; border: 1px solid #fcd34d;',
+                                        default => 'background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5;',
+                                    };
+                                @endphp
+                                @if(! empty($entry['unavailable']))
+                                    <div style="padding: 0.85rem 1rem; border-radius: 0.75rem; border: 1px solid #fde68a; background: #fffbeb; color: #92400e; font-size: 0.82rem; font-weight: 600;">
+                                        {{ __('financial.approval.deductions.unavailable_details') }}
+                                    </div>
+                                @else
+                                    <div style="border-radius: 0.75rem; border: 1px solid #e2e8f0; overflow: hidden;" class="dark:border-gray-700">
+                                        <table style="width: 100%; border-collapse: collapse; font-size: 0.82rem; text-align: start;">
+                                            <tbody>
+                                                <tr style="border-bottom: 1px solid #f1f5f9;" class="dark:border-gray-800">
+                                                    <td style="padding: 0.55rem 0.85rem; width: 42%; color: #64748b; font-weight: 600;">{{ __('financial.approval.deductions.collection_record_number') }}</td>
+                                                    <td style="padding: 0.55rem 0.85rem; font-weight: 800; font-family: monospace;">{{ $entry['collection_record_number'] }}</td>
+                                                </tr>
+                                                <tr style="border-bottom: 1px solid #f1f5f9;" class="dark:border-gray-800">
+                                                    <td style="padding: 0.55rem 0.85rem; color: #64748b; font-weight: 600;">{{ __('financial.approval.deductions.collection_month') }}</td>
+                                                    <td style="padding: 0.55rem 0.85rem; font-weight: 700;">{{ $entry['collection_month'] }}</td>
+                                                </tr>
+                                                <tr style="border-bottom: 1px solid #f1f5f9;" class="dark:border-gray-800">
+                                                    <td style="padding: 0.55rem 0.85rem; color: #64748b; font-weight: 600;">{{ __('financial.approval.deductions.collection_due_amount') }}</td>
+                                                    <td style="padding: 0.55rem 0.85rem; font-variant-numeric: tabular-nums; font-weight: 700;">{{ number_format((float) $entry['collection_due_amount'], 2) }} {{ $currency }}</td>
+                                                </tr>
+                                                <tr style="border-bottom: 1px solid #f1f5f9;" class="dark:border-gray-800">
+                                                    <td style="padding: 0.55rem 0.85rem; color: #64748b; font-weight: 600;">{{ __('financial.approval.deductions.deduction_amount') }}</td>
+                                                    <td style="padding: 0.55rem 0.85rem; font-variant-numeric: tabular-nums; font-weight: 800; color: #b45309;">{{ number_format((float) $entry['deduction_amount'], 2) }} {{ $currency }}</td>
+                                                </tr>
+                                                <tr style="border-bottom: 1px solid #f1f5f9;" class="dark:border-gray-800">
+                                                    <td style="padding: 0.55rem 0.85rem; color: #64748b; font-weight: 600;">{{ __('financial.approval.deductions.executor') }}</td>
+                                                    <td style="padding: 0.55rem 0.85rem; font-weight: 600;">{{ $entry['executor_name'] }}</td>
+                                                </tr>
+                                                <tr style="border-bottom: 1px solid #f1f5f9;" class="dark:border-gray-800">
+                                                    <td style="padding: 0.55rem 0.85rem; color: #64748b; font-weight: 600;">{{ __('financial.approval.deductions.created_at') }}</td>
+                                                    <td style="padding: 0.55rem 0.85rem; font-family: monospace;">{{ $entry['created_at'] }}</td>
+                                                </tr>
+                                                <tr>
+                                                    <td style="padding: 0.55rem 0.85rem; color: #64748b; font-weight: 600;">{{ __('financial.approval.deductions.status') }}</td>
+                                                    <td style="padding: 0.55rem 0.85rem;">
+                                                        <span style="display: inline-block; padding: 0.15rem 0.6rem; border-radius: 9999px; font-size: 0.74rem; font-weight: 700; {{ $statusStyle }}">
+                                                            {{ $statusLabel }}
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                @endif
+                            @endforeach
+                        </div>
+                    @endif
+
+                    <div style="display: flex; justify-content: flex-end; padding-top: 0.5rem;">
+                        <x-filament::button color="gray" wire:click="closeDeductionDetails">
+                            {{ __('financial.approval.deductions.close') }}
+                        </x-filament::button>
+                    </div>
+                </div>
+            @endif
+        </x-filament::modal>
+    @endif
 </x-filament-panels::page>

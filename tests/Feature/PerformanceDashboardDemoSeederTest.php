@@ -125,6 +125,7 @@ class PerformanceDashboardDemoSeederTest extends TestCase
 
         $this->actingAs(User::factory()->create(['user_type' => 'super_admin']));
         $this->withoutMiddleware(ValidateCsrfToken::class);
+        config(['app.enable_test_routes' => false]);
         $this->app->instance('env', 'production');
 
         foreach ($urls as $url) {

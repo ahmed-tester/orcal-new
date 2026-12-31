@@ -425,7 +425,13 @@ class ListPayrollRecords extends ListRecords
 
         $this->forgetSavedSheetEdits($result['saved_edit_ids'], $result['save_failed']);
 
-        foreach ([...$result['executed'], ...$result['pending'], ...$result['already_executed']] as $processedItem) {
+        foreach ([
+            ...$result['executed'],
+            ...($result['deduction_reserved'] ?? []),
+            ...($result['deduction_settled'] ?? []),
+            ...$result['pending'],
+            ...$result['already_executed'],
+        ] as $processedItem) {
             $processedEmpId = (int) ($processedItem['employee_id'] ?? 0);
             if ($processedEmpId > 0) {
                 $this->checkedEmployees[$processedEmpId] = false;

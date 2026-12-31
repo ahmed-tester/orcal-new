@@ -307,6 +307,21 @@ class FinancialApprovalService
             $totalAmount = round($totalAmount + $prepared['requested_amount'], 2);
         }
 
+        $deductionSnapshotsByPayrollId = PayrollApprovalDeductionDetailsService::captureForPayrolls(
+            $records,
+            collect($preparedItems)->mapWithKeys(fn (array $item): array => [
+                (int) $item['payroll_record_id'] => $item['snapshot']['reserved_deduction_keys'] ?? [],
+            ])->all(),
+        );
+
+        foreach ($preparedItems as &$prepared) {
+            $deductionSnapshot = $deductionSnapshotsByPayrollId[(int) $prepared['payroll_record_id']] ?? [];
+            if ($deductionSnapshot !== []) {
+                $prepared['snapshot']['deduction_details_snapshot'] = $deductionSnapshot;
+            }
+        }
+        unset($prepared);
+
         return [$preparedItems, array_values($companyIds), $totalAmount];
     }
 
@@ -373,6 +388,7 @@ class FinancialApprovalService
         $previouslyPaid = round((float) ($record->paid_amount ?? 0), 2);
 
         $snapshot = PayrollApprovalSnapshotService::buildSnapshot($record, $requestedAmount, $method, $monthStr);
+        $fingerprint = PayrollApprovalSnapshotService::computeFingerprint($snapshot);
 
         return [
             'payroll_record_id' => $record->id,
@@ -390,7 +406,7 @@ class FinancialApprovalService
             'reference_number' => $input['reference_number'] ?? null,
             'proof_path' => $input['proof_path'] ?? null,
             'reason_description' => $input['notes'] ?? $record->notes ?? __('financial.descriptions.payroll_approval_item', ['month' => $monthStr]),
-            'data_fingerprint' => PayrollApprovalSnapshotService::computeFingerprint($snapshot),
+            'data_fingerprint' => $fingerprint,
             'snapshot' => $snapshot,
         ];
     }

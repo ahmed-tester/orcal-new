@@ -165,6 +165,7 @@ class PerformanceScoreServiceTest extends TestCase
 
         Schema::create('supervision_shifts', function (Blueprint $table) {
             $table->id();
+            $table->string('schedule_type')->nullable();
             $table->string('type')->nullable()->default('supervision');
             $table->foreignId('company_id')->nullable();
             $table->foreignId('supervisor_id')->nullable();
@@ -459,6 +460,7 @@ class PerformanceScoreServiceTest extends TestCase
             'email' => "sup{$this->seq}@test.local",
             'password' => bcrypt('password'),
             'user_type' => UserType::SAUDI_EMPLOYEE->value,
+            'status' => 'active',
         ]);
         $supervisorUser->givePermissionTo(EmployeePerformanceAccessService::SUPERVISE_PERMISSION);
         $supervisor = Employee::create([
@@ -590,6 +592,7 @@ class PerformanceScoreServiceTest extends TestCase
             'email' => "shift{$this->seq}@test.local",
             'password' => bcrypt('password'),
             'user_type' => UserType::SAUDI_EMPLOYEE->value,
+            'status' => 'active',
         ]);
         $supervisorUser->givePermissionTo(EmployeePerformanceAccessService::SUPERVISE_PERMISSION);
         $supervisor = Employee::create([
@@ -761,6 +764,7 @@ class PerformanceScoreServiceTest extends TestCase
             'email' => 'novio@test.local',
             'password' => bcrypt('password'),
             'user_type' => UserType::SAUDI_EMPLOYEE->value,
+            'status' => 'active',
         ]);
         Employee::create([
             'user_id' => $limited->id,

@@ -35,6 +35,19 @@ class LeaveTypeQuickManageTest extends TestCase
         Filament::setCurrentPanel(Filament::getPanel('admin'));
     }
 
+    private function staffMember(): User
+    {
+        $companyId = DB::table('companies')->insertGetId(['trade_name' => 'Test Company']);
+        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE, 'status' => 'active']);
+        DB::table('employees')->insert([
+            'user_id' => $user->id,
+            'company_id' => $companyId,
+            'hire_date' => '2020-01-01',
+        ]);
+
+        return $user;
+    }
+
     public function test_leave_type_resource_is_hidden_from_sidebar_navigation(): void
     {
         $this->assertFalse(LeaveTypeResource::shouldRegisterNavigation());
@@ -45,14 +58,14 @@ class LeaveTypeQuickManageTest extends TestCase
         Permission::firstOrCreate(['name' => 'view_any_leave', 'guard_name' => 'web']);
         Permission::firstOrCreate(['name' => 'view_any_leave_type', 'guard_name' => 'web']);
 
-        $staffWithoutTypePerm = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+        $staffWithoutTypePerm = $this->staffMember();
         $staffWithoutTypePerm->givePermissionTo('view_any_leave');
 
         $this->actingAs($staffWithoutTypePerm);
         Livewire::test(ListLeaves::class)
             ->assertActionHidden('manageLeaveTypes');
 
-        $staffWithTypePerm = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+        $staffWithTypePerm = $this->staffMember();
         $staffWithTypePerm->givePermissionTo(['view_any_leave', 'view_any_leave_type']);
 
         $this->actingAs($staffWithTypePerm);
@@ -68,7 +81,7 @@ class LeaveTypeQuickManageTest extends TestCase
             Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
         }
 
-        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+        $user = $this->staffMember();
         $user->givePermissionTo('update_leave_type');
         $this->actingAs($user);
 
@@ -85,7 +98,7 @@ class LeaveTypeQuickManageTest extends TestCase
             Permission::firstOrCreate(['name' => $perm, 'guard_name' => 'web']);
         }
 
-        $admin = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+        $admin = $this->staffMember();
         $admin->givePermissionTo(['create_leave', 'view_any_leave', 'create_leave_type', 'update_leave_type']);
 
         $this->actingAs($admin);
@@ -135,7 +148,7 @@ class LeaveTypeQuickManageTest extends TestCase
             Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
         }
 
-        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+        $user = $this->staffMember();
         $user->givePermissionTo(['view_any_leave', 'create_leave', 'create_leave_type']);
         $this->actingAs($user);
 
@@ -151,15 +164,12 @@ class LeaveTypeQuickManageTest extends TestCase
 
     public function test_filling_the_leave_form_without_a_type_clears_the_displayed_balance(): void
     {
-        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+        $user = $this->staffMember();
         $user->givePermissionTo([
             Permission::findOrCreate('view_any_leave', 'web'),
             Permission::findOrCreate('create_leave', 'web'),
         ]);
-        $employeeId = DB::table('employees')->insertGetId([
-            'user_id' => $user->id,
-            'hire_date' => '2020-01-01',
-        ]);
+        $employeeId = $user->employee->id;
         $this->actingAs($user);
 
         $page = Livewire::test(CreateLeave::class)->instance();
@@ -178,7 +188,7 @@ class LeaveTypeQuickManageTest extends TestCase
             Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
         }
 
-        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+        $user = $this->staffMember();
         $user->givePermissionTo(['view_any_leave', 'create_leave', 'update_leave_type']);
         $this->actingAs($user);
 
@@ -217,7 +227,7 @@ class LeaveTypeQuickManageTest extends TestCase
             Permission::firstOrCreate(['name' => $perm, 'guard_name' => 'web']);
         }
 
-        $admin = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+        $admin = $this->staffMember();
         $admin->givePermissionTo(['create_leave', 'view_any_leave', 'update_leave_type']);
         $this->actingAs($admin);
 
@@ -242,7 +252,7 @@ class LeaveTypeQuickManageTest extends TestCase
 
     public function test_service_rejects_writes_without_leave_type_permissions(): void
     {
-        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+        $user = $this->staffMember();
         $this->actingAs($user);
 
         try {
@@ -292,7 +302,7 @@ class LeaveTypeQuickManageTest extends TestCase
             Permission::firstOrCreate(['name' => $perm, 'guard_name' => 'web']);
         }
 
-        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+        $user = $this->staffMember();
         $user->givePermissionTo(['create_leave', 'view_any_leave']);
 
         $this->actingAs($user);

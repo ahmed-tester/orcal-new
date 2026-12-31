@@ -4,6 +4,7 @@ namespace App\Services\AI\Tools;
 
 use App\Models\ViolationCategory;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SmartImportFailure;
 
 class CreateViolationCategoryTool implements GeminiToolInterface
 {
@@ -22,19 +23,19 @@ class CreateViolationCategoryTool implements GeminiToolInterface
                 'properties' => [
                     'name' => [
                         'type' => 'STRING',
-                        'description' => 'اسم قسم المخالفة بالعربية (مثال: مخالفات مرورية، مخالفات سلوكية، مخالفات إدارية)'
+                        'description' => 'اسم قسم المخالفة بالعربية (مثال: مخالفات مرورية، مخالفات سلوكية، مخالفات إدارية)',
                     ],
                     'name_en' => [
                         'type' => 'STRING',
-                        'description' => 'اسم القسم بالإنجليزية (اختياري)'
+                        'description' => 'اسم القسم بالإنجليزية (اختياري)',
                     ],
                     'description' => [
                         'type' => 'STRING',
-                        'description' => 'وصف تفصيلي للقسم'
-                    ]
+                        'description' => 'وصف تفصيلي للقسم',
+                    ],
                 ],
-                'required' => ['name']
-            ]
+                'required' => ['name'],
+            ],
         ];
     }
 
@@ -55,23 +56,20 @@ class CreateViolationCategoryTool implements GeminiToolInterface
             }
 
             $cat = ViolationCategory::create([
-                'name'        => $name,
-                'name_en'     => $arguments['name_en'] ?? null,
+                'name' => $name,
+                'name_en' => $arguments['name_en'] ?? null,
                 'description' => $arguments['description'] ?? null,
-                'is_active'   => true,
+                'is_active' => true,
             ]);
 
             return [
-                'success'     => true,
-                'message'     => "تم إضافة قسم المخالفات ({$name}) بنجاح.",
+                'success' => true,
+                'message' => "تم إضافة قسم المخالفات ({$name}) بنجاح.",
                 'category_id' => $cat->id,
-                'name'        => $name,
+                'name' => $name,
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'تعذر حفظ قسم المخالفات: ' . $e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }

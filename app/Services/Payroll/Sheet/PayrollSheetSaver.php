@@ -9,6 +9,7 @@ use App\Models\FinancialReceipt;
 use App\Models\Payroll\PayrollRecord;
 use App\Services\Financial\FinancialReceiptService;
 use App\Services\Payroll\PayrollApprovalScopeService;
+use App\Services\Payroll\PayrollCollectionDeductionService;
 use App\Services\Payroll\PayrollCollectionResult;
 use App\Services\Payroll\PayrollEntitlementService;
 use App\Services\Payroll\PayrollRecordFinancialService;
@@ -81,6 +82,8 @@ class PayrollSheetSaver
             'saved_count' => 0,
             'saved_edit_ids' => [],
             'executed' => [],
+            'deduction_reserved' => [],
+            'deduction_settled' => [],
             'already_executed' => [],
             'pending' => [],
             'skipped' => 0,
@@ -221,19 +224,27 @@ class PayrollSheetSaver
 
             PayrollSheetScope::assertRowContext($employee, $record, $row, $operationType, $monthDate, $beneficiaryCategory);
 
-            // Allow an authorized idempotent replay to pass through Phase 1 without mutating the entitlement.
+            // Allow an authorized idempotent replay (receipt or salary deduction) to pass through Phase 1 without mutating the entitlement.
             if ($operationType === 'collection' && $collectionChoice !== null && $record !== null) {
-                $replay = FinancialReceiptService::findVerifiedReplay(
-                    FinancialReceipt::SOURCE_PAYROLL_COLLECTION,
-                    (int) $record->id,
-                    [
-                        'request_key' => $collectionChoice['key'],
-                        'payment_method' => $collectionChoice['method'],
-                        'amount' => $collectionChoice['context']['cents'] / 100,
-                    ],
-                );
-                if ($replay) {
-                    return $record;
+                $parsedChoice = PayrollCollectionChoice::fromArray($collectionChoice);
+                if ($parsedChoice->type->isSalaryDeduction()) {
+                    $replay = PayrollCollectionDeductionService::findVerifiedReplay($record, $parsedChoice);
+                    if ($replay !== null) {
+                        return $record;
+                    }
+                } else {
+                    $replay = FinancialReceiptService::findVerifiedReplay(
+                        FinancialReceipt::SOURCE_PAYROLL_COLLECTION,
+                        (int) $record->id,
+                        [
+                            'request_key' => $parsedChoice->key,
+                            'payment_method' => $parsedChoice->paymentMethod,
+                            'amount' => $parsedChoice->context['cents'] / 100,
+                        ],
+                    );
+                    if ($replay) {
+                        return $record;
+                    }
                 }
             }
 

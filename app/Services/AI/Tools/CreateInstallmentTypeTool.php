@@ -4,9 +4,9 @@ namespace App\Services\AI\Tools;
 
 use App\Enums\GeneralStatus;
 use App\Enums\InstallmentCategory;
-use App\Models\Company;
 use App\Models\InstallmentType;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SmartImportFailure;
 
 class CreateInstallmentTypeTool implements GeminiToolInterface
 {
@@ -25,15 +25,15 @@ class CreateInstallmentTypeTool implements GeminiToolInterface
                 'properties' => [
                     'name' => [
                         'type' => 'STRING',
-                        'description' => 'اسم أو مسمى نوع القسط'
+                        'description' => 'اسم أو مسمى نوع القسط',
                     ],
                     'category' => [
                         'type' => 'STRING',
-                        'description' => 'تصنيف القسط: advances (سلف), debts (ديون), others (أخرى)'
-                    ]
+                        'description' => 'تصنيف القسط: advances (سلف), debts (ديون), others (أخرى)',
+                    ],
                 ],
-                'required' => ['name']
-            ]
+                'required' => ['name'],
+            ],
         ];
     }
 
@@ -45,7 +45,7 @@ class CreateInstallmentTypeTool implements GeminiToolInterface
                 return ['success' => false, 'message' => 'اسم نوع القسط مطلوب.'];
             }
 
-            $companyId = auth()->user()?->company_id ?? Company::first()?->id ?? 1;
+            $companyId = ! empty($arguments['company_id']) ? (int) $arguments['company_id'] : null;
 
             $catInput = strtolower(trim($arguments['category'] ?? 'advances'));
             $category = InstallmentCategory::tryFrom($catInput) ?? InstallmentCategory::ADVANCES;
@@ -63,22 +63,19 @@ class CreateInstallmentTypeTool implements GeminiToolInterface
 
             $type = InstallmentType::create([
                 'company_id' => $companyId,
-                'name'       => $name,
-                'category'   => $category,
-                'status'     => GeneralStatus::ACTIVE,
+                'name' => $name,
+                'category' => $category,
+                'status' => GeneralStatus::ACTIVE,
             ]);
 
             return [
                 'success' => true,
                 'message' => "تم إضافة نوع القسط ({$name}) بنجاح.",
                 'type_id' => $type->id,
-                'name'    => $name,
+                'name' => $name,
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'تعذر حفظ نوع القسط: ' . $e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }

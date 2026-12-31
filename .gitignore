@@ -30,10 +30,5 @@ AGENTS.md
 /.zcode
 docs
 vendor.zip
-/tests/*
-!/tests/Feature/
-/tests/Feature/*
-!/tests/Feature/PayrollSheetBatch1RefactorTest.php
-!/tests/Feature/PayrollSheetStatisticsBatchATest.php
-!/tests/Feature/PayrollSheetCollectionAndCategoriesBatchCTest.php
-!/tests/Feature/PayrollCollectionFlowCompletionTest.php
+/tests/**/*.sqlite
+/tests/**/*.sqlite-*

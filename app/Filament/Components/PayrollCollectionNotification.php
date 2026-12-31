@@ -25,8 +25,9 @@ final class PayrollCollectionNotification
         }
 
         $counts = [];
-        foreach (['executed', 'pending', 'already_executed', 'skipped'] as $key) {
-            $counts[$key] = is_array($result[$key]) ? count($result[$key]) : $result[$key];
+        foreach (['executed', 'deduction_reserved', 'deduction_settled', 'pending', 'already_executed', 'skipped'] as $key) {
+            $value = $result[$key] ?? 0;
+            $counts[$key] = is_array($value) ? count($value) : (int) $value;
             if ($counts[$key] > 0) {
                 $parts[] = __(self::PREFIX.$key.'_count', ['count' => $counts[$key]]);
             }
@@ -44,8 +45,9 @@ final class PayrollCollectionNotification
         }
 
         $notification = Notification::make()->body(implode(' | ', $parts));
+        $succeeded = $counts['executed'] + $counts['deduction_reserved'] + $counts['deduction_settled'] + $counts['pending'] + $counts['already_executed'];
         if ($failures !== []) {
-            $partial = $counts['executed'] + $counts['pending'] + $counts['already_executed'] > 0;
+            $partial = $succeeded > 0;
             $notification->title(__(self::PREFIX.($partial ? 'partial' : 'failed')))->persistent();
             ($partial ? $notification->warning() : $notification->danger())->send();
 
@@ -55,7 +57,7 @@ final class PayrollCollectionNotification
         $notification->title(__(self::PREFIX.'summary'));
         if ($counts['skipped'] > 0) {
             $notification->warning()->send();
-        } elseif ($counts['executed'] > 0) {
+        } elseif ($counts['executed'] + $counts['deduction_reserved'] + $counts['deduction_settled'] > 0) {
             $notification->success()->send();
         } else {
             $notification->info()->send();

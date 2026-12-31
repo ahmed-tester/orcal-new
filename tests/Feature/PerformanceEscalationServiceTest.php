@@ -73,8 +73,13 @@ class PerformanceEscalationServiceTest extends TestCase
             $table->timestamps();
         });
 
+        Schema::table('employees', function (Blueprint $table) {
+            $table->softDeletes();
+        });
+
         Schema::create('departments', function (Blueprint $table) {
             $table->id();
+            $table->softDeletes();
             $table->foreignId('company_id')->nullable();
             $table->boolean('is_global')->default(false);
             $table->foreignId('parent_id')->nullable();

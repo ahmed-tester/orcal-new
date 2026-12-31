@@ -10,6 +10,7 @@ use App\Models\InstallmentType;
 use App\Models\User;
 use App\Services\AI\Contracts\GeminiToolInterface;
 use App\Services\AI\EmployeeNameMatcher;
+use App\Services\AI\SmartImportFailure;
 use App\Services\CompanyFormService;
 use App\Services\Departments\DepartmentManagerResolverService;
 use App\Services\Installments\InstallmentApprovalService;
@@ -268,10 +269,7 @@ class CreateInstallmentTool implements GeminiToolInterface
                 ],
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => $e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 
@@ -331,7 +329,7 @@ class CreateInstallmentTool implements GeminiToolInterface
         ?string $explicitNameAr,
         ?string $explicitNameEn,
     ): ?Employee {
-        $found = EmployeeNameMatcher::find($identifier);
+        $found = EmployeeNameMatcher::resolveEmployee($identifier, $companyId);
 
         if ($found) {
             if ((int) $found->company_id !== $companyId) {

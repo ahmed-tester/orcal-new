@@ -9,6 +9,7 @@ use App\Models\InstallmentPayment;
 use App\Models\User;
 use App\Services\AI\Contracts\GeminiToolInterface;
 use App\Services\AI\EmployeeNameMatcher;
+use App\Services\AI\SmartImportFailure;
 use App\Services\CompanyFormService;
 use App\Services\Departments\DepartmentManagerResolverService;
 use App\Services\Installments\InstallmentApprovalService;
@@ -144,16 +145,26 @@ class CreateInstallmentPaymentTool implements GeminiToolInterface
                 return ['success' => false, 'message' => __('financial.errors.invalid_amount')];
             }
 
-            $employee = EmployeeNameMatcher::find($identifier);
+            $explicitCompanyId = ! empty($arguments['company_id']) ? (int) $arguments['company_id'] : null;
+            $authorizedCompanyIds = $user->isSuperAdmin()
+                ? null
+                : array_map('intval', CompanyFormService::getAuthorizedCompanyIds($user));
+
+            if ($authorizedCompanyIds !== null && $authorizedCompanyIds === []) {
+                return ['success' => false, 'message' => __('financial.errors.out_of_company_scope')];
+            }
+
+            if ($explicitCompanyId !== null && $authorizedCompanyIds !== null && ! in_array($explicitCompanyId, $authorizedCompanyIds, true)) {
+                return ['success' => false, 'message' => __('financial.errors.out_of_company_scope')];
+            }
+
+            $employee = EmployeeNameMatcher::resolveEmployee($identifier, $explicitCompanyId, $authorizedCompanyIds);
             if (! $employee) {
                 return ['success' => false, 'message' => __('finance.installments.approval.errors.employee_out_of_scope_or_unauthorized')];
             }
 
-            if (! $user->isSuperAdmin()) {
-                $authorizedCompanyIds = array_map('intval', CompanyFormService::getAuthorizedCompanyIds($user));
-                if ($authorizedCompanyIds === [] || ! in_array((int) $employee->company_id, $authorizedCompanyIds, true)) {
-                    return ['success' => false, 'message' => __('financial.errors.out_of_company_scope')];
-                }
+            if ($authorizedCompanyIds !== null && ! in_array((int) $employee->company_id, $authorizedCompanyIds, true)) {
+                return ['success' => false, 'message' => __('financial.errors.out_of_company_scope')];
             }
 
             $target = $this->resolveTargetInstallment($employee, $installmentNumber, $installmentDate);
@@ -209,10 +220,7 @@ class CreateInstallmentPaymentTool implements GeminiToolInterface
                 ],
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => $e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 

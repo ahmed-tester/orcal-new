@@ -6,10 +6,10 @@ use App\Enums\OfferStatus;
 use App\Enums\OfferType;
 use App\Enums\PricingType;
 use App\Enums\WorkScope;
-use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Offer;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SmartImportFailure;
 
 class CreateOfferTool implements GeminiToolInterface
 {
@@ -28,27 +28,27 @@ class CreateOfferTool implements GeminiToolInterface
                 'properties' => [
                     'subject' => [
                         'type' => 'STRING',
-                        'description' => 'موضوع أو عنوان عرض السعر'
+                        'description' => 'موضوع أو عنوان عرض السعر',
                     ],
                     'customer_name' => [
                         'type' => 'STRING',
-                        'description' => 'اسم العميل أو الجهة الموجه لها العرض'
+                        'description' => 'اسم العميل أو الجهة الموجه لها العرض',
                     ],
                     'description' => [
                         'type' => 'STRING',
-                        'description' => 'تفاصيل العرض'
+                        'description' => 'تفاصيل العرض',
                     ],
                     'execution_duration' => [
                         'type' => 'STRING',
-                        'description' => 'مدة التنفيذ المقترحة (مثال: 30 يوم، 3 أشهر)'
+                        'description' => 'مدة التنفيذ المقترحة (مثال: 30 يوم، 3 أشهر)',
                     ],
                     'offer_date' => [
                         'type' => 'STRING',
-                        'description' => 'تاريخ تقديم العرض بصيغة YYYY-MM-DD'
-                    ]
+                        'description' => 'تاريخ تقديم العرض بصيغة YYYY-MM-DD',
+                    ],
                 ],
-                'required' => ['subject', 'customer_name']
-            ]
+                'required' => ['subject', 'customer_name'],
+            ],
         ];
     }
 
@@ -65,7 +65,10 @@ class CreateOfferTool implements GeminiToolInterface
                 return ['success' => false, 'message' => 'موضوع العرض واسم العميل مطلوبان.'];
             }
 
-            $companyId = auth()->user()?->company_id ?? Company::first()?->id ?? 1;
+            $companyId = ! empty($arguments['company_id']) ? (int) $arguments['company_id'] : null;
+            if ($companyId === null) {
+                return ['success' => false, 'message' => __('smart_import.security.company_out_of_scope')];
+            }
 
             $customer = Customer::firstOrCreate(
                 ['company_id' => $companyId, 'name' => $customerName],
@@ -107,13 +110,10 @@ class CreateOfferTool implements GeminiToolInterface
                     'subject' => $subject,
                     'customer' => $customerName,
                     'date' => $date,
-                ]
+                ],
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'حدث خطأ أثناء حفظ عرض السعر: ' . $e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }

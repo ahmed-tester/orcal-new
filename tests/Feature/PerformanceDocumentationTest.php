@@ -22,6 +22,7 @@ class PerformanceDocumentationTest extends TestCase
     {
         $admin = User::factory()->create([
             'user_type' => 'super_admin',
+            'status' => 'active',
         ]);
 
         $this->actingAs($admin)
@@ -39,6 +40,7 @@ class PerformanceDocumentationTest extends TestCase
     {
         $admin = User::factory()->create([
             'user_type' => 'super_admin',
+            'status' => 'active',
         ]);
 
         $this->actingAs($admin)
@@ -52,6 +54,7 @@ class PerformanceDocumentationTest extends TestCase
     {
         $admin = User::factory()->create([
             'user_type' => 'super_admin',
+            'status' => 'active',
         ]);
 
         $this->actingAs($admin);

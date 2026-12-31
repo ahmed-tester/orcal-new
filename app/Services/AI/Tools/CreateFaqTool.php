@@ -4,6 +4,7 @@ namespace App\Services\AI\Tools;
 
 use App\Models\Faq;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SmartImportFailure;
 
 class CreateFaqTool implements GeminiToolInterface
 {
@@ -22,15 +23,15 @@ class CreateFaqTool implements GeminiToolInterface
                 'properties' => [
                     'question' => [
                         'type' => 'STRING',
-                        'description' => 'نص السؤال'
+                        'description' => 'نص السؤال',
                     ],
                     'answer' => [
                         'type' => 'STRING',
-                        'description' => 'نص الإجابة التفصيلية'
-                    ]
+                        'description' => 'نص الإجابة التفصيلية',
+                    ],
                 ],
-                'required' => ['question', 'answer']
-            ]
+                'required' => ['question', 'answer'],
+            ],
         ];
     }
 
@@ -65,13 +66,10 @@ class CreateFaqTool implements GeminiToolInterface
                 'record_name' => $question,
                 'details' => [
                     'question' => $question,
-                ]
+                ],
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'حدث خطأ أثناء حفظ السؤال الشائع: ' . $e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }

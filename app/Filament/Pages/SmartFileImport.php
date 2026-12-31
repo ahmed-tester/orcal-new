@@ -4,8 +4,12 @@ namespace App\Filament\Pages;
 
 use App\Models\Company;
 use App\Models\Setting;
+use App\Models\User;
 use App\Services\AI\GeminiProcessorService;
+use App\Services\AI\Security\SmartImportAuthorizationService;
+use App\Services\AI\Security\SmartImportUserContext;
 use App\Services\AI\SmartImportLogger;
+use App\Services\CompanyAuthorizationService;
 use App\Services\CompanyFormService;
 use BackedEnum;
 use Filament\Forms\Components\FileUpload;
@@ -20,6 +24,7 @@ use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Livewire\Attributes\Locked;
 
 class SmartFileImport extends Page implements HasForms
 {
@@ -40,30 +45,36 @@ class SmartFileImport extends Page implements HasForms
         }
 
         return $user->isSuperAdmin()
-            || app(\App\Services\CompanyAuthorizationService::class)->hasExplicitPermission($user, 'manage_smart_import');
+            || app(CompanyAuthorizationService::class)->hasExplicitPermission($user, 'manage_smart_import');
     }
 
     public ?array $data = [];
 
     public ?array $processingReport = null;
 
+    #[Locked]
     public bool $isProcessing = false;
 
     // Pending analysis confirmation state for smart auto-detection
+    #[Locked]
     public ?array $pendingAnalysis = null;
 
     public ?string $alternativeTool = null;
 
     public ?int $selectedCompanyId = null;
 
+    #[Locked]
     public bool $isConfirming = false;
 
     // Current import run: long extractions are split over several short requests
     // so the browser/server never has to keep one request alive for minutes.
+    #[Locked]
     public ?string $runId = null;
 
+    #[Locked]
     public int $processedPages = 0;
 
+    #[Locked]
     public int $totalPages = 0;
 
     public static function getNavigationGroup(): ?string
@@ -107,6 +118,37 @@ class SmartFileImport extends Page implements HasForms
         }
 
         return $query->pluck('trade_name', 'id')->toArray();
+    }
+
+    /**
+     * Destination dropdown options filtered strictly to tools the current user is permitted to invoke.
+     *
+     * @return array<string, string>
+     */
+    public function getAllowedTargetOptionsProperty(): array
+    {
+        $allTargets = __('smart_import.targets');
+        if (! is_array($allTargets)) {
+            return [];
+        }
+
+        $user = $this->currentActor();
+        if ($user === null) {
+            return [];
+        }
+
+        $allowedNames = (new SmartImportAuthorizationService)->allowedToolNamesForUser($user);
+        $options = [];
+
+        if (isset($allTargets['all'])) {
+            $options['all'] = $allTargets['all'];
+        }
+
+        foreach ($allowedNames as $toolName) {
+            $options[$toolName] = $allTargets[$toolName] ?? $toolName;
+        }
+
+        return $options;
     }
 
     public function mount(): void
@@ -156,7 +198,12 @@ class SmartFileImport extends Page implements HasForms
      */
     protected function restorePendingRunIfAvailable(): void
     {
-        $userId = auth()->id();
+        $actor = $this->currentActor();
+        if ($actor === null) {
+            return;
+        }
+
+        $userId = $actor->id;
         $activeRunId = Cache::get($this->userActiveRunKey($userId));
         if (! $activeRunId) {
             SmartImportLogger::info('page.no_active_run_to_restore', [
@@ -166,16 +213,19 @@ class SmartFileImport extends Page implements HasForms
             return;
         }
 
-        $state = Cache::get($this->runCacheKey($activeRunId));
-        if (! is_array($state)) {
-            SmartImportLogger::warning('page.active_run_cache_missing', [
+        $lookup = $this->loadOwnedRunState((string) $activeRunId, $actor);
+        if ($lookup['state'] === null) {
+            SmartImportLogger::warning('page.active_run_rejected_on_restore', [
                 'user_id' => $userId,
                 'run_id' => $activeRunId,
+                'reason' => $lookup['reason'],
             ]);
             Cache::forget($this->userActiveRunKey($userId));
 
             return;
         }
+
+        $state = $lookup['state'];
 
         SmartImportLogger::info('page.run_restored_from_cache', [
             'user_id' => $userId,
@@ -221,7 +271,7 @@ class SmartFileImport extends Page implements HasForms
                     ->schema([
                         Select::make('target_tool')
                             ->label(__('smart_import.target_label'))
-                            ->options(__('smart_import.targets'))
+                            ->options(fn () => $this->allowedTargetOptions)
                             ->default('all')
                             ->searchable()
                             ->required()
@@ -306,6 +356,51 @@ class SmartFileImport extends Page implements HasForms
      */
     protected function startRun(string $filePath, string $targetTool): void
     {
+        $actor = $this->currentActor();
+        if ($actor === null) {
+            Notification::make()
+                ->title(__('smart_import.notifications.error_title'))
+                ->body(__('smart_import.security.unauthenticated'))
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $authorizer = new SmartImportAuthorizationService;
+        if ($targetTool !== 'all' && ! in_array($targetTool, $authorizer->allowedToolNamesForUser($actor), true)) {
+            SmartImportLogger::warning('import.start_run_target_denied', [
+                'user_id' => $actor->id,
+                'target_tool' => $targetTool,
+            ]);
+
+            Notification::make()
+                ->title(__('smart_import.notifications.error_title'))
+                ->body(__('smart_import.security.target_not_allowed'))
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        if ($this->selectedCompanyId !== null) {
+            $context = SmartImportUserContext::forUser($actor, fresh: true);
+            if (! $context->canAccessCompany((int) $this->selectedCompanyId)) {
+                SmartImportLogger::warning('import.start_run_company_denied', [
+                    'user_id' => $actor->id,
+                    'company_id' => $this->selectedCompanyId,
+                ]);
+
+                Notification::make()
+                    ->title(__('smart_import.notifications.error_title'))
+                    ->body(__('smart_import.security.company_out_of_scope'))
+                    ->danger()
+                    ->send();
+
+                return;
+            }
+        }
+
         $processor = new GeminiProcessorService;
 
         $ranges = [];
@@ -360,10 +455,12 @@ class SmartFileImport extends Page implements HasForms
 
         $state = [
             'id' => (string) Str::uuid(),
+            'owner_user_id' => $actor->id,
+            'expires_at' => now()->addHours(2)->timestamp,
             'file_path' => $filePath,
             'disk' => 'public',
             'target_tool' => $targetTool,
-            'tools' => $targetTool === 'all' ? null : $this->expandAllowedTools($targetTool),
+            'tools' => $targetTool === 'all' ? null : $authorizer->filterAllowedToolNames($actor, $this->expandAllowedTools($targetTool)),
             'company_id' => $this->selectedCompanyId,
             'ranges' => $ranges,
             'index' => 0,
@@ -379,7 +476,6 @@ class SmartFileImport extends Page implements HasForms
 
         Cache::put($this->runCacheKey($state['id']), $state, now()->addHours(2));
         Cache::put($this->userActiveRunKey(auth()->id()), $state['id'], now()->addHours(2));
-        Cache::forget($this->batchLockKey($state['id']));
 
         SmartImportLogger::info('import.run_started', [
             'run' => $state['id'],
@@ -412,10 +508,11 @@ class SmartFileImport extends Page implements HasForms
 
         $runId = $this->runId;
 
+        $lock = Cache::lock($this->batchLockKey($runId), 2100);
         // Re-entrancy guard: a Gemini batch can take 15-30s while the page polls
         // every few seconds. Without this guard the poll re-invokes the batch while
         // it is in flight, running the same pages twice and corrupting the state.
-        if (! Cache::add($this->batchLockKey($runId), 1, now()->addMinutes(2))) {
+        if (! $lock->get()) {
             SmartImportLogger::info('import.batch_locked_waiting_next_poll', [
                 'run' => $runId,
                 'poll_time' => now()->toIso8601String(),
@@ -425,26 +522,36 @@ class SmartFileImport extends Page implements HasForms
         }
 
         try {
-            $state = Cache::get($this->runCacheKey($runId));
+            $actor = $this->currentActor();
+            $lookup = $this->loadOwnedRunState($runId, $actor);
 
-            if (! is_array($state)) {
-                SmartImportLogger::error('import.state_missing_from_cache', [
+            if ($lookup['state'] === null) {
+                SmartImportLogger::warning('import.state_rejected_on_poll', [
                     'run' => $runId,
-                    'user_id' => auth()->id(),
+                    'user_id' => $actor?->id,
+                    'reason' => $lookup['reason'],
                 ]);
 
                 $this->isProcessing = false;
                 $this->runId = null;
-                Cache::forget($this->userActiveRunKey(auth()->id()));
+                if ($actor !== null) {
+                    Cache::forget($this->userActiveRunKey($actor->id));
+                }
+
+                $body = $lookup['reason'] === 'owner_mismatch'
+                    ? __('smart_import.security.state_owner_mismatch')
+                    : __('smart_import.security.state_missing_or_expired');
 
                 Notification::make()
                     ->title(__('smart_import.notifications.error_title'))
-                    ->body(__('smart_import.notifications.generic_error'))
+                    ->body($body)
                     ->danger()
                     ->send();
 
                 return;
             }
+
+            $state = $lookup['state'];
 
             if (($state['status'] ?? null) === 'completed') {
                 SmartImportLogger::info('import.poll_found_completed_run', [
@@ -459,7 +566,7 @@ class SmartFileImport extends Page implements HasForms
 
             $this->runBatch($state);
         } finally {
-            Cache::forget($this->batchLockKey($runId));
+            $lock->release();
         }
     }
 
@@ -477,13 +584,13 @@ class SmartFileImport extends Page implements HasForms
             ]);
 
             try {
-                $analysis = $processor->analyzeFile($state['file_path'], $state['disk'], $state['tools']);
+                $analysis = $processor->analyzeFile($state['file_path'], $state['disk'], $state['tools'], $this->currentActor());
             } catch (\Throwable $e) {
                 SmartImportLogger::error('import.single_pass_crashed', [
                     'run' => $state['id'],
-                    'error' => $e->getMessage(),
+                    'error' => $e::class,
                 ]);
-                $analysis = ['success' => false, 'message' => $e->getMessage()];
+                $analysis = ['success' => false, 'message' => __('smart_import.notifications.generic_error')];
             }
 
             $this->completeRun($state, $analysis);
@@ -512,14 +619,15 @@ class SmartFileImport extends Page implements HasForms
                 $range['from'],
                 $range['to'],
                 ['run' => $state['id'], 'batch' => $state['index'] + 1],
+                $this->currentActor(),
             );
         } catch (\Throwable $e) {
             SmartImportLogger::error('import.batch_crashed', [
                 'run' => $state['id'],
                 'batch' => $state['index'] + 1,
-                'error' => $e->getMessage(),
+                'error' => $e::class,
             ]);
-            $batch = ['success' => false, 'message' => $e->getMessage()];
+            $batch = ['success' => false, 'message' => __('smart_import.notifications.generic_error')];
         }
 
         SmartImportLogger::info('import.batch_finished', [
@@ -693,7 +801,7 @@ class SmartFileImport extends Page implements HasForms
             'company_id' => $state['company_id'] ?? null,
         ]);
 
-        $result = (new GeminiProcessorService)->executeExtractedRecords($analysis['records'], $extraContext);
+        $result = (new GeminiProcessorService)->executeExtractedRecords($analysis['records'], $extraContext, $this->currentActor());
 
         SmartImportLogger::info('import.direct_tool_execution_finished', [
             'run' => $state['id'],
@@ -730,14 +838,56 @@ class SmartFileImport extends Page implements HasForms
      */
     public function confirmAndInsert(): void
     {
+        // Serialize polling and confirmation. Read the state only after claiming the run.
+        $lock = Cache::lock($this->batchLockKey($this->runId), 900);
+        if (! $lock->get()) {
+            return;
+        }
+
+        try {
+            $this->confirmOwnedRun();
+        } finally {
+            $this->isConfirming = false;
+            $lock->release();
+        }
+    }
+
+    private function confirmOwnedRun(): void
+    {
+        $actor = $this->currentActor();
+
         SmartImportLogger::info('page.confirm_and_insert_clicked', [
-            'user_id' => auth()->id(),
+            'user_id' => $actor?->id,
             'run_id' => $this->runId,
-            'records_count' => count($this->pendingAnalysis['records'] ?? []),
             'selected_company_id' => $this->selectedCompanyId,
         ]);
 
-        if (empty($this->pendingAnalysis) || empty($this->pendingAnalysis['records'])) {
+        $lookup = $this->loadOwnedRunState($this->runId, $actor);
+        if ($lookup['state'] === null) {
+            SmartImportLogger::warning('page.confirm_and_insert_rejected_state', [
+                'user_id' => $actor?->id,
+                'run_id' => $this->runId,
+                'reason' => $lookup['reason'],
+            ]);
+
+            $this->resetClientRunState();
+
+            Notification::make()
+                ->title(__('smart_import.notifications.error_title'))
+                ->body($lookup['reason'] === 'owner_mismatch'
+                    ? __('smart_import.security.state_owner_mismatch')
+                    : __('smart_import.security.state_missing_or_expired'))
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $state = $lookup['state'];
+        $records = $state['analysis']['records'] ?? [];
+
+        if (($state['status'] ?? null) !== 'completed' || ($state['target_tool'] ?? null) !== 'all'
+            || empty($state['analysis']['success']) || empty($records) || ! is_array($records)) {
             SmartImportLogger::warning('page.confirm_and_insert_blocked_no_records', [
                 'run_id' => $this->runId,
             ]);
@@ -750,6 +900,24 @@ class SmartFileImport extends Page implements HasForms
             return;
         }
 
+        if ($this->selectedCompanyId !== null) {
+            $context = SmartImportUserContext::forUser($actor, fresh: true);
+            if (! $context->canAccessCompany((int) $this->selectedCompanyId)) {
+                SmartImportLogger::warning('page.confirm_and_insert_company_denied', [
+                    'user_id' => $actor->id,
+                    'company_id' => $this->selectedCompanyId,
+                ]);
+
+                Notification::make()
+                    ->title(__('smart_import.notifications.error_title'))
+                    ->body(__('smart_import.security.company_out_of_scope'))
+                    ->danger()
+                    ->send();
+
+                return;
+            }
+        }
+
         $this->isConfirming = true;
         @set_time_limit(600);
         $processor = new GeminiProcessorService;
@@ -758,7 +926,7 @@ class SmartFileImport extends Page implements HasForms
             $extraContext['company_id'] = (int) $this->selectedCompanyId;
         }
 
-        $result = $processor->executeExtractedRecords($this->pendingAnalysis['records'], $extraContext);
+        $result = $processor->executeExtractedRecords($records, $extraContext, $actor);
 
         SmartImportLogger::info('page.confirm_and_insert_finished', [
             'run_id' => $this->runId,
@@ -769,7 +937,7 @@ class SmartFileImport extends Page implements HasForms
         if ($this->runId) {
             Cache::forget($this->runCacheKey($this->runId));
         }
-        Cache::forget($this->userActiveRunKey(auth()->id()));
+        Cache::forget($this->userActiveRunKey($actor->id));
         $this->runId = null;
 
         $this->isConfirming = false;
@@ -784,18 +952,15 @@ class SmartFileImport extends Page implements HasForms
      */
     public function applyAlternativeTool(): void
     {
+        $actor = $this->currentActor();
+
         SmartImportLogger::info('page.apply_alternative_tool_clicked', [
-            'user_id' => auth()->id(),
+            'user_id' => $actor?->id,
             'alternative_tool' => $this->alternativeTool,
-            'file_path' => $this->pendingAnalysis['file_path'] ?? null,
+            'run_id' => $this->runId,
         ]);
 
-        if (empty($this->alternativeTool) || empty($this->pendingAnalysis['file_path'])) {
-            SmartImportLogger::warning('page.apply_alternative_tool_blocked_missing_data', [
-                'alternative_tool' => $this->alternativeTool,
-                'has_file' => ! empty($this->pendingAnalysis['file_path']),
-            ]);
-
+        if (empty($this->alternativeTool)) {
             Notification::make()
                 ->title(__('smart_import.confirmation.select_alt_warning'))
                 ->warning()
@@ -804,7 +969,37 @@ class SmartFileImport extends Page implements HasForms
             return;
         }
 
-        $filePath = $this->pendingAnalysis['file_path'];
+        $lookup = $this->loadOwnedRunState($this->runId, $actor);
+        if ($lookup['state'] === null) {
+            SmartImportLogger::warning('page.apply_alternative_tool_rejected_state', [
+                'user_id' => $actor?->id,
+                'run_id' => $this->runId,
+                'reason' => $lookup['reason'],
+            ]);
+
+            $this->resetClientRunState();
+
+            Notification::make()
+                ->title(__('smart_import.notifications.error_title'))
+                ->body($lookup['reason'] === 'owner_mismatch'
+                    ? __('smart_import.security.state_owner_mismatch')
+                    : __('smart_import.security.state_missing_or_expired'))
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $filePath = $lookup['state']['file_path'] ?? null;
+        if (empty($filePath) || ! is_string($filePath)) {
+            Notification::make()
+                ->title(__('smart_import.confirmation.select_alt_warning'))
+                ->warning()
+                ->send();
+
+            return;
+        }
+
         $chosenTool = $this->alternativeTool;
 
         $this->pendingAnalysis = null;
@@ -818,18 +1013,76 @@ class SmartFileImport extends Page implements HasForms
      */
     public function cancelPendingAnalysis(): void
     {
+        $actor = $this->currentActor();
+
         SmartImportLogger::info('page.cancel_pending_analysis_clicked', [
-            'user_id' => auth()->id(),
+            'user_id' => $actor?->id,
             'run_id' => $this->runId,
         ]);
 
-        if ($this->runId) {
-            Cache::forget($this->runCacheKey($this->runId));
+        if ($this->runId && $actor !== null) {
+            $lookup = $this->loadOwnedRunState($this->runId, $actor);
+            if ($lookup['state'] !== null) {
+                Cache::forget($this->runCacheKey($this->runId));
+            }
         }
-        Cache::forget($this->userActiveRunKey(auth()->id()));
+
+        if ($actor !== null) {
+            Cache::forget($this->userActiveRunKey($actor->id));
+        }
+
+        $this->resetClientRunState();
+    }
+
+    protected function currentActor(): ?User
+    {
+        $user = auth()->user();
+
+        return $user instanceof User ? $user : null;
+    }
+
+    /**
+     * Verify cached run state exists, is owned by the current actor, and has not expired.
+     *
+     * @return array{state: ?array<string, mixed>, reason: ?string}
+     */
+    protected function loadOwnedRunState(?string $runId, ?User $actor): array
+    {
+        if ($actor === null) {
+            return ['state' => null, 'reason' => 'unauthenticated'];
+        }
+
+        if (empty($runId)) {
+            return ['state' => null, 'reason' => 'missing'];
+        }
+
+        $state = Cache::get($this->runCacheKey($runId));
+        if (! is_array($state)) {
+            return ['state' => null, 'reason' => 'missing'];
+        }
+
+        $ownerId = isset($state['owner_user_id']) ? (int) $state['owner_user_id'] : 0;
+        if ($ownerId <= 0 || $ownerId !== (int) $actor->id) {
+            return ['state' => null, 'reason' => 'owner_mismatch'];
+        }
+
+        $expiresAt = isset($state['expires_at']) ? (int) $state['expires_at'] : 0;
+        if ($expiresAt <= now()->timestamp) {
+            Cache::forget($this->runCacheKey($runId));
+
+            return ['state' => null, 'reason' => 'expired'];
+        }
+
+        return ['state' => $state, 'reason' => null];
+    }
+
+    protected function resetClientRunState(): void
+    {
         $this->runId = null;
         $this->pendingAnalysis = null;
         $this->alternativeTool = null;
+        $this->isProcessing = false;
+        $this->isConfirming = false;
     }
 
     /**

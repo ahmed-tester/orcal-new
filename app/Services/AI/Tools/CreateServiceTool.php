@@ -3,9 +3,9 @@
 namespace App\Services\AI\Tools;
 
 use App\Enums\GeneralStatus;
-use App\Models\Company;
 use App\Models\Service;
 use App\Services\AI\Contracts\GeminiToolInterface;
+use App\Services\AI\SmartImportFailure;
 
 class CreateServiceTool implements GeminiToolInterface
 {
@@ -24,19 +24,19 @@ class CreateServiceTool implements GeminiToolInterface
                 'properties' => [
                     'name' => [
                         'type' => 'STRING',
-                        'description' => 'اسم الخدمة أو البند'
+                        'description' => 'اسم الخدمة أو البند',
                     ],
                     'price' => [
                         'type' => 'NUMBER',
-                        'description' => 'سعر الخدمة بالريال السعودي'
+                        'description' => 'سعر الخدمة بالريال السعودي',
                     ],
                     'notes' => [
                         'type' => 'STRING',
-                        'description' => 'ملاحظات أو تفاصيل إضافية عن الخدمة (اختياري)'
-                    ]
+                        'description' => 'ملاحظات أو تفاصيل إضافية عن الخدمة (اختياري)',
+                    ],
                 ],
-                'required' => ['name', 'price']
-            ]
+                'required' => ['name', 'price'],
+            ],
         ];
     }
 
@@ -44,13 +44,13 @@ class CreateServiceTool implements GeminiToolInterface
     {
         try {
             $name = trim($arguments['name'] ?? '');
-            $price = (float)($arguments['price'] ?? 0);
+            $price = (float) ($arguments['price'] ?? 0);
 
             if (empty($name)) {
                 return ['success' => false, 'message' => 'اسم الخدمة مطلوب.'];
             }
 
-            $companyId = auth()->user()?->company_id ?? Company::first()?->id ?? 1;
+            $companyId = ! empty($arguments['company_id']) ? (int) $arguments['company_id'] : null;
 
             // فحص منع التكرار بنفس الاسم في نفس المؤسسة
             $duplicate = Service::where('company_id', $companyId)
@@ -60,7 +60,7 @@ class CreateServiceTool implements GeminiToolInterface
             if ($duplicate) {
                 return [
                     'success' => false,
-                    'message' => "تنبيه (مكرر): الخدمة ({$name}) مسجلة مسبقاً بسعر " . number_format($duplicate->price, 2) . " ر.س، تم تجاهلها لمنع التكرار.",
+                    'message' => "تنبيه (مكرر): الخدمة ({$name}) مسجلة مسبقاً بسعر ".number_format($duplicate->price, 2).' ر.س، تم تجاهلها لمنع التكرار.',
                 ];
             }
 
@@ -74,15 +74,12 @@ class CreateServiceTool implements GeminiToolInterface
 
             return [
                 'success' => true,
-                'message' => "تم إضافة الخدمة ({$name}) بسعر " . number_format($price, 2) . " ر.س",
+                'message' => "تم إضافة الخدمة ({$name}) بسعر ".number_format($price, 2).' ر.س',
                 'service_id' => $service->id,
                 'name' => $name,
             ];
         } catch (\Throwable $e) {
-            return [
-                'success' => false,
-                'message' => 'تعذر حفظ الخدمة: ' . $e->getMessage(),
-            ];
+            return SmartImportFailure::forTool($this->getName(), $e);
         }
     }
 }
