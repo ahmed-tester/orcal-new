@@ -250,9 +250,14 @@ class PayrollSheetSubmissionService
                 PayrollSheetScope::invalidContext();
             }
 
-            $receipt = $choice === null
-                ? self::recordAvailable($fresh, $rowKey, $paymentMethod, $fresh->notes, $collectorEmployeeId)
-                : PayrollCollectionPreview::record($fresh, $choice);
+            if ($choice !== null) {
+                $outcome = PayrollCollectionPreview::executeChoice($fresh, $choice);
+                $result[$outcome['bucket']][] = $outcome['payload'];
+
+                return;
+            }
+
+            $receipt = self::recordAvailable($fresh, $rowKey, $paymentMethod, $fresh->notes, $collectorEmployeeId);
             if (! $receipt) {
                 $result['skipped']++;
 

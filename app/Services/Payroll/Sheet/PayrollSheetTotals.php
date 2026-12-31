@@ -13,6 +13,10 @@ final readonly class PayrollSheetTotals
         public float $paid,
         public float $pending,
         public float $underApproval,
+        public float $cashCollected = 0.0,
+        public float $deductionReserved = 0.0,
+        public float $deductionSettled = 0.0,
+        public float $availableForAction = 0.0,
     ) {}
 
     /**

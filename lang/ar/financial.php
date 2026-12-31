@@ -121,6 +121,7 @@ return [
         'workflow_not_active' => 'لم تُفعّل دورة القبض والتوريد الجديدة على هذه المعاملة.',
         'use_managed_handover' => 'هذه المعاملة تستخدم دورة القبض والتوريد الجديدة؛ استخدم وصل توريد النقد بدلاً من استلام العهدة القديم.',
         'invalid_amount' => 'المبلغ يجب أن يكون أكبر من صفر.',
+        'invalid_amount_precision' => 'أدخل مبلغًا موجبًا بمنزلتين عشريتين كحد أقصى.',
         'invalid_payment_method' => 'طريقة القبض غير معتمدة.',
         'request_key_required' => 'معرّف الطلب مطلوب لمنع التكرار.',
         'request_key_reused' => 'تم استخدام معرّف الطلب سابقاً ببيانات مختلفة.',
@@ -230,6 +231,7 @@ return [
         'deduction_allocation_not_reserved' => 'حالة تخصيص الاستقطاع لا تسمح بالتأكيد.',
         'deduction_allocation_not_confirmed' => 'لا يمكن عكس تخصيص استقطاع غير مؤكد.',
         'deduction_requires_payroll_settlement' => 'اعتماد الاستقطاع يجب أن يتم مع صرف الراتب أو تسوية رصيد الراتب بالكامل.',
+        'deduction_replay_cancelled_or_reversed' => 'لا يمكن إعادة تطبيق حجز استقطاع سبق إلغاؤه أو عكسه؛ أعد المعاينة بمحاولة جديدة.',
     ],
 
     'indicators' => [
@@ -574,6 +576,7 @@ return [
         'payment_label' => 'دفعة الصرف',
         'payment_reversed' => 'تم عكس دفعة الصرف بنجاح.',
         'remaining_label' => 'متبقي :amount',
+        'available_for_disbursement_label' => 'المتاح للصرف :amount',
         'summary_due' => 'المطلوب: :amount :currency',
         'summary_receipt_received' => 'المقبوض الفعلي: :amount :currency',
         'summary_deduction_settled' => 'المستقطع من الراتب: :amount :currency',

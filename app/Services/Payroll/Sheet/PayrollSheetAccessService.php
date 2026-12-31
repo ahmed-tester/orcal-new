@@ -59,7 +59,7 @@ final class PayrollSheetAccessService
             }
 
             if ($mode === 'submit') {
-                return $auth->canAccessAnyCompanyFor($user, 'record_service_receipt', fresh: true);
+                return self::canExecuteCollection($user, $operationType);
             }
 
             return false;
@@ -71,13 +71,28 @@ final class PayrollSheetAccessService
             || ($mode !== 'draft' && $user->can('submit_financial_request'));
     }
 
-    public static function canExecuteCollection(?User $user, string $operationType): bool
+    public static function canExecuteCashCollection(?User $user, string $operationType): bool
     {
         if ($operationType !== 'collection' || ! $user) {
             return false;
         }
 
-        return app(CompanyAuthorizationService::class)->canAccessAnyCompanyFor($user, 'record_service_receipt');
+        return app(CompanyAuthorizationService::class)->canAccessAnyCompanyFor($user, 'record_service_receipt', fresh: true);
+    }
+
+    public static function canExecuteSalaryDeduction(?User $user, string $operationType): bool
+    {
+        if ($operationType !== 'collection' || ! $user) {
+            return false;
+        }
+
+        return app(CompanyAuthorizationService::class)->canAccessAnyCompanyFor($user, 'disburse_payroll_salary', fresh: true);
+    }
+
+    public static function canExecuteCollection(?User $user, string $operationType): bool
+    {
+        return self::canExecuteCashCollection($user, $operationType)
+            || self::canExecuteSalaryDeduction($user, $operationType);
     }
 
     public static function canPreviewTreasury(?User $user, string $operationType): bool

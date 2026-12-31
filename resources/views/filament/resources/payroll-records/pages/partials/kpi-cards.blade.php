@@ -36,6 +36,14 @@
                 {{ number_format($this->totals->paid, 2) }}
                 <span class="stat-unit">{{ __('finance.payroll_records.sheet.currency') }}</span>
             </div>
+            @if ($operationType === 'collection' && ($this->totals->deductionSettled > 0 || $this->totals->cashCollected > 0))
+                <div style="font-size: 0.7rem; color: #047857; margin-top: 0.2rem; display: flex; flex-wrap: wrap; gap: 0.4rem;">
+                    <span>{{ __('finance.payroll_records.sheet.kpi_cash_collected_sub', ['amount' => number_format($this->totals->cashCollected, 2)]) }}</span>
+                    @if ($this->totals->deductionSettled > 0)
+                        <span>• {{ __('finance.payroll_records.sheet.kpi_deduction_settled_sub', ['amount' => number_format($this->totals->deductionSettled, 2)]) }}</span>
+                    @endif
+                </div>
+            @endif
         </div>
         <div class="stat-icon-wrap stat-icon-emerald">
             <x-heroicon-o-check-badge style="width: 1.5rem; height: 1.5rem;" />
@@ -50,13 +58,18 @@
                 {{ number_format($this->totals->pending, 2) }}
                 <span class="stat-unit">{{ __('finance.payroll_records.sheet.currency') }}</span>
             </div>
+            @if ($operationType === 'collection' && $this->totals->deductionReserved > 0)
+                <div style="font-size: 0.7rem; color: #b45309; margin-top: 0.2rem;">
+                    {{ __('finance.payroll_records.sheet.kpi_available_to_collect_sub', ['amount' => number_format($this->totals->availableForAction, 2)]) }}
+                </div>
+            @endif
         </div>
         <div class="stat-icon-wrap stat-icon-amber">
             <x-heroicon-o-clock style="width: 1.5rem; height: 1.5rem;" />
         </div>
     </div>
 
-    {{-- Card 5: Under Approval / Pending Confirmation --}}
+    {{-- Card 5: Under Approval / Pending Confirmation / Reserved Deduction --}}
     <div class="stat-card stat-card-purple">
         <div class="stat-info">
             <span class="stat-title">{{ __('finance.payroll_records.sheet.kpi_under_approval') }}</span>
@@ -64,6 +77,11 @@
                 {{ number_format($this->totals->underApproval, 2) }}
                 <span class="stat-unit">{{ __('finance.payroll_records.sheet.currency') }}</span>
             </div>
+            @if ($operationType === 'collection' && $this->totals->deductionReserved > 0)
+                <div style="font-size: 0.7rem; color: #6d28d9; margin-top: 0.2rem;">
+                    {{ __('finance.payroll_records.sheet.kpi_deduction_reserved_sub', ['amount' => number_format($this->totals->deductionReserved, 2)]) }}
+                </div>
+            @endif
         </div>
         <div class="stat-icon-wrap stat-icon-purple">
             <x-heroicon-o-document-check style="width: 1.5rem; height: 1.5rem;" />

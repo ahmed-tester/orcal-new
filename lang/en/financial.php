@@ -121,6 +121,7 @@ return [
         'workflow_not_active' => 'The new collection and handover workflow is not active on this transaction.',
         'use_managed_handover' => 'This transaction uses the new collection and handover workflow; use a cash handover voucher instead of the legacy custody receipt.',
         'invalid_amount' => 'The amount must be greater than zero.',
+        'invalid_amount_precision' => 'Enter a positive amount with at most two decimal places.',
         'invalid_payment_method' => 'The selected collection method is not supported.',
         'request_key_required' => 'A request key is required to prevent duplicate submission.',
         'request_key_reused' => 'This request key was already used with different data.',
@@ -230,6 +231,7 @@ return [
         'deduction_allocation_not_reserved' => 'The deduction allocation status does not allow confirmation.',
         'deduction_allocation_not_confirmed' => 'Only a confirmed deduction allocation can be reversed.',
         'deduction_requires_payroll_settlement' => 'Confirming a salary deduction must accompany payroll disbursement or full zero-cash settlement.',
+        'deduction_replay_cancelled_or_reversed' => 'A cancelled or reversed deduction reservation cannot be reapplied; reopen the preview for a new attempt.',
     ],
 
     'indicators' => [
@@ -574,6 +576,7 @@ return [
         'payment_label' => 'Disbursement Payment',
         'payment_reversed' => 'Disbursement payment reversed successfully.',
         'remaining_label' => 'Remaining :amount',
+        'available_for_disbursement_label' => 'Available to disburse :amount',
         'summary_due' => 'Due: :amount :currency',
         'summary_receipt_received' => 'Actual Receipts: :amount :currency',
         'summary_deduction_settled' => 'Salary Deductions: :amount :currency',

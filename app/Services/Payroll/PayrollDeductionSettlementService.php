@@ -210,16 +210,29 @@ class PayrollDeductionSettlementService
                 }
 
                 if ($allocations[$key]['status'] === 'confirmed') {
+                    PayrollDisbursementService::authorize($lockedCollection, 'disburse_payroll_salary', $actor);
+                    self::assertTwoWayLinkMatches(
+                        lockedCollection: $lockedCollection,
+                        lockedPayroll: $lockedPayroll,
+                        requestKey: $key,
+                        allocation: $allocations[$key],
+                        linkedEntry: $linked[$key] ?? null,
+                        expectedStatus: 'confirmed',
+                    );
                     $alreadyConfirmed[] = $allocations[$key];
 
                     continue;
                 }
 
-                if ($allocations[$key]['status'] !== 'reserved') {
-                    throw ValidationException::withMessages([
-                        'status' => __('financial.errors.deduction_allocation_not_reserved'),
-                    ]);
-                }
+                PayrollDisbursementService::authorize($lockedCollection, 'disburse_payroll_salary', $actor);
+                self::assertTwoWayLinkMatches(
+                    lockedCollection: $lockedCollection,
+                    lockedPayroll: $lockedPayroll,
+                    requestKey: $key,
+                    allocation: $allocations[$key],
+                    linkedEntry: $linked[$key] ?? null,
+                    expectedStatus: 'reserved',
+                );
 
                 $batchTotal += (float) $allocations[$key]['amount'];
                 $pendingToConfirm[] = [$key, $lockedCollection];
