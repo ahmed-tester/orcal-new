@@ -355,9 +355,8 @@ class RoscaFundService
             $lockedMember = RoscaFundMember::query()->where('rosca_fund_id', $lockedFund->id)->whereKey($member->id)->lockForUpdate()->firstOrFail();
 
             $newPaidCents = RoscaFundCalculator::toCents($data['paid_amount'] ?? ($existing?->paid_amount ?? 0));
-            $scheduledCents = RoscaFundCalculator::toCents($data['scheduled_amount'] ?? ($existing?->scheduled_amount ?? $lockedMember->monthly_installment));
 
-            if ($newPaidCents < 0 || $scheduledCents < 0) {
+            if ($newPaidCents < 0) {
                 throw ValidationException::withMessages(['paid_amount' => __('funds.rosca_fund_payments.validation.amount_non_negative')]);
             }
 
@@ -407,10 +406,12 @@ class RoscaFundService
                 ]);
             }
 
-            if ($newPaidCents > $scheduledCents) {
+            $authoritativeScheduledCents = max(0, RoscaFundCalculator::toCents($lockedMember->monthly_installment));
+
+            if ($newPaidCents > $authoritativeScheduledCents) {
                 throw ValidationException::withMessages([
                     'paid_amount' => __('funds.rosca_fund_payments.validation.paid_exceeds_scheduled', [
-                        'scheduled' => number_format(RoscaFundCalculator::fromCents($scheduledCents), 2),
+                        'scheduled' => number_format(RoscaFundCalculator::fromCents($authoritativeScheduledCents), 2),
                     ]),
                 ]);
             }
@@ -419,6 +420,7 @@ class RoscaFundService
             unset($clean['payment_fingerprint']);
             $clean['rosca_fund_id'] = $lockedFund->id;
             $clean['rosca_fund_member_id'] = $lockedMember->id;
+            $clean['scheduled_amount'] = RoscaFundCalculator::fromCents($authoritativeScheduledCents);
             self::assertPaymentSlotAvailable($lockedFund, $lockedMember, $clean);
 
             $payment = self::withInternalWrite(fn () => RoscaFundPayment::create($clean));

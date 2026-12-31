@@ -1524,6 +1524,36 @@ class RoscaBulkPaymentsAndConfirmTest extends TestCase
             $this->assertArrayHasKey('paid_amount', $e->errors());
         }
 
+        // 1b. Tampered scheduled_amount = 3000 with paid_amount = 3000 for a 2000-installment member MUST be rejected
+        try {
+            RoscaFundService::savePayment([
+                'rosca_fund_id' => $fund->id,
+                'rosca_fund_member_id' => $member->id,
+                'period_month' => '2026-01-01',
+                'installment_order' => 1,
+                'scheduled_amount' => 3000,
+                'paid_amount' => 3000,
+                'payment_date' => '2026-01-05',
+            ]);
+            $this->fail('Expected tampered scheduled_amount + paid_amount above member monthly_installment to fail.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('paid_amount', $e->errors());
+        }
+
+        // 1c. Tampered scheduled_amount = 3000 with valid paid_amount = 500 saves authoritative scheduled_amount = 2000
+        $authoritativeVoucher = RoscaFundService::savePayment([
+            'rosca_fund_id' => $fund->id,
+            'rosca_fund_member_id' => $member->id,
+            'period_month' => '2026-03-01',
+            'installment_order' => 3,
+            'scheduled_amount' => 3000,
+            'paid_amount' => 500,
+            'payment_date' => '2026-03-05',
+        ]);
+        $this->assertEquals(2000.00, (float) $authoritativeVoucher->scheduled_amount);
+        $this->assertEquals(500.00, (float) $authoritativeVoucher->paid_amount);
+        RoscaFundService::deletePayments([$authoritativeVoucher]);
+
         // 2. Livewire CreateRoscaFundPayment also blocks paid_amount > scheduled_amount
         Livewire::test(CreateRoscaFundPayment::class)
             ->fillForm([
