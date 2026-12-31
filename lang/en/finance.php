@@ -645,6 +645,7 @@ return [
             'kpi_deduction_settled_sub' => 'Deducted: :amount',
             'kpi_deduction_reserved_sub' => 'Reserved for deduction: :amount',
             'kpi_available_to_collect_sub' => 'Available to collect: :amount',
+            'kpi_available_to_disburse_sub' => 'Available to disburse: :amount',
             'kpi_total_pending' => 'Remaining Unsettled',
             'kpi_under_approval' => 'Under Approval / Confirmation',
             'kpi_selected_for_action' => 'Selected for Action (:count)',

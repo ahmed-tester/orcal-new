@@ -647,6 +647,7 @@ return [
             'kpi_deduction_settled_sub' => 'مستقطع فعلياً: :amount',
             'kpi_deduction_reserved_sub' => 'محجوز للاستقطاع: :amount',
             'kpi_available_to_collect_sub' => 'المتاح للتحصيل: :amount',
+            'kpi_available_to_disburse_sub' => 'المتاح للصرف: :amount',
             'kpi_total_pending' => 'المتبقي غير المسوّى',
             'kpi_under_approval' => 'تحت الاعتماد / التأكيد',
             'kpi_selected_for_action' => 'المحدد للإجراء الآن (:count)',
