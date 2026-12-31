@@ -366,6 +366,15 @@ class RoscaFundService
                 $expected = $data['payment_fingerprint'] ?? RoscaPaymentBatchService::confirmationFingerprint($existing);
                 self::assertFreshFingerprint((string) $expected, RoscaPaymentBatchService::confirmationFingerprint($lockedPayment), 'paid_amount');
                 $oldPaidCents = RoscaFundCalculator::toCents($lockedPayment->paid_amount);
+                $lockedScheduledCents = RoscaFundCalculator::toCents($lockedPayment->scheduled_amount);
+
+                if ($newPaidCents > $lockedScheduledCents && $newPaidCents > $oldPaidCents) {
+                    throw ValidationException::withMessages([
+                        'paid_amount' => __('funds.rosca_fund_payments.validation.paid_exceeds_scheduled', [
+                            'scheduled' => number_format(RoscaFundCalculator::fromCents($lockedScheduledCents), 2),
+                        ]),
+                    ]);
+                }
 
                 if ($newPaidCents < $oldPaidCents) {
                     self::assertCollectionReductionAllowed($lockedFund->id, $oldPaidCents - $newPaidCents, forUpdate: true);
@@ -395,6 +404,14 @@ class RoscaFundService
             if ($lockedMember->status !== 'active') {
                 throw ValidationException::withMessages([
                     'rosca_fund_member_id' => __('funds.rosca_fund_payments.validation.member_not_active'),
+                ]);
+            }
+
+            if ($newPaidCents > $scheduledCents) {
+                throw ValidationException::withMessages([
+                    'paid_amount' => __('funds.rosca_fund_payments.validation.paid_exceeds_scheduled', [
+                        'scheduled' => number_format(RoscaFundCalculator::fromCents($scheduledCents), 2),
+                    ]),
                 ]);
             }
 

@@ -538,6 +538,8 @@ return [
             'period_before_fund_start' => 'Cannot generate payment records for a date earlier than the ROSCA fund start date (:start).',
             'member_not_active' => 'Cannot create a payment record because the member is not active.',
             'historical_duplicate_months' => ':count historical duplicate member-month payment conflict(s) exist in this fund; please resolve duplicates manually before generating new records.',
+            'paid_exceeds_scheduled' => 'Paid amount cannot exceed the voucher scheduled installment (:scheduled SAR). To record advance payments, use Bulk Payment or apply them to the target month voucher.',
+            'exceeds_voucher_scheduled' => 'Collected amount cannot exceed the remaining balance on this voucher (:remaining SAR). To record advance payments, use Bulk Payment or apply them to the target month voucher.',
         ],
     ],
 

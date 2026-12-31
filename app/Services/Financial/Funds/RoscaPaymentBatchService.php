@@ -994,6 +994,18 @@ class RoscaPaymentBatchService
             ]);
         }
 
+        $scheduledCents = RoscaFundCalculator::toCents($lockedPayment->scheduled_amount);
+        $currentPaidCents = RoscaFundCalculator::toCents($lockedPayment->paid_amount);
+        $remainingCents = max(0, $scheduledCents - $currentPaidCents);
+
+        if ($addedCents > $remainingCents) {
+            throw ValidationException::withMessages([
+                'amount_to_pay' => __('funds.rosca_fund_payments.validation.exceeds_voucher_scheduled', [
+                    'remaining' => number_format(RoscaFundCalculator::fromCents($remainingCents), 2),
+                ]),
+            ]);
+        }
+
         if ($closeBond && ! self::canCloseBondForAmount($lockedPayment, RoscaFundCalculator::fromCents($addedCents))) {
             throw ValidationException::withMessages([
                 'is_bond_closed' => __('funds.rosca_fund_payments.validation.cannot_close_partial_bond'),
