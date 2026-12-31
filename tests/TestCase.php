@@ -44,6 +44,10 @@ abstract class TestCase extends BaseTestCase
 
         parent::tearDown();
 
+        if (PHP_SAPI === 'cli') {
+            @set_time_limit(0);
+        }
+
         if ($currentConn === 'sqlite' && $currentDb !== ':memory:') {
             $_ENV['DB_CONNECTION'] = $_SERVER['DB_CONNECTION'] = 'sqlite';
             $_ENV['DB_DATABASE'] = $_SERVER['DB_DATABASE'] = ':memory:';
