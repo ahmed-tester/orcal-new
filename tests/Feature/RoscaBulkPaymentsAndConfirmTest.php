@@ -1216,4 +1216,260 @@ class RoscaBulkPaymentsAndConfirmTest extends TestCase
             $this->assertSame($method, $fund->allocation_method);
         }
     }
+
+    public function test_duplicate_month_is_blocked_across_manual_different_days_and_edit_while_different_year_succeeds(): void
+    {
+        $admin = $this->createSuperAdmin();
+        $this->actingAs($admin);
+
+        $fund = RoscaFund::create([
+            'fund_name' => 'جمعية منع تكرار الشهر',
+            'start_date' => '2026-05-01',
+            'members_count' => 14,
+            'installment_type' => RoscaInstallmentType::FIXED,
+            'monthly_installment' => 1000,
+            'status' => 'active',
+        ]);
+        $member = RoscaFundService::createMember([
+            'rosca_fund_id' => $fund->id,
+            'member_type' => 'external',
+            'full_name' => 'عضو شهر واحد',
+            'turn_order' => 1,
+            'installments_count' => 14,
+        ]);
+
+        // Date before fund start_date is rejected on manual creation
+        try {
+            RoscaFundService::savePayment([
+                'rosca_fund_id' => $fund->id,
+                'rosca_fund_member_id' => $member->id,
+                'period_month' => '2026-04-20',
+                'installment_order' => 1,
+                'scheduled_amount' => 1000,
+                'paid_amount' => 1000,
+                'payment_date' => '2026-04-20',
+            ]);
+            $this->fail('Expected period before fund start to fail.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('period_month', $e->errors());
+        }
+
+        // First manual payment in May 2026 succeeds
+        $may2026 = RoscaFundService::savePayment([
+            'rosca_fund_id' => $fund->id,
+            'rosca_fund_member_id' => $member->id,
+            'period_month' => '2026-05-01',
+            'installment_order' => 1,
+            'scheduled_amount' => 1000,
+            'paid_amount' => 500,
+            'payment_date' => '2026-05-02',
+        ]);
+
+        // Second manual payment in same month (different day & different order) MUST fail
+        try {
+            RoscaFundService::savePayment([
+                'rosca_fund_id' => $fund->id,
+                'rosca_fund_member_id' => $member->id,
+                'period_month' => '2026-05-20',
+                'installment_order' => 2,
+                'scheduled_amount' => 1000,
+                'paid_amount' => 500,
+                'payment_date' => '2026-05-20',
+            ]);
+            $this->fail('Expected second manual payment in same month to fail.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('period_month', $e->errors());
+        }
+
+        // Livewire CreateRoscaFundPayment also blocks same month on a different day
+        Livewire::test(CreateRoscaFundPayment::class)
+            ->fillForm([
+                'rosca_fund_id' => $fund->id,
+                'rosca_fund_member_id' => $member->id,
+                'period_month' => '2026-05-15',
+                'installment_order' => 2,
+                'scheduled_amount' => 1000,
+                'paid_amount' => 1000,
+                'payment_date' => '2026-05-15',
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['period_month']);
+
+        // Same calendar month in a different year (May 2027) succeeds
+        $may2027 = RoscaFundService::savePayment([
+            'rosca_fund_id' => $fund->id,
+            'rosca_fund_member_id' => $member->id,
+            'period_month' => '2027-05-01',
+            'installment_order' => 2,
+            'scheduled_amount' => 1000,
+            'paid_amount' => 0,
+        ]);
+        $this->assertSame('2027-05-01', $may2027->period_month->toDateString());
+
+        // Editing May 2027 to move into May 2026 is blocked
+        try {
+            RoscaFundService::savePayment([
+                'period_month' => '2026-05-18',
+                'payment_fingerprint' => RoscaPaymentBatchService::confirmationFingerprint($may2027),
+            ], $may2027);
+            $this->fail('Expected moving voucher into occupied month to fail.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('period_month', $e->errors());
+        }
+
+        // Editing May 2026 to another day inside the SAME month succeeds (excludes itself)
+        $updatedMay = RoscaFundService::savePayment([
+            'period_month' => '2026-05-10',
+            'payment_fingerprint' => RoscaPaymentBatchService::confirmationFingerprint($may2026),
+        ], $may2026);
+        $this->assertSame('2026-05-10', $updatedMay->period_month->toDateString());
+
+        // Inactive member cannot receive a new manual voucher
+        $inactiveMember = RoscaFundService::createMember([
+            'rosca_fund_id' => $fund->id,
+            'member_type' => 'external',
+            'full_name' => 'عضو غير نشط',
+            'turn_order' => 2,
+            'installments_count' => 14,
+            'status' => 'completed',
+        ]);
+        try {
+            RoscaFundService::savePayment([
+                'rosca_fund_id' => $fund->id,
+                'rosca_fund_member_id' => $inactiveMember->id,
+                'period_month' => '2026-06-01',
+                'installment_order' => 1,
+                'scheduled_amount' => 1000,
+                'paid_amount' => 1000,
+                'payment_date' => '2026-06-01',
+            ]);
+            $this->fail('Expected inactive member payment creation to fail.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('rosca_fund_member_id', $e->errors());
+        }
+
+        // Inactive fund cannot receive a new manual voucher
+        DB::table('rosca_funds')->where('id', $fund->id)->update(['status' => 'closed']);
+        try {
+            RoscaFundService::savePayment([
+                'rosca_fund_id' => $fund->id,
+                'rosca_fund_member_id' => $member->id,
+                'period_month' => '2026-06-01',
+                'installment_order' => 3,
+                'scheduled_amount' => 1000,
+                'paid_amount' => 1000,
+                'payment_date' => '2026-06-01',
+            ]);
+            $this->fail('Expected inactive fund payment creation to fail.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('rosca_fund_id', $e->errors());
+        }
+    }
+
+    public function test_single_month_generation_and_manual_form_fill_order_gaps_and_block_historical_duplicate_months(): void
+    {
+        $admin = $this->createSuperAdmin();
+        $this->actingAs($admin);
+
+        $fund = RoscaFund::create([
+            'fund_name' => 'جمعية فجوات الأقساط والتكرار التاريخي',
+            'start_date' => '2026-01-01',
+            'members_count' => 3,
+            'installment_type' => RoscaInstallmentType::FIXED,
+            'monthly_installment' => 1000,
+            'status' => 'active',
+        ]);
+        $member = RoscaFundService::createMember([
+            'rosca_fund_id' => $fund->id,
+            'member_type' => 'external',
+            'full_name' => 'عضو الفجوة',
+            'turn_order' => 1,
+            'installments_count' => 3,
+        ]);
+
+        // Existing orders 1 and 3 (gap at order 2)
+        $first = RoscaFundService::savePayment([
+            'rosca_fund_id' => $fund->id,
+            'rosca_fund_member_id' => $member->id,
+            'period_month' => '2026-01-01',
+            'installment_order' => 1,
+            'scheduled_amount' => 1000,
+            'paid_amount' => 0,
+        ]);
+        RoscaFundService::savePayment([
+            'rosca_fund_id' => $fund->id,
+            'rosca_fund_member_id' => $member->id,
+            'period_month' => '2026-03-01',
+            'installment_order' => 3,
+            'scheduled_amount' => 1000,
+            'paid_amount' => 0,
+        ]);
+
+        // Manual form auto-fills the missing order 2 instead of max+1 (4)
+        $this->assertSame(2, RoscaFundService::nextAvailableInstallmentOrder($fund->id, $member->id));
+        Livewire::test(CreateRoscaFundPayment::class)
+            ->fillForm([
+                'rosca_fund_id' => $fund->id,
+                'rosca_fund_member_id' => $member->id,
+            ])
+            ->assertFormSet(['installment_order' => 2]);
+
+        // Single-month generation for Feb 2026 fills order 2 instead of falsely hitting max_installments_reached
+        $singlePreview = RoscaPaymentBatchService::previewGeneration($fund, '2026-02-01', RoscaPaymentBatchService::SCOPE_SINGLE_MONTH);
+        $this->assertTrue($singlePreview['can_generate']);
+        $this->assertSame(1, $singlePreview['to_create_count']);
+        $this->assertSame(2, $singlePreview['items'][0]['installment_order']);
+
+        $generated = RoscaPaymentBatchService::generateForFund(
+            fund: $fund,
+            periodMonth: '2026-02-01',
+            notes: null,
+            expectedFingerprint: $singlePreview['fingerprint'],
+            actor: $admin,
+            scope: RoscaPaymentBatchService::SCOPE_SINGLE_MONTH,
+        );
+        $this->assertSame(1, $generated['created_count']);
+        $this->assertSame(2, (int) RoscaFundPayment::findOrFail($generated['created_ids'][0])->installment_order);
+
+        // Simulate a historical duplicate month already present in DB (two vouchers in 2026-01)
+        DB::table('rosca_fund_payments')->insert([
+            'rosca_fund_id' => $fund->id,
+            'rosca_fund_member_id' => $member->id,
+            'period_month' => '2026-01-15',
+            'installment_order' => 4,
+            'scheduled_amount' => 1000,
+            'paid_amount' => 0,
+            'payment_status' => FundPaymentStatus::UNPAID->value,
+            'is_bond_closed' => false,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        // Batch generation flags historical duplicate month as conflict and blocks execution
+        $conflictPreview = RoscaPaymentBatchService::previewGeneration($fund, '2026-04-01', RoscaPaymentBatchService::SCOPE_SINGLE_MONTH);
+        $this->assertTrue($conflictPreview['has_conflicts']);
+        $this->assertFalse($conflictPreview['can_generate']);
+        $this->assertContains(
+            __('funds.rosca_fund_payments.validation.historical_duplicate_months', ['count' => 1]),
+            $conflictPreview['conflicts'],
+        );
+
+        try {
+            RoscaPaymentBatchService::generateForFund($fund, '2026-04-01', null, $conflictPreview['fingerprint'], $admin);
+            $this->fail('Expected generation to be blocked when historical duplicate months exist.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('rosca_fund_id', $e->errors());
+        }
+
+        // Editing a voucher inside a historically duplicated month is blocked without auto-merging/deleting
+        try {
+            RoscaFundService::savePayment([
+                'notes' => 'تعديل على شهر مكرر تاريخياً',
+                'payment_fingerprint' => RoscaPaymentBatchService::confirmationFingerprint($first->fresh()),
+            ], $first->fresh());
+            $this->fail('Expected editing voucher with historical duplicate month to be blocked.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('period_month', $e->errors());
+        }
+    }
 }
