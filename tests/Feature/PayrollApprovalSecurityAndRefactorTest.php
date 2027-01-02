@@ -25,7 +25,6 @@ use App\Services\Payroll\PayrollDisbursementService;
 use App\Services\Payroll\PayrollSheetService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -58,27 +57,6 @@ class PayrollApprovalSecurityAndRefactorTest extends TestCase
     private Department $subDeptA;
 
     private Department $subDeptB;
-
-    public function createApplication()
-    {
-        $database = dirname(__DIR__, 2).'/storage/framework/testing/payroll_approval_security.sqlite';
-
-        if (! is_dir(dirname($database))) {
-            mkdir(dirname($database), 0777, true);
-        }
-
-        if (! file_exists($database)) {
-            touch($database);
-        }
-
-        $_ENV['DB_CONNECTION'] = 'sqlite';
-        $_ENV['DB_DATABASE'] = $database;
-        $_SERVER['DB_CONNECTION'] = 'sqlite';
-        $_SERVER['DB_DATABASE'] = $database;
-        RefreshDatabaseState::$migrated = false;
-
-        return parent::createApplication();
-    }
 
     protected function setUp(): void
     {

@@ -20,7 +20,6 @@ use App\Services\Financial\FinancialTreasuryService;
 use App\Services\Payroll\PayrollRecordDeletionService;
 use App\Services\Payroll\PayrollRecordFinancialService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Permission;
 
@@ -37,27 +36,6 @@ trait CreatesPayrollDeletionFixtures
     protected Branch $branch;
 
     protected Employee $employee;
-
-    public function createApplication()
-    {
-        $database = dirname(__DIR__, 5).'/storage/framework/testing/payroll_record_permanent_deletion.sqlite';
-
-        if (! is_dir(dirname($database))) {
-            mkdir(dirname($database), 0777, true);
-        }
-
-        if (! file_exists($database)) {
-            touch($database);
-        }
-
-        $_ENV['DB_CONNECTION'] = 'sqlite';
-        $_ENV['DB_DATABASE'] = $database;
-        $_SERVER['DB_CONNECTION'] = 'sqlite';
-        $_SERVER['DB_DATABASE'] = $database;
-        RefreshDatabaseState::$migrated = false;
-
-        return parent::createApplication();
-    }
 
     protected function setUp(): void
     {
