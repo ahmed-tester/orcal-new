@@ -54,7 +54,18 @@ class TaskAssignmentItemReviewTest extends TestCase
         Schema::create('departments', function (Blueprint $table) {
             $table->id();
             $table->foreignId('company_id')->nullable();
+            $table->foreignId('parent_id')->nullable();
+            $table->foreignId('manager_id')->nullable();
+            $table->boolean('is_global')->default(false);
             $table->string('name');
+            $table->string('status')->default('active');
+            $table->softDeletes();
+        });
+
+        Schema::create('company_department', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('company_id');
+            $table->foreignId('department_id');
         });
 
         Schema::create('job_titles', function (Blueprint $table) {
@@ -73,6 +84,9 @@ class TaskAssignmentItemReviewTest extends TestCase
             if (! Schema::hasColumn('employees', 'metadata')) {
                 $table->json('metadata')->nullable();
             }
+            if (! Schema::hasColumn('employees', 'deleted_at')) {
+                $table->softDeletes();
+            }
         });
         Schema::table('task_assignments', function (Blueprint $table) {
             if (! Schema::hasColumn('task_assignments', 'metadata')) {
@@ -80,6 +94,9 @@ class TaskAssignmentItemReviewTest extends TestCase
             }
         });
         Schema::table('task_assignment_items', function (Blueprint $table) {
+            if (! Schema::hasColumn('task_assignment_items', 'company_id')) {
+                $table->foreignId('company_id')->nullable();
+            }
             if (! Schema::hasColumn('task_assignment_items', 'metadata')) {
                 $table->json('metadata')->nullable();
             }
@@ -97,6 +114,7 @@ class TaskAssignmentItemReviewTest extends TestCase
         Schema::create('supervision_shifts', function (Blueprint $table) {
             $table->id();
             $table->string('type')->nullable()->default('supervision');
+            $table->string('schedule_type')->nullable();
             $table->foreignId('company_id')->nullable();
             $table->foreignId('supervisor_id')->nullable();
             $table->foreignId('task_id')->nullable();

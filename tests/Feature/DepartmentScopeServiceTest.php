@@ -32,6 +32,8 @@ class DepartmentScopeServiceTest extends TestCase
         DB::purge();
         DB::reconnect('sqlite');
 
+        (require database_path('migrations/2026_09_17_123833_create_permission_tables.php'))->up();
+
         Schema::create('companies', function (Blueprint $table) {
             $table->id();
             $table->string('trade_name')->nullable();
@@ -275,7 +277,6 @@ class DepartmentScopeServiceTest extends TestCase
         $user = $this->employeeUser($dept, $c1->id);
         $user->employee->branch_id = 1;
         $this->actingAs($user);
-        (require database_path('migrations/2026_09_17_123833_create_permission_tables.php'))->up();
 
         DB::table('employees')->insert([
             ['id' => 1, 'company_id' => $c1->id, 'branch_id' => 1, 'employment_type' => null],

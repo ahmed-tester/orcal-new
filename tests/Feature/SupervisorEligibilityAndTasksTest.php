@@ -65,6 +65,11 @@ class SupervisorEligibilityAndTasksTest extends TestCase
                 $table->json('metadata')->nullable();
             });
         }
+        if (! Schema::hasColumn('employees', 'deleted_at')) {
+            Schema::table('employees', function (Blueprint $table) {
+                $table->softDeletes();
+            });
+        }
         if (! Schema::hasColumn('employee_details', 'metadata')) {
             Schema::table('employee_details', function (Blueprint $table) {
                 $table->json('metadata')->nullable();
@@ -73,6 +78,7 @@ class SupervisorEligibilityAndTasksTest extends TestCase
 
         Schema::create('supervision_shifts', function (Blueprint $table) {
             $table->id();
+            $table->string('schedule_type')->nullable();
             $table->foreignId('company_id')->nullable();
             $table->foreignId('supervisor_id')->nullable();
             $table->foreignId('task_id')->nullable();
@@ -233,10 +239,10 @@ class SupervisorEligibilityAndTasksTest extends TestCase
         $this->assertFalse($rejectedMissing['success']);
 
         $company = Company::create(['trade_name' => 'Alpha']);
-        $admin = User::factory()->create(['user_type' => UserType::SUPER_ADMIN->value, 'company_id' => $company->id]);
+        $admin = User::factory()->create(['user_type' => UserType::SUPER_ADMIN->value, 'status' => 'active', 'company_id' => $company->id]);
         $this->actingAs($admin);
 
-        $saudiUser = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE->value]);
+        $saudiUser = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE->value, 'status' => 'active']);
         $saudiEmp = Employee::create(['user_id' => $saudiUser->id, 'company_id' => $company->id, 'status' => 'active', 'employee_number' => 'S-100']);
 
         $shiftTool = new CreateSupervisionShiftTool;

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\UserType;
 use App\Filament\Actions\EmployeePerformanceAction;
 use App\Filament\Pages\MyTasks;
 use App\Filament\Resources\ForeignEmployees\ForeignEmployeeResource;
@@ -45,6 +46,12 @@ class TaskAssignmentSummaryServiceTest extends TestCase
             (require database_path('migrations/'.$file))->up();
         }
 
+        if (! Schema::hasColumn('employees', 'deleted_at')) {
+            Schema::table('employees', function (Blueprint $table) {
+                $table->softDeletes();
+            });
+        }
+
         Schema::create('companies', function (Blueprint $table) {
             $table->id();
             $table->string('trade_name');
@@ -59,7 +66,18 @@ class TaskAssignmentSummaryServiceTest extends TestCase
         Schema::create('departments', function (Blueprint $table) {
             $table->id();
             $table->foreignId('company_id')->nullable();
+            $table->foreignId('parent_id')->nullable();
+            $table->foreignId('manager_id')->nullable();
+            $table->boolean('is_global')->default(false);
             $table->string('name');
+            $table->string('status')->default('active');
+            $table->softDeletes();
+        });
+
+        Schema::create('company_department', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('company_id');
+            $table->foreignId('department_id');
         });
 
         Schema::create('job_titles', function (Blueprint $table) {
@@ -70,6 +88,12 @@ class TaskAssignmentSummaryServiceTest extends TestCase
 
         (require database_path('migrations/2026_09_20_160000_create_tasks_and_weekly_notes_tables.php'))->up();
         (require database_path('migrations/2026_11_18_151000_add_task_item_review_workflow.php'))->up();
+
+        if (! Schema::hasColumn('task_assignment_items', 'company_id')) {
+            Schema::table('task_assignment_items', function (Blueprint $table) {
+                $table->foreignId('company_id')->nullable();
+            });
+        }
 
         Schema::create('service_transactions', function (Blueprint $table) {
             $table->id();
@@ -123,6 +147,7 @@ class TaskAssignmentSummaryServiceTest extends TestCase
         Schema::create('supervision_shifts', function (Blueprint $table) {
             $table->id();
             $table->string('type')->nullable()->default('supervision');
+            $table->string('schedule_type')->nullable();
             $table->foreignId('company_id')->nullable();
             $table->foreignId('supervisor_id')->nullable();
             $table->foreignId('task_id')->nullable();
@@ -490,8 +515,8 @@ class TaskAssignmentSummaryServiceTest extends TestCase
     {
         Filament::getPanel('admin')->navigation(false)->databaseNotifications(false);
 
-        $supervisor = $this->staff(['view_any_task_assignment', 'view_any_saudi_employee']);
-        $supervisor->forceFill(['user_type' => 'supervisor'])->save();
+        $supervisor = $this->staff(['view_any_task_assignment', 'view_any_saudi_employee', 'supervise_task_team']);
+        $supervisor->forceFill(['user_type' => UserType::SAUDI_EMPLOYEE->value])->save();
         $member = $this->employee('Shift member', 1, 1);
         $outsider = $this->employee('Same-branch outsider', 1, 1);
         $undated = $this->employee('Incomplete shift member', 1, 1);
@@ -562,8 +587,8 @@ class TaskAssignmentSummaryServiceTest extends TestCase
 
     public function test_service_cards_filter_deficiencies_by_month_and_use_the_completion_date_for_shift_scope(): void
     {
-        $supervisor = $this->staff(['view_any_service_transaction']);
-        $supervisor->forceFill(['user_type' => 'supervisor'])->save();
+        $supervisor = $this->staff(['view_any_service_transaction', 'supervise_task_team']);
+        $supervisor->forceFill(['user_type' => UserType::SAUDI_EMPLOYEE->value])->save();
         $member = Employee::findOrFail($this->employee('Service executor', 1, 1));
         $beneficiary = $this->employee('Service beneficiary', 1, 1);
         $this->shift($supervisor, [$member->id]);
