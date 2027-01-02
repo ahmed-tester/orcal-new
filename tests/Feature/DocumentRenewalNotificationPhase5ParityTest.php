@@ -192,7 +192,7 @@ class DocumentRenewalNotificationPhase5ParityTest extends TestCase
             $this->assertGreaterThanOrEqual(4, DB::table('jobs')->count(), 'Both duplicate dispatches must be queued before worker runs');
             $this->assertSame(0, DB::table('notifications')->count(), 'No notifications may be delivered before queue runs');
 
-            $this->artisan('queue:work', ['--stop-when-empty' => true])->assertSuccessful();
+            $this->artisan('queue:work', ['--stop-when-empty' => true, '--memory' => 512])->assertSuccessful();
 
             $this->assertSame(
                 1,
@@ -238,7 +238,7 @@ class DocumentRenewalNotificationPhase5ParityTest extends TestCase
             // Revoke owner1 eligibility AFTER queueing and BEFORE queue worker executes (without triggering auto-assign observer)
             User::withoutEvents(fn () => $owner1->user->update(['status' => GeneralStatus::INACTIVE]));
 
-            $this->artisan('queue:work', ['--stop-when-empty' => true])->assertSuccessful();
+            $this->artisan('queue:work', ['--stop-when-empty' => true, '--memory' => 512])->assertSuccessful();
 
             $this->assertSame(
                 0,
