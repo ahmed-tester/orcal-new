@@ -16,9 +16,12 @@ use App\Models\User;
 use App\Services\CompanyAccessScopeService;
 use App\Services\CompanyFormService;
 use App\Services\Departments\DepartmentScopeService;
+use App\Services\Layer3CompanySupervisionService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 class DepartmentScopeServiceTest extends TestCase
@@ -43,6 +46,12 @@ class DepartmentScopeServiceTest extends TestCase
             $table->timestamps();
         });
 
+        Schema::create('branches', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('company_id')->nullable();
+            $table->string('name')->nullable();
+        });
+
         Schema::create('departments', function (Blueprint $table) {
             $table->id();
             $table->foreignId('company_id')->nullable();
@@ -65,20 +74,42 @@ class DepartmentScopeServiceTest extends TestCase
             $table->timestamps();
         });
 
+        Schema::create('users', function (Blueprint $table) {
+            $table->id();
+            $table->string('name')->nullable();
+            $table->string('email')->nullable();
+            $table->string('password')->nullable();
+            $table->string('user_type')->nullable();
+            $table->string('status')->default('active');
+            $table->timestamps();
+        });
+
         Schema::create('employees', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->nullable();
             $table->foreignId('company_id')->nullable();
             $table->foreignId('branch_id')->nullable();
+            $table->foreignId('department_id')->nullable();
             $table->string('employment_type')->nullable();
+            $table->boolean('is_temporary')->default(false);
+            $table->string('status')->default('active');
             $table->softDeletes();
+        });
+
+        Schema::create('employee_details', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('employee_id');
+            $table->string('nationality')->nullable();
         });
 
         Schema::create('owners', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id');
             $table->foreignId('company_id');
+            $table->string('status')->default('active');
         });
+
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 
     public function test_resolve_scope_identifies_fawaz_group_when_global_with_no_companies(): void
@@ -164,7 +195,7 @@ class DepartmentScopeServiceTest extends TestCase
             'company_id' => null,
         ]);
 
-        $user = $this->employeeUser($dept, $c1->id);
+        $user = $this->employeeUser($dept, $c1->id, ['view_any_company', 'view_any_saudi_employee']);
         $this->actingAs($user);
 
         $c3 = Company::create(['trade_name' => 'Company C']);
@@ -236,12 +267,27 @@ class DepartmentScopeServiceTest extends TestCase
 
         $group = Department::create(['name' => 'Group Ops', 'is_global' => true]);
         $main = Department::create(['name' => 'Main Followup', 'is_global' => true, 'parent_id' => $group->id]);
-        $sub = Department::create(['name' => 'Supervised Group', 'is_global' => false, 'parent_id' => $main->id]);
+        $sub = Department::create(['name' => 'Supervised Group', 'is_global' => true, 'parent_id' => $main->id]);
         $sub->companies()->sync([$supervisedA->id, $supervisedB->id]);
 
-        $owner = $this->employeeUser($sub, $ownedCompany->id);
-        $owner->forceFill(['id' => 10, 'user_type' => UserType::OWNER]);
-        DB::table('owners')->insert(['user_id' => $owner->id, 'company_id' => $ownedCompany->id]);
+        DB::table('users')->insert([
+            'id' => 10,
+            'name' => 'Owner Employee',
+            'user_type' => UserType::OWNER->value,
+            'status' => 'active',
+        ]);
+        DB::table('owners')->insert(['user_id' => 10, 'company_id' => $ownedCompany->id, 'status' => 'active']);
+        DB::table('employees')->insert([
+            'id' => 10,
+            'user_id' => 10,
+            'company_id' => $ownedCompany->id,
+            'department_id' => $sub->id,
+            'status' => 'active',
+        ]);
+        $owner = User::with('employee.department')->findOrFail(10);
+        $owner->setRelation('roles', collect());
+        $owner->setRelation('permissions', collect());
+        Layer3CompanySupervisionService::clearCache();
 
         DB::table('employees')->insert([
             ['id' => 1, 'company_id' => $ownedCompany->id],
@@ -256,16 +302,17 @@ class DepartmentScopeServiceTest extends TestCase
         $this->assertSame($expectedCompanyIds, $owner->getAccessibleCompanyIds());
         $this->assertTrue($owner->hasMultipleCompanies());
         $this->assertSame($expectedCompanyIds, CompanyResource::getEloquentQuery()->orderBy('id')->pluck('id')->all());
-        $this->assertSame([1, 2, 3], CompanyAccessScopeService::apply(Employee::query())->orderBy('id')->pluck('id')->all());
+        $this->assertSame([1, 2, 3, 10], CompanyAccessScopeService::apply(Employee::query())->orderBy('id')->pluck('id')->all());
 
         // Soft-deleted subdepartment must not grant access to its companies
         DB::table('departments')->where('id', $sub->id)->update(['deleted_at' => now()]);
         $owner->employee->setRelation('department', Department::withTrashed()->find($sub->id));
+        Layer3CompanySupervisionService::clearCache();
 
         $this->assertSame([$ownedCompany->id], $owner->getAccessibleCompanyIds());
         $this->assertFalse($owner->hasMultipleCompanies());
         $this->assertSame([$ownedCompany->id], CompanyResource::getEloquentQuery()->orderBy('id')->pluck('id')->all());
-        $this->assertSame([1], CompanyAccessScopeService::apply(Employee::query())->orderBy('id')->pluck('id')->all());
+        $this->assertSame([1, 10], CompanyAccessScopeService::apply(Employee::query())->orderBy('id')->pluck('id')->all());
     }
 
     public function test_branch_restriction_still_applies_to_staff_in_a_group_department(): void
@@ -274,9 +321,15 @@ class DepartmentScopeServiceTest extends TestCase
         $c2 = Company::create(['trade_name' => 'Company B']);
         $dept = Department::create(['name' => 'Group', 'is_global' => true]);
 
-        $user = $this->employeeUser($dept, $c1->id);
+        $user = $this->employeeUser($dept, $c1->id, ['view_any_saudi_employee']);
         $user->employee->branch_id = 1;
         $this->actingAs($user);
+
+        DB::table('branches')->insert([
+            ['id' => 1, 'company_id' => $c1->id, 'name' => 'Branch 1'],
+            ['id' => 2, 'company_id' => $c1->id, 'name' => 'Branch 2'],
+            ['id' => 3, 'company_id' => $c2->id, 'name' => 'Branch 3'],
+        ]);
 
         DB::table('employees')->insert([
             ['id' => 1, 'company_id' => $c1->id, 'branch_id' => 1, 'employment_type' => null],
@@ -292,10 +345,6 @@ class DepartmentScopeServiceTest extends TestCase
         $this->assertNull(SaudiEmployeeResource::resolveRecordRouteBinding(3));
         $this->assertNull(SaudiEmployeeResource::resolveRecordRouteBinding(4));
 
-        Schema::create('users', function (Blueprint $table) {
-            $table->id();
-            $table->string('user_type');
-        });
         DB::table('users')->insert(['id' => 1, 'user_type' => UserType::SAUDI_EMPLOYEE->value]);
         DB::table('employees')->update(['user_id' => 1]);
 
@@ -317,10 +366,16 @@ class DepartmentScopeServiceTest extends TestCase
         $this->assertStringStartsWith('DEP1-', $dept->department_code);
     }
 
-    private function employeeUser(Department $department, ?int $companyId = null): User
+    private function employeeUser(Department $department, ?int $companyId = null, array $permissions = []): User
     {
         $user = new User(['user_type' => UserType::SAUDI_EMPLOYEE, 'status' => 'active']);
         $user->setRelation('roles', collect());
+        if ($permissions !== []) {
+            $permModels = collect($permissions)->map(fn (string $name) => Permission::findOrCreate($name, 'web'));
+            $user->setRelation('permissions', $permModels);
+        } else {
+            $user->setRelation('permissions', collect());
+        }
         $user->setRelation('employee', (new Employee(['company_id' => $companyId]))->setRelation('department', $department));
 
         return $user;

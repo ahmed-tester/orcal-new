@@ -251,7 +251,9 @@ class SupervisorEligibilityAndTasksTest extends TestCase
 
         $saudiUser->givePermissionTo(EmployeePerformanceAccessService::SUPERVISE_PERMISSION);
         $withPerm = $shiftTool->execute(['title' => 'Shift 1', 'supervisor_identifier' => 'S-100']);
-        $this->assertTrue($withPerm['success']);
+        $this->assertFalse($withPerm['success']);
+        $this->assertSame(__('tasks.supervision_shifts.validation.ai_tool_disabled'), $withPerm['message']);
+        $this->assertSame(0, SupervisionShift::query()->count());
     }
 
     public function test_revoke_supervision_permission_respects_active_shifts_and_shared_roles(): void

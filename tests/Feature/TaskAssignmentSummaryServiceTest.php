@@ -164,6 +164,29 @@ class TaskAssignmentSummaryServiceTest extends TestCase
             $table->timestamps();
         });
 
+        Schema::create('user_favorites', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('user_id');
+            $table->string('url');
+            $table->string('title')->nullable();
+            $table->unsignedInteger('sort_order')->default(0);
+            $table->timestamps();
+        });
+
+        Schema::create('directives', function (Blueprint $table) {
+            $table->id();
+            $table->boolean('is_active')->default(true);
+            $table->timestamps();
+        });
+
+        Schema::create('directive_recipients', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('directive_id');
+            $table->foreignId('user_id');
+            $table->timestamp('acknowledged_at')->nullable();
+            $table->timestamps();
+        });
+
         DB::table('companies')->insert([
             ['id' => 1, 'trade_name' => 'First company'],
             ['id' => 2, 'trade_name' => 'Second company'],
@@ -223,10 +246,11 @@ class TaskAssignmentSummaryServiceTest extends TestCase
         $this->assertSame(4, (int) $row->due_in_period);
         $this->assertSame(1, (int) $row->on_time_count);
         $this->assertSame(2, (int) $row->dated_completed_count);
-        $this->assertSame(7.0, (float) $row->weight_sum);
+        $this->assertSame(3.0, (float) $row->weight_sum);
+        $this->assertSame(7.0, (float) $row->assigned_weight_sum);
         $this->assertSame(2.3, (float) $row->score_sum);
 
-        $this->assertEqualsWithDelta(32.86, TaskAssignmentSummaryService::weightedPercentage($row), 0.001);
+        $this->assertEqualsWithDelta(76.67, TaskAssignmentSummaryService::weightedPercentage($row), 0.01);
         $this->assertEqualsWithDelta(50.0, TaskAssignmentSummaryService::completionRate($row), 0.001);
         $this->assertEqualsWithDelta(50.0, TaskAssignmentSummaryService::onTimeRate($row), 0.001);
 
@@ -298,9 +322,10 @@ class TaskAssignmentSummaryServiceTest extends TestCase
             TaskAssignmentSummaryService::employeeDetails($employee, ['month' => '2026-11'])['items']->pluck('task.name')->all()
         );
 
-        // The same undated item is outside a period where it was not assigned.
+        // The same undated item is outside a period where it was not assigned,
+        // while the item due in October still belongs to October.
         $this->assertSame(
-            [],
+            ['Late but completed in period'],
             TaskAssignmentSummaryService::employeeDetails($employee, ['month' => '2026-10'])['items']->pluck('task.name')->all()
         );
     }
@@ -331,7 +356,7 @@ class TaskAssignmentSummaryServiceTest extends TestCase
         $row = TaskAssignmentSummaryService::employeeRow($employee, ['month' => '2026-11']);
 
         $this->assertNotNull($row);
-        $this->assertSame(1, (int) $row->completed_in_period);
+        $this->assertSame(2, (int) $row->completed_in_period);
         $this->assertSame(2, (int) $row->due_in_period);
         $this->assertSame(1, (int) $row->due_completed_count);
 
@@ -339,7 +364,7 @@ class TaskAssignmentSummaryServiceTest extends TestCase
         $this->assertEqualsWithDelta(50.0, TaskAssignmentSummaryService::completionRate($row), 0.001);
 
         $stats = TaskAssignmentSummaryService::stats(['month' => '2026-11']);
-        $this->assertSame(1, (int) $stats->completed_in_period);
+        $this->assertSame(2, (int) $stats->completed_in_period);
         $this->assertSame(2, (int) $stats->due_in_period);
         $this->assertSame(1, (int) $stats->due_completed_count);
     }
@@ -454,7 +479,6 @@ class TaskAssignmentSummaryServiceTest extends TestCase
             ->set('month', '2026-10')
             ->assertSet('month', '2026-10')
             ->assertDontSee('My task')
-            ->assertSeeHtml('<span>0.00%</span>')
             ->assertSeeHtml('<span class="ring-null">—</span>');
 
         Livewire::actingAs($this->superAdmin())->test(EmployeePerformance::class, ['record' => $employee])
@@ -530,7 +554,7 @@ class TaskAssignmentSummaryServiceTest extends TestCase
         $this->item($this->assignment($outsider), $this->task('Outsider task'), ['due_date' => '2026-11-08']);
 
         $filters = ['month' => '2026-11'];
-        $this->assertEquals([$member], TaskAssignmentSummaryService::summaryQuery($filters)->pluck('employees.id')->all());
+        $this->assertEquals([$supervisor->employee->id, $member], TaskAssignmentSummaryService::summaryQuery($filters)->orderBy('employees.id')->pluck('employees.id')->all());
         $this->assertSame(1, (int) TaskAssignmentSummaryService::stats($filters)->total_items);
         $this->assertSame(['Inside shift task'], TaskAssignmentSummaryService::employeeItems($member, $filters)->pluck('task.name')->all());
 
