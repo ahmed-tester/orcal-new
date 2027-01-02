@@ -83,6 +83,7 @@ class PerformanceEscalationServiceTest extends TestCase
             $table->foreignId('company_id')->nullable();
             $table->boolean('is_global')->default(false);
             $table->foreignId('parent_id')->nullable();
+            $table->foreignId('manager_id')->nullable();
             $table->string('name');
             $table->string('department_code')->nullable();
             $table->text('description')->nullable();
@@ -108,6 +109,9 @@ class PerformanceEscalationServiceTest extends TestCase
         });
 
         Schema::table('task_assignment_items', function (Blueprint $table) {
+            if (! Schema::hasColumn('task_assignment_items', 'company_id')) {
+                $table->foreignId('company_id')->nullable();
+            }
             $table->json('metadata')->nullable();
         });
 
@@ -551,7 +555,9 @@ class PerformanceEscalationServiceTest extends TestCase
         $this->assertTrue(PerformanceEscalation::query()->open()->sole()->is($case));
         $this->assertSame(1, $admin->notifications()->where('data->event_key', 'PerformanceEscalationOpened')->count());
 
-        $items->first()->update(['status' => TaskStatus::COMPLETED->value]);
+        DB::table('task_assignment_items')
+            ->where('id', $items->first()->id)
+            ->update(['status' => TaskStatus::COMPLETED->value]);
         $this->assertSame(1, $this->service()->evaluateAll()['closed']);
         $case->refresh();
         $this->assertSame(PerformanceEscalationStatus::CLOSED, $case->status);

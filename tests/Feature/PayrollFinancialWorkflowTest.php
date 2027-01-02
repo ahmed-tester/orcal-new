@@ -28,7 +28,6 @@ use App\Services\Payroll\PayrollRecordFinancialService;
 use App\Services\Payroll\PayrollSheetService;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -46,27 +45,6 @@ class PayrollFinancialWorkflowTest extends TestCase
     private Company $company;
 
     private Employee $employee;
-
-    public function createApplication()
-    {
-        $database = dirname(__DIR__, 2).'/storage/framework/testing/payroll_financial_workflow.sqlite';
-
-        if (! is_dir(dirname($database))) {
-            mkdir(dirname($database), 0777, true);
-        }
-
-        if (! file_exists($database)) {
-            touch($database);
-        }
-
-        $_ENV['DB_CONNECTION'] = 'sqlite';
-        $_ENV['DB_DATABASE'] = $database;
-        $_SERVER['DB_CONNECTION'] = 'sqlite';
-        $_SERVER['DB_DATABASE'] = $database;
-        RefreshDatabaseState::$migrated = false;
-
-        return parent::createApplication();
-    }
 
     protected function setUp(): void
     {

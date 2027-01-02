@@ -308,6 +308,8 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
 
     public function test_companies_summary_aggregates_kpis_correctly(): void
     {
+        $this->travelTo(Carbon::parse('2026-11-15'));
+
         $companyA = $this->createCompany('Company A');
         $companyB = $this->createCompany('Company B');
 
@@ -1479,6 +1481,8 @@ class CompanyDepartmentPerformanceServiceTest extends TestCase
             'employment_type' => 'full_time',
             'hire_date' => '2026-01-01',
         ]);
+
+        $this->travelTo(Carbon::parse('2026-11-15'));
 
         $teamDepartment = $this->createDepartment('Ranking Team', $company->id);
         $outsideDepartment = $this->createDepartment('Ranking Outside', $company->id);

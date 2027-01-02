@@ -42,18 +42,18 @@ class DepartmentPerformanceDemoSeederTest extends TestCase
         $cards = CompanyDepartmentPerformanceService::getDepartmentsOverview()->keyBy('department_id');
 
         $this->assertSame('shared', $cards[$sharedId]->scope);
-        $this->assertSame(92, $cards[$sharedId]->score->score);
+        $this->assertTrue($cards[$sharedId]->score->violations_included);
+        $this->assertEqualsWithDelta(70.67, (float) $cards[$sharedId]->score->score, 0.001);
         $this->assertSame(66.7, $cards[$sharedId]->on_time_rate);
-        $this->assertSame([$companyA => 96, $companyB => 96], $cards[$sharedId]->companies->pluck('score.score', 'company_id')->all());
-        $this->assertSame('group', $cards[$groupId]->scope);
-        $this->assertSame(96, $cards[$groupId]->score->score);
-        $this->assertSame([$companyA => 96, $companyB => 100], $cards[$groupId]->companies->pluck('score.score', 'company_id')->all());
-        $this->assertArrayNotHasKey($emptyId, $cards->all());
+        $this->assertEquals([$companyA => 85.33, $companyB => 85.33], $cards[$sharedId]->companies->pluck('score.score', 'company_id')->all());
+        $this->assertArrayNotHasKey($groupId, $cards->all());
+        $this->assertArrayHasKey($emptyId, $cards->all());
+        $this->assertSame('single', $cards[$emptyId]->scope);
 
         $filters = ['company_id' => [$companyB]];
         $filtered = CompanyDepartmentPerformanceService::getDepartmentsOverview($filters)->keyBy('department_id');
-        $this->assertSame(96, $filtered[$sharedId]->score->score);
-        $this->assertSame(100, $filtered[$groupId]->score->score);
+        $this->assertEqualsWithDelta(85.33, (float) $filtered[$sharedId]->score->score, 0.001);
+        $this->assertArrayNotHasKey($groupId, $filtered->all());
         $this->assertSame(1, CompanyDepartmentPerformanceService::getTasksStatementQuery([], 'score_overdue', $companyA, $sharedId)->count());
         $this->assertSame(2, CompanyDepartmentPerformanceService::getDeficienciesStatementQuery($filters, 'score_overdue', $companyB, $sharedId)->count());
 

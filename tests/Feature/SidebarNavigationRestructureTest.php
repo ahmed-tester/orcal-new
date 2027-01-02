@@ -59,6 +59,7 @@ use App\Services\Panel\NavigationOrderService;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -176,7 +177,13 @@ class SidebarNavigationRestructureTest extends TestCase
             ->assertActionVisible('addOwner')
             ->assertActionHasUrl('addOwner', OwnerResource::getUrl('create'));
 
+        $companyId = DB::table('companies')->insertGetId(['trade_name' => 'Nav Scope Co']);
         $viewer = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE, 'status' => 'active']);
+        DB::table('employees')->insert([
+            'user_id' => $viewer->id,
+            'company_id' => $companyId,
+            'status' => 'active',
+        ]);
         foreach (['view_any_company', 'view_any_owner'] as $permission) {
             $viewer->givePermissionTo(Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']));
         }
@@ -221,9 +228,9 @@ class SidebarNavigationRestructureTest extends TestCase
         $this->assertTrue(AssetFundResource::shouldRegisterNavigation());
         $this->assertTrue(TaskResource::shouldRegisterNavigation());
 
-        // Violations: all 5 visible
-        $this->assertTrue(ViolationCategoryResource::shouldRegisterNavigation());
-        $this->assertTrue(ViolationTypeResource::shouldRegisterNavigation());
+        // Violations: categories & types stay hidden from sidebar; core violation resources remain visible
+        $this->assertFalse(ViolationCategoryResource::shouldRegisterNavigation());
+        $this->assertFalse(ViolationTypeResource::shouldRegisterNavigation());
         $this->assertTrue(ViolationResource::shouldRegisterNavigation());
         $this->assertTrue(ViolationTransactionResource::shouldRegisterNavigation());
         $this->assertTrue(ViolationRegulationResource::shouldRegisterNavigation());
@@ -267,8 +274,14 @@ class SidebarNavigationRestructureTest extends TestCase
         $this->assertFalse(MailTrustedDomainResource::shouldRegisterNavigation());
 
         // User with only employee reward permission (no payroll permission)
+        $fallbackCompanyId = DB::table('companies')->insertGetId(['trade_name' => 'Fallback Nav Co']);
         Permission::firstOrCreate(['name' => 'view_any_employee_reward', 'guard_name' => 'web']);
         $rewardUser = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE, 'status' => 'active']);
+        DB::table('employees')->insert([
+            'user_id' => $rewardUser->id,
+            'company_id' => $fallbackCompanyId,
+            'status' => 'active',
+        ]);
         $rewardUser->givePermissionTo('view_any_employee_reward');
 
         $this->actingAs($rewardUser);
@@ -278,6 +291,11 @@ class SidebarNavigationRestructureTest extends TestCase
         // User with only task assignment permission (no tasks catalog permission)
         Permission::firstOrCreate(['name' => 'view_any_task_assignment', 'guard_name' => 'web']);
         $taskUser = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE, 'status' => 'active']);
+        DB::table('employees')->insert([
+            'user_id' => $taskUser->id,
+            'company_id' => $fallbackCompanyId,
+            'status' => 'active',
+        ]);
         $taskUser->givePermissionTo('view_any_task_assignment');
 
         $this->actingAs($taskUser);
@@ -287,6 +305,11 @@ class SidebarNavigationRestructureTest extends TestCase
         // User with only temporary employee permission (no saudi/foreign employee permission)
         Permission::firstOrCreate(['name' => 'view_any_temporary_employee', 'guard_name' => 'web']);
         $tempUser = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE, 'status' => 'active']);
+        DB::table('employees')->insert([
+            'user_id' => $tempUser->id,
+            'company_id' => $fallbackCompanyId,
+            'status' => 'active',
+        ]);
         $tempUser->givePermissionTo('view_any_temporary_employee');
 
         $this->actingAs($tempUser);

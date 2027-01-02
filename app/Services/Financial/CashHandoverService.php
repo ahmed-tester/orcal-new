@@ -9,6 +9,9 @@ use App\Enums\PaymentItemCategory;
 use App\Models\CashHandover;
 use App\Models\CashHandoverItem;
 use App\Models\FinancialReceipt;
+use App\Models\Invoice;
+use App\Models\Payroll\FinancialApprovalRequest;
+use App\Models\PayrollRecord;
 use App\Models\ServiceTransaction;
 use App\Models\TreasuryTransaction;
 use App\Models\UnifiedSuspenseAmount;
@@ -20,6 +23,8 @@ use App\Services\Operations\OperationsSettlementService;
 use App\Services\Payroll\PayrollCollectionHandoverService;
 use App\Services\ServiceTransactions\ServiceFinancialWorkflowService;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -91,6 +96,10 @@ class CashHandoverService
     {
         $user = $user ?? auth()->user();
 
+        if (! $user) {
+            throw new AuthorizationException(__('financial.errors.unauthenticated'));
+        }
+
         $requestKey = trim((string) ($options['request_key'] ?? ''));
         if ($requestKey === '') {
             throw ValidationException::withMessages([
@@ -124,6 +133,8 @@ class CashHandoverService
                         user: $user,
                     );
                 }
+
+                static::authorizeHandover($existing, 'request_cash_handover', $user);
 
                 if (($existing->metadata['request_fingerprint'] ?? null) !== $fingerprint) {
                     throw ValidationException::withMessages([
@@ -169,10 +180,8 @@ class CashHandoverService
                 $branchId = PayrollCollectionHandoverService::validateBranches($receipts, $companyId);
             }
 
-            if ($user) {
-                foreach ($receipts as $receipt) {
-                    ServiceFinancialWorkflowService::authorizeRecord($receipt, 'request_cash_handover', $user);
-                }
+            foreach ($receipts as $receipt) {
+                ServiceFinancialWorkflowService::authorizeRecord($receipt, 'request_cash_handover', $user);
             }
 
             $availableByReceipt = static::availableAmountsForLockedReceipts($receipts);
@@ -272,9 +281,9 @@ class CashHandoverService
         });
 
         if ($handover->wasRecentlyCreated) {
-            OperationsNotificationDiagnostics::write('handover_notification_scheduled', CashHandover::class, $handover->id);
-            $actorId = $user?->id ?? auth()->id();
-            DB::afterCommit(function () use ($handover, $actorId) {
+            $actorId = $user->id;
+            DB::afterCommit(function () use ($handover, $actorId): void {
+                OperationsNotificationDiagnostics::write('handover_notification_scheduled', CashHandover::class, $handover->id);
                 OperationsNotificationService::notifyCashHandoverRequested($handover, $actorId);
             });
         }
@@ -313,21 +322,30 @@ class CashHandoverService
             DB::table('companies')->where('id', $handover->company_id)->lockForUpdate()->first();
             $locked = CashHandover::whereKey($handover->id)->lockForUpdate()->firstOrFail();
 
+            static::authorizeHandover($locked, 'confirm_cash_handover', $user);
+
             $normalizedItems = collect($data['confirmed_amounts'] ?? [])
                 ->mapWithKeys(fn ($amount, $itemId) => [(string) $itemId => round((float) $amount, 2)])
                 ->sortKeys()
                 ->all();
 
+            $extra = round((float) ($data['extra_amount'] ?? 0), 2);
+
             $fingerprint = hash('sha256', json_encode([
                 'handover' => $locked->id,
                 'items' => $normalizedItems,
-                'extra' => round((float) ($data['extra_amount'] ?? 0), 2),
+                'extra' => $extra,
             ], JSON_THROW_ON_ERROR));
 
             if ($locked->status === FinancialHandoverStatus::CONFIRMED) {
-                $stored = $locked->metadata['confirmation_items'] ?? null;
+                $storedFingerprint = $locked->metadata['confirmation_fingerprint'] ?? null;
+                $storedItems = $locked->metadata['confirmation_items'] ?? null;
+                $storedExtra = round((float) ($locked->metadata['extra_amount'] ?? 0), 2);
+                $matchesPayload = is_string($storedFingerprint) && $storedFingerprint !== ''
+                    ? hash_equals($storedFingerprint, $fingerprint)
+                    : ($storedItems == $normalizedItems && abs($storedExtra - $extra) < 0.009);
 
-                if ($locked->confirmation_key === $confirmationKey && $stored == $normalizedItems) {
+                if ($locked->confirmation_key === $confirmationKey && $matchesPayload) {
                     return $locked;
                 }
 
@@ -366,6 +384,7 @@ class CashHandoverService
             }
 
             $confirmedAmounts = (array) ($data['confirmed_amounts'] ?? []);
+            $preparedItemAmounts = [];
             $confirmedItemsTotal = 0.0;
 
             foreach ($items as $item) {
@@ -392,15 +411,11 @@ class CashHandoverService
                     ]);
                 }
 
-                $item->confirmed_amount = $confirmed;
-                $item->confirmed_at = now();
-                $item->save();
-
+                $preparedItemAmounts[$item->id] = $confirmed;
                 $confirmedItemsTotal += $confirmed;
             }
 
             $confirmedItemsTotal = round($confirmedItemsTotal, 2);
-            $extra = round((float) ($data['extra_amount'] ?? 0), 2);
 
             if ($extra < 0) {
                 throw ValidationException::withMessages([
@@ -426,6 +441,13 @@ class CashHandoverService
                 throw ValidationException::withMessages([
                     'amount' => __('financial.errors.invalid_amount'),
                 ]);
+            }
+
+            $confirmedAt = now();
+            foreach ($items as $item) {
+                $item->confirmed_amount = $preparedItemAmounts[$item->id];
+                $item->confirmed_at = $confirmedAt;
+                $item->save();
             }
 
             $counterpartyName = PayrollCollectionHandoverService::isPayrollCollectionHandover($locked)
@@ -486,15 +508,19 @@ class CashHandoverService
                 }
             }
 
+            static::syncAffectedTransactions($locked);
+            static::audit($locked, 'financial_cash_handover_confirmed', $user->id);
+
             $transitioned = true;
 
             return $locked;
         });
 
         if ($transitioned) {
-            static::syncAffectedTransactions($handover);
-            OperationsNotificationService::notifyCashHandoverConfirmed($handover, $user?->id ?? auth()->id());
-            static::audit($handover, 'financial_cash_handover_confirmed');
+            $actorId = $user->id;
+            DB::afterCommit(function () use ($handover, $actorId): void {
+                OperationsNotificationService::notifyCashHandoverConfirmed($handover, $actorId);
+            });
         }
 
         return $handover->refresh();
@@ -516,6 +542,8 @@ class CashHandoverService
             DB::table('companies')->where('id', $handover->company_id)->lockForUpdate()->first();
             $locked = CashHandover::whereKey($handover->id)->lockForUpdate()->firstOrFail();
 
+            static::authorizeHandover($locked, 'confirm_cash_handover', $user);
+
             if ($locked->status === FinancialHandoverStatus::REJECTED) {
                 return $locked;
             }
@@ -527,7 +555,7 @@ class CashHandoverService
             }
 
             $meta = $locked->metadata ?? [];
-            $meta['rejected_by'] = $user?->id ?? auth()->id();
+            $meta['rejected_by'] = $user->id;
             $meta['rejected_at'] = now()->toDateTimeString();
 
             $locked->update([
@@ -536,14 +564,18 @@ class CashHandoverService
                 'metadata' => $meta,
             ]);
 
+            static::audit($locked, 'financial_cash_handover_rejected', $user->id);
+
             $transitioned = true;
 
             return $locked;
         });
 
         if ($transitioned) {
-            OperationsNotificationService::notifyCashHandoverRejected($handover, $reason, $user?->id ?? auth()->id());
-            static::audit($handover, 'financial_cash_handover_rejected');
+            $actorId = $user->id;
+            DB::afterCommit(function () use ($handover, $reason, $actorId): void {
+                OperationsNotificationService::notifyCashHandoverRejected($handover, $reason, $actorId);
+            });
         }
 
         return $handover->refresh();
@@ -558,7 +590,14 @@ class CashHandoverService
         }
 
         $handover = DB::transaction(function () use ($handover, $user, $reason) {
+            DB::table('companies')->where('id', $handover->company_id)->lockForUpdate()->first();
             $locked = CashHandover::whereKey($handover->id)->lockForUpdate()->firstOrFail();
+
+            static::authorizeHandover($locked, 'request_cash_handover', $user);
+
+            if (! $user->isSuperAdmin() && (int) $locked->requested_by !== (int) $user->id) {
+                throw new AuthorizationException(__('financial.errors.only_requester_can_cancel'));
+            }
 
             if ($locked->status === FinancialHandoverStatus::CANCELLED) {
                 return $locked;
@@ -606,9 +645,11 @@ class CashHandoverService
 
         $transitioned = false;
 
-        $handover = DB::transaction(function () use ($handover, $reason, $user, &$transitioned) {
+        $handover = DB::transaction(function () use ($handover, $reason, $user, $suppressSideEffects, &$transitioned) {
             DB::table('companies')->where('id', $handover->company_id)->lockForUpdate()->first();
             $locked = CashHandover::whereKey($handover->id)->lockForUpdate()->firstOrFail();
+
+            static::authorizeHandover($locked, 'confirm_cash_handover', $user);
 
             if (! empty($locked->metadata['reversed_at'])) {
                 return $locked;
@@ -683,15 +724,21 @@ class CashHandoverService
                 'metadata' => $meta,
             ]);
 
+            if (! $suppressSideEffects) {
+                static::syncAffectedTransactions($locked);
+                static::audit($locked, 'financial_cash_handover_reversed', $user->id);
+            }
+
             $transitioned = true;
 
             return $locked;
         });
 
         if ($transitioned && ! $suppressSideEffects) {
-            static::syncAffectedTransactions($handover);
-            OperationsNotificationService::notifyCashHandoverReversed($handover, $reason, $user?->id ?? auth()->id());
-            static::audit($handover, 'financial_cash_handover_reversed');
+            $actorId = $user->id;
+            DB::afterCommit(function () use ($handover, $reason, $actorId): void {
+                OperationsNotificationService::notifyCashHandoverReversed($handover, $reason, $actorId);
+            });
         }
 
         return $handover->refresh();
@@ -703,16 +750,14 @@ class CashHandoverService
      */
     public static function linkExisting(CashHandover $handover, TreasuryTransaction $treasury, ?User $user = null): CashHandover
     {
-        $user = $user ?? auth()->user();
+        $user = static::authorizeHandover($handover, 'confirm_cash_handover', $user);
 
-        if ($user) {
-            static::authorizeHandover($handover, 'confirm_cash_handover', $user);
-        }
-
-        return DB::transaction(function () use ($handover, $treasury): CashHandover {
+        return DB::transaction(function () use ($handover, $treasury, $user): CashHandover {
             DB::table('companies')->where('id', $handover->company_id)->lockForUpdate()->first();
             $lockedHandover = CashHandover::whereKey($handover->id)->lockForUpdate()->firstOrFail();
             $lockedTreasury = TreasuryTransaction::whereKey($treasury->id)->lockForUpdate()->firstOrFail();
+
+            static::authorizeHandover($lockedHandover, 'confirm_cash_handover', $user);
 
             if ($lockedHandover->status !== FinancialHandoverStatus::CONFIRMED) {
                 throw ValidationException::withMessages([
@@ -848,7 +893,7 @@ class CashHandoverService
         return PaymentItemCategory::SERVICES;
     }
 
-    private static function audit(CashHandover $handover, string $actionType): void
+    private static function audit(CashHandover $handover, string $actionType, ?int $actorId = null): void
     {
         $sources = CashHandoverItem::where('cash_handover_id', $handover->id)
             ->with('receipt')
@@ -872,15 +917,15 @@ class CashHandoverService
                     transactionId: $txExists ? (int) $receipt->source_id : null,
                     actionType: $actionType,
                     payload: $payload,
+                    userId: $actorId,
                 );
 
                 continue;
             }
 
             if (FinancialReceiptConnectorRegistry::has((string) $receipt->source_type)) {
-                try {
-                    $source = FinancialReceiptConnectorRegistry::for((string) $receipt->source_type)->find((int) $receipt->source_id);
-                } catch (ValidationException) {
+                $source = static::resolveSourceForSideEffect($receipt);
+                if (! $source) {
                     continue;
                 }
 
@@ -888,6 +933,7 @@ class CashHandoverService
                     model: $source,
                     actionType: $actionType,
                     payload: $payload,
+                    userId: $actorId,
                     companyId: (int) $handover->company_id,
                 );
             }
@@ -906,15 +952,50 @@ class CashHandoverService
                 continue;
             }
 
-            $connector = FinancialReceiptConnectorRegistry::for((string) $receipt->source_type);
-
-            try {
-                $source = $connector->find((int) $receipt->source_id);
-            } catch (ValidationException) {
+            $source = static::resolveSourceForSideEffect($receipt);
+            if (! $source) {
                 continue;
             }
 
-            $connector->onHandoverChanged($source);
+            FinancialReceiptConnectorRegistry::for((string) $receipt->source_type)->onHandoverChanged($source);
         }
+    }
+
+    /**
+     * Resolve a receipt's source model for atomic audit/sync, skipping only
+     * historical deleted sources while letting real validation/sync errors propagate.
+     */
+    private static function resolveSourceForSideEffect(FinancialReceipt $receipt): ?Model
+    {
+        $connector = FinancialReceiptConnectorRegistry::for((string) $receipt->source_type);
+
+        try {
+            return $connector->find((int) $receipt->source_id);
+        } catch (ModelNotFoundException $exception) {
+            if (static::isActuallyDeletedSource($receipt)) {
+                return null;
+            }
+
+            throw $exception;
+        } catch (ValidationException $exception) {
+            if (array_key_exists('source_id', $exception->errors()) && static::isActuallyDeletedSource($receipt)) {
+                return null;
+            }
+
+            throw $exception;
+        }
+    }
+
+    private static function isActuallyDeletedSource(FinancialReceipt $receipt): bool
+    {
+        $sourceId = (int) $receipt->source_id;
+
+        return match ((string) $receipt->source_type) {
+            FinancialReceipt::SOURCE_SERVICE_TRANSACTION => ! ServiceTransaction::whereKey($sourceId)->exists(),
+            FinancialReceipt::SOURCE_PAYROLL_COLLECTION => ! PayrollRecord::whereKey($sourceId)->exists(),
+            FinancialReceipt::SOURCE_INVOICE => ! Invoice::whereKey($sourceId)->exists(),
+            FinancialReceipt::SOURCE_INSTALLMENT_APPROVAL => ! FinancialApprovalRequest::whereKey($sourceId)->exists(),
+            default => false,
+        };
     }
 }

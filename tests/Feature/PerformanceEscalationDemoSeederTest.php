@@ -9,6 +9,7 @@ use App\Models\Department;
 use App\Models\PerformanceEscalation;
 use App\Models\TaskAssignmentItem;
 use App\Models\User;
+use App\Services\Tasks\TaskAssignmentItemReviewService;
 use Database\Seeders\PerformanceEscalationDemoSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
@@ -21,7 +22,7 @@ class PerformanceEscalationDemoSeederTest extends TestCase
 
     public function test_test_route_prepares_one_escalation_and_preserves_recovery_on_repeat(): void
     {
-        $admin = User::factory()->create(['user_type' => 'super_admin']);
+        $admin = User::factory()->create(['user_type' => 'super_admin', 'status' => 'active']);
         $this->actingAs($admin);
         $url = route('system.seed-performance-escalation-demo');
 
@@ -45,7 +46,10 @@ class PerformanceEscalationDemoSeederTest extends TestCase
         $this->assertSame('64.00', $case->score_at_open);
         $this->assertTrue($admin->notifications()->where('data->event_key', 'PerformanceEscalationOpened')->exists());
 
-        TaskAssignmentItem::query()->firstOrFail()->update(['status' => TaskStatus::COMPLETED]);
+        $item = TaskAssignmentItem::query()->with('taskAssignment.employee.user')->firstOrFail();
+        $assigneeUser = $item->taskAssignment->employee->user;
+        $review = TaskAssignmentItemReviewService::submitForReview($assigneeUser, $item);
+        TaskAssignmentItemReviewService::approve($admin, $item->fresh(), (float) $item->weight, 'Approved in demo test', $review->id);
         $this->artisan('performance:check-escalations')->assertSuccessful();
         $case->refresh();
         $this->assertSame(PerformanceEscalationClosureReason::RECOVERED, $case->closure_reason);

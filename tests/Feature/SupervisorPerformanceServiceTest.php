@@ -33,6 +33,12 @@ class SupervisorPerformanceServiceTest extends TestCase
             (require database_path('migrations/'.$file))->up();
         }
 
+        if (! Schema::hasColumn('employees', 'deleted_at')) {
+            Schema::table('employees', function (Blueprint $table) {
+                $table->softDeletes();
+            });
+        }
+
         Schema::create('companies', function (Blueprint $table) {
             $table->id();
             $table->string('trade_name');
@@ -59,9 +65,16 @@ class SupervisorPerformanceServiceTest extends TestCase
         (require database_path('migrations/2026_09_20_160000_create_tasks_and_weekly_notes_tables.php'))->up();
         (require database_path('migrations/2026_11_18_151000_add_task_item_review_workflow.php'))->up();
 
+        if (! Schema::hasColumn('task_assignment_items', 'company_id')) {
+            Schema::table('task_assignment_items', function (Blueprint $table) {
+                $table->foreignId('company_id')->nullable();
+            });
+        }
+
         Schema::create('supervision_shifts', function (Blueprint $table) {
             $table->id();
             $table->string('type')->nullable()->default('supervision');
+            $table->string('schedule_type')->nullable();
             $table->foreignId('company_id')->nullable();
             $table->foreignId('supervisor_id')->nullable();
             $table->foreignId('task_id')->nullable();

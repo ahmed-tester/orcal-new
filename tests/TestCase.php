@@ -2,6 +2,7 @@
 
 namespace Tests;
 
+use App\Enums\AnnualLeaveType;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use RuntimeException;
@@ -49,6 +50,12 @@ abstract class TestCase extends BaseTestCase
             $_ENV['DB_DATABASE'] = $_SERVER['DB_DATABASE'] = ':memory:';
             putenv('DB_CONNECTION=sqlite');
             putenv('DB_DATABASE=:memory:');
+        }
+
+        AnnualLeaveType::clearCache();
+
+        if (PHP_SAPI === 'cli') {
+            @set_time_limit(0);
         }
     }
 

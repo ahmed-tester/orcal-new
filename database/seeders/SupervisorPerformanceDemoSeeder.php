@@ -152,6 +152,7 @@ class SupervisorPerformanceDemoSeeder extends Seeder
             ]);
 
             $assignment->items()->firstOrCreate(['task_id' => $task->id], [
+                'requires_review' => false,
                 'status' => TaskStatus::COMPLETED,
                 'due_date' => $due->toDateString(),
                 'completed_at' => ($number === 4 ? $due->addDay()->min($today) : $due)->toDateString(),

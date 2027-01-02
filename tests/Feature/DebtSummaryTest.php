@@ -117,7 +117,7 @@ class DebtSummaryTest extends TestCase
         $this->assertSame([$local], DebtSummaryService::summaryQuery([])->get()->modelKeys());
         $this->assertSame(0, DebtSummaryService::summaryQuery(['company_id' => 2])->count());
         $this->get(route('debts.summary.print', ['debt' => $remote]))->assertNotFound();
-        $this->get(route('exports.debt-voucher', ['debt' => $otherCompany]))->assertNotFound();
+        $this->get(route('exports.debt-voucher', ['debt' => $otherCompany]))->assertForbidden();
         $this->get(route('system.print', ['type' => 'debt-collection', 'id' => $voucher]))->assertNotFound();
         Livewire::test(DebtsSummary::class)->call('openDetails', $remote)->assertNotFound();
         Livewire::withQueryParams(['debt_id' => $local])->test(CreateDebtCollection::class)->assertSet('data.debt_id', $local);

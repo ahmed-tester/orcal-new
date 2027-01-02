@@ -28,7 +28,6 @@ use App\Services\Payroll\PayrollRecordFinancialService;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -54,27 +53,6 @@ class PayrollCollectionCollectorScopeTest extends TestCase
     private Branch $branchC1;
 
     private Department $layer3AB;
-
-    public function createApplication()
-    {
-        $database = dirname(__DIR__, 2).'/storage/framework/testing/payroll_collection_collector_scope.sqlite';
-
-        if (! is_dir(dirname($database))) {
-            mkdir(dirname($database), 0777, true);
-        }
-
-        if (! file_exists($database)) {
-            touch($database);
-        }
-
-        $_ENV['DB_CONNECTION'] = 'sqlite';
-        $_ENV['DB_DATABASE'] = $database;
-        $_SERVER['DB_CONNECTION'] = 'sqlite';
-        $_SERVER['DB_DATABASE'] = $database;
-        RefreshDatabaseState::$migrated = false;
-
-        return parent::createApplication();
-    }
 
     protected function setUp(): void
     {

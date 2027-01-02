@@ -281,7 +281,7 @@ class PerformanceDashboardDemoSeeder extends Seeder
             'supervisor_id' => $employees[0]->id,
             'title' => self::SUPERVISION_TITLE,
         ], [
-            'assigned_employees' => [$employees[1]->id, $employees[2]->id, $employees[7]->id],
+            'assigned_employees' => [$employees[1]->id, $employees[7]->id, $employees[8]->id],
             'start_date' => $start,
             'end_date' => $date->endOfMonth()->toDateString(),
         ]);

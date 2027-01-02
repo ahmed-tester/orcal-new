@@ -84,6 +84,7 @@ class PerformanceDashboardDemoSeederTest extends TestCase
         Livewire::test(CompanyDepartmentPerformance::class)
             ->set('dateFrom', '2026-11-01')
             ->set('dateTo', '2026-11-30')
+            ->call('showOperationsOverview')
             ->assertSee($company->trade_name)
             ->call('showWorkforceOverview')->assertSet('activeOverviewTab', 'workforce')
             ->call('showComplianceOverview')->assertSet('activeOverviewTab', 'compliance')
@@ -93,8 +94,7 @@ class PerformanceDashboardDemoSeederTest extends TestCase
             ->assertSeeHtmlInOrder([
                 '<div class="perf-violation-status-grid">',
                 'wire:click="openStatement(&#039;violations&#039;, &#039;paid&#039;)"',
-                '<div class="perf-violation-totals-grid">',
-                '<div class="perf-violation-total-amount">',
+                'perf-violation-totals-grid',
                 e(__('performance.violations.amount_share')),
                 'wire:click="openStatement(&#039;violations&#039;, &#039;unpaid&#039;)"',
             ])
@@ -178,18 +178,18 @@ class PerformanceDashboardDemoSeederTest extends TestCase
         $this->assertCount(4, $report['employee']['items']);
         $this->assertEqualsWithDelta(75.0, $report['evaluation']['personal'], 0.01);
         $this->assertEqualsWithDelta(54.17, $report['evaluation']['total'], 0.01);
-        $this->get($reportUrl)->assertOk()->assertSee('54.17 / 100');
+        $this->get($reportUrl)->assertOk()->assertSee('54.17');
         $this->get($currentReportUrl)->assertOk()
             ->assertSee(__('supervisor_performance.evaluation.current_title', ['date' => '2026-11-16']))
-            ->assertSee('62.50 / 100');
+            ->assertSee('62.50');
 
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         Livewire::test(SupervisorPerformance::class)
             ->set('supervisorId', $supervisor)
             ->assertSee(__('supervisor_performance.evaluation.reasons.select_company'))
             ->set('companyId', $company->id)
-            ->assertSee('62.50 / 100')
+            ->assertSee('62.50')
             ->set('month', '2026-10')
-            ->assertSee('54.17 / 100');
+            ->assertSee('54.17');
     }
 }

@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Services\Financial\Funds\Deletion\RoscaDeletionPreviewBuilder;
 use App\Services\Financial\Funds\Deletion\RoscaDeletionService;
 use App\Services\Financial\Funds\RoscaFundService;
+use Carbon\Carbon;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -467,7 +468,7 @@ class RoscaSuperAdminForceDeletionTest extends TestCase
             $allPayments[] = RoscaFundService::savePayment([
                 'rosca_fund_id' => $fund->id,
                 'rosca_fund_member_id' => $member->id,
-                'period_month' => '2026-01-01',
+                'period_month' => Carbon::parse('2026-01-01')->addMonths($order - 1)->format('Y-m-01'),
                 'installment_order' => $order,
                 'scheduled_amount' => 100.0,
                 'paid_amount' => $order === 2 ? 40.0 : ($order === 3 ? 60.0 : 100.0),
