@@ -16,6 +16,7 @@ use App\Services\Financial\Funds\BulkPayment\RoscaBulkPaymentService;
 use App\Services\Financial\Funds\RoscaFundService;
 use App\Services\Financial\Funds\RoscaPaymentBatchService;
 use App\Services\Financial\Funds\RoscaPaymentHistory;
+use Carbon\Carbon;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -654,17 +655,19 @@ class RoscaBulkPaymentTest extends TestCase
         $this->assertEquals(0.00, (float) $m2->paid_amount);
     }
 
-    public function test_month_options_for_fund_are_scoped_to_actual_vouchers_and_member_installments_not_stale_end_date(): void
+    public function test_month_options_for_fund_follow_unified_rosca_months_and_empty_months_never_pay(): void
     {
+        $this->travelTo(Carbon::parse('2027-01-15'));
+
         $admin = $this->createSuperAdmin();
         $this->actingAs($admin);
         $service = $this->makeService();
 
         $fund = RoscaFund::create([
-            'fund_name' => 'جمعية 3 أقساط',
-            'start_date' => '2026-12-30',
-            'end_date' => '2027-11-30',
-            'members_count' => 12,
+            'fund_name' => 'جمعية 6 شهور موحدة',
+            'start_date' => '2026-12-01',
+            'end_date' => '2027-05-01',
+            'members_count' => 6,
             'installment_type' => RoscaInstallmentType::VARIABLE,
             'monthly_installment' => 0,
             'status' => 'active',
@@ -672,14 +675,41 @@ class RoscaBulkPaymentTest extends TestCase
 
         $m1 = $this->createMember($fund, ['full_name' => 'عضو أ', 'installments_count' => 3, 'monthly_installment' => 1000]);
 
+        $expectedMonths = ['2026-12', '2027-01', '2027-02', '2027-03', '2027-04', '2027-05'];
         $beforeOptions = $service->monthOptionsForFund($fund->id);
-        $this->assertSame(['2026-12', '2027-01', '2027-02'], array_keys($beforeOptions));
+        $this->assertSame($expectedMonths, array_keys($beforeOptions));
 
-        $this->createVoucher($fund, $m1, '2026-12-30', 1, 1000, 1000);
-        $this->createVoucher($fund, $m1, '2027-01-30', 2, 1000, 0);
-        $this->createVoucher($fund, $m1, '2027-02-28', 3, 1000, 0);
+        $this->createVoucher($fund, $m1, '2026-12-01', 1, 1000, 1000);
+        $this->createVoucher($fund, $m1, '2027-01-01', 2, 1000, 0);
+        $this->createVoucher($fund, $m1, '2027-02-01', 3, 1000, 0);
 
         $afterOptions = $service->monthOptionsForFund($fund->id);
-        $this->assertSame(['2026-12', '2027-01', '2027-02'], array_keys($afterOptions));
+        $this->assertSame($expectedMonths, array_keys($afterOptions));
+
+        // Selecting a month inside the unified range that has no due vouchers must not execute any payment
+        $emptyMonthInput = RoscaBulkPaymentInput::validated(
+            $fund->id,
+            RoscaBulkPaymentInput::SCOPE_ALL_MEMBERS,
+            null,
+            ['2027-03'],
+            '2027-03-10',
+        );
+        $preview = $service->preview($emptyMonthInput, $admin);
+        $this->assertFalse($preview['can_confirm']);
+        $this->assertSame(0, $preview['included_vouchers_count']);
+        $this->assertSame(0, $preview['total_amount_cents']);
+
+        $vouchersBefore = RoscaFundPayment::query()->where('rosca_fund_id', $fund->id)->count();
+        $paidBefore = (float) $m1->fresh()->paid_amount;
+
+        try {
+            $service->execute($emptyMonthInput, $preview['fingerprint'], $admin);
+            $this->fail('Expected ValidationException when executing bulk payment for a month with no due vouchers.');
+        } catch (ValidationException) {
+            $this->addToAssertionCount(1);
+        }
+
+        $this->assertSame($vouchersBefore, RoscaFundPayment::query()->where('rosca_fund_id', $fund->id)->count());
+        $this->assertEquals($paidBefore, (float) $m1->fresh()->paid_amount);
     }
 }

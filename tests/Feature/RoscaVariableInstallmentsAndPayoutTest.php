@@ -1128,13 +1128,13 @@ class RoscaVariableInstallmentsAndPayoutTest extends TestCase
         $this->assertSame('2026-05-01', $thirdTurnMember->payout_month?->toDateString());
     }
 
-    public function test_cancel_legacy_unsettled_payout_resets_only_unsettled_and_blocks_confirmed(): void
+    public function test_legacy_unsettled_and_confirmed_payouts_cannot_be_cancelled_or_modified_outside_settlement_flow(): void
     {
         $admin = $this->createSuperAdmin();
         $this->actingAs($admin);
 
         $fund = RoscaFund::create([
-            'fund_name' => 'جمعية إلغاء التاريخي',
+            'fund_name' => 'جمعية حماية الاستلام',
             'start_date' => '2026-01-01',
             'members_count' => 2,
             'installment_type' => RoscaInstallmentType::FIXED,
@@ -1145,7 +1145,7 @@ class RoscaVariableInstallmentsAndPayoutTest extends TestCase
         $legacyMember = RoscaFundService::createMember([
             'rosca_fund_id' => $fund->id,
             'member_type' => 'external',
-            'full_name' => 'مستلم تاريخي بالخطأ',
+            'full_name' => 'مستلم تاريخي غير مسوى',
             'turn_order' => 1,
             'installments_count' => 2,
         ]);
@@ -1154,33 +1154,74 @@ class RoscaVariableInstallmentsAndPayoutTest extends TestCase
             ->update(['has_received_payout' => true, 'payout_date' => '2026-01-10', 'payout_amount' => null]);
         $legacyMember->refresh();
 
-        $fp = RoscaFundCalculator::payoutPreview($legacyMember)['fingerprint'];
-        $cancelled = RoscaFundService::cancelLegacyUnsettledPayout($legacyMember, 'تم التحديد بالخطأ قبل التحديث', $fp, $admin);
-        $this->assertFalse($cancelled->has_received_payout);
-        $this->assertNull($cancelled->payout_date);
-        $this->assertNull($cancelled->payout_amount);
-        $this->assertSame(0, RoscaFundCalculator::fundSnapshot($fund->id)['unsettled_legacy_payouts_count']);
-
-        // Confirmed payout cannot be cancelled via cancelLegacyUnsettledPayout
-        RoscaFundService::savePayment([
-            'rosca_fund_id' => $fund->id,
-            'rosca_fund_member_id' => $cancelled->id,
-            'period_month' => '2026-01-01',
-            'installment_order' => 1,
-            'scheduled_amount' => 1000,
-            'paid_amount' => 2000,
-            'payment_date' => '2026-01-15',
-        ]);
-        $confirmFp = RoscaFundCalculator::payoutPreview($cancelled->fresh())['fingerprint'];
-        $confirmed = RoscaFundService::confirmMemberPayout($cancelled->fresh(), '2026-01-20', $confirmFp, $admin);
-
-        $confirmedFp = RoscaFundCalculator::payoutPreview($confirmed)['fingerprint'];
+        // Direct model attempt to cancel/reset a legacy unsettled payout must be blocked
         try {
-            RoscaFundService::cancelLegacyUnsettledPayout($confirmed, 'محاولة عكس صرف مثبت', $confirmedFp, $admin);
-            $this->fail('Expected confirmed payout cancellation to fail.');
+            $legacyMember->update(['has_received_payout' => false, 'payout_date' => null]);
+            $this->fail('Expected ValidationException when trying to cancel legacy unsettled payout directly.');
         } catch (ValidationException $e) {
-            $this->assertArrayHasKey('payout', $e->errors());
+            $this->assertArrayHasKey('has_received_payout', $e->errors());
         }
+
+        // Service updateMember must not allow resetting payout state on legacy unsettled member
+        RoscaFundService::updateMember($legacyMember->fresh(), [
+            'full_name' => 'مستلم تاريخي محدث الاسم',
+            'has_received_payout' => false,
+            'payout_date' => null,
+            'payout_amount' => 0,
+        ]);
+
+        $legacyMember->refresh();
+        $this->assertTrue($legacyMember->has_received_payout);
+        $this->assertSame('2026-01-10', $legacyMember->payout_date?->toDateString());
+        $this->assertNull($legacyMember->payout_amount);
+        $this->assertSame(1, RoscaFundCalculator::fundSnapshot($fund->id)['unsettled_legacy_payouts_count']);
+
+        // Confirm payout on a second member and verify confirmed payout cannot be cancelled or altered
+        $secondMember = RoscaFundService::createMember([
+            'rosca_fund_id' => $fund->id,
+            'member_type' => 'external',
+            'full_name' => 'مستلم مؤكد',
+            'turn_order' => 2,
+            'installments_count' => 2,
+        ]);
+
+        // Settle the legacy payout first so fund snapshot allows confirming the second member
+        $legacyPreview = RoscaFundCalculator::legacyPayoutPreview($fund->fresh());
+        RoscaFundService::confirmLegacyPayoutSettlement($fund->fresh(), $legacyPreview['fingerprint'], 'تسوية تاريخية', $admin);
+
+        foreach ([$legacyMember, $secondMember] as $member) {
+            foreach ([1 => '2026-01-01', 2 => '2026-02-01'] as $order => $periodMonth) {
+                RoscaFundService::savePayment([
+                    'rosca_fund_id' => $fund->id,
+                    'rosca_fund_member_id' => $member->id,
+                    'period_month' => $periodMonth,
+                    'installment_order' => $order,
+                    'scheduled_amount' => 1000,
+                    'paid_amount' => 1000,
+                    'payment_date' => $periodMonth,
+                ]);
+            }
+        }
+        $confirmFp = RoscaFundCalculator::payoutPreview($secondMember->fresh())['fingerprint'];
+        $confirmed = RoscaFundService::confirmMemberPayout($secondMember->fresh(), '2026-01-20', $confirmFp, $admin);
+
+        foreach ([
+            ['has_received_payout' => false],
+            ['payout_date' => '2026-02-01'],
+            ['payout_amount' => 500],
+        ] as $tamperPayload) {
+            try {
+                $confirmed->fresh()->forceFill($tamperPayload)->save();
+                $this->fail('Expected ValidationException when tampering with confirmed payout fields.');
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('has_received_payout', $e->errors());
+            }
+        }
+
+        $confirmed->refresh();
+        $this->assertTrue($confirmed->has_received_payout);
+        $this->assertSame('2026-01-20', $confirmed->payout_date?->toDateString());
+        $this->assertEquals(2000.00, (float) $confirmed->payout_amount);
     }
 
     public function test_member_create_and_edit_pages_surface_service_and_form_validation_errors_with_notifications(): void
