@@ -783,7 +783,7 @@ class RoscaBulkPaymentsAndConfirmTest extends TestCase
         $earlyPreview = RoscaPaymentBatchService::previewGeneration($futureFund, '2027-02-01');
         $this->assertFalse($earlyPreview['can_generate']);
         $this->assertContains(
-            __('funds.rosca_fund_payments.validation.period_before_fund_start', ['start' => '2027-03']),
+            __('funds.rosca_fund_payments.validation.period_before_fund_start', ['start' => '2027-03-01']),
             $earlyPreview['conflicts'],
         );
 

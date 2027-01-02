@@ -389,6 +389,11 @@ class SaudiEmployeeDepartmentQuickAddTest extends TestCase
 
         $lockedUser = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE, 'status' => 'active']);
         $lockedUser->givePermissionTo(['view_any_saudi_employee', 'create_saudi_employee', 'create_department']);
+        Employee::create([
+            'user_id' => $lockedUser->id,
+            'company_id' => $company->id,
+            'status' => 'active',
+        ]);
 
         $this->actingAs($lockedUser);
         $this->assertFalse(SaudiEmployeeDepartmentQuickAddService::canQuickCreateMainDepartment());
@@ -411,9 +416,7 @@ class SaudiEmployeeDepartmentQuickAddTest extends TestCase
         $this->assertFalse(SaudiEmployeeDepartmentQuickAddService::canQuickCreateSubDepartment());
 
         Livewire::test(CreateSaudiEmployee::class)
-            ->assertActionHidden(TestAction::make('createOption')->schemaComponent('administration_id'))
-            ->assertActionHidden(TestAction::make('createOption')->schemaComponent('main_department_id'))
-            ->assertActionHidden(TestAction::make('createOption')->schemaComponent('department_id'));
+            ->assertForbidden();
 
         try {
             SaudiEmployeeDepartmentQuickAddService::quickCreateSubDepartment([

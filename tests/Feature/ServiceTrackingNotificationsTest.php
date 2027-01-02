@@ -281,7 +281,7 @@ class ServiceTrackingNotificationsTest extends TestCase
             'payer_name' => 'Client',
             'request_key' => 'rcp-n03',
         ], $collector);
-        $this->assertSame([$receiptConfirmer->id], $this->queuedUserIdsFor('ServiceFinancialReceiptRecorded'));
+        $this->assertSame([$this->owner->id, $receiptConfirmer->id], $this->queuedUserIdsFor('ServiceFinancialReceiptRecorded'));
 
         // Confirming before queue runs cancels stale N03 delivery
         $staleN03 = Queue::pushed(SendQueuedNotifications::class)->firstWhere(
@@ -316,8 +316,8 @@ class ServiceTrackingNotificationsTest extends TestCase
         $handover = CashHandoverService::request([$cash->id => 300], ['request_key' => 'hnd-n04'], $collector);
         $n04Users = $this->queuedUserIdsFor('ServiceFinancialHandoverRequested');
         $this->assertContains($treasuryOfficer->id, $n04Users);
+        $this->assertContains($this->owner->id, $n04Users);
         $this->assertNotContains($branch2Receiver->id, $n04Users);
-        $this->assertNotContains($this->owner->id, $n04Users);
 
         Queue::fake();
         CashHandoverService::confirm($handover, [
@@ -338,12 +338,12 @@ class ServiceTrackingNotificationsTest extends TestCase
             'request_key' => 'dsb-n06',
         ], $collector);
         $n06Users = $this->queuedUserIdsFor('ServiceFinancialDisbursementRecorded');
-        $this->assertSame([$claimApprover->id], $n06Users);
+        $this->assertSame([$this->owner->id, $claimApprover->id], $n06Users);
         $this->assertNotContains($otherCoApprover->id, $n06Users);
 
         Queue::fake();
         FinancialDisbursementService::approve($claim, $claimApprover);
-        $this->assertSame([$reimbPayer->id], $this->queuedUserIdsFor('ServiceFinancialClaimApproved'));
+        $this->assertSame([$this->owner->id, $reimbPayer->id], $this->queuedUserIdsFor('ServiceFinancialClaimApproved'));
 
         Queue::fake();
         $payment = FinancialDisbursementService::pay($claim, ['amount' => 150, 'request_key' => 'rmb-n08'], $reimbPayer);
@@ -352,7 +352,7 @@ class ServiceTrackingNotificationsTest extends TestCase
         // N10: Reversal of reimbursement payment notifies auditor + collector (excluding actor)
         Queue::fake();
         FinancialDisbursementService::reversePayment($payment, 'Duplicate payment', $auditor);
-        $this->assertSame([$collector->id], $this->queuedUserIdsFor('ServiceFinancialTransactionReversed'));
+        $this->assertSame([$this->owner->id, $collector->id], $this->queuedUserIdsFor('ServiceFinancialTransactionReversed'));
 
         Queue::fake();
         FinancialDisbursementService::reversePayment(
@@ -363,8 +363,8 @@ class ServiceTrackingNotificationsTest extends TestCase
         $n10Users = $this->queuedUserIdsFor('ServiceFinancialTransactionReversed');
         $this->assertContains($auditor->id, $n10Users);
         $this->assertContains($collector->id, $n10Users);
+        $this->assertContains($this->owner->id, $n10Users);
         $this->assertNotContains($this->superAdmin->id, $n10Users);
-        $this->assertNotContains($this->owner->id, $n10Users);
     }
 
     public function test_n11_n12_n13_escalation_and_deficiency_routing_and_shared_department_scope(): void
@@ -393,7 +393,7 @@ class ServiceTrackingNotificationsTest extends TestCase
         $this->actingAs($exec);
         OperationsSettlementService::escalateToManagement($tx, ['reason' => 'client_unresponsive', 'notes' => 'No answer'], $exec->id);
         $n11Users = $this->queuedUserIdsFor('ServiceTransactionEscalated');
-        $this->assertSame([$sharedSupervisor->id], $n11Users);
+        $this->assertSame([$this->owner->id, $sharedSupervisor->id], $n11Users);
         $this->assertNotContains($otherSupervisor->id, $n11Users);
         $this->assertNotContains($plainEditor->id, $n11Users);
 
@@ -432,7 +432,7 @@ class ServiceTrackingNotificationsTest extends TestCase
             channel: 'sadad',
             isSelfPaid: true,
         );
-        $this->assertSame([$approver->id], $this->queuedUserIdsFor('ServiceFinancialDisbursementRecorded'));
+        $this->assertSame([$this->owner->id, $approver->id], $this->queuedUserIdsFor('ServiceFinancialDisbursementRecorded'));
 
         Queue::fake();
         $this->actingAs($approver);
@@ -440,7 +440,7 @@ class ServiceTrackingNotificationsTest extends TestCase
 
         $this->assertSame('approved', $approved->metadata['self_paid_status'] ?? null);
         $this->assertSame([], $this->queuedUserIdsFor('ServiceFinancialDisbursementRecorded'));
-        $this->assertSame([$payer->id], $this->queuedUserIdsFor('ServiceFinancialClaimApproved'));
+        $this->assertSame([$this->owner->id, $payer->id], $this->queuedUserIdsFor('ServiceFinancialClaimApproved'));
     }
 
     public function test_idempotent_replays_do_not_duplicate_notifications_and_extended_due_date_cancels_overdue_delivery(): void

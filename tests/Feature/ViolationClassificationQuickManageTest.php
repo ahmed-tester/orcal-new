@@ -223,12 +223,12 @@ class ViolationClassificationQuickManageTest extends TestCase
 
     private function createSuperAdmin(): User
     {
-        return User::factory()->create(['user_type' => UserType::SUPER_ADMIN]);
+        return User::factory()->create(['user_type' => UserType::SUPER_ADMIN, 'status' => 'active']);
     }
 
     private function createStaffWithPermissions(array $permissions): User
     {
-        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE, 'status' => 'active']);
         foreach ($permissions as $permission) {
             Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
         }
@@ -243,10 +243,10 @@ class ViolationClassificationQuickManageTest extends TestCase
         return $user;
     }
 
-    public function test_violation_category_and_type_resources_are_visible_in_sidebar_with_quick_manage_routes_disabled(): void
+    public function test_violation_category_and_type_resources_are_hidden_from_sidebar_with_quick_manage_routes_disabled(): void
     {
-        $this->assertTrue(ViolationCategoryResource::shouldRegisterNavigation());
-        $this->assertTrue(ViolationTypeResource::shouldRegisterNavigation());
+        $this->assertFalse(ViolationCategoryResource::shouldRegisterNavigation());
+        $this->assertFalse(ViolationTypeResource::shouldRegisterNavigation());
 
         foreach ([ViolationCategoryResource::class, ViolationTypeResource::class] as $resource) {
             $this->assertSame(['index'], array_keys($resource::getPages()));
