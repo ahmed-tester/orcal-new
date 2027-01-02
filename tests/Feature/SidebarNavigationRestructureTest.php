@@ -228,9 +228,9 @@ class SidebarNavigationRestructureTest extends TestCase
         $this->assertTrue(AssetFundResource::shouldRegisterNavigation());
         $this->assertTrue(TaskResource::shouldRegisterNavigation());
 
-        // Violations: all 5 visible
-        $this->assertTrue(ViolationCategoryResource::shouldRegisterNavigation());
-        $this->assertTrue(ViolationTypeResource::shouldRegisterNavigation());
+        // Violations: categories & types stay hidden from sidebar; core violation resources remain visible
+        $this->assertFalse(ViolationCategoryResource::shouldRegisterNavigation());
+        $this->assertFalse(ViolationTypeResource::shouldRegisterNavigation());
         $this->assertTrue(ViolationResource::shouldRegisterNavigation());
         $this->assertTrue(ViolationTransactionResource::shouldRegisterNavigation());
         $this->assertTrue(ViolationRegulationResource::shouldRegisterNavigation());

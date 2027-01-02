@@ -243,10 +243,10 @@ class ViolationClassificationQuickManageTest extends TestCase
         return $user;
     }
 
-    public function test_violation_category_and_type_resources_are_visible_in_sidebar_with_quick_manage_routes_disabled(): void
+    public function test_violation_category_and_type_resources_are_hidden_from_sidebar_with_quick_manage_routes_disabled(): void
     {
-        $this->assertTrue(ViolationCategoryResource::shouldRegisterNavigation());
-        $this->assertTrue(ViolationTypeResource::shouldRegisterNavigation());
+        $this->assertFalse(ViolationCategoryResource::shouldRegisterNavigation());
+        $this->assertFalse(ViolationTypeResource::shouldRegisterNavigation());
 
         foreach ([ViolationCategoryResource::class, ViolationTypeResource::class] as $resource) {
             $this->assertSame(['index'], array_keys($resource::getPages()));

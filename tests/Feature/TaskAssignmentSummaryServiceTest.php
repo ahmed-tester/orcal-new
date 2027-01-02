@@ -250,7 +250,7 @@ class TaskAssignmentSummaryServiceTest extends TestCase
         $this->assertSame(7.0, (float) $row->assigned_weight_sum);
         $this->assertSame(2.3, (float) $row->score_sum);
 
-        $this->assertEqualsWithDelta(76.67, TaskAssignmentSummaryService::weightedPercentage($row), 0.01);
+        $this->assertEqualsWithDelta(76.67, TaskAssignmentSummaryService::weightedPercentage($row), 0.001);
         $this->assertEqualsWithDelta(50.0, TaskAssignmentSummaryService::completionRate($row), 0.001);
         $this->assertEqualsWithDelta(50.0, TaskAssignmentSummaryService::onTimeRate($row), 0.001);
 
@@ -479,6 +479,8 @@ class TaskAssignmentSummaryServiceTest extends TestCase
             ->set('month', '2026-10')
             ->assertSet('month', '2026-10')
             ->assertDontSee('My task')
+            ->assertDontSeeHtml('<span>50.00%</span>')
+            ->assertDontSeeHtml('<span>100.00%</span>')
             ->assertSeeHtml('<span class="ring-null">—</span>');
 
         Livewire::actingAs($this->superAdmin())->test(EmployeePerformance::class, ['record' => $employee])
