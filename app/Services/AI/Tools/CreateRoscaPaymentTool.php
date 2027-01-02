@@ -69,6 +69,10 @@ class CreateRoscaPaymentTool implements GeminiToolInterface
             $monthDate = ! empty($arguments['period_month']) ? Carbon::parse($arguments['period_month'])->startOfMonth()->toDateString() : date('Y-m-01');
             $payDate = ! empty($arguments['payment_date']) ? $arguments['payment_date'] : date('Y-m-d');
 
+            if ($member->roscaFund?->start_date === null) {
+                return ['success' => false, 'message' => __('funds.rosca_fund_payments.validation.fund_start_date_required')];
+            }
+
             $start = $member->roscaFund->start_date->copy()->startOfMonth();
             $order = (int) $start->diffInMonths(Carbon::parse($monthDate), false) + 1;
             if ($order < 1 || $order > $member->installments_count) {

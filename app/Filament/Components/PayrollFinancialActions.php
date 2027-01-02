@@ -4,7 +4,6 @@ namespace App\Filament\Components;
 
 use App\Enums\FinancialHandoverStatus;
 use App\Enums\FinancialPaymentMethod;
-use App\Enums\PaymentStatus;
 use App\Models\CashHandover;
 use App\Models\FinancialReceipt;
 use App\Models\Payroll\PayrollPayment;
@@ -13,11 +12,12 @@ use App\Models\User;
 use App\Services\CompanyAuthorizationService;
 use App\Services\Financial\CashHandoverService;
 use App\Services\Financial\FinancialReceiptService;
+use App\Services\Payroll\EligiblePayrollQuery;
 use App\Services\Payroll\EmployeeSalaryProfileService;
 use App\Services\Payroll\PayrollCalculationService;
+use App\Services\Payroll\PayrollCollectionDeductionService;
 use App\Services\Payroll\PayrollCollectionDeletionService;
 use App\Services\Payroll\PayrollCollectionHandoverService;
-use App\Services\Payroll\PayrollDeductionSettlementService;
 use App\Services\Payroll\PayrollDisbursementService;
 use App\Services\Payroll\PayrollRecordFinancialService;
 use App\Services\Printing\BarcodeService;
@@ -365,33 +365,29 @@ class PayrollFinancialActions
                     ->required()
                     ->prefix(__('services_tracking.currency_sar')),
             ])
-            ->action(function (PayrollRecord $record, array $data): void {
-                $payroll = PayrollRecord::findOrFail((int) $data['payroll_record_id']);
-                $requestKey = (string) ($data['request_key'] ?? ('ded:'.Str::uuid()->toString()));
+            ->action(function (PayrollRecord $record, array $data, Action $action): void {
+                static::runWithValidationNotification($action, function () use ($record, $data): void {
+                    $payroll = PayrollRecord::findOrFail((int) $data['payroll_record_id']);
+                    $requestKey = (string) ($data['request_key'] ?? ('ded:'.Str::uuid()->toString()));
 
-                PayrollDeductionSettlementService::reserve(
-                    collection: $record,
-                    payroll: $payroll,
-                    amount: (float) $data['amount'],
-                    requestKey: $requestKey,
-                );
+                    $outcome = PayrollCollectionDeductionService::execute(
+                        collection: $record,
+                        payroll: $payroll,
+                        amount: $data['amount'],
+                        requestKey: $requestKey,
+                    );
 
-                $freshPayroll = $payroll->refresh();
-                $paySummary = PayrollRecordFinancialService::payrollSummary($freshPayroll);
-                if ((float) $paySummary['available_for_disbursement'] <= 0) {
-                    $reservedKeys = collect($freshPayroll->metadata['linked_collection_deductions'] ?? [])
-                        ->where('status', 'reserved')
-                        ->keys()
-                        ->all();
-                    if ($reservedKeys !== []) {
-                        PayrollDeductionSettlementService::confirmBatch($freshPayroll, $reservedKeys, null, true);
-                    }
-                }
+                    $title = match ($outcome['status']) {
+                        'deduction_settled' => __('finance.payroll_records.notifications.collection_deduction_settled'),
+                        'already_executed' => __('finance.payroll_records.notifications.collection_already_executed'),
+                        default => __('financial.payroll_actions.deduction_recorded'),
+                    };
 
-                Notification::make()
-                    ->title(__('financial.payroll_actions.deduction_recorded'))
-                    ->success()
-                    ->send();
+                    Notification::make()
+                        ->title($title)
+                        ->success()
+                        ->send();
+                });
             });
     }
 
@@ -853,16 +849,6 @@ class PayrollFinancialActions
      */
     private static function openPayrollOptions(PayrollRecord $collection): array
     {
-        return PayrollRecord::query()
-            ->where('company_id', $collection->company_id)
-            ->where('employee_id', $collection->employee_id)
-            ->where('operation_type', 'payroll')
-            ->where('payment_status', '!=', PaymentStatus::PAID->value)
-            ->orderByDesc('payroll_month')
-            ->get()
-            ->mapWithKeys(fn (PayrollRecord $p) => [
-                $p->id => $p->record_number.' ('.Carbon::parse($p->payroll_month)->format('Y-m').') — '.__('financial.payroll_actions.remaining_label', ['amount' => number_format((float) $p->remaining_amount, 2)]),
-            ])
-            ->all();
+        return EligiblePayrollQuery::optionsForCollection($collection);
     }
 }

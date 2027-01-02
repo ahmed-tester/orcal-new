@@ -9,6 +9,7 @@ use App\Filament\Resources\RoscaFundMembers\Pages\CreateRoscaFundMember;
 use App\Filament\Resources\RoscaFundMembers\Pages\EditRoscaFundMember;
 use App\Models\RoscaFund;
 use App\Models\RoscaFundMember;
+use App\Models\RoscaFundPayment;
 use App\Models\User;
 use App\Services\Financial\Funds\RoscaFundCalculator;
 use App\Services\Financial\Funds\RoscaFundService;
@@ -57,6 +58,37 @@ class RoscaVariableInstallmentsAndPayoutTest extends TestCase
         $user->assignRole($role);
 
         return $user;
+    }
+
+    private function recordInstallments(
+        RoscaFund $fund,
+        RoscaFundMember $member,
+        float $totalAmount,
+        string $startMonth = '2026-01-01',
+        int $startOrder = 1,
+    ): RoscaFundPayment {
+        $remainingCents = RoscaFundCalculator::toCents($totalAmount);
+        $monthlyCents = RoscaFundCalculator::toCents($member->monthly_installment);
+        $first = null;
+        $index = 0;
+
+        while ($remainingCents > 0) {
+            $chunkCents = min($remainingCents, $monthlyCents);
+            $month = \Carbon\Carbon::parse($startMonth)->startOfMonth()->addMonths($index);
+            $payment = RoscaFundService::savePayment([
+                'rosca_fund_id' => $fund->id,
+                'rosca_fund_member_id' => $member->id,
+                'period_month' => $month->toDateString(),
+                'installment_order' => $startOrder + $index,
+                'paid_amount' => RoscaFundCalculator::fromCents($chunkCents),
+                'payment_date' => $month->copy()->day(10)->toDateString(),
+            ]);
+            $first ??= $payment;
+            $remainingCents -= $chunkCents;
+            $index++;
+        }
+
+        return $first;
     }
 
     private function createUserWithPermissions(array $permissions): User
@@ -190,15 +222,7 @@ class RoscaVariableInstallmentsAndPayoutTest extends TestCase
             'monthly_installment' => 3500,
         ]);
 
-        RoscaFundService::savePayment([
-            'rosca_fund_id' => $fund->id,
-            'rosca_fund_member_id' => $m1->id,
-            'period_month' => '2026-01-01',
-            'installment_order' => 1,
-            'scheduled_amount' => 2000,
-            'paid_amount' => 20000,
-            'payment_date' => '2026-01-10',
-        ]);
+        $this->recordInstallments($fund, $m1, 20000);
 
         $insufficientPreview = RoscaFundCalculator::payoutPreview($m1);
         $this->assertFalse($insufficientPreview['can_payout']);
@@ -210,15 +234,7 @@ class RoscaVariableInstallmentsAndPayoutTest extends TestCase
             $this->assertArrayHasKey('payout', $e->errors());
         }
 
-        RoscaFundService::savePayment([
-            'rosca_fund_id' => $fund->id,
-            'rosca_fund_member_id' => $m2->id,
-            'period_month' => '2026-01-01',
-            'installment_order' => 1,
-            'scheduled_amount' => 3500,
-            'paid_amount' => 10000,
-            'payment_date' => '2026-01-15',
-        ]);
+        $this->recordInstallments($fund, $m2, 10000);
 
         $preview = RoscaFundCalculator::payoutPreview($m1);
         $this->assertTrue($preview['can_payout']);
@@ -284,8 +300,17 @@ class RoscaVariableInstallmentsAndPayoutTest extends TestCase
             'period_month' => '2026-01-01',
             'installment_order' => 1,
             'scheduled_amount' => 3000,
-            'paid_amount' => 5000,
+            'paid_amount' => 3000,
             'payment_date' => '2026-01-10',
+        ]);
+        $payment2 = RoscaFundService::savePayment([
+            'rosca_fund_id' => $fund->id,
+            'rosca_fund_member_id' => $m1->id,
+            'period_month' => '2026-02-01',
+            'installment_order' => 2,
+            'scheduled_amount' => 3000,
+            'paid_amount' => 2000,
+            'payment_date' => '2026-02-10',
         ]);
 
         $conflictPreview = RoscaFundCalculator::conversionPreview($fund, RoscaInstallmentType::FIXED, 2000);
@@ -315,8 +340,10 @@ class RoscaVariableInstallmentsAndPayoutTest extends TestCase
         RoscaFundService::applyFundTypeOrInstallmentChange($fund->fresh(), RoscaInstallmentType::FIXED, 3000, $freshPreview['fingerprint'], $admin);
 
         $this->assertSame(RoscaInstallmentType::FIXED, $fund->fresh()->installment_type);
-        $this->assertEquals(5000.00, (float) $payment->fresh()->paid_amount);
+        $this->assertEquals(3000.00, (float) $payment->fresh()->paid_amount);
         $this->assertEquals(3000.00, (float) $payment->fresh()->scheduled_amount);
+        $this->assertEquals(2000.00, (float) $payment2->fresh()->paid_amount);
+        $this->assertEquals(3000.00, (float) $payment2->fresh()->scheduled_amount);
     }
 
     public function test_legacy_unsettled_payouts_block_new_payout_and_settle_idempotently(): void
@@ -419,15 +446,7 @@ class RoscaVariableInstallmentsAndPayoutTest extends TestCase
             'installments_count' => 2,
         ]);
 
-        $p1 = RoscaFundService::savePayment([
-            'rosca_fund_id' => $fund->id,
-            'rosca_fund_member_id' => $m1->id,
-            'period_month' => '2026-01-01',
-            'installment_order' => 1,
-            'scheduled_amount' => 1000,
-            'paid_amount' => 2000,
-            'payment_date' => '2026-01-10',
-        ]);
+        $p1 = $this->recordInstallments($fund, $m1, 2000);
 
         $p2 = RoscaFundService::savePayment([
             'rosca_fund_id' => $fund->id,
@@ -595,15 +614,7 @@ class RoscaVariableInstallmentsAndPayoutTest extends TestCase
             'monthly_installment' => 1000,
         ]);
 
-        RoscaFundService::savePayment([
-            'rosca_fund_id' => $untypedFund->id,
-            'rosca_fund_member_id' => $mUntyped->id,
-            'period_month' => '2026-01-01',
-            'installment_order' => 1,
-            'scheduled_amount' => 1000,
-            'paid_amount' => 3000,
-            'payment_date' => '2026-01-10',
-        ]);
+        $this->recordInstallments($untypedFund, $mUntyped, 3000);
 
         $untypedPreview = RoscaFundCalculator::payoutPreview($mUntyped);
         $this->assertFalse($untypedPreview['can_payout']);
@@ -642,15 +653,7 @@ class RoscaVariableInstallmentsAndPayoutTest extends TestCase
             'installments_count' => 2,
         ]);
 
-        RoscaFundService::savePayment([
-            'rosca_fund_id' => $typedFund->id,
-            'rosca_fund_member_id' => $activeMember->id,
-            'period_month' => '2026-01-01',
-            'installment_order' => 1,
-            'scheduled_amount' => 1000,
-            'paid_amount' => 3000,
-            'payment_date' => '2026-01-10',
-        ]);
+        $this->recordInstallments($typedFund, $activeMember, 3000);
 
         $droppedPreview = RoscaFundCalculator::payoutPreview($droppedMember);
         $this->assertFalse($droppedPreview['can_payout']);
@@ -695,15 +698,7 @@ class RoscaVariableInstallmentsAndPayoutTest extends TestCase
             'installments_count' => 2,
         ]);
 
-        RoscaFundService::savePayment([
-            'rosca_fund_id' => $fund->id,
-            'rosca_fund_member_id' => $member->id,
-            'period_month' => '2026-01-01',
-            'installment_order' => 1,
-            'scheduled_amount' => 1000,
-            'paid_amount' => 2000,
-            'payment_date' => '2026-01-10',
-        ]);
+        $this->recordInstallments($fund, $member, 2000);
 
         try {
             RoscaFundService::applyFundTypeOrInstallmentChange($fund, RoscaInstallmentType::VARIABLE, null, '', $admin);
@@ -792,15 +787,7 @@ class RoscaVariableInstallmentsAndPayoutTest extends TestCase
             'installments_count' => 2,
         ]);
 
-        $payment = RoscaFundService::savePayment([
-            'rosca_fund_id' => $fundA->id,
-            'rosca_fund_member_id' => $memberA->id,
-            'period_month' => '2026-01-01',
-            'installment_order' => 1,
-            'scheduled_amount' => 1000,
-            'paid_amount' => 2000,
-            'payment_date' => '2026-01-10',
-        ]);
+        $payment = $this->recordInstallments($fundA, $memberA, 2000);
 
         // Corrupt payment's rosca_fund_id directly in DB to simulate legacy cross-fund mismatch
         DB::table('rosca_fund_payments')->where('id', $payment->id)->update(['rosca_fund_id' => $fundB->id]);
@@ -864,15 +851,7 @@ class RoscaVariableInstallmentsAndPayoutTest extends TestCase
             'installments_count' => 2,
         ]);
 
-        $payment = RoscaFundService::savePayment([
-            'rosca_fund_id' => $fund->id,
-            'rosca_fund_member_id' => $member->id,
-            'period_month' => '2026-01-01',
-            'installment_order' => 1,
-            'scheduled_amount' => 1000,
-            'paid_amount' => 2000,
-            'payment_date' => '2026-01-10',
-        ]);
+        $payment = $this->recordInstallments($fund, $member, 2000);
 
         // Direct model delete or reduction of payment must be blocked outside RoscaFundService
         try {
@@ -1226,25 +1205,7 @@ class RoscaVariableInstallmentsAndPayoutTest extends TestCase
             'monthly_installment' => 5000,
         ]);
 
-        RoscaFundService::savePayment([
-            'rosca_fund_id' => $fund->id,
-            'rosca_fund_member_id' => $member->id,
-            'period_month' => '2026-01-01',
-            'installment_order' => 1,
-            'scheduled_amount' => 5000,
-            'paid_amount' => 35000,
-            'payment_date' => '2026-01-10',
-        ]);
-
-        RoscaFundService::savePayment([
-            'rosca_fund_id' => $fund->id,
-            'rosca_fund_member_id' => $member->id,
-            'period_month' => '2026-02-01',
-            'installment_order' => 2,
-            'scheduled_amount' => 5000,
-            'paid_amount' => 35000,
-            'payment_date' => '2026-02-10',
-        ]);
+        $this->recordInstallments($fund, $member, 70000);
 
         $expectedVariableError = __('funds.rosca_fund_members.validation.obligation_below_paid_variable', [
             'member' => $member->full_name,
@@ -1253,7 +1214,7 @@ class RoscaVariableInstallmentsAndPayoutTest extends TestCase
             'obligation' => number_format(49000, 2),
             'paid' => number_format(70000, 2),
             'difference' => number_format(21000, 2),
-            'vouchers' => 2,
+            'vouchers' => 14,
             'min_installments' => 20,
             'min_monthly' => number_format(5000, 2),
         ]);
@@ -1286,15 +1247,7 @@ class RoscaVariableInstallmentsAndPayoutTest extends TestCase
             'installments_count' => 10,
         ]);
 
-        RoscaFundService::savePayment([
-            'rosca_fund_id' => $fixedFund->id,
-            'rosca_fund_member_id' => $fixedMember->id,
-            'period_month' => '2026-01-01',
-            'installment_order' => 1,
-            'scheduled_amount' => 3500,
-            'paid_amount' => 21000,
-            'payment_date' => '2026-01-10',
-        ]);
+        $this->recordInstallments($fixedFund, $fixedMember, 21000);
 
         Livewire::test(EditRoscaFundMember::class, ['record' => $fixedMember->getKey()])
             ->fillForm([

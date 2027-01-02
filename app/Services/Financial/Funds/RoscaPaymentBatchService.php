@@ -208,6 +208,13 @@ class RoscaPaymentBatchService
             $normalizedScope,
         );
 
+        $duplicateMonthsCount = self::countDuplicateMemberMonths($fundPayments);
+        if ($duplicateMonthsCount > 0) {
+            $conflicts[] = __('funds.rosca_fund_payments.validation.historical_duplicate_months', [
+                'count' => $duplicateMonthsCount,
+            ]);
+        }
+
         $paymentsByMember = $fundPayments->groupBy('rosca_fund_member_id');
         $rows = [];
         $items = [];
@@ -755,9 +762,12 @@ class RoscaPaymentBatchService
                 ->filter()
                 ->flip();
 
-            $usedOrders = $memberPayments->pluck('installment_order')->flip();
+            $usedOrders = $memberPayments
+                ->pluck('installment_order')
+                ->map(static fn ($order): int => (int) $order)
+                ->flip();
             $remainingSlots = $installmentsCount - $memberPayments->count();
-            $nextOrder = $fullFund ? 1 : max(1, (int) $memberPayments->max('installment_order') + 1);
+            $nextOrder = 1;
 
             foreach ($targetMonths as $month) {
                 if ($existingMonthKeys->has($month['month_key'])) {
@@ -984,6 +994,18 @@ class RoscaPaymentBatchService
             ]);
         }
 
+        $scheduledCents = RoscaFundCalculator::toCents($lockedPayment->scheduled_amount);
+        $currentPaidCents = RoscaFundCalculator::toCents($lockedPayment->paid_amount);
+        $remainingCents = max(0, $scheduledCents - $currentPaidCents);
+
+        if ($addedCents > $remainingCents) {
+            throw ValidationException::withMessages([
+                'amount_to_pay' => __('funds.rosca_fund_payments.validation.exceeds_voucher_scheduled', [
+                    'remaining' => number_format(RoscaFundCalculator::fromCents($remainingCents), 2),
+                ]),
+            ]);
+        }
+
         if ($closeBond && ! self::canCloseBondForAmount($lockedPayment, RoscaFundCalculator::fromCents($addedCents))) {
             throw ValidationException::withMessages([
                 'is_bond_closed' => __('funds.rosca_fund_payments.validation.cannot_close_partial_bond'),
@@ -1186,6 +1208,28 @@ class RoscaPaymentBatchService
             $projectedPaidCents > 0 => FundPaymentStatus::PARTIAL,
             default => FundPaymentStatus::UNPAID,
         };
+    }
+
+    /**
+     * Count (member_id, Y-m) buckets that already contain more than one voucher.
+     *
+     * @param  Collection<int, RoscaFundPayment>  $fundPayments
+     */
+    private static function countDuplicateMemberMonths(Collection $fundPayments): int
+    {
+        $counts = [];
+
+        foreach ($fundPayments as $payment) {
+            $monthKey = $payment->period_month?->format('Y-m');
+            if ($monthKey === null) {
+                continue;
+            }
+
+            $bucket = ((int) $payment->rosca_fund_member_id).':'.$monthKey;
+            $counts[$bucket] = ($counts[$bucket] ?? 0) + 1;
+        }
+
+        return count(array_filter($counts, static fn (int $count): bool => $count > 1));
     }
 
     private static function sumMemberActualPaidCents(int $memberId): int

@@ -109,6 +109,7 @@
                         $paidAmount = (float) ($row['paid_amount'] ?? 0);
                         $remainingAmount = (float) ($row['remaining_amount'] ?? 0);
                         $underApprovalAmount = (float) ($row['under_approval_amount'] ?? 0);
+                        $reservedDeductionAmount = (float) ($row['reserved_deduction_amount'] ?? 0);
                         $availableForAction = (float) ($row['available_for_action'] ?? $remainingAmount);
                         $hasDraftConflict = ! empty($sheetDraftEdits[$empId]['conflicted']);
                         $canSelectForAction = ! empty($row['can_select_for_action']) && ! $hasDraftConflict;
@@ -244,7 +245,19 @@
 
                         {{-- 10. Remaining Amount --}}
                         <td style="text-align: center; font-family: monospace; font-weight: 900; font-size: 0.875rem; color: {{ $remainingAmount > 0 ? '#d97706' : '#94a3b8' }}; background: {{ $remainingAmount > 0 ? 'rgba(254, 243, 199, 0.5)' : 'transparent' }};">
-                            {{ number_format($remainingAmount, 2) }}
+                            <div>{{ number_format($remainingAmount, 2) }}</div>
+                            @if($reservedDeductionAmount > 0)
+                                <div style="margin-top: 0.2rem; display: flex; flex-direction: column; align-items: center; gap: 0.12rem; font-family: inherit; font-weight: 700; font-size: 0.68rem; line-height: 1.25; white-space: nowrap;">
+                                    <span style="padding: 0.08rem 0.4rem; border-radius: 9999px; background: #f3e8ff; color: #6d28d9; border: 1px solid #d8b4fe;">
+                                        {{ __('finance.payroll_records.sheet.kpi_deduction_reserved_sub', ['amount' => number_format($reservedDeductionAmount, 2)]) }}
+                                    </span>
+                                    <span style="color: #047857;">
+                                        {{ $operationType === 'payroll'
+                                            ? __('finance.payroll_records.sheet.kpi_available_to_disburse_sub', ['amount' => number_format($availableForAction, 2)])
+                                            : __('finance.payroll_records.sheet.kpi_available_to_collect_sub', ['amount' => number_format($availableForAction, 2)]) }}
+                                    </span>
+                                </div>
+                            @endif
                         </td>
 
                         {{-- 11. Phone --}}

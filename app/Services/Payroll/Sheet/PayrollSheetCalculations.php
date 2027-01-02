@@ -204,6 +204,10 @@ final class PayrollSheetCalculations
         $totalPaid = 0.0;
         $totalPending = 0.0;
         $totalUnderApproval = 0.0;
+        $totalCashCollected = 0.0;
+        $totalDeductionReserved = 0.0;
+        $totalDeductionSettled = 0.0;
+        $totalAvailableForAction = 0.0;
 
         foreach ($rows as $row) {
             $totalBasic += (float) ($row['basic_salary'] ?? 0);
@@ -213,6 +217,10 @@ final class PayrollSheetCalculations
             $totalPaid += (float) ($row['paid_amount'] ?? 0);
             $totalPending += (float) ($row['remaining_amount'] ?? 0);
             $totalUnderApproval += (float) ($row['under_approval_amount'] ?? 0);
+            $totalCashCollected += (float) ($row['receipt_received_amount'] ?? 0);
+            $totalDeductionReserved += (float) ($row['reserved_deduction_amount'] ?? 0);
+            $totalDeductionSettled += (float) ($row['deduction_settled_amount'] ?? 0);
+            $totalAvailableForAction += (float) ($row['available_for_action'] ?? 0);
         }
 
         return new PayrollSheetTotals(
@@ -224,6 +232,10 @@ final class PayrollSheetCalculations
             paid: round($totalPaid, 2),
             pending: round($totalPending, 2),
             underApproval: round($totalUnderApproval, 2),
+            cashCollected: round($totalCashCollected, 2),
+            deductionReserved: round($totalDeductionReserved, 2),
+            deductionSettled: round($totalDeductionSettled, 2),
+            availableForAction: round($totalAvailableForAction, 2),
         );
     }
 

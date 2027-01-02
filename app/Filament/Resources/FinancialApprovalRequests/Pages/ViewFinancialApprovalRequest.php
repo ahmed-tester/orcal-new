@@ -8,12 +8,14 @@ use App\Filament\Resources\FinancialApprovalRequests\FinancialApprovalRequestRes
 use App\Filament\Resources\FinancialApprovalRequests\Tables\FinancialApprovalRequestsTable;
 use App\Models\FinancialReceipt;
 use App\Models\Payroll\FinancialApprovalRequest;
+use App\Models\Payroll\FinancialApprovalRequestItem;
 use App\Services\Financial\Approvals\ApprovalWorkflowService;
 use App\Services\Installments\InstallmentApprovalData;
 use App\Services\Installments\InstallmentApprovalReservationService;
 use App\Services\Installments\InstallmentApprovalScopeService;
 use App\Services\Installments\InstallmentApprovalService;
 use App\Services\Installments\InstallmentDirectCashService;
+use App\Services\Payroll\PayrollApprovalDeductionDetailsService;
 use App\Services\Payroll\PayrollTreasuryPreviewService;
 use App\Services\Violations\ViolationApprovalData;
 use Filament\Actions\Action;
@@ -26,6 +28,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\WithPagination;
 
 class ViewFinancialApprovalRequest extends ViewRecord
@@ -41,6 +44,9 @@ class ViewFinancialApprovalRequest extends ViewRecord
     public string $companyFilter = '';
 
     public int $perPage = 25;
+
+    #[Locked]
+    public ?int $selectedDeductionItemId = null;
 
     public function mount(int|string $record): void
     {
@@ -94,6 +100,32 @@ class ViewFinancialApprovalRequest extends ViewRecord
         $value = $companyId ? (string) $companyId : '';
         $this->companyFilter = $this->companyFilter === $value ? '' : $value;
         $this->resetPage();
+    }
+
+    public function openDeductionDetails(int $itemId): void
+    {
+        $request = $this->getApprovalRecord();
+        if (! $request->isPayroll()) {
+            return;
+        }
+
+        $exists = $request->items()
+            ->where('version', $request->version)
+            ->whereKey($itemId)
+            ->exists();
+
+        if (! $exists) {
+            return;
+        }
+
+        $this->selectedDeductionItemId = $itemId;
+        $this->dispatch('open-modal', id: 'approval-deduction-details');
+    }
+
+    public function closeDeductionDetails(): void
+    {
+        $this->selectedDeductionItemId = null;
+        $this->dispatch('close-modal', id: 'approval-deduction-details');
     }
 
     protected function getHeaderActions(): array
@@ -332,23 +364,103 @@ class ViewFinancialApprovalRequest extends ViewRecord
     }
 
     /**
-     * @return array{count: int, net: float, prev_paid: float, requested: float}
+     * @return array<int, array<string, mixed>>
+     */
+    #[Computed]
+    public function payrollDeductionSummaries(): array
+    {
+        $request = $this->getApprovalRecord();
+        if (! $request->isPayroll()) {
+            return [];
+        }
+
+        return PayrollApprovalDeductionDetailsService::forItems(
+            $this->paginatedItems->getCollection(),
+            $request,
+        );
+    }
+
+    /**
+     * @return array{entitlements: float, deductions: float, requested: float}
+     */
+    #[Computed]
+    public function payrollOverallBreakdown(): array
+    {
+        return PayrollApprovalDeductionDetailsService::summarizeTotals($this->getApprovalRecord());
+    }
+
+    /**
+     * @return array{
+     *     employee_name: string,
+     *     net_amount: float,
+     *     previously_paid: float,
+     *     requested_amount: float,
+     *     total_deduction: float,
+     *     entries: list<array<string, mixed>>,
+     * }|null
+     */
+    #[Computed]
+    public function selectedDeductionItemDetails(): ?array
+    {
+        if (! $this->selectedDeductionItemId) {
+            return null;
+        }
+
+        $request = $this->getApprovalRecord();
+        if (! $request->isPayroll()) {
+            return null;
+        }
+
+        /** @var FinancialApprovalRequestItem|null $item */
+        $item = $request->items()
+            ->where('version', $request->version)
+            ->whereKey($this->selectedDeductionItemId)
+            ->first();
+
+        if (! $item) {
+            return null;
+        }
+
+        $resolved = PayrollApprovalDeductionDetailsService::forItems(collect([$item]), $request)[(int) $item->id] ?? [
+            'total_deduction' => 0.0,
+            'count' => 0,
+            'entries' => [],
+        ];
+
+        return [
+            'employee_name' => (string) $item->employee_name_snapshot,
+            'net_amount' => round((float) $item->net_amount, 2),
+            'previously_paid' => round((float) $item->previously_paid_amount, 2),
+            'requested_amount' => round((float) $item->requested_amount, 2),
+            'total_deduction' => (float) $resolved['total_deduction'],
+            'entries' => $resolved['entries'],
+        ];
+    }
+
+    /**
+     * @return array{count: int, net: float, prev_paid: float, deductions: float, requested: float}
      */
     #[Computed]
     public function filteredTotals(): array
     {
         if (! $this->getApprovalRecord()->isPayroll()) {
-            return ['count' => 0, 'net' => 0.0, 'prev_paid' => 0.0, 'requested' => 0.0];
+            return ['count' => 0, 'net' => 0.0, 'prev_paid' => 0.0, 'deductions' => 0.0, 'requested' => 0.0];
         }
 
         $row = $this->filteredItemsQuery()
             ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(net_amount), 0) as net_sum, COALESCE(SUM(previously_paid_amount), 0) as prev_sum, COALESCE(SUM(requested_amount), 0) as req_sum')
             ->first();
 
+        $deductionTotals = PayrollApprovalDeductionDetailsService::summarizeTotals(
+            $this->getApprovalRecord(),
+            $this->filteredItemsQuery(),
+        );
+
         return [
             'count' => (int) ($row?->cnt ?? 0),
             'net' => (float) ($row?->net_sum ?? 0),
             'prev_paid' => (float) ($row?->prev_sum ?? 0),
+            'deductions' => (float) $deductionTotals['deductions'],
             'requested' => (float) ($row?->req_sum ?? 0),
         ];
     }

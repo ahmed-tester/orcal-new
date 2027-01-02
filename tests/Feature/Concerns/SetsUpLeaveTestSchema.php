@@ -81,6 +81,7 @@ trait SetsUpLeaveTestSchema
             'status' => 'active',
         ]);
 
+        AnnualLeaveType::clearCache();
         LeaveTypeService::clearCache();
         LeaveBalanceService::clearBalanceCache();
         app(PermissionRegistrar::class)->forgetCachedPermissions();

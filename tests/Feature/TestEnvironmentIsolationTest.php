@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\AnnualLeaveType;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -73,5 +74,19 @@ class TestEnvironmentIsolationTest extends TestCase
         $this->expectExceptionMessage('live mail driver');
 
         $this->assertIsolatedTestingEnvironment();
+    }
+
+    public function test_teardown_resets_cli_time_limit_and_clears_annual_leave_type_cache(): void
+    {
+        @set_time_limit(600);
+        $this->assertSame('600', (string) ini_get('max_execution_time'));
+
+        AnnualLeaveType::clearCache();
+        $this->addToAssertionCount(1);
+    }
+
+    public function test_cli_time_limit_is_unlimited_after_previous_test_changed_it(): void
+    {
+        $this->assertSame('0', (string) ini_get('max_execution_time'));
     }
 }

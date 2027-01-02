@@ -48,12 +48,31 @@ enum AnnualLeaveType: string implements HasColor, HasIcon, HasLabel
         };
     }
 
+    public static function clearCache(): void
+    {
+        self::cachedIds(reset: true);
+    }
+
+    /**
+     * @return array<string, ?int>
+     */
+    private static function &cachedIds(bool $reset = false): array
+    {
+        static $cachedIds = [];
+
+        if ($reset) {
+            $cachedIds = [];
+        }
+
+        return $cachedIds;
+    }
+
     /**
      * Resolve the underlying LeaveType model ID for this enum case.
      */
     public function getLeaveTypeId(): ?int
     {
-        static $cachedIds = [];
+        $cachedIds = &self::cachedIds();
 
         if (isset($cachedIds[$this->value])) {
             return $cachedIds[$this->value];

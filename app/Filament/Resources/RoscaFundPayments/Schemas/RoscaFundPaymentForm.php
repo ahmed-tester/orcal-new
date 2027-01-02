@@ -5,6 +5,8 @@ namespace App\Filament\Resources\RoscaFundPayments\Schemas;
 use App\Enums\FundPaymentStatus;
 use App\Models\RoscaFundMember;
 use App\Models\RoscaFundPayment;
+use App\Services\Financial\Funds\RoscaFundService;
+use App\Services\Financial\Funds\RoscaPaymentBatchService;
 use Closure;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
@@ -64,10 +66,10 @@ class RoscaFundPaymentForm
                                 if ($state) {
                                     $member = RoscaFundMember::find($state);
                                     if ($member) {
-                                        $nextOrder = ((int) RoscaFundPayment::query()
-                                            ->where('rosca_fund_id', $member->rosca_fund_id)
-                                            ->where('rosca_fund_member_id', $member->id)
-                                            ->max('installment_order')) + 1;
+                                        $nextOrder = RoscaFundService::nextAvailableInstallmentOrder(
+                                            (int) $member->rosca_fund_id,
+                                            (int) $member->id,
+                                        );
 
                                         $set('rosca_fund_id', $member->rosca_fund_id);
                                         $set('installment_order', max(1, $nextOrder));
@@ -81,6 +83,7 @@ class RoscaFundPaymentForm
 
                         DatePicker::make('period_month')
                             ->label(__('funds.rosca_fund_payments.fields.period_month'))
+                            ->minDate(fn (callable $get, ?RoscaFundPayment $record): ?string => RoscaPaymentBatchService::resolveFundStartDate($record?->rosca_fund_id ?? $get('rosca_fund_id')))
                             ->default(now())
                             ->required(),
 
@@ -135,6 +138,15 @@ class RoscaFundPaymentForm
                             ->numeric()
                             ->prefix('SAR')
                             ->default(0)
+                            ->minValue(0)
+                            ->maxValue(function (callable $get, ?RoscaFundPayment $record): ?float {
+                                $scheduled = (float) ($record?->scheduled_amount ?? $get('scheduled_amount') ?? 0);
+                                if ($record !== null) {
+                                    return max($scheduled, (float) $record->paid_amount);
+                                }
+
+                                return $scheduled > 0 ? $scheduled : null;
+                            })
                             ->required()
                             ->dehydrateStateUsing(fn ($state) => (float) ($state ?? 0))
                             ->reactive()
