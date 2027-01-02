@@ -55,6 +55,23 @@ class SettingsSystemToolsTest extends TestCase
             $table->timestamps();
         });
 
+        Schema::create('companies', function (Blueprint $table) {
+            $table->id();
+            $table->string('trade_name')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('employees', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('user_id')->nullable();
+            $table->foreignId('company_id')->nullable();
+            $table->foreignId('branch_id')->nullable();
+            $table->foreignId('department_id')->nullable();
+            $table->string('status')->default('active');
+            $table->softDeletes();
+            $table->timestamps();
+        });
+
         Schema::create('owners', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->nullable();
@@ -222,11 +239,17 @@ class SettingsSystemToolsTest extends TestCase
     public function test_user_with_only_view_any_attendance_device_permission_can_access_attendance_devices_card_only(): void
     {
         $permission = Permission::create(['name' => 'view_any_attendance_device', 'guard_name' => 'web']);
+        $companyId = DB::table('companies')->insertGetId(['trade_name' => 'Biometric Co']);
         $user = User::create([
             'name' => 'Biometric User',
             'email' => 'biometric@example.test',
             'password' => bcrypt('password'),
             'user_type' => UserType::SAUDI_EMPLOYEE,
+            'status' => 'active',
+        ]);
+        DB::table('employees')->insert([
+            'user_id' => $user->id,
+            'company_id' => $companyId,
             'status' => 'active',
         ]);
         $user->givePermissionTo($permission);

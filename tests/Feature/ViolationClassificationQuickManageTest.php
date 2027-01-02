@@ -223,12 +223,12 @@ class ViolationClassificationQuickManageTest extends TestCase
 
     private function createSuperAdmin(): User
     {
-        return User::factory()->create(['user_type' => UserType::SUPER_ADMIN]);
+        return User::factory()->create(['user_type' => UserType::SUPER_ADMIN, 'status' => 'active']);
     }
 
     private function createStaffWithPermissions(array $permissions): User
     {
-        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE]);
+        $user = User::factory()->create(['user_type' => UserType::SAUDI_EMPLOYEE, 'status' => 'active']);
         foreach ($permissions as $permission) {
             Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
         }
